@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.6
+// @version      2.0.7
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -42,6 +42,21 @@
 // bỏ @inject-into (Stay không dùng khóa này), bỏ 2 @match http:// (game chỉ https, giảm
 // rủi ro bộ khớp mẫu phía Stay). Giữ @grant GM_xmlhttpRequest + unsafeWindow (Stay hỗ trợ
 // cả hai; Chrome cần để tải mã khóa vượt CSP trang game).
+// ============ v2.0.7 (Bui lệnh 02:25 ngày 2026-11-29 kèm ảnh Hồ Tây: "Tools phải
+// quét màn hình để nhận biết luồng cá") ============
+// Cách cũ (v1.97) chỉ quét CHỮ trong DOM (caption/chat) — server chỉ báo HƯỚNG
+// nên vị trí luồng là ước (chỗ đứng + hướng × 10 ô), bậc Linh/Phàm không được
+// báo nên không thấy. Bằng chứng mã client: nhãn "Luồng <Bậc>" trên màn hình do
+// pa() vẽ qua Pixel.text — chữ được vẽ vào canvas đệm (fillText/strokeText)
+// rồi blit drawImage lên canvas game tại vị trí dấu (nhãn lệch U[bậc] px trên
+// tâm dấu: pham -66, linh -30, yeu -40, giao -38). Sửa: vá tầng vẽ canvas
+// (fillText/strokeText đánh dấu canvas đệm chứa chữ luồng; drawImage ghi nhận
+// khi canvas đó được vẽ lên canvas game + truyền dấu qua canvas hợp nhất) →
+// biết luồng đang hiện trên màn hình kèm VỊ TRÍ Ô THẬT (đổi từ px canvas qua
+// S.pxX đã hiệu chuẩn + ô tâm canvas). Luồng màn hình gộp vào vcBestLuong
+// (Giao > Yêu > Linh > Phàm, cùng bậc gần nhất) và kế hoạch quăng dùng ô thật
+// thay ước hướng; kế hoạch tính lại mỗi lần quăng nên luồng đổi là tool đổi
+// ô bờ theo. Quét DOM cũ giữ làm dự phòng (luồng ngoài tầm nhìn vẫn báo hướng).
 (function ttpxEarlyFab() {
   'use strict';
   var ERR = '';
@@ -83,7 +98,7 @@
         } catch (e) {}
       });
       document.body.appendChild(fab);
-      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.6)'); } catch (e) {}
+      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.7)'); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
@@ -108,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.6';
+    return '2.0.7';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -835,6 +850,7 @@ var ITEM_SLOT = {};
     pkLastHp: null, pkLastAt: 0, pkCooldownUntil: 0, // theo dõi tụt Khí Huyết nghi PK (v1.14)
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
+    vcScreenLuongList: [], vcScreenOn: false, vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
     // v1.37: bỏ trạng thái thả lực thích ứng v1.31 (vcLucOffset/vcLucReleaseH/vcLucPref/
     // vcLucMethodStats) — thả lực nay theo cách v3.1: giữ cố định đích×800ms rồi thả.
     mapBrightAuto: false, // Map sáng do tool tự bật ở map tối (v1.27) — tắt tay thì không tự tắt nữa
@@ -8517,7 +8533,9 @@ var ITEM_SLOT = {};
   // Ước: vị trí lúc báo + hướng × 10 ô (~320px), kẹp trong map van_can 56×36;
   // "ngay gần đây" thì dấu quanh chỗ đứng lúc báo.
   function vcLuongEstPos(luong) {
-    if (!luong || !luong.fromPos) return null;
+    if (!luong) return null;
+    if (luong.tile) return { x: luong.tile.x, y: luong.tile.y }; // v2.0.7: luồng thấy trên màn hình — vị trí ô thật
+    if (!luong.fromPos) return null;
     if (luong.dirIdx < 0 || !VC_DIRS[luong.dirIdx]) return { x: luong.fromPos.x, y: luong.fromPos.y };
     var d = VC_DIRS[luong.dirIdx];
     return {
@@ -8528,11 +8546,20 @@ var ITEM_SLOT = {};
   function vcBestLuong() {
     var now = Date.now();
     S.vcLuongList = (S.vcLuongList || []).filter(function (l) { return now - l.t0 <= 180000; }); // dấu quá 3 phút coi như tan (luongBiet của game cũng 180s)
+    // v2.0.7: gộp luồng thấy trên MÀN HÌNH (vị trí ô thật) vào ứng viên — cùng
+    // luật ưu tiên Giao > Yêu > Linh > Phàm, cùng bậc gần nhất; hòa khoảng cách
+    // thì luồng màn hình (vị trí thật) thắng luồng ước theo hướng.
+    var cands = S.vcLuongList.slice();
+    var screenList = (typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh() : [];
+    for (var si = 0; si < screenList.length; si++) {
+      var sl = screenList[si];
+      cands.push({ bac: sl.bac, bacTen: sl.bacTen, dirIdx: -1, dirText: 'trên màn hình', raw: 'Luồng ' + sl.bacTen, fromPos: null, tile: sl.tile, t0: sl.lastSeen, src: 'screen' });
+    }
     var best = null, bestDist = Infinity;
     var rank = function (b) { return b === 'giao' ? 4 : b === 'yeu' ? 3 : b === 'linh' ? 2 : 1; }; // v1.29: Giao > Yêu > Linh > Phàm
     var cur = null; try { cur = readPos(); } catch (e) {}
-    for (var i = 0; i < S.vcLuongList.length; i++) {
-      var l = S.vcLuongList[i];
+    for (var i = 0; i < cands.length; i++) {
+      var l = cands[i];
       var est = vcLuongEstPos(l);
       var dist = (cur && est) ? Math.hypot(est.x - cur.x, est.y - cur.y) : Infinity;
       if (!best) { best = l; bestDist = dist; continue; }
@@ -8540,7 +8567,8 @@ var ITEM_SLOT = {};
       // v1.97 (Bui lệnh 22:26 "chọn luồng câu phù hợp"): cùng bậc thì chọn luồng
       // GẦN vị trí hiện tại nhất (ước theo hướng báo), hòa thì thông báo mới nhất.
       // Khác bậc giữ ưu tiên tuyệt đối Giao > Yêu > Linh > Phàm (luật v1.28).
-      if (rank(l.bac) === rank(best.bac) && (dist < bestDist || (dist === bestDist && l.t0 > best.t0))) { best = l; bestDist = dist; }
+      // v2.0.7: hòa khoảng cách thì luồng màn hình (ô thật) thắng ước hướng.
+      if (rank(l.bac) === rank(best.bac) && (dist < bestDist || (dist === bestDist && ((l.src === 'screen' && best.src !== 'screen') || l.t0 > best.t0)))) { best = l; bestDist = dist; }
     }
     S.vcLuong = best;
     return best;
@@ -8579,7 +8607,7 @@ var ITEM_SLOT = {};
     vcRenderLuongStatus();
     if (!best && Date.now() - (S.vcLuongLogAt || 0) > 60000) {
       S.vcLuongLogAt = Date.now();
-      log('Quét luồng cá: chưa thấy luồng nào còn tươi — đã quét ' + (srcs.length ? srcs.map(function (s) { return s.name; }).join(' + ') : 'không nguồn nào có chữ') + ' (caption chỉ hiện 2,8s; chat chỉ hiện khi panel mở đúng tab — tool còn theo dõi DOM liên tục để ghi ngay khi thông báo hiện)');
+      log('Quét luồng cá: chưa thấy luồng nào còn tươi — đã quét ' + (srcs.length ? srcs.map(function (s) { return s.name; }).join(' + ') : 'không nguồn nào có chữ') + ' + màn hình ' + (S.vcScreenHookInstalled ? '(vá canvas đang chạy, chưa thấy nhãn luồng nào trong tầm nhìn)' : '(chưa vá được canvas)') + ' (caption chỉ hiện 2,8s; chat chỉ hiện khi panel mở đúng tab — tool còn theo dõi DOM + quét màn hình liên tục để ghi ngay khi luồng hiện)');
     }
     return best;
   }
@@ -8588,9 +8616,124 @@ var ITEM_SLOT = {};
   function vcRenderLuongStatus() {
     var el = $('#ttpx-vc-luong'); if (!el) return;
     var best = vcBestLuong();
-    if (!best) { el.textContent = 'Luồng cá: chưa thấy luồng còn tươi (đang quét caption + chat thời gian thực)'; return; }
+    var scr = (typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh() : [];
+    if (!best) { el.textContent = 'Luồng cá: chưa thấy luồng còn tươi (đang quét màn hình + caption + chat thời gian thực)'; return; }
     var age = Math.max(0, Math.round((Date.now() - best.t0) / 1000));
-    el.textContent = 'Luồng cá: ' + best.bacTen + ' ' + best.dirText + ' — báo ' + age + 's trước (dấu sống ~180s; ưu tiên Giao > Yêu > Linh > Phàm, cùng bậc chọn gần nhất)';
+    el.textContent = 'Luồng cá: ' + best.bacTen + ' ' + best.dirText + (best.src === 'screen' && best.tile ? ' tại ô (' + best.tile.x + ',' + best.tile.y + ')' : '') + ' — thấy ' + age + 's trước (dấu sống ~180s; ưu tiên Giao > Yêu > Linh > Phàm, cùng bậc chọn gần nhất)' + (scr.length ? ' · màn hình đang thấy ' + scr.length + ' luồng' : '');
+  }
+  // ============ v2.0.7 (Bui lệnh 02:25 ngày 2026-11-29: "Tools phải quét màn hình
+  // để nhận biết luồng cá") ============
+  // Bằng chứng mã client (js/game.531628916167.js + js/pixel.a08a8e83251a.js):
+  // nhãn "Luồng <Bậc>" trên màn hình do pa() vẽ qua Pixel.text(ctx, x, y, ...) với
+  // y = tâm dấu + U[bậc] (pham -66, linh -30, yeu -40, giao -38 px game) + nhấp
+  // nhô sin ≤1px; nhãn chỉ vẽ khi người chơi ở trạng thái câu (o.trong && !o.san
+  // → kn(...,true) → veDau chế độ nhãn). Pixel.text không fillText thẳng lên
+  // canvas game: chữ vẽ vào canvas đệm (cache C(): strokeText viền + fillText)
+  // rồi drawImage blit lên canvas game (overlay flush setTransform(1,0,0,1,0,0)
+  // rồi drawImage tại (x*n-ox, y*n-oy), n = overlayScale = zoom×dpr; nhánh
+  // thường cũng drawImage canvas đệm, có thể qua canvas hợp nhất viền). Quét
+  // màn hình của tool: (1) vá fillText/strokeText — chữ đúng "Luồng <Bậc>" thì
+  // đánh dấu canvas đệm (WeakMap canvas → {bac, bacTen}); (2) vá drawImage —
+  // canvas đã đánh dấu vẽ lên canvas khác (hợp nhất viền) thì truyền dấu, vẽ
+  // lên canvas GAME thì ghi nhận luồng tại vị trí blit. Vị trí: tâm nhãn (px
+  // canvas) = (dx + w/2, dy + h/2); tâm dấu = tâm nhãn + |U[bậc]| px game đổi
+  // sang px canvas (× pxÔCanvas/32; pxÔCanvas = S.pxX × canvas.width/rect.width,
+  // S.pxX đã hiệu chuẩn bằng di chuyển thật); ô dấu = ô tâm canvas (camAnchor
+  // nếu có, không thì ô nhân vật — camera căn giữa nhân vật) + (tâm dấu − tâm
+  // canvas)/pxÔCanvas. Nhãn vẽ lại mỗi khung hình nên cùng một dấu được ghi
+  // nhận liên tục — gộp theo bậc+ô, giữ lần thấy mới nhất; dấu rời màn hình
+  // quá 20s thì coi như tan (dấu sống ~180s nhưng ngoài tầm nhìn không còn
+  // kiểm chứng được — quét DOM vẫn giữ dấu theo hướng làm dự phòng).
+  var VC_LABEL_U = { pham: 66, linh: 30, yeu: 40, giao: 38 }; // |U| trong mã client (px game nhãn trên tâm dấu)
+  var VC_LABEL_RE = /^Luồng (Phàm Ngư|Linh Ngư|Yêu Ngư|Giao Ngư)$/;
+  var VC_SCREEN_FRESH_MS = 20000; // dấu rời màn hình quá 20s → bỏ khỏi danh sách màn hình
+  var _vcLabelCanvases = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  var _vcGameCanvasCache = null;
+  function vcGameCanvasCached() {
+    if (_vcGameCanvasCache && _vcGameCanvasCache.isConnected) return _vcGameCanvasCache;
+    _vcGameCanvasCache = gameCanvas();
+    return _vcGameCanvasCache;
+  }
+  function vcLabelTagOf(text) {
+    var m = VC_LABEL_RE.exec(String(text == null ? '' : text).trim());
+    if (!m) return null;
+    return { bac: VC_BAC_TEN[m[1]] || 'pham', bacTen: m[1] };
+  }
+  // Đổi vị trí blit nhãn (px canvas) → ô dấu trên map (hàm thuần, kiểm offline được).
+  // blit: {dx, dy, w, h} hộp nhãn trên canvas game; cvW/cvH: kích thước canvas;
+  // pxTile: px canvas mỗi ô; centerTile: ô tại tâm canvas.
+  function vcScreenTileFromBlit(blit, cvW, cvH, pxTile, centerTile, bac) {
+    if (!blit || !(cvW > 0) || !(cvH > 0) || !(pxTile > 0) || !centerTile) return null;
+    var cx = blit.dx + blit.w / 2;
+    var cy = blit.dy + blit.h / 2 + (VC_LABEL_U[bac] || 30) * pxTile / 32; // nhãn trên tâm dấu |U| px game (32px = 1 ô)
+    return {
+      x: Math.max(0, Math.min(55, Math.round(centerTile.x + (cx - cvW / 2) / pxTile))),
+      y: Math.max(0, Math.min(35, Math.round(centerTile.y + (cy - cvH / 2) / pxTile)))
+    };
+  }
+  function vcScreenRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.vcScreenOn || !tag || !destCanvas) return;
+    var gc = vcGameCanvasCached();
+    if (!gc || destCanvas !== gc) return;
+    var r = gc.getBoundingClientRect();
+    if (!(r.width > 0)) return;
+    var pxTile = (S.pxX || 32) * (gc.width / r.width);
+    var center = camAnchor || readPos();
+    var tile = vcScreenTileFromBlit({ dx: dx, dy: dy, w: dw || img.width || 0, h: dh || img.height || 0 }, gc.width, gc.height, pxTile, center, tag.bac);
+    if (!tile) return;
+    var now = Date.now();
+    var list = S.vcScreenLuongList || (S.vcScreenLuongList = []);
+    for (var i = 0; i < list.length; i++) {
+      var l = list[i];
+      if (l.bac === tag.bac && Math.abs(l.tile.x - tile.x) <= 1 && Math.abs(l.tile.y - tile.y) <= 1) {
+        l.tile = tile; l.lastSeen = now; return; // cùng một dấu vẽ lại mỗi khung — cập nhật vị trí + lần thấy
+      }
+    }
+    list.push({ bac: tag.bac, bacTen: tag.bacTen, tile: tile, t0: now, lastSeen: now });
+    log('Quét màn hình: thấy luồng ' + tag.bacTen + ' tại ô (' + tile.x + ',' + tile.y + ') trên màn hình (nhãn "Luồng ' + tag.bacTen + '" — vị trí thật, không phải ước hướng)');
+    vcRenderLuongStatus();
+  }
+  function vcScreenLuongFresh() {
+    var now = Date.now();
+    S.vcScreenLuongList = (S.vcScreenLuongList || []).filter(function (l) { return now - l.lastSeen <= VC_SCREEN_FRESH_MS; });
+    return S.vcScreenLuongList;
+  }
+  function installVcScreenHook() {
+    if (S.vcScreenHookInstalled || !_vcLabelCanvases) return !!S.vcScreenHookInstalled;
+    try {
+      var Ctx = PAGE_WIN.CanvasRenderingContext2D;
+      if (!Ctx || !Ctx.prototype) return false;
+      var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage;
+      if (typeof origFillText !== 'function' || typeof origDrawImage !== 'function') return false;
+      function tagCanvas(ctx, text) {
+        try {
+          var tag = vcLabelTagOf(text);
+          if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
+        } catch (e) {}
+      }
+      Ctx.prototype.fillText = function (text) { tagCanvas(this, text); return origFillText.apply(this, arguments); };
+      if (typeof origStrokeText === 'function') Ctx.prototype.strokeText = function (text) { tagCanvas(this, text); return origStrokeText.apply(this, arguments); };
+      Ctx.prototype.drawImage = function (img) {
+        try {
+          if (img && img.tagName === 'CANVAS' && this.canvas) {
+            var tag = _vcLabelCanvases.get(img);
+            if (tag) {
+              if (this.canvas === vcGameCanvasCached()) {
+                var dw = img.width, dh = img.height;
+                if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
+                else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
+                vcScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+              } else {
+                _vcLabelCanvases.set(this.canvas, tag); // truyền dấu qua canvas hợp nhất (viền chữ)
+              }
+            }
+          }
+        } catch (e) {}
+        return origDrawImage.apply(this, arguments);
+      };
+      S.vcScreenHookInstalled = true;
+      return true;
+    } catch (e) { return false; }
   }
   // v1.29: theo dõi DOM liên tục — caption tự ẩn sau 2,8s (HUD.setCaption) nên poll
   // lúc quăng dễ hụt; MutationObserver ghi luồng NGAY khi thông báo hiện, kể cả
@@ -8621,6 +8764,11 @@ var ITEM_SLOT = {};
     return false;
   }
   function vcLuongWatchStart() {
+    // v2.0.7: bật quét màn hình (vá tầng vẽ canvas cài 1 lần, ghi nhận chỉ khi
+    // chế độ câu đang chạy) — thấy luồng kèm vị trí ô thật, cả bậc Linh/Phàm.
+    var scrOk = installVcScreenHook();
+    S.vcScreenOn = true;
+    log('Quét màn hình luồng cá: ' + (scrOk ? 'ĐÃ BẬT (vá tầng vẽ canvas — nhãn "Luồng <Bậc>" hiện trên màn hình là ghi nhận kèm vị trí ô thật)' : 'không vá được tầng vẽ canvas — chỉ quét caption/chat như cũ'));
     if (typeof MutationObserver === 'undefined') return;
     if (!vcLuongAttachObs()) log('Quét luồng cá: chưa thấy nguồn DOM (caption/chat) để theo dõi liên tục — nhịp quét 2s sẽ gắn lại khi DOM sẵn sàng');
     // v1.97: quét poll định kỳ 2s song song observer — caption chỉ sống 2,8s,
@@ -8634,6 +8782,7 @@ var ITEM_SLOT = {};
     }
   }
   function vcLuongWatchStop() {
+    S.vcScreenOn = false; // v2.0.7: ngừng ghi nhận quét màn hình (vá canvas giữ nguyên, không ghi nữa)
     if (S.vcLuongTimer) { clearInterval(S.vcLuongTimer); S.vcLuongTimer = null; }
     if (!S.vcLuongObs) return;
     S.vcLuongObs.forEach(function (mo) { try { mo.disconnect(); } catch (e) {} });
@@ -8900,8 +9049,8 @@ var ITEM_SLOT = {};
     var px = S.pxX || 32;
     // v1.29: chỉ đuổi theo luồng bậc cao Giao/Yêu; luồng Linh/Phàm (game không báo
     // qua caption/chat nên hiếm khi thấy) chỉ ghi nhận, vẫn quăng sâu nhất như thường.
-    if (luong && luong.fromPos && (luong.bac === 'yeu' || luong.bac === 'giao')) {
-      if (luong.dirIdx < 0) {
+    if (luong && (luong.fromPos || luong.tile) && (luong.bac === 'yeu' || luong.bac === 'giao')) {
+      if (luong.dirIdx < 0 && !luong.tile) {
         // "ngay gần đây": dấu <160px quanh chỗ đứng lúc báo — đứng yên ô bờ hiện tại,
         // thả đầu vùng Sâu (0.68 → phao ~188px) cho phao rơi sát dấu nhất trong vùng Sâu.
         var shore0 = curSpot || CONBANG.shore[0];
@@ -8925,7 +9074,7 @@ var ITEM_SLOT = {};
       return {
         shoreIdx: best.shoreIdx, shore: best.shore, luc: best.luc, holdMs: Math.round(best.luc * 800), distPx: best.distPx, luong: luong,
         bac: luong.bac, bacTen: luong.bacTen, errPx: best.errPx,
-        why: 'luồng ' + luong.bacTen + ' (bậc cao) ' + luong.dirText + ' (ước điểm luồng quanh ô ' + est.x + ',' + est.y + ' — server chỉ báo hướng, không báo tọa độ dấu) → ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') cách điểm ước ~' + Math.round(best.distPx) + 'px, thả vùng Sâu phao rơi lệch ước ~' + Math.round(best.errPx) + 'px (≤58px là trúng dấu)'
+        why: 'luồng ' + luong.bacTen + ' (bậc cao) ' + luong.dirText + (luong.src === 'screen' ? ' (quét màn hình — vị trí ô thật quanh ô ' + est.x + ',' + est.y + ')' : ' (ước điểm luồng quanh ô ' + est.x + ',' + est.y + ' — server chỉ báo hướng, không báo tọa độ dấu)') + ' → ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') cách điểm luồng ~' + Math.round(best.distPx) + 'px, thả vùng Sâu phao rơi lệch ~' + Math.round(best.errPx) + 'px (≤58px là trúng dấu)'
       };
     }
     return {
@@ -8944,8 +9093,8 @@ var ITEM_SLOT = {};
   //    chọn theo tỷ lệ cắn, mục tiêu thường theo vùng của mục tiêu + xoay khi không cắn).
   function vcPlanAutoZone(luong, curSpot) {
     var px = S.pxX || 32;
-    if (luong && luong.fromPos) {
-      if (luong.dirIdx < 0) {
+    if (luong && (luong.fromPos || luong.tile)) {
+      if (luong.dirIdx < 0 && !luong.tile) {
         var shore0 = curSpot || CONBANG.shore[0];
         var luc0 = vcLucForDist(110); // dấu <160px quanh chỗ đứng lúc báo — ước ~110px
         var zk0 = vcZoneKeyOfVungTen(vcVungOfLuc(luc0));
@@ -8969,8 +9118,8 @@ var ITEM_SLOT = {};
       var zk = vcZoneKeyOfVungTen(vcVungOfLuc(best.luc));
       return {
         shoreIdx: best.shoreIdx, shore: best.shore, luc: best.luc, holdMs: Math.round(best.luc * 800), distPx: best.distPx, luong: luong,
-        bac: null, bacTen: null, errPx: best.errPx, zoneKey: zk, zoneSrc: 'luồng ' + luong.bacTen + ' (thông báo server)',
-        why: 'Tự động theo luồng: luồng ' + luong.bacTen + ' ' + luong.dirText + ' (thông báo server, ước điểm luồng quanh ô ' + est.x + ',' + est.y + ') → ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') cách điểm ước ~' + Math.round(best.distPx) + 'px → chọn vùng ' + VC_ZONES[zk].ten + ' (' + VC_ZONES[zk].vungTen + '), thả lực ' + Math.round(best.luc * 100) + '% phao rơi lệch ước ~' + Math.round(best.errPx) + 'px (≤58px là trúng dấu)'
+        bac: null, bacTen: null, errPx: best.errPx, zoneKey: zk, zoneSrc: 'luồng ' + luong.bacTen + (luong.src === 'screen' ? ' (quét màn hình)' : ' (thông báo server)'),
+        why: 'Tự động theo luồng: luồng ' + luong.bacTen + ' ' + luong.dirText + (luong.src === 'screen' ? ' (quét màn hình — vị trí ô thật quanh ô ' + est.x + ',' + est.y + ')' : ' (thông báo server, ước điểm luồng quanh ô ' + est.x + ',' + est.y + ')') + ' → ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') cách điểm luồng ~' + Math.round(best.distPx) + 'px → chọn vùng ' + VC_ZONES[zk].ten + ' (' + VC_ZONES[zk].vungTen + '), thả lực ' + Math.round(best.luc * 100) + '% phao rơi lệch ~' + Math.round(best.errPx) + 'px (≤58px là trúng dấu)'
       };
     }
     return vcV3ZonePlan(curSpot);
@@ -8984,10 +9133,10 @@ var ITEM_SLOT = {};
     var luong = vcScanLuong();
     if (opts.conBang) return vcPlanForLuong(luong, curSpot);
     var zoneMode = vcZoneGet();
-    if (luong && luong.fromPos && (luong.bac === 'yeu' || luong.bac === 'giao')) {
+    if (luong && (luong.fromPos || luong.tile) && (luong.bac === 'yeu' || luong.bac === 'giao')) {
       var p = vcPlanForLuong(luong, curSpot);
       p.zoneKey = 'xa';
-      p.zoneSrc = 'luồng ' + luong.bacTen + ' bậc cao (thông báo server)';
+      p.zoneSrc = 'luồng ' + luong.bacTen + ' bậc cao' + (luong.src === 'screen' ? ' (quét màn hình)' : ' (thông báo server)');
       if (zoneMode !== 'xa') p.why += ' — luồng bậc cao thắng lựa chọn vùng ' + VC_ZONES[zoneMode].ten + ' trên bảng';
       return p;
     }
