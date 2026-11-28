@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.12
+// @version      2.0.13
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -98,7 +98,7 @@
         } catch (e) {}
       });
       document.body.appendChild(fab);
-      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.12)'); } catch (e) {}
+      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.13)'); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.12';
+    return '2.0.13';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -7321,11 +7321,12 @@ var ITEM_SLOT = {};
   // hồi tại chỗ giữ vị trí; xa + chỉ còn 1 lượt tại chỗ → để dành, hồi cửa; chết ≥3
   // lần + xa → hồi cửa (Khí Huyết 60% cao hơn 35% tại chỗ, đỡ chết tiếp).
   function hxRevivePlan(spotOk, spotLeft, distToPt, deaths) {
-    if (!spotOk) return { spot: false, why: 'hồi tại chỗ không dùng được (hết lượt tại chỗ) — hồi cửa' };
-    if (distToPt != null && distToPt <= 6 && spotLeft !== 0) return { spot: true, why: 'gục gần điểm đang làm (' + distToPt + ' ô) + còn lượt hồi tại chỗ' + (spotLeft != null ? ' (' + spotLeft + ' lần)' : '') + ' — hồi tại chỗ giữ vị trí' };
-    if (spotLeft != null && spotLeft <= 1 && distToPt != null && distToPt > 6) return { spot: false, why: 'gục xa điểm đang làm (' + distToPt + ' ô) + chỉ còn ' + spotLeft + ' lượt hồi tại chỗ — để dành lượt tại chỗ, hồi cửa' };
-    if ((deaths || 0) >= 3 && distToPt != null && distToPt > 6) return { spot: false, why: 'đã chết ' + deaths + ' lần trong lượt + gục xa điểm (' + distToPt + ' ô) — hồi cửa lấy Khí Huyết 60% đỡ chết tiếp' };
-    return { spot: true, why: 'hồi tại chỗ giữ vị trí trong Cấm Địa' + (distToPt != null ? ' (cách điểm đang làm ' + distToPt + ' ô)' : '') };
+    // v2.0.13 (Bui lệnh 04:12 + 04:13 ngày 2026-11-29: chết là hồi sinh tại
+    // chỗ luôn, áp dụng mọi nơi): còn lượt hồi tại chỗ thì hồi tại chỗ ngay
+    // — giữ vị trí trong Cấm Địa, quay lại điểm đang làm đánh/thu tiếp.
+    // Hết lượt tại chỗ (MAX_REVIVES=3/khu theo CONFIG.DOWNED) mới hồi cửa.
+    if (!spotOk || spotLeft === 0) return { spot: false, why: 'hết lượt hồi tại chỗ (tối đa 3 lần/khu) — hồi cửa' };
+    return { spot: true, why: 'hồi sinh tại chỗ ngay (lệnh Bui 04:12–04:13) — giữ vị trí trong Cấm Địa' + (distToPt != null ? ', cách điểm đang làm ' + distToPt + ' ô' : '') + (spotLeft != null ? ', còn ' + spotLeft + ' lượt tại chỗ' : '') + ((deaths || 0) > 0 ? ', lần chết ' + deaths + ' trong lượt' : '') };
   }
   // Mục 9 (né theo mốc % máu boss): boss Huyết Xích không có mốc tuyệt chiêu riêng
   // trong mã client (BossTactics.PROFILES chọn chiêu theo cooldown máy chủ) nên né
@@ -12361,6 +12362,21 @@ var ITEM_SLOT = {};
   function snapshotCtx(mode, map, tx, ty, auto, fly, run) {
     S.ctx = { mode: mode || S.mode, map: map || readMapId(), tx: tx, ty: ty, auto: !!auto, fly: !!fly, run: !!run, at: Date.now() };
   }
+  // Quyết định hồi sinh tại chỗ hay về làng/cửa (v2.0.13, Bui lệnh 04:12 +
+  // 04:13 ngày 2026-11-29: chết là hồi sinh tại chỗ luôn, áp dụng mọi chế
+  // độ). Bằng chứng mã client (CONFIG.DOWNED + DownedUI + SceneWorld):
+  // #downed-spot hồi tại chỗ Khí Huyết 35%, tối đa MAX_REVIVES=3 lần/khu,
+  // bất tử REVIVE_INVULN 3s; nút chỉ bị disabled khi hết lượt ("Hết
+  // lượt"). Phí tại chỗ phía server không hiện trong client — handleDeath
+  // ghi Linh Thạch trước/sau để thấy phí thật. Hết lượt tại chỗ mới dùng
+  // #downed-home (về làng/cửa/giếng tùy map, Khí Huyết 60%, miễn phí).
+  // spotOk = nút #downed-spot dùng được; spotLeft = số lượt còn đọc từ
+  // #downed-spot-note (null = không đọc được số, 0 = hết lượt).
+  function reviveSpotPlan(spotOk, spotLeft) {
+    if (!spotOk) return { spot: false, why: 'nút hồi tại chỗ không dùng được (hết lượt tại chỗ) — hồi về làng/cửa' };
+    if (spotLeft === 0) return { spot: false, why: 'hết lượt hồi tại chỗ (tối đa 3 lần/khu) — hồi về làng/cửa' };
+    return { spot: true, why: 'hồi sinh tại chỗ ngay (lệnh Bui 04:12–04:13) — giữ vị trí, tiếp tục việc đang làm' + (spotLeft != null ? ' (còn ' + spotLeft + ' lượt tại chỗ)' : '') };
+  }
   // Hồi sinh + quay lại đúng map/điểm đang làm (S.ctx). Trả true nếu đã sống lại.
   function handleDeath(runId) {
     return (async function () {
@@ -12369,6 +12385,7 @@ var ITEM_SLOT = {};
       try {
         releaseAllInputs();
         var ctx = S.ctx || {};
+        var stonesBeforeRev = readStones(); // v2.0.13: đo phí hồi tại chỗ (phía server không hiện trong client)
         log('Phát hiện nhân vật đã gục (Khí Huyết 0 / màn hình Trọng Thương) — xử lý hồi sinh' + (ctx.map ? ', sẽ quay lại ' + (MAPS[ctx.map] ? MAPS[ctx.map].name : ctx.map) + (ctx.tx != null ? ' (' + ctx.tx + ',' + ctx.ty + ')' : '') : ''));
         setStatus('Đã gục — đang hồi sinh…');
         if (vnGucVisible()) {
@@ -12383,13 +12400,24 @@ var ITEM_SLOT = {};
         var shown = await waitFor(function () { return downedPanelVisible() ? true : null; }, 6000, 'bảng hồi sinh');
         if (!alive(runId)) return false;
         if (shown) {
-          var home = $('#downed-home');
+          // v2.0.13 (Bui lệnh 04:12 + 04:13): hồi sinh tại chỗ ngay ở mọi
+          // chế độ — giữ vị trí, sống lại là tiếp tục việc đang làm; hết
+          // lượt tại chỗ mới bấm nút về làng/cửa.
+          var spotB = $('#downed-spot'), home = $('#downed-home');
           var spotNote = (($('#downed-spot-note') || {}).textContent || '').trim();
-          if (home) {
-            log('Bấm "Về làng / Miễn phí" (#downed-home) — hồi sinh tại chỗ còn: ' + (spotNote || 'không rõ') + ' (phí server không rõ nên không dùng)');
+          var spotLeftR = null;
+          var spotMR = spotNote.match(/còn\s*(\d+)\s*lần/);
+          if (spotMR) spotLeftR = +spotMR[1];
+          else if (/Hết lượt/.test(spotNote)) spotLeftR = 0;
+          var revPlan = reviveSpotPlan(!!(spotB && !spotB.disabled), spotLeftR);
+          if (revPlan.spot && spotB) {
+            log('Hồi sinh tại chỗ (#downed-spot — Khí Huyết 35%, tối đa 3 lần/khu' + (spotNote ? ', ghi chú game: "' + spotNote + '"' : '') + ') — ' + revPlan.why);
+            pressDom(spotB);
+          } else if (home) {
+            log('Bấm nút về làng/cửa (#downed-home) — ' + revPlan.why + (spotNote ? ' (ghi chú game: "' + spotNote + '")' : ''));
             pressDom(home);
           } else {
-            log('Không thấy nút Về làng (#downed-home) — chờ game tự đưa về làng (tối đa 60s)');
+            log('Không thấy nút hồi sinh (#downed-spot/#downed-home) — chờ game tự đưa về làng (tối đa 60s)');
           }
         } else {
           log('Không thấy bảng hồi sinh sau 6s — chờ Khí Huyết hồi lại (game tự về làng sau 60s)');
@@ -12407,7 +12435,9 @@ var ITEM_SLOT = {};
         if (raRev != null) { S.autoBelief = raRev; if (!raRev) S.autoByTool = false; }
         else { S.autoBelief = false; S.autoByTool = false; }
         var hpNow = readHpPct();
-        log('Đã hồi sinh ở ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' (Khí Huyết ' + (hpNow != null ? Math.round(hpNow * 100) + '%' : '?') + ')');
+        var stonesAfterRev = readStones();
+        var feeNoteRev = (stonesBeforeRev != null && stonesAfterRev != null && stonesAfterRev < stonesBeforeRev) ? ' — Linh Thạch giảm ' + (stonesBeforeRev - stonesAfterRev) + ' (phí hồi sinh phía server)' : '';
+        log('Đã hồi sinh ở ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' (Khí Huyết ' + (hpNow != null ? Math.round(hpNow * 100) + '%' : '?') + ')' + feeNoteRev);
         // Quay lại map + điểm đang làm trước khi chết
         if (ctx.map) {
           try {
@@ -17995,6 +18025,8 @@ function runSchedule(runId) {
           // v1.77 (Bui lệnh 22:36): bỏ điểm dừng cứng HP<35% — máu ≤20% đầu vòng thì
           // lùi + toạ hồi trên 75% rồi mới tới điểm kế; hồi không được mới dừng lượt.
           if (hp0 != null && hp0 <= 0.20) {
+            var posYl0 = readPos();
+            snapshotCtx('yenlang', 'yen_lang_son', posYl0 ? posYl0.x : 20, posYl0 ? posYl0.y : 61, true, true, true); // v2.0.13: gục lúc lùi hồi thì hồi tại chỗ, quay lại đúng chỗ trong bí cảnh
             var rec0 = await ylRetreatRecover(runId, 'đầu vòng lộ trình');
             if (rec0 === 'map') return 'map';
             if (rec0 === 'downed') {
@@ -18024,6 +18056,7 @@ function runSchedule(runId) {
               log('Yên Lãng Sơn: linh thảo đã hái được nhưng chỉ còn ' + hud.gioSec + 's — bỏ qua hái để kịp Tộc Trưởng');
             } else {
               for (var ti2 = 0; ti2 < YL_THAO.length; ti2++) {
+                snapshotCtx('yenlang', 'yen_lang_son', YL_THAO[ti2].tx, YL_THAO[ti2].ty, true, true, true); // v2.0.13: gục lúc hái thì hồi tại chỗ, quay lại bụi đang hái
                 var hr = await ylHarvestThao(runId, YL_THAO[ti2]);
                 if (!alive(runId)) return 'map';
                 if (hr === 'map') return 'map';
@@ -18064,6 +18097,7 @@ function runSchedule(runId) {
           if (pt.bia && hud.biaLeft === 0) { doneIds[pt.id] = true; continue; }
           if (pt.tuanve && hud.ve === 0) { doneIds[pt.id] = true; continue; }
           var budget = pt.boss ? 150000 : pt.bia ? 90000 : 45000;
+          snapshotCtx('yenlang', 'yen_lang_son', pt.tx, pt.ty, true, true, true); // v2.0.13: gục tại điểm thì hồi sinh tại chỗ, quay lại đúng điểm đánh tiếp
           var fr = await ylFightAtPoint(runId, pt, budget, { trucCo: trucCo });
           if (!alive(runId)) return 'map';
           if (fr === 'hp') { log('Yên Lãng Sơn: Khí Huyết thấp khi đánh điểm ' + pt.name + ' — dừng lượt'); return 'hp'; }
@@ -22108,6 +22142,7 @@ function runSchedule(runId) {
     hxBossFirstPlan: hxBossFirstPlan,
     hxParseRunsNote: hxParseRunsNote,
     hxRevivePlan: hxRevivePlan,
+    reviveSpotPlan: reviveSpotPlan,
     hxBossMilestone: hxBossMilestone,
     kiteDecide: kiteDecide,
     tmcNextSession: tmcNextSession,
