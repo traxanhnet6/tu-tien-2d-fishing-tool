@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.10
+// @version      2.0.11
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -98,7 +98,7 @@
         } catch (e) {}
       });
       document.body.appendChild(fab);
-      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.10)'); } catch (e) {}
+      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.11)'); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.10';
+    return '2.0.11';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -854,7 +854,7 @@ var ITEM_SLOT = {};
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
     vcScreenLuongList: [], vcScreenOn: false, vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
-    hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
+    hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, hxThuBar: null, hxLastHarvestedId: null, // v2.0.11: thanh tiến độ kênh thu hoạch (canvas) + điểm thật vừa thu (ghi đúng điểm) // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
     // v1.37: bỏ trạng thái thả lực thích ứng v1.31 (vcLucOffset/vcLucReleaseH/vcLucPref/
     // vcLucMethodStats) — thả lực nay theo cách v3.1: giữ cố định đích×800ms rồi thả.
     mapBrightAuto: false, // Map sáng do tool tự bật ở map tối (v1.27) — tắt tay thì không tự tắt nữa
@@ -5790,89 +5790,85 @@ var ITEM_SLOT = {};
         if (!tn) return true; // không đọc được tên mục tiêu — chấp nhận nút đang hiện
         return tn === pt.name || tn.indexOf(pt.name) === 0;
       }
+      // v2.0.11 (khắc phục triệt để, Bui lệnh 03:50 ngày 2026-11-29): đứng ĐÚNG
+      // ô điểm (dung sai 0), bỏ cách cũ chấp nhận "trong 1 ô" + thử 9 ô quanh
+      // điểm. Cơ chế thật trong mã client (Targeting.refresh + propReach):
+      // nút Tương Tác nhắm prop GẦN NHẤT theo px trong tầm (r||40)+24 = 64px,
+      // đo tới tâm ô prop. Hai hàng Trúc Cơ Thảo map 3 cách nhau đúng 64px —
+      // đứng lệch 1 ô giữa 2 hàng là bấm trúng điểm hàng kia; túi tăng nên
+      // tool ghi điểm này đã thu, điểm thật không bao giờ được thu nữa (đây là
+      // nguyên nhân gốc "hai hàng map 3 không thu hết" qua 5 lần sửa). Đứng
+      // đúng ô điểm thì điểm này gần nhất chắc chắn (≤ ~22px so với ≥ 42px
+      // của điểm khác). Trả {kind:'ok'|'gone'|'nointeract'|'downed', tile}.
       var p0 = readPos();
-      if (p0 && Math.max(Math.abs(p0.x - pt.tx), Math.abs(p0.y - pt.ty)) <= 1 && btnTargetsPt()) {
-        log('Đang đứng kề điểm ' + pt.id + ' (' + p0.x + ',' + p0.y + ') — nút Tương Tác đã hiện đúng điểm, thu luôn không đi vòng');
-        return 'ok';
+      if (p0 && p0.x === pt.tx && p0.y === pt.ty && btnTargetsPt()) {
+        log('Đang đứng đúng ô điểm ' + pt.id + ' (' + p0.x + ',' + p0.y + ') — nút Tương Tác đã hiện đúng điểm, thu luôn không đi vòng');
+        return { kind: 'ok', tile: { x: pt.tx, y: pt.ty } };
       }
       var mapId = readMapId();
       var gw = mapId ? gridFor(mapId, false) : null;
       var gf = mapId ? gridFor(mapId, true) : null;
-      var p = readPos();
-      var cands = [];
-      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
-        var x = pt.tx + dx, y = pt.ty + dy;
-        if (gw && gridBlocked(gw, x, y)) continue;
-        if (gf && gridBlocked(gf, x, y)) continue;
-        var d = p ? Math.max(Math.abs(x - p.x), Math.abs(y - p.y)) : 0;
-        var manh = Math.abs(dx) + Math.abs(dy); // 0 = ô điểm, 1 = ô thẳng, 2 = ô chéo
-        cands.push({ x: x, y: y, d: d, manh: manh, onProp: dx === 0 && dy === 0 });
+      function tileFree(x, y) {
+        if (gw && gridBlocked(gw, x, y)) return false;
+        if (gf && gridBlocked(gf, x, y)) return false;
+        return true;
       }
-      cands.sort(function (a, b) { return (a.manh - b.manh) || (a.d - b.d); });
-      if (!cands.length) cands = [{ x: pt.tx, y: pt.ty, d: 0, manh: 0, onProp: true }];
-      cands = cands.slice(0, 9);
-      var stoodOnPoint = false;
-      // v1.89 bổ sung (Bui báo chi tiết 13:28 ngày 2026-11-28: "không thu hoạch ở
-      // các điểm có linh thảo"): KHÔNG kết luận 'gone' (điểm đã thu, bỏ qua cả
-      // lượt) chỉ sau 1 lần đứng đúng ô 2s không thấy nút — nút Tương Tác có thể
-      // hiện chậm hơn 2s, hoặc Auto kéo nhân vật khỏi ô thoáng qua. Nay: poll
-      // nút 3s/ô; đứng đúng ô điểm không nút thì ghi nhớ, thử hết ô kề, rồi quay
-      // lại đứng đúng ô điểm lần 2 — cả 2 lần không có nút nào mới kết luận
-      // 'gone'. Nút đang nhắm điểm KHÁC (wrongTarget) thì trả 'nointeract' để
-      // thử lại sau (điểm kia thu xong nút sẽ nhắm điểm này), không kết luận
-      // điểm này đã thu oan như trước.
-      var stoodOnPointNoBtn = false, wrongTargetEver = false;
-      for (var i = 0; i < cands.length; i++) {
+      // Ô kề thẳng chỉ dùng khi đứng ô điểm mà nút nhắm tên KHÁC (map 2: điểm
+      // loại khác kề 1 ô — vd ore_1 (6,3) kề fruit_1 (6,2), px trong ô lệch
+      // về phía điểm kia làm điểm kia gần nhất) — nhích sang ô phía đối diện
+      // để điểm này gần nhất trở lại; ghi đúng điểm đã thu theo ô đứng
+      // (hxNearestHarvestPoint ở hxHarvestPoint) nên không ghi nhầm điểm.
+      var stands = [{ x: pt.tx, y: pt.ty, onProp: true }];
+      [[0, 1], [0, -1], [1, 0], [-1, 0]].forEach(function (d) {
+        var x = pt.tx + d[0], y = pt.ty + d[1];
+        if (tileFree(x, y)) stands.push({ x: x, y: y, onProp: false });
+      });
+      var stoodOnPointNoBtn = false, wrongNameEver = false;
+      for (var si = 0; si < stands.length; si++) {
         if (!alive(runId)) throw new Error('đã dừng');
-        if (isDowned()) return 'downed';
-        var c = cands[i];
+        if (isDowned()) return { kind: 'downed', tile: null };
+        var st = stands[si];
+        if (si > 0 && !wrongNameEver && !stoodOnPointNoBtn) break; // ô điểm ổn thì không cần ô kề
         var cur = readPos();
-        var onTile = cur && cur.x === c.x && cur.y === c.y;
-        if (!onTile) {
-          try { await goToPath(runId, c.x, c.y, c.onProp ? 0 : 1, 25000, 'ô đứng thu hoạch ' + pt.id); }
-          catch (e) { if (!alive(runId)) throw e; log('Chưa tới được ô (' + c.x + ',' + c.y + ') cạnh điểm ' + pt.id + ': ' + e.message); continue; }
+        if (!cur || cur.x !== st.x || cur.y !== st.y) {
+          try { await goToPath(runId, st.x, st.y, 0, 25000, 'ô đứng thu hoạch ' + pt.id); }
+          catch (e) { if (!alive(runId)) throw e; log('Chưa tới được ô (' + st.x + ',' + st.y + ') của điểm ' + pt.id + ': ' + e.message); if (st.onProp) return { kind: 'nointeract', tile: null }; continue; }
           cur = readPos();
-          onTile = cur && cur.x === c.x && cur.y === c.y;
         }
-        if (c.onProp && onTile) stoodOnPoint = true;
-        releaseAllInputs(); // v1.84: nhả hết phím lái — đứng yên hẳn, không trượt qua điểm
-        var d0 = Date.now(), wrongTarget = '';
-        while (alive(runId) && Date.now() - d0 < 3000) {
-          if (isDowned()) return 'downed';
-          if (btnTargetsPt()) { log('Đứng đúng ô (' + c.x + ',' + c.y + ') cạnh điểm ' + pt.id + ' — nút Tương Tác đã hiện đúng điểm'); return 'ok'; }
+        var onTile = cur && cur.x === st.x && cur.y === st.y;
+        releaseAllInputs(); // nhả hết phím lái — đứng yên hẳn, không trượt qua điểm
+        var d0 = Date.now(), wrongTarget = '', pollMs = st.onProp ? 3000 : 2000;
+        while (alive(runId) && Date.now() - d0 < pollMs) {
+          if (isDowned()) return { kind: 'downed', tile: null };
+          if (btnTargetsPt()) { log('Đứng đúng ô (' + st.x + ',' + st.y + ') — nút Tương Tác đã hiện đúng điểm ' + pt.id); return { kind: 'ok', tile: { x: st.x, y: st.y } }; }
           if (interactLabel() === 'Tương Tác') wrongTarget = interactTargetName() || '(không đọc được tên)';
           await sleep(250);
         }
-        if (wrongTarget) { wrongTargetEver = true; log('Đứng ô (' + c.x + ',' + c.y + ') nút Tương Tác đang nhắm "' + wrongTarget + '" — không phải điểm ' + pt.id + ' (' + pt.name + '), thử ô kề khác'); }
-        else log('Đứng ô (' + c.x + ',' + c.y + ') chưa thấy nút Tương Tác cho điểm ' + pt.id + ' — thử ô kề khác');
-        // v1.89: đứng đúng ô điểm mà không có nút lần 1 — chưa kết luận 'gone',
-        // ghi nhớ để kiểm chứng lần 2 ở cuối (nút có thể hiện chậm/Auto kéo đi).
-        if (c.onProp && onTile && !wrongTarget) stoodOnPointNoBtn = true;
+        if (wrongTarget) { wrongNameEver = true; log('Đứng ô (' + st.x + ',' + st.y + ') nút Tương Tác đang nhắm "' + wrongTarget + '" — không phải điểm ' + pt.id + ' (' + pt.name + '), thử ô thẳng khác'); }
+        else log('Đứng ô (' + st.x + ',' + st.y + ') chưa thấy nút Tương Tác cho điểm ' + pt.id + ' — thử ô khác');
+        if (st.onProp && onTile && !wrongTarget) stoodOnPointNoBtn = true;
       }
-      if (stoodOnPointNoBtn && !wrongTargetEver) {
-        // Kiểm chứng lần 2: quay lại đứng đúng ô điểm, poll nút 3s nữa
+      if (stoodOnPointNoBtn && !wrongNameEver) {
+        // Kiểm chứng lần 2: quay lại đứng đúng ô điểm, poll nút 3s nữa — cả 2
+        // lần không có nút nào mới kết luận điểm đã được thu (prop đã ẩn).
         log('Điểm ' + pt.id + ': đứng đúng ô điểm lần 1 không thấy nút — kiểm chứng lần 2 trước khi kết luận điểm đã được thu');
         var cur2 = readPos();
         if (!cur2 || cur2.x !== pt.tx || cur2.y !== pt.ty) {
           try { await goToPath(runId, pt.tx, pt.ty, 0, 25000, 'ô điểm thu hoạch ' + pt.id + ' (kiểm chứng lần 2)'); }
-          catch (e) { if (!alive(runId)) throw e; log('Chưa quay lại được ô điểm ' + pt.id + ' để kiểm chứng lần 2: ' + e.message + ' — chưa kết luận điểm đã thu, thử lại sau'); return 'nointeract'; }
+          catch (e) { if (!alive(runId)) throw e; log('Chưa quay lại được ô điểm ' + pt.id + ' để kiểm chứng lần 2: ' + e.message + ' — chưa kết luận điểm đã thu, thử lại sau'); return { kind: 'nointeract', tile: null }; }
         }
         releaseAllInputs();
         var d2 = Date.now();
         while (alive(runId) && Date.now() - d2 < 3000) {
-          if (isDowned()) return 'downed';
-          if (btnTargetsPt()) { log('Kiểm chứng lần 2: nút Tương Tác đã hiện đúng điểm ' + pt.id + ' — thu luôn'); return 'ok'; }
-          if (interactLabel() === 'Tương Tác') { log('Kiểm chứng lần 2: nút đang nhắm "' + (interactTargetName() || '?') + '" — không phải điểm ' + pt.id + ', thử lại sau'); return 'nointeract'; }
+          if (isDowned()) return { kind: 'downed', tile: null };
+          if (btnTargetsPt()) { log('Kiểm chứng lần 2: nút Tương Tác đã hiện đúng điểm ' + pt.id + ' — thu luôn'); return { kind: 'ok', tile: { x: pt.tx, y: pt.ty } }; }
+          if (interactLabel() === 'Tương Tác') { log('Kiểm chứng lần 2: nút đang nhắm "' + (interactTargetName() || '?') + '" — không phải điểm ' + pt.id + ', thử lại sau'); return { kind: 'nointeract', tile: null }; }
           await sleep(250);
         }
         log('Điểm ' + pt.id + ': đã đứng đúng ô điểm (' + pt.tx + ',' + pt.ty + ') 2 lần, mỗi lần chờ 3s vẫn không có nút Tương Tác — điểm đã được thu trước (prop đã biến mất khỏi map)');
-        return 'gone';
+        return { kind: 'gone', tile: { x: pt.tx, y: pt.ty } };
       }
-      if (stoodOnPoint && wrongTargetEver) {
-        log('Điểm ' + pt.id + ': đã đứng đúng ô điểm nhưng nút Tương Tác đang nhắm điểm khác — chưa kết luận điểm đã thu, thử lại sau khi điểm kia thu xong');
-        return 'nointeract';
-      }
-      return 'nointeract';
+      return { kind: 'nointeract', tile: null };
     })();
   }
   // Các ô trên vòng quanh điểm boss (Chebyshev bán kính r, chỉ ô bay được, sắp theo
@@ -6521,21 +6517,27 @@ var ITEM_SLOT = {};
   function hxHarvestPoint(runId, pt) {
     return (async function () {
       var stand = await hxStandForHarvest(runId, pt);
-      if (stand === 'downed') return 'downed';
-      // v1.85: 'gone' = đã đứng đúng ô điểm mà prop không còn (điểm đã được thu
+      if (stand.kind === 'downed') return 'downed';
+      // 'gone' = đã đứng đúng ô điểm 2 lần mà prop không còn (điểm đã được thu
       // trước — mình hoặc đồng đội) → nơi gọi đánh dấu xong, không thử lại.
-      if (stand === 'gone') return 'gone';
-      if (stand !== 'ok') { log('Thu hoạch ' + pt.id + ': không thấy nút Tương Tác ở ô nào quanh điểm — bỏ điểm này'); return 'tried'; }
+      if (stand.kind === 'gone') return 'gone';
+      if (stand.kind !== 'ok') { log('Thu hoạch ' + pt.id + ': không đứng được ô nào mà nút Tương Tác nhắm đúng điểm — bỏ điểm này lượt này'); return 'tried'; }
       var itemId = hxItemOf(pt);
       var bagBefore = itemId ? countItem(itemId) : null;
-      // v2.0.8 (Bui chốt 02:37 ngày 2026-11-29: thu hoạch cần ĐỨNG YÊN 3 giây
-      // không di chuyển, di chuyển >12px là đứt kênh; Phi Hành+Chạy bật vẫn thu
-      // được): chờ nhân vật đứng yên ổn định (cùng ô 3 nhịp đọc liên tiếp
-      // ~750ms, trần 2s) rồi mới bấm — bấm lúc còn đang trượt tới điểm (bay tới
-      // + dung sai 1 ô) là kênh khởi rồi đứt ngay, điểm bị bỏ oan (lỗi map 1
-      // Bui báo 02:36). Trong lúc chờ kênh không gửi lệnh di chuyển nào.
+      var standTile = stand.tile || { x: pt.tx, y: pt.ty };
+      // v2.0.11: điểm THẬT sẽ được thu = điểm cùng tên gần ô đứng nhất (game
+      // chọn prop gần nhất theo px — Targeting.refresh trong mã client). Ghi
+      // điểm đó vào S.hxLastHarvestedId để nơi gọi đánh dấu đúng điểm đã thu;
+      // các bản trước ghi điểm đang nhắm nên bấm trúng điểm kề là điểm đang
+      // nhắm sót vĩnh viễn (nguyên nhân gốc map 3 hai hàng cách nhau 64px).
+      var mapPts = (HUYET.harvest[readMapId()] || []).filter(function (q) { return q.name === pt.name; });
+      var attrPt = hxNearestHarvestPoint(mapPts, standTile) || pt;
+      // Thu hoạch cần ĐỨNG YÊN 3 giây không di chuyển (Bui chốt 02:37 ngày
+      // 2026-11-29; mã client: lệch >12px khỏi chỗ bắt đầu kênh là kênh đứt);
+      // Phi Hành + Chạy bật vẫn thu được. Chờ đứng yên ổn định (cùng ô 3 nhịp
+      // đọc liên tiếp ~750ms, trần 2s) rồi mới bấm.
       async function settleStand() {
-        releaseAllInputs(); // v1.84: nhả hết phím lái — thu hoạch bắt đứng yên, phím còn giữ là đứt thu
+        releaseAllInputs(); // nhả hết phím lái — thu hoạch bắt đứng yên, phím còn giữ là đứt thu
         var sp0 = readPos(), sn = 0, st0 = Date.now();
         while (alive(runId) && Date.now() - st0 < 2000) {
           if (isDowned()) return false;
@@ -6546,184 +6548,99 @@ var ITEM_SLOT = {};
         }
         return true;
       }
-      if (!(await settleStand())) return 'downed';
-      // v1.85: chỉ bấm khi nút nhắm đúng prop của điểm này (aria-label, khớp tiền tố)
-      var pressed = await pressInteractBtn(runId, 2000, pt.name, pt.name);
-      if (!pressed) { log('Thu hoạch ' + pt.id + ': không thấy nút Tương Tác — bỏ điểm này'); return 'tried'; }
-      // v1.68 (Bui báo 20:06 ngày 2026-11-27: map 1 chỉ 5/6 Mộc, map 2 đánh hết không
-      // sang thu hoạch): POLL caption tới 3s sau khi bấm thay vì đọc đúng 1 lần sau 1,2s.
-      // Caption cấm chế/thu hoạch có thể hiện chậm (chờ máy chủ) hoặc bị caption khác đè
-      // thoáng qua — đọc hụt là kết luận 'tried' oan. Tín hiệu chắc chắn theo mã client:
-      // còn cấm chế → caption "Cấm chế còn phong — quét sạch N yêu thú…" (N = số quái
-      // còn sống chính xác, HuyetSacUI._() đếm SceneWorld.enemies chưa dead); hết cấm
-      // chế → game chạy thu hoạch thật, caption "Đang thu hoạch — đứng yên N giây."
-      // v1.84 (Bui báo 07:03 ngày 2026-11-28: giết hết quái mà không tự đến điểm thu
-      // hoạch): caption hiện đúng 2800ms rồi ẩn (HUD.setCaption trong mã client) và
-      // caption khác (nhặt đồ/giao chiến) đè lên là poll hụt → 'tried' oan → vòng quét
-      // thừa. Nay poll caption SONG SONG kiểm túi đồ: vật phẩm tăng trong lúc poll =
-      // thu được thật (máy chủ đã gửi save act huyet_harvest) → 'done' ngay, không
-      // phụ thuộc caption; caption "Thu hoạch được…" cũng tính 'done'.
-      var cap = '', capKind = '';
-      // v1.91 (Bui báo 20:12 ngày 2026-11-28: đánh xong quái xong boss mà chưa
-      // biết thu hoạch + đi 1 mình thu hoạch không đủ): bằng chứng mã client
-      // HuyetSacUI.interact — cú bấm Tương Tác ĐẦU TIÊN chỉ gửi yêu cầu
-      // huyet_harvest lên máy chủ, KHÔNG hiện caption "Đang thu hoạch"; caption
-      // đó chỉ hiện khi tương tác LẠI lúc kênh thu đang chạy (f.propId khớp).
-      // Poll 3s sau cú bấm đầu vì thế thường không thấy gì (kênh thu đứng yên
-      // 3 giây, túi đồ tăng sau khi kênh xong) → 'tried' oan → probe cấm chế
-      // không kết luận → tool quét thêm vòng quái thay vì thu hoạch, và điểm
-      // bị bỏ sót (đi tổ đội còn có đồng đội thu hộ nên ít lộ, đi 1 mình lộ rõ).
-      // Nay: poll lần 1 chưa kết luận thì BẤM TƯƠNG TÁC LẦN 2 ngay tại điểm —
-      // lần 2 cho tín hiệu chắc chắn: còn cấm chế → caption số yêu thú; kênh
-      // thu đang chạy → caption "Đang thu hoạch — đứng yên…"; điểm đã thu →
-      // thoại "đã được đội thu hoạch".
-      for (var pressTry = 1; pressTry <= 3 && !capKind; pressTry++) {
-        if (pressTry > 1) {
-          log('Thu hoạch ' + pt.id + ': bấm lần ' + (pressTry - 1) + ' chưa thu được (kênh thu có thể đang chạy ngầm / bị đứt) — đứng yên ổn định rồi bấm Tương Tác lần ' + pressTry + ' để game báo rõ trạng thái');
-          if (!(await settleStand())) return 'downed';
-          var pressed2 = await pressInteractBtn(runId, 2000, pt.name, pt.name);
-          if (!pressed2) { log('Thu hoạch ' + pt.id + ': bấm lần ' + pressTry + ' không thấy nút Tương Tác — kiểm túi đồ lần cuối rồi kết luận'); break; }
-        }
-        var capT0b = Date.now();
-        // v2.0.8: poll 5s (kênh thu 3s + độ trễ lưu túi) thay 3s cũ — poll đúng
-        // 3s đua với kênh 3s nên túi tăng ở rìa dễ hụt. Trong lúc poll không gửi
-        // lệnh di chuyển nào; caption bị đứt hoặc nhân vật trôi >2 ô khỏi điểm
-        // (Auto kéo đi đánh quái) = kênh đứt → bấm lại ngay sau khi đứng yên.
-        while (alive(runId) && Date.now() - capT0b < 5000) {
-          if (isDowned()) return 'downed';
-          if (dialogOpen()) { capKind = 'dialog'; break; }
+      for (var pressTry = 1; pressTry <= 4; pressTry++) {
+        if (isDowned()) return 'downed';
+        // Thoại đang mở thì cú bấm Tương Tác chỉ đóng thoại (Dn trong mã
+        // client: dialogOpen → closeDialog) — đóng trước để cú bấm vào kênh thu.
+        if (dialogOpen()) { closeDialogIfOpen(); await sleep(400); }
+        if (!(await settleStand())) return 'downed';
+        // v2.0.11: TẮT Auto trong lúc kênh thu chạy, bật lại ngay khi kênh
+        // xong/đứt. Cơ chế thật: Auto (hàm an trong mã client) tự tìm quái gần
+        // nhất TOÀN MAP (doanDanhDuoc không giới hạn tầm) rồi chạy tới đánh —
+        // nhân vật lệch >12px là kênh đứt. Còn 1 quái sống trên map (map 3
+        // không có cấm chế) là mọi kênh đều đứt dù bấm lại bao nhiêu lần.
+        // Phi Hành + Chạy giữ nguyên theo chốt của Bui 02:37.
+        await hxAutoHoldOff(runId);
+        var pressed = await pressInteractBtn(runId, 2000, pt.name, pt.name);
+        if (!pressed) { await hxAutoHoldOn(runId); log('Thu hoạch ' + pt.id + ': không thấy nút Tương Tác — bỏ điểm này'); return 'tried'; }
+        var pressPos = readPos() || standTile;
+        attrPt = hxNearestHarvestPoint(mapPts, pressPos) || pt;
+        // Chờ kênh: thanh tiến độ trên canvas là tín hiệu chính (kênh chạy =
+        // thanh hiện; thanh mất + túi tăng = xong; thanh mất sớm + túi không
+        // tăng = đứt → bấm lại ngay). Dự phòng khi không vá được canvas
+        // (Stay/Safari thế giới cách ly): caption "Đang thu hoạch" + túi đồ.
+        // Caption cấm chế chỉ tính sau 400ms (tránh caption cũ còn treo).
+        var t0 = Date.now(), barSeen = false, barFirst = 0, barLast = 0, captionHarvest = false, cap = '', outcome = null;
+        S.hxThuBar = null;
+        while (alive(runId)) {
+          var now = Date.now();
+          var bar = hxThuBarFresh();
+          if (bar) { if (!barSeen) { barSeen = true; barFirst = bar.firstSeen || now; } barLast = bar.lastSeen; }
           cap = readCaption();
-          if (/quét sạch\s*\d+\s*yêu thú/.test(cap) || cap.indexOf('Cấm chế còn phong') >= 0) { capKind = 'sealed'; break; }
-          if (cap.indexOf('Thu hoạch được') >= 0) { capKind = 'got'; break; }
-          if (cap.indexOf('Đang thu hoạch') >= 0 || /đứng yên\s*\d+\s*giây/.test(cap) || cap.indexOf('đứng yên cho tới khi đầy thanh') >= 0) { capKind = 'harvest'; break; }
-          if (cap.indexOf('bị gián đoạn') >= 0 || cap.indexOf('bị đứt') >= 0 || cap.indexOf('Di chuyển nên') >= 0) { capKind = 'broken'; break; }
-          var posPoll = readPos();
-          if (posPoll && Math.max(Math.abs(posPoll.x - pt.tx), Math.abs(posPoll.y - pt.ty)) > 2) { capKind = 'broken'; break; }
-          if (itemId && bagBefore != null) {
-            var bagNow2 = countItem(itemId);
-            if (bagNow2 != null && bagNow2 > bagBefore) { capKind = 'got'; break; }
-          }
-          await sleep(300);
-        }
-        if (capKind === 'broken') {
-          log('Thu hoạch ' + pt.id + ': kênh thu bị đứt (nhân vật bị kéo di chuyển trong lúc thu — kênh cần đứng yên 3s) — đứng yên ổn định rồi bấm lại');
-          capKind = '';
-          continue;
-        }
-      }
-      if (isDowned()) return 'downed';
-      if (capKind === 'got') {
-        var bagGot = itemId ? countItem(itemId) : null;
-        log('Thu hoạch ' + pt.id + ' xong — ' + (bagGot != null && bagBefore != null && bagGot > bagBefore ? 'kiểm chứng túi đồ: ' + itemNameV123(itemId) + ' ' + bagBefore + ' → ' + bagGot : 'caption: "' + cap + '"'));
-        return 'done';
-      }
-      var sealedM = cap.match(/quét sạch\s*(\d+)\s*yêu thú/);
-      if (capKind === 'sealed') {
-        log('Thu hoạch ' + pt.id + ': "' + cap + '"');
-        return 'sealed:' + (sealedM ? sealedM[1] : '?');
-      }
-      if (capKind === 'dialog') {
-        var dt = readDialogText();
-        log('Thu hoạch ' + pt.id + ': thoại "' + dt + '"');
-        closeDialogIfOpen();
-        await sleep(600);
-        // v1.68 (Bui báo 20:13 ngày 2026-11-27: map 3 chỉ thu hàng trên Trúc Cơ Thảo,
-        // hàng dưới không thu): thoại "đã được đội thu hoạch" có thể là của điểm KHÁC
-        // đứng gần (2 hàng Trúc Cơ Thảo cách nhau 2 ô — đứng giữa 2 hàng, nút Tương Tác
-        // nhắm prop hàng trên vừa thu xong, game trả thoại này; tool cũ kết luận điểm
-        // hàng dưới đã xong oan). Chỉ tính 'done' khi điểm thu hoạch GẦN NHẤT vị trí
-        // đứng đúng là điểm đang thu; nhắm điểm khác thì 'tried' để thử lại (đứng lên
-        // ô của điểm — hxStandForHarvest đã ưu tiên ô điểm trước từ v1.68).
-        // v1.85: thoại game "Điểm tài nguyên này đã được đội thu hoạch trong lượt
-        // hiện tại." (HuyetSacUI.interact) — nới khớp: có "thu hoạch" + ("đã được"
-        // hoặc "đã thu") là tính điểm đã được thu trước.
-        if (dt.indexOf('thu hoạch') >= 0 && (dt.indexOf('đã được') >= 0 || dt.indexOf('đã thu') >= 0)) {
+          if (cap.indexOf('Đang thu hoạch') >= 0 || /đứng yên\s*\d+\s*giây/.test(cap) || cap.indexOf('đứng yên cho tới khi đầy thanh') >= 0) captionHarvest = true;
+          var sealedM = cap.match(/quét sạch\s*(\d+)\s*yêu thú/);
+          var bagNow = itemId ? countItem(itemId) : null;
           var posNow = readPos();
-          var nearPt = null, nearD = 1e9;
-          (HUYET.harvest[readMapId()] || []).forEach(function (q) {
-            if (!posNow) return;
-            var dd = Math.max(Math.abs(q.tx - posNow.x), Math.abs(q.ty - posNow.y));
-            if (dd < nearD) { nearD = dd; nearPt = q; }
+          var drift = posNow ? Math.max(Math.abs(posNow.x - pt.tx), Math.abs(posNow.y - pt.ty)) : 0;
+          var dec = hxThuChannelDecide({
+            downed: isDowned(), dialog: dialogOpen(),
+            sealed: (now - t0 > 400) && !!(sealedM || cap.indexOf('Cấm chế còn phong') >= 0),
+            bagUp: !!(itemId && bagBefore != null && bagNow != null && bagNow > bagBefore),
+            driftTiles: drift, barSeen: barSeen,
+            barAgeMs: barSeen ? now - barLast : 0,
+            barDurMs: barSeen ? barLast - barFirst : 0,
+            captionHarvest: captionHarvest, elapsedMs: now - t0
           });
-          if (nearPt && nearPt.id !== pt.id) {
-            log('Thu hoạch ' + pt.id + ': thoại "đã được đội thu hoạch" là của điểm ' + nearPt.id + ' đứng gần hơn — nút Tương Tác nhắm nhầm điểm, thử lại điểm ' + pt.id);
-            return 'tried';
-          }
+          if (dec !== 'wait') { outcome = dec; break; }
+          await sleep(150);
+        }
+        await hxAutoHoldOn(runId);
+        if (!alive(runId)) throw new Error('đã dừng');
+        if (outcome === 'downed') return 'downed';
+        if (outcome === 'done') {
+          S.hxLastHarvestedId = attrPt.id;
+          var bagGot = itemId ? countItem(itemId) : null;
+          log('Thu hoạch ' + attrPt.id + ' xong — kiểm chứng túi đồ: ' + itemNameV123(itemId) + ' ' + bagBefore + ' → ' + bagGot + (attrPt.id !== pt.id ? ' (nút nhắm điểm ' + attrPt.id + ' gần ô đứng hơn — ghi đúng điểm đã thu; điểm ' + pt.id + ' để lượt rà sau)' : ''));
           return 'done';
         }
-        return 'tried';
-      }
-      var standM = cap.match(/đứng yên\s*(\d+)\s*giây/);
-      if (cap.indexOf('Đang thu hoạch') >= 0 || standM) {
-        // v1.89: caption dạng "đứng yên cho tới khi đầy thanh" không có số giây —
-        // chờ mặc định 5s thay vì 3s (thanh có thể đầy lâu hơn 3s → 'tried' oan).
-        var secs = standM ? +standM[1] : 5;
-        log('Thu hoạch ' + pt.id + ' (' + pt.name + '): "' + cap + '" — đứng yên ' + secs + 's (giữ Phi Hành+Chạy+Auto, không di chuyển)');
-        // Poll caption trong lúc đứng: xong sớm thì thoát sớm, đứt/chết thì báo ngay
-        // v1.91: thêm kiểm tra trôi vị trí — Auto đang bật có thể kéo nhân vật
-        // khỏi điểm (đuổi quái lang thang) làm kênh thu đứt mà caption đứt bị
-        // đè; vị trí lệch khỏi điểm quá 2 ô trong lúc đứng = kênh đã đứt.
-        var t0 = Date.now(), gotDone = false;
-        while (alive(runId) && Date.now() - t0 < secs * 1000 + 4000) {
-          if (isDowned()) return 'downed';
-          var posStand = readPos();
-          if (posStand && Math.max(Math.abs(posStand.x - pt.tx), Math.abs(posStand.y - pt.ty)) > 2) {
-            log('Thu hoạch ' + pt.id + ' bị đứt vì nhân vật bị kéo khỏi điểm (đang ở ' + posStand.x + ',' + posStand.y + ') — sẽ thử lại');
-            return 'tried';
-          }
-          var capP = readCaption();
-          if (capP.indexOf('Thu hoạch được') >= 0) { gotDone = true; break; }
-          if (capP.indexOf('bị gián đoạn') >= 0 || capP.indexOf('bị đứt') >= 0 || capP.indexOf('Di chuyển nên') >= 0) {
-            log('Thu hoạch ' + pt.id + ' bị đứt vì di chuyển — caption: "' + capP + '" — sẽ thử lại');
-            return 'tried';
-          }
-          // v1.84: túi đồ tăng trong lúc đứng = thu xong (caption "Thu hoạch được"
-          // có thể bị caption khác đè) — thoát sớm sang điểm kế, không chờ hết giờ.
-          if (itemId && bagBefore != null) {
-            var bagMid = countItem(itemId);
-            if (bagMid != null && bagMid > bagBefore) { gotDone = true; break; }
-          }
-          await sleep(400);
+        if (outcome === 'sealed') {
+          var sm2 = cap.match(/quét sạch\s*(\d+)\s*yêu thú/);
+          log('Thu hoạch ' + pt.id + ': "' + cap + '"');
+          return 'sealed:' + (sm2 ? sm2[1] : '?');
         }
-        // Kiểm chứng bằng túi đồ: vật phẩm của điểm này phải tăng
-        // v1.85: bản lưu túi đồ có thể cập nhật chậm sau khi máy chủ xác nhận thu
-        // — chờ 1,5s rồi kiểm, chưa tăng thì chờ thêm 1,5s kiểm lại lần nữa trước
-        // khi kết luận chưa thu (tránh 'tried' oan → thử lại thấy prop đã ẩn).
-        // v1.89: caption/túi đồ đã xác nhận thu được (gotDone) thì KHÔNG chờ 1,5s
-        // nữa — kiểm túi ngay, chưa tăng cũng tính xong (caption đã báo) — đỡ ăn
-        // vào cửa 2 phút thu hoạch sau khi boss map 3 gục.
-        if (itemId && bagBefore != null) {
-          if (!gotDone) await sleep(1500);
-          var bagAfter = countItem(itemId);
-          if (bagAfter != null && bagAfter <= bagBefore && !gotDone) { await sleep(1500); bagAfter = countItem(itemId); }
-          if (bagAfter != null && bagAfter > bagBefore) {
-            log('Thu hoạch ' + pt.id + ' xong — kiểm chứng túi đồ: ' + itemNameV123(itemId) + ' ' + bagBefore + ' → ' + bagAfter);
+        if (outcome === 'dialog') {
+          var dt = readDialogText();
+          log('Thu hoạch ' + pt.id + ': thoại "' + dt + '"');
+          closeDialogIfOpen();
+          await sleep(400);
+          // Thoại game "Điểm tài nguyên này đã được đội thu hoạch trong lượt
+          // hiện tại." — thoại này là của điểm gần ô đứng nhất (attrPt), ghi
+          // đúng điểm đó đã thu (bản cũ so điểm gần nhất theo ô nhân vật rồi
+          // trả 'tried' khi lệch — nay ghi thẳng điểm thật đã thu).
+          if (dt.indexOf('thu hoạch') >= 0 && (dt.indexOf('đã được') >= 0 || dt.indexOf('đã thu') >= 0)) {
+            S.hxLastHarvestedId = attrPt.id;
+            if (attrPt.id !== pt.id) log('Thoại "đã được đội thu hoạch" là của điểm ' + attrPt.id + ' (gần ô đứng nhất) — ghi điểm đó đã thu; điểm ' + pt.id + ' thử lại lượt sau');
             return 'done';
           }
-          if (bagAfter != null && !gotDone) {
-            log('Thu hoạch ' + pt.id + ': túi đồ không tăng ' + itemNameV123(itemId) + ' (' + bagBefore + ' → ' + bagAfter + ') — coi như chưa thu được, sẽ thử lại');
-            return 'tried';
-          }
-          log('Thu hoạch ' + pt.id + ' xong (caption đã báo thu được; túi đồ chưa cập nhật kịp: ' + bagBefore + ' → ' + bagAfter + ')');
-          return 'done';
+          log('Thu hoạch ' + pt.id + ': thoại không phải báo đã thu — bấm lại');
+          continue;
         }
-        log('Thu hoạch ' + pt.id + ' xong' + (gotDone ? ' — caption: "' + readCaption() + '"' : ' (không đọc được túi đồ để kiểm chứng)'));
-        return 'done';
+        log('Thu hoạch ' + pt.id + ': kênh thu bị đứt (lần bấm ' + pressTry + '/4' + (barSeen ? ' — thanh tiến độ biến mất sau ' + (Math.round((barLast - barFirst) / 100) / 10) + 's mà túi chưa tăng' : ' — không thấy thanh tiến độ/caption thu hoạch') + ') — đứng yên ổn định rồi bấm lại');
       }
-      // v1.84: trước khi kết luận 'tried', kiểm túi đồ lần cuối — thu hoạch có thể
-      // đã xong trong lúc poll mà caption bị đè (caption chỉ hiện 2800ms).
+      // Kiểm túi lần cuối trước khi kết luận chưa thu (kênh có thể xong ở lần
+      // bấm cuối mà tín hiệu hụt).
       if (itemId && bagBefore != null) {
         var bagLast = countItem(itemId);
         if (bagLast != null && bagLast > bagBefore) {
-          log('Thu hoạch ' + pt.id + ' xong — kiểm chứng túi đồ lần cuối: ' + itemNameV123(itemId) + ' ' + bagBefore + ' → ' + bagLast + ' (caption bị đè nên poll hụt)');
+          S.hxLastHarvestedId = attrPt.id;
+          log('Thu hoạch ' + attrPt.id + ' xong — kiểm chứng túi đồ lần cuối: ' + itemNameV123(itemId) + ' ' + bagBefore + ' → ' + bagLast);
           return 'done';
         }
       }
-      log('Thu hoạch ' + pt.id + ': đã poll caption 3s vẫn chưa thấy cấm chế/thu hoạch/thoại (caption cuối: "' + cap + '") — coi như chưa thu được, sẽ thử lại');
+      log('Thu hoạch ' + pt.id + ': 4 lần bấm vẫn chưa thu được — coi như chưa thu, sẽ thử lại lượt rà sau');
       return 'tried';
     })();
   }
-
   // Quét quái QUANH một điểm thu hoạch (v1.11): bật Auto + Chạy + Bay, đi qua tối đa 3 điểm
   // quái gần điểm thu hoạch nhất (boss nhường sau), chờ Auto đánh tới khi hết giao chiến/điểm (v1.53).
   // v1.39: chết giữa chừng → tự hồi sinh trong cụm rồi quét tiếp; Khí Huyết <35% vẫn
@@ -6904,7 +6821,7 @@ var ITEM_SLOT = {};
             }
             if (m3Res === 'done') {
               hxResetMapMemory('điểm đã nhớ thu lại thu được — máy chủ đã reset lượt Cấm Địa');
-              doneIds[m3Probe.id] = true; totals.harvested++;
+              doneIds[S.hxLastHarvestedId || m3Probe.id] = true; totals.harvested++;
             } else {
               log('Map 3: điểm ' + m3Probe.id + ' đã nhớ thu — kiểm chứng cho kết quả "' + m3Res + '" (không thu lại được) — trạng thái nhớ còn đúng, giữ nguyên');
             }
@@ -6955,7 +6872,7 @@ var ITEM_SLOT = {};
             }
             if (reRes === 'done') {
               if (reProbeWasDone) hxResetMapMemory('điểm đã nhớ thu lại thu được — máy chủ đã reset lượt Cấm Địa');
-              doneIds[reProbe.id] = true; totals.harvested++;
+              doneIds[S.hxLastHarvestedId || reProbe.id] = true; totals.harvested++;
               log('Vào lại map ' + MAPS[mapId].name + ': thử thu hoạch điểm ' + reProbe.id + ' được ngay — đã hết quái, thu hoạch luôn');
               clearedLog(0);
               return 'done';
@@ -7059,7 +6976,7 @@ var ITEM_SLOT = {};
             probeRes = 'tried'; // hồi sinh xong probe lại điểm kế ngay
           }
           if (probeRes === 'done') {
-            doneIds[probe.id] = true; totals.harvested++;
+            doneIds[S.hxLastHarvestedId || probe.id] = true; totals.harvested++;
             clearedLog(round);
             return 'done';
           }
@@ -7231,7 +7148,7 @@ var ITEM_SLOT = {};
         }
         // v1.85: 'gone' = điểm đã được thu trước (prop biến mất) → tính xong
         if (res === 'gone') { log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong, không thu lại'); return 'done'; }
-        if (res === 'done') return 'done';
+        if (res === 'done') { var hid0 = S.hxLastHarvestedId; if (hid0 && hid0 !== pt.id) return 'other:' + hid0; return 'done'; }
         // v1.84 (Bui báo 07:03 ngày 2026-11-28: thu hoạch cứ chạy vòng vòng): chỉ
         // quét quái quanh điểm khi caption báo CÒN CẤM CHẾ thật (sealed:N — còn
         // quái sống). Lỗi 'tried' (caption hụt/nút thoáng qua/thu bị đứt) thì thử
@@ -7245,7 +7162,7 @@ var ITEM_SLOT = {};
             var resR;
             try { resR = await hxHarvestPoint(runId, pt); }
             catch (e) { if (!alive(runId)) throw e; log('Thu hoạch lại ' + pt.id + ' lỗi: ' + e.message); resR = 'tried'; }
-            if (resR === 'done' || resR === 'gone') { if (resR === 'gone') log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); return 'done'; }
+            if (resR === 'done' || resR === 'gone') { if (resR === 'gone') log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); var hidR = S.hxLastHarvestedId; if (resR === 'done' && hidR && hidR !== pt.id) return 'other:' + hidR; return 'done'; }
             if (resR === 'downed') {
               var rvR = await hxReviveIfDown(runId, mapId, pt, totals);
               if (!alive(runId)) throw new Error('đã dừng');
@@ -7279,7 +7196,7 @@ var ITEM_SLOT = {};
             if (rv2 === 'failed') return 'hp';
             lastReason[pt.id] = 'gục tại điểm'; return 'skip'; // lượt rà sau sẽ thử lại điểm này
           }
-          if (res2 === 'done' || res2 === 'gone') { if (res2 === 'gone') log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); return 'done'; }
+          if (res2 === 'done' || res2 === 'gone') { if (res2 === 'gone') log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); var hid2 = S.hxLastHarvestedId; if (res2 === 'done' && hid2 && hid2 !== pt.id) return 'other:' + hid2; return 'done'; }
           if (res2.indexOf('sealed:') === 0) { res = res2; continue; }
           lastReason[pt.id] = 'quét quanh điểm xong vẫn chưa thu được (' + res2 + ')'; return 'skip';
         }
@@ -7330,6 +7247,7 @@ var ITEM_SLOT = {};
           if (r1 === 'hp') return 'hp';
           if (r1 === 'mapchange') return 'mapchange';
           if (r1 === 'done') { doneIds[pt.id] = true; doneCount++; totals.harvested++; }
+          else if (r1.indexOf('other:') === 0) { var oid = r1.slice(6); if (!doneIds[oid]) { doneIds[oid] = true; doneCount++; totals.harvested++; } log('Điểm ' + oid + ' đã thu (nút nhắm điểm gần ô đứng nhất) — điểm ' + pt.id + ' chưa thu, để lượt rà sau'); }
           else if (pass === 4) log('Điểm ' + pt.id + ' (' + pt.name + ') vẫn chưa thu được sau 4 lượt — ghi rõ, sang điểm kế');
         }
       }
@@ -8941,9 +8859,127 @@ var ITEM_SLOT = {};
     if (!S.hxScreenOn || !S.hxScreenBoss) return null;
     return (Date.now() - S.hxScreenBoss.lastSeen <= HX_BOSS_FRESH_MS) ? S.hxScreenBoss : null;
   }
+  // v2.0.11 (Bui lệnh 03:50 ngày 2026-11-29 "khắc phục triệt để" + "5 lần code
+  // rồi" — suy nghĩ lại tận gốc, không vá thêm): thanh tiến độ kênh thu hoạch
+  // do game vẽ trên canvas (HuyetSacUI.drawThu trong mã client): nền "#3a1414"
+  // 34×5 + tiến độ "#e8b83a" tại ((tx+.5)*32−camX−17, (ty+1)*32−camY−44);
+  // thanh CHỈ vẽ khi kênh đang chạy (biến f khác null, nhân vật chưa lệch
+  // >12px khỏi chỗ bắt đầu kênh, prop chưa ẩn). Bắt thanh này là biết kênh
+  // đang chạy/đã đứt/đã xong NGAY, thay poll caption mù 5s + chờ cứng
+  // secs+4s của các bản trước — caption "Thu hoạch được" chỉ có trong phim
+  // hướng dẫn (kiểm chứng mã client: chuỗi đó chỉ nằm ở HuyetXichHuongDan),
+  // gameplay thật không có, nên các bản trước chỉ dựa túi đồ + caption
+  // "Đang thu hoạch" thoáng qua 2,8s → hụt là chờ hết giờ rồi mới biết đứt.
+  var HX_THU_BAR_BG = '#3a1414', HX_THU_BAR_W = 34, HX_THU_BAR_H = 5, HX_THU_BAR_FRESH_MS = 500;
+  function hxThuBarIsBar(fillStyle, w, h) {
+    return fillStyle === HX_THU_BAR_BG && w === HX_THU_BAR_W && h === HX_THU_BAR_H;
+  }
+  // Đổi rect thanh thu (px game) thành ô prop: tâm thanh theo x = tâm ô prop
+  // ((tx+.5)*32); y thanh = (ty+1)*32−44 nên tâm ô prop theo y = y+44−16 = y+28.
+  function hxThuBarTileFromRect(x, y, w, h, userW, userH, centerTile, mapW, mapH) {
+    if (!(userW > 0) || !(userH > 0) || !centerTile) return null;
+    var cx = x + w / 2, cy = y + 28;
+    var tx = Math.round(centerTile.x + (cx - userW / 2) / 32);
+    var ty = Math.round(centerTile.y + (cy - userH / 2) / 32);
+    if (mapW) tx = Math.max(0, Math.min(mapW - 1, tx));
+    if (mapH) ty = Math.max(0, Math.min(mapH - 1, ty));
+    return { x: tx, y: ty };
+  }
+  function hxThuBarRecord(ctx, x, y, w, h) {
+    if (!S.hxScreenOn || !S.running) return;
+    if (!hxThuBarIsBar(ctx.fillStyle, w, h)) return;
+    var cv = ctx.canvas;
+    if (!cv || !(cv.width > 0)) return;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var userW = cv.width / scale, userH = cv.height / scale;
+    if (userW < 200) return; // canvas nhỏ (minimap/UI) — thanh thu vẽ trên canvas game cỡ khung nhìn
+    var center = camAnchor || readPos();
+    if (!center) return;
+    var mid = readMapId(), mm = mid && MAPS[mid];
+    var tile = hxThuBarTileFromRect(x, y, w, h, userW, userH, center, mm ? mm.w : 0, mm ? mm.h : 0);
+    if (!tile) return;
+    var now = Date.now(), prev = S.hxThuBar;
+    if (prev && prev.tile && prev.tile.x === tile.x && prev.tile.y === tile.y && now - prev.lastSeen <= 1000) prev.lastSeen = now;
+    else S.hxThuBar = { tile: tile, firstSeen: now, lastSeen: now };
+  }
+  function hxThuBarFresh() {
+    if (!S.hxScreenOn || !S.hxThuBar) return null;
+    return (Date.now() - S.hxThuBar.lastSeen <= HX_THU_BAR_FRESH_MS) ? S.hxThuBar : null;
+  }
+  // v2.0.11: điểm thu hoạch GẦN ô đứng nhất (hàm thuần) — game chọn prop gần
+  // nhất theo px (Targeting.refresh), nên điểm thật được thu là điểm gần chỗ
+  // đứng lúc bấm nhất, không nhất thiết là điểm tool đang nhắm. Ghi đúng điểm
+  // này đã thu thay vì ghi điểm đang nhắm (nguyên nhân gốc bỏ điểm map 3:
+  // bấm trúng hàng kia, túi tăng, tool ghi hàng này đã thu → hàng này sót vĩnh viễn).
+  function hxNearestHarvestPoint(points, pos) {
+    if (!points || !points.length || !pos) return null;
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < points.length; i++) {
+      var p = points[i];
+      var dx = p.tx - pos.x, dy = p.ty - pos.y, d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    return best;
+  }
+  // v2.0.11: quyết định trạng thái kênh thu (hàm thuần, kiểm offline được).
+  // st = {downed, dialog, sealed, bagUp, driftTiles, barSeen, barAgeMs,
+  // barDurMs, captionHarvest, elapsedMs} → 'downed'|'dialog'|'sealed'|'done'|
+  // 'broken'|'wait'. Thanh biến mất sau ≥2,5s hiện = kênh chạy đủ giờ, ân hạn
+  // thêm ~1,1s chờ túi đồ cập nhật trước khi kết luận đứt.
+  function hxThuChannelDecide(st) {
+    if (st.downed) return 'downed';
+    if (st.dialog) return 'dialog';
+    if (st.sealed) return 'sealed';
+    if (st.bagUp) return 'done';
+    if (st.driftTiles > 2) return 'broken';
+    if (st.barSeen && st.barAgeMs > 600) {
+      if (st.barDurMs >= 2500 && st.barAgeMs < 1700) return 'wait';
+      return 'broken';
+    }
+    if (!st.barSeen && st.captionHarvest && st.elapsedMs > 4500) return 'broken';
+    if (st.elapsedMs > 8000) return 'broken';
+    return 'wait';
+  }
+  // v2.0.11: tắt/bật Auto NHANH quanh kênh thu (ensureAuto đầy đủ tốn ~1s/lần
+  // vì chờ kiểm chứng 900ms — 12 điểm map 3 là mất ~24s trong cửa 2 phút).
+  // Tắt: watchdog canh Auto đứng yên (autoWant=false) + bấm nút + đọc lại sau
+  // 300ms. Không đọc được trạng thái thì KHÔNG bấm mù (giữ nguyên, thanh tiến
+  // độ vẫn bắt được kênh đứt để thử lại).
+  function hxAutoHoldOff(runId) {
+    return (async function () {
+      S.autoWant = false;
+      var cur = readAutoState();
+      if (cur === false) { S.autoBelief = false; return true; }
+      if (cur == null) return false;
+      pressAutoBtn();
+      await sleep(300);
+      if (!alive(runId)) return false;
+      cur = readAutoState();
+      if (cur !== false) { pressAutoBtn(); await sleep(300); cur = readAutoState(); }
+      S.autoBelief = (cur === true);
+      return cur === false;
+    })();
+  }
+  function hxAutoHoldOn(runId) {
+    return (async function () {
+      S.autoWant = true;
+      var cur = readAutoState();
+      if (cur === true) { S.autoBelief = true; return true; }
+      if (cur == null) return false;
+      pressAutoBtn();
+      await sleep(300);
+      if (!alive(runId)) return false;
+      cur = readAutoState();
+      if (cur !== true) { pressAutoBtn(); await sleep(300); cur = readAutoState(); }
+      S.autoBelief = (cur !== false);
+      if (cur === true) S.autoByTool = true;
+      return cur === true;
+    })();
+  }
   function hxScreenWatchStart() {
     var ok = installVcScreenHook();
-    S.hxScreenOn = true; S.hxScreenBars = []; S.hxScreenBoss = null;
+    S.hxScreenOn = true; S.hxScreenBars = []; S.hxScreenBoss = null; S.hxThuBar = null;
     log('Quét màn hình Huyết Xích: ' + (ok ? 'ĐÃ BẬT (bắt thanh máu quái + nhãn tên boss qua tầng vẽ canvas) — bằng chứng quái/boss còn sống bổ sung HUD + vòng quét' : 'chưa cài được vá canvas trên trình duyệt này — giữ cơ chế HUD + vòng quét như cũ'));
     return ok;
   }
@@ -8990,7 +9026,12 @@ var ITEM_SLOT = {};
       // vá fillRect bắt đúng chữ ký đó khi pha Huyết Xích đang quét. Kiểm màu
       // trước (rẻ) nên không làm chậm các fillRect khác; hàm gốc luôn được gọi.
       if (typeof origFillRect === 'function') Ctx.prototype.fillRect = function (x, y, w, h) {
-        try { if (S.hxScreenOn && this.fillStyle === '#5a1c16') hxScreenBarRecord(this, x, y, w, h); } catch (e) {}
+        try {
+          if (S.hxScreenOn) {
+            if (this.fillStyle === '#5a1c16') hxScreenBarRecord(this, x, y, w, h);
+            else if (this.fillStyle === '#3a1414' && w === 34 && h === 5) hxThuBarRecord(this, x, y, w, h); // v2.0.11: thanh tiến độ kênh thu hoạch (drawThu)
+          }
+        } catch (e) {}
         return origFillRect.apply(this, arguments);
       };
       S.vcScreenHookInstalled = true;
