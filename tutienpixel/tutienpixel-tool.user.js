@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.8
+// @version      2.0.9
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -98,7 +98,7 @@
         } catch (e) {}
       });
       document.body.appendChild(fab);
-      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.8)'); } catch (e) {}
+      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.9)'); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.8';
+    return '2.0.9';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -831,6 +831,9 @@ var ITEM_SLOT = {};
   // ============ Trạng thái tool ============
   var S = {
     running: false, mode: null, runId: 0,
+    modeQueue: [], // v2.0.9: hàng đợi chế độ chính (loại trừ nhau) — bấm chế độ khác khi đang chạy thì xếp hàng, xong lượt hiện tại tự chạy tiếp
+    bgTimer: null, bgBusy: false, bagBusy: false, // v2.0.9: nhịp nền song song + khóa chống chồng thao tác túi đồ
+    bossNext: null, bgBossLastAt: 0, bgBossLogKey: '', // v2.0.9: canh giờ boss nền (boss kế tiếp + giờ xuất phát cho chen ngang ở chế độ đơn lẻ)
     pxX: 32, pxY: 32, calibOk: false, calibDone: false,
     steerMethod: null, // 'keys' | 'joystick' | 'dpad' | 'tap' — dò ở lần di chuyển đầu tiên mỗi phiên chạy
     autoBelief: false, autoByTool: false,
@@ -4433,6 +4436,9 @@ var ITEM_SLOT = {};
         var hkFarm = await housekeepingFrame(runId, { farm: true });
         if (!alive(runId)) return;
         if (hkFarm === 'detour') continue;
+        // v2.0.9: canh giờ boss nền — tới giờ xuất phát thì chen ngang săn một
+        // lượt rồi quay lại điểm farm (vòng dưới tự quay về map/điểm farm).
+        if (await maybeBossInterrupt(runId, 'farm')) { if (!alive(runId)) return; continue; }
         // v2.0.0 mục 25+90: kiểm khu farm 10 phút/lần — khu đông người thì đổi
         // sang khu vắng (đêm luôn chọn khu vắng nhất), xong quay lại điểm farm.
         if (!noAuto) {
@@ -5487,6 +5493,9 @@ var ITEM_SLOT = {};
       while (alive(runId)) {
         if (++iter > 30) { log('Dược Công: đã chạy 30 vòng lặp — dừng để tránh lặp vô hạn'); break; }
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) break; }
+        // v2.0.9: chen ngang boss tới giờ giữa các lượt việc (việc đang nhận dở
+        // vẫn giữ nguyên, săn xong quay lại nhận/làm/trả tiếp như cũ).
+        if (await maybeBossInterrupt(runId, 'Dược Công')) { if (!alive(runId)) break; }
         var hp = readHpPct();
         if (hp != null && hp < 0.5) { log('Khí Huyết dưới 50% — dừng nhận việc'); break; }
         var daily0 = readSeedDaily();
@@ -11565,6 +11574,11 @@ var ITEM_SLOT = {};
       var lastKey = '', retries = 0, lastStageLogged = -1;
       while (alive(runId)) {
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
+        // v2.0.9: tính năng nền song song — chen ngang boss tới giờ + việc nhà
+        // (đeo đồ/mở rương/luyện đan khi đủ nguyên liệu) ở ranh giới vòng nhiệm vụ.
+        if (await maybeBossInterrupt(runId, 'nhiệm vụ chính')) { if (!alive(runId)) return; continue; }
+        try { await housekeepingFrame(runId, { farm: true }); } catch (eHK) { if (!alive(runId)) throw eHK; }
+        if (!alive(runId)) return;
         var st = readQuestState();
         // v1.17: đối chiếu dữ liệu 39 giai đoạn trích từ mã — biết trước giai đoạn này phải làm gì ở đâu
         var stageNum = questStageNum(st.stage);
@@ -13224,14 +13238,172 @@ var ITEM_SLOT = {};
     opts = opts || {};
     return (async function () {
       updateStatsLine(); // v2.0.0 mục 26: cập nhật thống kê phiên trên bảng
-      try { await equipIfNewLoot(runId); } catch (e) { if (!alive(runId)) throw e; }
-      if (!alive(runId)) return 'none';
-      try { await openGiftBoxes(runId); } catch (e) { if (!alive(runId)) throw e; }
-      if (!alive(runId)) return 'none';
-      var detour = false;
-      try { detour = await maybeAutoBrew(runId, opts); } catch (e) { if (!alive(runId)) throw e; }
-      return detour ? 'detour' : 'none';
+      // v2.0.9: khóa túi đồ — nhịp nền (bgTick) và việc nhà inline không mở
+      // Hành Trang chồng nhau; đang bận thì bỏ lượt này (nhịp sau làm tiếp).
+      if (S.bagBusy) return 'none';
+      S.bagBusy = true;
+      try {
+        try { await equipIfNewLoot(runId); } catch (e) { if (!alive(runId)) throw e; }
+        if (!alive(runId)) return 'none';
+        try { await openGiftBoxes(runId); } catch (e) { if (!alive(runId)) throw e; }
+        if (!alive(runId)) return 'none';
+        var detour = false;
+        try { detour = await maybeAutoBrew(runId, opts); } catch (e) { if (!alive(runId)) throw e; }
+        return detour ? 'detour' : 'none';
+      } finally { S.bagBusy = false; }
     })();
+  }
+  // ---- v2.0.9 (Bui lệnh 02:54 ngày 2026-11-29): bật song song các tính năng phù hợp ----
+  // Phân nhóm tính năng của tool:
+  //  * NHÓM NỀN (chạy song song với chế độ chính, không chiếm nhân vật): thống kê
+  //    phiên, canh Auto, giữ trang sống, Map sáng, theo dõi Thiên Đạo (đã có sẵn);
+  //    THÊM ở v2.0.9: (a) việc nhà nền — đeo trang bị mạnh hơn + mở rương/túi quà ở
+  //    các chế độ chưa có việc nhà inline (nhiệm vụ chính/thu thập/cày cấp/Dược
+  //    Công/rút bí tịch/giftcode), chỉ chạy trong cửa sổ an toàn; (b) canh giờ boss
+  //    nền — đọc Hoạt Động định kỳ tính giờ xuất phát, các vòng chính chen ngang
+  //    săn boss một lượt rồi quay lại việc đang làm (trước đây chỉ Lịch trình +
+  //    chế độ Căn giờ Boss mới chen ngang được).
+  //  * NHÓM CHÍNH (loại trừ nhau — cùng chiếm nhân vật): farm/câu/Huyết Xích/Đại
+  //    Hội/Chiến Trường/Tam Lộ/Vận Tiêu/Dược Công/Yên Lãng Sơn/Lãm Làng/Chiến
+  //    Bảng/Tông Môn Chiến/nhiệm vụ chính/cày cấp... Bấm chế độ khác khi đang chạy
+  //    → xếp hàng (S.modeQueue), lượt hiện tại xong sạch thì tự chạy chế độ kế;
+  //    dừng do người chơi/an toàn (Khí Huyết thấp/lỗi/kẹt/lệch map) thì xóa hàng đợi.
+  var BG_KEY = 'ttpx_bg_v1';
+  function bgLoad() {
+    try { var m = JSON.parse(localStorage.getItem(BG_KEY) || '{}'); return { hk: m.hk !== false, boss: m.boss !== false }; }
+    catch (e) { return { hk: true, boss: true }; }
+  }
+  function bgOn(kind) { return !!bgLoad()[kind]; }
+  function bgSet(kind, on) {
+    var m = bgLoad(); m[kind] = !!on;
+    try { localStorage.setItem(BG_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  // Chế độ được chạy việc nhà nền (farm/lịch trình đã có việc nhà inline nên không cần;
+  // bí cảnh/đài/trận/câu cá không mở túi giữa chừng để tránh phá nhịp việc chính).
+  var BG_HK_MODES = { quest: 1, gather: 1, caycap: 1, duoccong: 1, gachafree: 1, giftcode: 1 };
+  function bgSafeWindow() {
+    if (!S.running || S.bgBusy || S.bagBusy) return false;
+    if (isDowned()) return false;
+    if (dialogOpen() || bagIsOpen()) return false;
+    var hp = readHpPct();
+    if (hp != null && hp <= 0.5) return false;
+    var ti = null;
+    try { ti = readTargetInfo(); } catch (e) {}
+    if (ti && ti.name) return false; // đang có mục tiêu đánh — không mở túi
+    var mapId = readMapId();
+    if (mapId && NO_BREW_MAPS[mapId]) return false; // bí cảnh/đài — không thao tác nền
+    return true;
+  }
+  // Canh giờ boss nền: đọc Hoạt Động (cache 60s/25s của readHoatDongAllBosses),
+  // chọn boss kế tiếp đúng luật khung boss của Lịch trình (pickBossByValue +
+  // bossRespawnToday + chưa đọc được thì không đi chờ mò + Giao Long cần Trúc Cơ+).
+  // Chỉ tính giờ xuất phát (S.bossDepartAt + S.bossNext); việc chen ngang do các
+  // vòng chính gọi maybeBossInterrupt ở ranh giới an toàn của chúng.
+  function bgBossRefresh(runId) {
+    return (async function () {
+      if (!bgOn('boss') || !evOn('boss', 'play')) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; return; }
+      if (S.mode === 'boss' || S.mode === 'schedule') return; // hai chế độ này tự quản giờ boss
+      var mapId0 = readMapId();
+      if (mapId0 && NO_BREW_MAPS[mapId0]) return; // đang trong bí cảnh/đài — không đọc, không chen
+      var hdAll = await readHoatDongAllBosses(runId);
+      if (!alive(runId)) return;
+      var now0 = Date.now();
+      var cands = [];
+      BOSSES.forEach(function (b) {
+        var plan = bossPlan(b, now0, readBossToast(), S.bossAnchor[b.id] || null, readMapId(), hdAll[b.id] || null);
+        if (plan.spawnAt == null || plan.hdUnknown) return;
+        if (b.kind === 'weekly' && !isTrucCoUpRealm(readRealmInfo())) return;
+        if (!bossRespawnToday(plan, now0)) return;
+        cands.push({ boss: b, plan: plan, at: Math.max(plan.spawnAt, now0) });
+      });
+      var picked = pickBossByValue(cands);
+      if (!picked) { S.bossNext = null; S.bossDepartAt = null; return; }
+      S.bossNext = picked;
+      S.bossDepartAt = picked.plan.departAt;
+      var key = picked.boss.id + '|' + picked.plan.spawnAt + '|' + picked.plan.departAt;
+      if (key !== S.bgBossLogKey) {
+        S.bgBossLogKey = key;
+        log('Canh giờ boss (nền): boss kế tiếp ' + picked.boss.name + ' ra ' + fmtTime(picked.plan.spawnAt) + ' (' + picked.plan.source + ') — xuất phát ' + fmtTime(picked.plan.departAt) + '; tới giờ tool chen ngang săn một lượt rồi quay lại việc đang làm');
+      }
+    })();
+  }
+  // Chen ngang săn boss một lượt ở ranh giới an toàn của vòng chính (chế độ đơn lẻ).
+  // Trả true nếu đã săn (vòng gọi continue để tính lại việc đang làm).
+  function maybeBossInterrupt(runId, label) {
+    return (async function () {
+      if (!bgOn('boss') || !S.bossNext || !S.bossDepartAt) return false;
+      if (Date.now() < S.bossDepartAt) return false;
+      if (S.mode === 'boss' || S.mode === 'schedule') return false;
+      var mapId = readMapId();
+      if (mapId && NO_BREW_MAPS[mapId]) return false;
+      if (dialogOpen() || isDowned()) return false;
+      var hp = readHpPct();
+      if (hp != null && hp < 0.35) return false;
+      var bn = S.bossNext;
+      S.bossDepartAt = null; S.bossNext = null; S.bgBossLogKey = '';
+      log('Chen ngang boss (nền): tới giờ xuất phát đi ' + bn.boss.name + ' (ra ' + fmtTime(bn.plan.spawnAt) + ') — tạm dừng ' + label + ', săn xong quay lại');
+      var br = await bossCycleOnce(runId, bn.boss, bn.plan);
+      if (!alive(runId)) return true;
+      log('Chen ngang boss (nền): xong ' + bn.boss.name + ' (' + br + ') — quay lại ' + label);
+      return true;
+    })();
+  }
+  // Nhịp nền 5s suốt phiên chạy: thống kê + việc nhà nền + canh giờ boss nền.
+  function bgTick() {
+    if (!S.running) return;
+    try { updateStatsLine(); } catch (e) {}
+    if (S.bgBusy) return;
+    var runId = S.runId;
+    (async function () {
+      S.bgBusy = true;
+      try {
+        if (bgOn('hk') && BG_HK_MODES[S.mode] && bgSafeWindow()) {
+          // đeo đồ + mở rương (mỗi việc tự giới hạn 60s); luyện đan đi Đan Lô là
+          // rời map nên vẫn chỉ chạy inline ở ranh giới vòng chính như cũ.
+          S.bagBusy = true;
+          try {
+            try { await equipIfNewLoot(runId); } catch (e) { if (!alive(runId)) return; }
+            if (!alive(runId)) return;
+            try { await openGiftBoxes(runId); } catch (e) { if (!alive(runId)) return; }
+          } finally { S.bagBusy = false; }
+        }
+        if (!alive(runId)) return;
+        if (bgOn('boss') && Date.now() - (S.bgBossLastAt || 0) >= 60000 && bgSafeWindow()) {
+          S.bgBossLastAt = Date.now();
+          await bgBossRefresh(runId);
+        }
+      } catch (e) { /* nhịp nền lỗi không được làm chết phiên */ }
+      finally { S.bgBusy = false; }
+    })();
+  }
+  function bgStart() {
+    if (S.bgTimer) return;
+    S.bgTimer = setInterval(bgTick, 5000);
+    var bg = bgLoad();
+    log('Tính năng nền song song (v2.0.9): việc nhà nền (đeo đồ + mở rương) ' + (bg.hk ? 'BẬT' : 'TẮT') + ', canh giờ boss + chen ngang ' + (bg.boss ? 'BẬT' : 'TẮT') + ' — cùng chạy với thống kê/canh Auto/giữ trang sống/Map sáng/theo dõi Thiên Đạo như cũ');
+  }
+  function bgStop() {
+    if (S.bgTimer) { clearInterval(S.bgTimer); S.bgTimer = null; }
+    S.bgBusy = false; S.bossNext = null; S.bgBossLogKey = '';
+  }
+  // Hàng đợi chế độ chính (nhóm loại trừ nhau): tên hiển thị + dòng trạng thái trên bảng.
+  function modeLabel(mode) {
+    var names = { farm: 'Farm', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', covat: 'Cổ Vật Đáy Hồ', gachafree: 'Rút bí tịch miễn phí', giftcode: 'Nhập Gift Code', duoccong: 'Dược Công' };
+    return names[mode] || mode;
+  }
+  function renderQueueLine() {
+    var el = $('#ttpx-queue');
+    if (!el) return;
+    el.textContent = S.modeQueue.length
+      ? 'Hàng đợi chế độ: ' + S.modeQueue.map(modeLabel).join(' → ') + ' (chạy tiếp khi lượt hiện tại xong; bấm Dừng là xóa hàng đợi)'
+      : 'Hàng đợi chế độ: trống (bấm chế độ khác khi đang chạy để xếp hàng)';
+  }
+  function queueAdvance() {
+    if (S.running || !S.modeQueue.length) { renderQueueLine(); return; }
+    var next = S.modeQueue.shift();
+    renderQueueLine();
+    log('Hàng đợi chế độ: lượt trước xong sạch — tự chạy tiếp ' + modeLabel(next) + ' (còn ' + S.modeQueue.length + ' chế độ trong hàng đợi)');
+    startTool(next);
   }
   // ---- v2.0.0 mục 26: thống kê phiên (Linh Thạch/đồ nhận theo giờ) trên bảng ----
   function bagItemTotal() {
@@ -13285,6 +13457,10 @@ var ITEM_SLOT = {};
       var round = 0;
       while (alive(runId)) {
         round++;
+        // v2.0.9: tính năng nền song song — chen ngang boss tới giờ + việc nhà ở đầu vòng quét.
+        if (await maybeBossInterrupt(runId, 'thu thập')) { if (!alive(runId)) return; }
+        try { await housekeepingFrame(runId, { farm: true }); } catch (eHK) { if (!alive(runId)) throw eHK; }
+        if (!alive(runId)) return;
         var got = 0, tried = 0;
         for (var mi = 0; mi < GATHER_MAP_ORDER.length; mi++) {
           var mapId = GATHER_MAP_ORDER[mi];
@@ -19812,6 +19988,10 @@ function runSchedule(runId) {
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
         var hp0 = readHpPct();
         if (hp0 != null && hp0 < 0.35) { log('Cày cấp: Khí Huyết dưới 35% — dừng'); summary(); stopTool('Khí Huyết thấp'); return; }
+        // v2.0.9: chen ngang boss tới giờ ở đầu vòng chuỗi (các khung tích Đạo
+        // Hạnh/đả tọa đã tự nhường theo S.bossDepartAt như cũ, nay săn thật một
+        // lượt rồi vòng chuỗi tính lại từ đầu vòng).
+        if (await maybeBossInterrupt(runId, 'cày cấp')) { if (!alive(runId)) return; continue; }
         var realm = readRealmInfo() || await readRealmInfoRetry(runId);
         if (!realm) { log('Cày cấp: mất dữ liệu cảnh giới — dữ liệu thô: ' + realmDiag()); summary(); stopTool('mất dữ liệu cảnh giới'); return; }
         logChainScan(questStageNum(readQuestState().stage), realm.tier); // quét chặng: ghi đã qua/đang làm khi giai đoạn đổi
@@ -20153,6 +20333,22 @@ function runSchedule(runId) {
   function stopTool(reason, noLand) {
     if (!S.running) { setStatus('Đã dừng'); return; }
     S.running = false; S.runId++;
+    bgStop(); // v2.0.9: dừng nhịp nền song song cùng phiên
+    // v2.0.9: hàng đợi chế độ — chỉ tự chạy tiếp khi lượt trước XONG SẠCH (lý do
+    // dừng dạng hoàn thành); dừng do người chơi/an toàn/lỗi thì xóa hàng đợi.
+    (function () {
+      if (!S.modeQueue.length) return;
+      var r = String(reason || '');
+      var cleanDone = /^(xong|đã |boss .* không hồi sinh)/.test(r) && !/Khí Huyết|lỗi|kẹt|lệch map|không đọc được|mất dữ liệu|quá số vòng|không tiến triển|người chơi|CDP/.test(r);
+      if (cleanDone) {
+        log('Hàng đợi chế độ: lượt trước xong (' + r + ') — 2s nữa tự chạy chế độ kế: ' + modeLabel(S.modeQueue[0]));
+        setTimeout(queueAdvance, 2000);
+      } else {
+        log('Hàng đợi chế độ: dừng không phải xong sạch (' + r + ') — xóa hàng đợi (' + S.modeQueue.map(modeLabel).join(', ') + '), không tự chạy tiếp');
+        S.modeQueue = [];
+        renderQueueLine();
+      }
+    })();
     stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; // v1.51: dừng canh Auto cùng phiên
     kaStop(); // v1.74: dừng giữ trang sống cùng phiên (tắt âm thanh + nhả khóa màn hình)
     randEventWatchStop(); // v1.99: dừng theo dõi thông báo Thiên Đạo cùng phiên
@@ -20179,7 +20375,16 @@ function runSchedule(runId) {
     }
   }
   function startTool(mode) {
-    if (S.running) { log('Tool đang chạy — bấm Dừng trước'); return; }
+    if (S.running) {
+      // v2.0.9: chế độ chính loại trừ nhau — bấm chế độ khác khi đang chạy thì
+      // xếp hàng chạy tiếp sau lượt hiện tại (thay vì bắt bấm Dừng trước).
+      if (mode === S.mode) { log(modeLabel(mode) + ' đang chạy rồi — không xếp hàng trùng'); return; }
+      if (S.modeQueue.indexOf(mode) >= 0) { log(modeLabel(mode) + ' đã có trong hàng đợi — không xếp trùng'); return; }
+      S.modeQueue.push(mode);
+      renderQueueLine();
+      log('Hàng đợi chế độ: đã xếp ' + modeLabel(mode) + ' chạy sau lượt ' + modeLabel(S.mode) + ' hiện tại (hàng đợi: ' + S.modeQueue.map(modeLabel).join(' → ') + '). Chế độ vô hạn (farm/lịch trình...) không tự kết thúc thì hàng đợi chờ tới khi anh bấm Dừng (bấm Dừng là xóa hàng đợi)');
+      return;
+    }
     // v1.95 (Chrome desktop): bỏ focus khỏi ô nhập/nút trên bảng tool trước khi
     // chạy — game có thể bỏ qua phím tổng hợp khi một ô nhập đang focus.
     try {
@@ -20199,6 +20404,7 @@ function runSchedule(runId) {
     startAutoWatchdog(); // v1.51: canh Auto tự tắt trong suốt phiên chạy
     kaStart(); // v1.74: giữ trang sống Safari (Wake Lock + âm thanh im lặng) suốt phiên
     randEventWatchStart(); // v1.99: theo dõi thông báo Thiên Đạo (sự kiện ngẫu nhiên) suốt phiên — lịch trình tự chen ngang xử lý
+    bgStart(); // v2.0.9: nhịp nền song song (việc nhà nền + canh giờ boss) suốt phiên
     S.steerMethod = null; camAnchor = null; // mỗi phiên chạy dò lại cách lái + neo camera từ đầu
     S.flySpeedChecked = false; S.flyRetryDone = false; // kiểm chứng bay lại từ đầu mỗi phiên
     var p = readPos(), m = readMapId();
@@ -20279,7 +20485,16 @@ function runSchedule(runId) {
       return await mainJob;
     })();
     var jobStartedAt = Date.now();
-    job.then(function () { S.recoverCount = 0; if (alive(runId)) { /* farm chạy vô hạn tới khi dừng */ } })
+    job.then(function () {
+      S.recoverCount = 0;
+      // v2.0.9: chế độ tự kết thúc (không qua stopTool) mà còn hàng đợi → chạy tiếp chế độ kế.
+      if (alive(runId) && S.modeQueue.length) {
+        S.running = false; S.runId++;
+        bgStop();
+        log('Hàng đợi chế độ: ' + modeName + ' tự kết thúc — chạy tiếp chế độ kế trong hàng đợi');
+        setTimeout(queueAdvance, 2000);
+      }
+    })
        .catch(function (e) {
          if (alive(runId)) {
            log('Lỗi bất thường: ' + e.message);
@@ -20655,12 +20870,38 @@ function runSchedule(runId) {
             '<button class="ttpx-vc-zn" data-zn="auto" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Tự động</button></div>' +
           // v1.97: trạng thái quét luồng cá thời gian thực (cập nhật bởi vcRenderLuongStatus)
           '<div id="ttpx-vc-luong" style="margin-top:4px">Luồng cá: chưa quét (vào chế độ Câu cá Hồ Tây/Câu Côn Bằng để quét thời gian thực)</div></div>' +
+        '<div id="ttpx-bg" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px">' +
+          '<b>Tính năng nền — chạy song song với chế độ chính</b>' +
+          '<div style="margin:3px 0"><label style="margin-right:8px"><input type="checkbox" id="ttpx-bg-hk"> Việc nhà nền (đeo đồ mạnh hơn + mở rương/túi quà)</label>' +
+          '<label><input type="checkbox" id="ttpx-bg-boss"> Canh giờ boss + chen ngang săn boss</label></div>' +
+          '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác khi đang chạy sẽ xếp hàng chạy tiếp.</div>' +
+          '<div id="ttpx-queue" style="margin-top:3px">Hàng đợi chế độ: trống</div></div>' +
         '<div id="ttpx-events" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px"></div>' +
         '<pre id="ttpx-log" style="margin:6px 0 0;white-space:pre-wrap;word-break:break-word;color:#b9d6c7;font-size:11px;max-height:90px;overflow:hidden"></pre>' +
       '</div>';
     document.body.appendChild(d);
     azInstall(d); // v1.75: chống Safari tự thu phóng khi chạm ô nhập trong bảng tool
     renderEventToggles();
+    // v2.0.9: ô chọn tính năng nền song song (lưu ttpx_bg_v1, mặc định BẬT cả hai)
+    (function () {
+      var hkCb = $('#ttpx-bg-hk'), bossCb = $('#ttpx-bg-boss');
+      if (hkCb) {
+        hkCb.checked = bgOn('hk');
+        hkCb.addEventListener('change', function () {
+          bgSet('hk', hkCb.checked);
+          log('Việc nhà nền (đeo đồ + mở rương song song): ' + (hkCb.checked ? 'BẬT — chạy kèm chế độ chính trong cửa sổ an toàn (không thoại/không mục tiêu/máu >50%)' : 'TẮT'));
+        });
+      }
+      if (bossCb) {
+        bossCb.checked = bgOn('boss');
+        bossCb.addEventListener('change', function () {
+          bgSet('boss', bossCb.checked);
+          if (!bossCb.checked) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; }
+          log('Canh giờ boss nền + chen ngang: ' + (bossCb.checked ? 'BẬT — tới giờ xuất phát tool chen ngang săn một lượt rồi quay lại việc đang làm (chế độ Lịch trình/Căn giờ Boss tự quản như cũ)' : 'TẮT'));
+        });
+      }
+      renderQueueLine();
+    })();
     var upBtn = $('#ttpx-update');
     if (upBtn) upBtn.addEventListener('click', ttpxCheckUpdate);
     // v1.83: nút Mở khóa + tự kiểm tra mã đã nhớ của hôm nay với server khi mở bảng
