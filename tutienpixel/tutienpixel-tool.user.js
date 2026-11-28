@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.9
+// @version      2.0.10
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -98,7 +98,7 @@
         } catch (e) {}
       });
       document.body.appendChild(fab);
-      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.9)'); } catch (e) {}
+      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.10)'); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.9';
+    return '2.0.10';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -8450,7 +8450,10 @@ var ITEM_SLOT = {};
     if (totNhat && (coTiLeDuong || tatCaDuMau)) {
       vungChon = totNhat;
     } else {
-      for (var i = 0; i < VC_VUNG_THU_TU.length; i++) {
+      var luatZ = null; try { luatZ = vcReadLuat(); } catch (e) {}
+      var goiYZ = luatZ ? VC_LUAT_MOI[luatZ.id] : null;
+      if (goiYZ && goiYZ.vung && goiYZ.vung !== exclude && r.vung[goiYZ.vung].quang < VC_V3_CFG.tiLeToiThieuMau) vungChon = goiYZ.vung; // v2.0.10: vùng gợi ý theo thời tiết khi còn đang thăm dò
+      for (var i = 0; !vungChon && i < VC_VUNG_THU_TU.length; i++) {
         if (VC_VUNG_THU_TU[i] === exclude) continue;
         if (r.vung[VC_VUNG_THU_TU[i]].quang < VC_V3_CFG.tiLeToiThieuMau) { vungChon = VC_VUNG_THU_TU[i]; break; }
       }
@@ -8464,13 +8467,25 @@ var ITEM_SLOT = {};
         if (t > 0 && t > moiTotTiLe) { moiTot = k; moiTotTiLe = t; }
       }
     });
-    var moiChon = moiTot || 'ngoc_ha';
+    // v2.0.10: mồi theo thời tiết — bucket thời tiết hiện tại đủ mẫu (≥3
+    // quăng, có cắn) thì mồi tốt nhất của bucket thắng; chưa đủ mẫu thì gợi
+    // ý suy từ mô tả luật + mô tả mồi (VC_LUAT_MOI); dữ liệu chung thắng gợi ý.
+    var luatNow = null; try { luatNow = vcReadLuat(); } catch (e) {}
+    var moiTt = null, moiTtTiLe = -1;
+    if (luatNow && luatNow.id && r.tt && r.tt[luatNow.id]) {
+      Object.keys(r.tt[luatNow.id].moi).forEach(function (k) {
+        var o = r.tt[luatNow.id].moi[k];
+        if (o.quang >= VC_V3_CFG.tiLeToiThieuMau) { var t = o.can / o.quang; if (t > 0 && t > moiTtTiLe) { moiTt = k; moiTtTiLe = t; } }
+      });
+    }
+    var goiY = luatNow ? vcWeatherBait(luatNow.id) : null;
+    var moiChon = moiTt || moiTot || (goiY ? goiY.moi : 'ngoc_ha');
     var changed = (vcV3.vungHien !== vungChon) || (VC_TARGETS.auto.moi !== moiChon);
     if (VC_TARGETS.auto.moi !== moiChon) vcV3.moiDaChon = null; // mồi đổi thì để vcEnsureBait chọn lại
     VC_TARGETS.auto.moi = moiChon;
-    VC_TARGETS.auto.duPhong = (moiChon === 'van_khau') ? 'ngoc_ha' : 'van_khau';
+    VC_TARGETS.auto.duPhong = (goiY && moiChon === goiY.moi && goiY.duPhong) ? goiY.duPhong : ((moiChon === 'van_khau') ? 'ngoc_ha' : 'van_khau'); // v2.0.10: dự phòng theo gợi ý thời tiết khi mồi chọn từ gợi ý
     vcV3DoiVung(vungChon);
-    if (changed || lyDo) log('Tự động' + (lyDo ? ' (' + lyDo + ')' : '') + ': chọn vùng ' + VC_ZONES[vcKeyOfV3Zone(vungChon)].vungTen + ' (cắn ' + vcRatePct(r.vung[vungChon]) + '%) + mồi ' + VC_MOI[moiChon].ten + '.');
+    if (changed || lyDo) log('Tự động' + (lyDo ? ' (' + lyDo + ')' : '') + ': chọn vùng ' + VC_ZONES[vcKeyOfV3Zone(vungChon)].vungTen + ' (cắn ' + vcRatePct(r.vung[vungChon]) + '%) + mồi ' + VC_MOI[moiChon].ten + (luatNow ? ' — thời tiết ' + luatNow.ten + (moiTt ? ' (mồi theo tỷ lệ bucket thời tiết)' : (goiY && moiChon === goiY.moi ? ' (mồi gợi ý theo mô tả luật + mô tả mồi, chưa đủ mẫu bucket)' : '')) : '') + '.');
     return { zone: vungChon, moi: moiChon };
   }
   // v3 ghiNhanKhongCan: quăng N lần không thấy cắn ở vùng hiện tại → đổi vùng tìm chỗ.
@@ -8490,14 +8505,14 @@ var ITEM_SLOT = {};
   }
   // v3 ghiNhanCan: đã cắn ở vùng hiện tại → ghi nhớ "chỗ" đã tìm thấy, giữ vùng đó,
   // ghi tỷ lệ cắn + luồng suy từ cắn = vùng này.
-  function vcV3Can(vungTen, moiId) {
+  function vcV3Can(vungTen, moiId, luatId) {
     var z = vungTen === 'Nông' ? 'nong' : vungTen === 'Giữa' ? 'giua' : 'sau';
     if (vcV3.choTimDuoc !== z) {
       vcV3.choTimDuoc = z;
       log('Tìm thấy chỗ! Cá cắn ở vùng ' + vungTen + ' — giữ vùng này.');
     }
     vcV3.demKhongCan = 0;
-    vcRateRecord('can', vungTen, moiId);
+    vcRateRecord('can', vungTen, moiId, luatId);
     vcV3.luongHienTai = z;
   }
   // Kế hoạch quăng theo vùng của v3 (khi không có luồng server + không chọn tay):
@@ -8524,7 +8539,7 @@ var ITEM_SLOT = {};
   var VC_OLD_RATES_KEY = 'ttpx_vc_rates_v1';
   var _vcRates = null;
   function vcRatesBlank() {
-    return { vung: { nong: { quang: 0, can: 0, cauDuoc: 0 }, giua: { quang: 0, can: 0, cauDuoc: 0 }, sau: { quang: 0, can: 0, cauDuoc: 0 } }, moi: {} };
+    return { vung: { nong: { quang: 0, can: 0, cauDuoc: 0 }, giua: { quang: 0, can: 0, cauDuoc: 0 }, sau: { quang: 0, can: 0, cauDuoc: 0 } }, moi: {}, tt: {} }; // v2.0.10: tt = bucket tỷ lệ theo thời tiết
   }
   function vcRatesLoad() {
     if (_vcRates) return _vcRates;
@@ -8541,6 +8556,13 @@ var ITEM_SLOT = {};
         if (d && d.moi) Object.keys(d.moi).forEach(function (k) {
           if (VC_MOI[k]) _vcRates.moi[k] = { quang: d.moi[k].quang | 0, can: d.moi[k].can | 0, cauDuoc: d.moi[k].cauDuoc | 0 };
         });
+        if (d && d.tt) Object.keys(d.tt).forEach(function (id) { // v2.0.10: bucket tỷ lệ theo thời tiết
+          var td = d.tt[id]; if (!td || !VC_LUAT[id]) return;
+          var tb = { vung: { nong: { quang: 0, can: 0, cauDuoc: 0 }, giua: { quang: 0, can: 0, cauDuoc: 0 }, sau: { quang: 0, can: 0, cauDuoc: 0 } }, moi: {} };
+          if (td.vung) ['nong', 'giua', 'sau'].forEach(function (z) { if (td.vung[z]) { tb.vung[z].quang = td.vung[z].quang | 0; tb.vung[z].can = td.vung[z].can | 0; tb.vung[z].cauDuoc = td.vung[z].cauDuoc | 0; } });
+          if (td.moi) Object.keys(td.moi).forEach(function (k) { if (VC_MOI[k]) tb.moi[k] = { quang: td.moi[k].quang | 0, can: td.moi[k].can | 0, cauDuoc: td.moi[k].cauDuoc | 0 }; });
+          _vcRates.tt[id] = tb;
+        });
         if (migrated) vcRatesSave();
       }
     } catch (e) { _vcRates = vcRatesBlank(); }
@@ -8550,13 +8572,23 @@ var ITEM_SLOT = {};
   function vcRatesReset() { _vcRates = vcRatesBlank(); vcRatesSave(); _vcShoreSaved = {}; vcShoreSavedSave(); vcV3.luongHienTai = null; log('Câu Hồ Tây: đã xóa dữ liệu tỷ lệ cắn + tỷ lệ bắt theo ô bờ (bắt đầu ghi lại từ 0)'); }
   // Ghi tỷ lệ như v3 (ghiNhanQuang/ghiNhanCan/ghiNhanCauDuoc): kind = 'quang'|'can'|'cauDuoc';
   // vung theo vùng quăng (Nông/Giữa/Sâu).
-  function vcRateRecord(kind, vungTen, moiId) {
+  function vcRateRecord(kind, vungTen, moiId, luatId) {
     var r = vcRatesLoad();
     var zk = vungTen === 'Nông' ? 'nong' : vungTen === 'Giữa' ? 'giua' : 'sau';
     if (r.vung[zk] && r.vung[zk][kind] != null) r.vung[zk][kind]++;
     if (moiId && VC_MOI[moiId]) {
       if (!r.moi[moiId]) r.moi[moiId] = { quang: 0, can: 0, cauDuoc: 0 };
       if (r.moi[moiId][kind] != null) r.moi[moiId][kind]++;
+    }
+    if (luatId && VC_LUAT[luatId]) { // v2.0.10: ghi thêm vào bucket thời tiết lúc quăng
+      if (!r.tt) r.tt = {};
+      if (!r.tt[luatId]) r.tt[luatId] = { vung: { nong: { quang: 0, can: 0, cauDuoc: 0 }, giua: { quang: 0, can: 0, cauDuoc: 0 }, sau: { quang: 0, can: 0, cauDuoc: 0 } }, moi: {} };
+      var tb = r.tt[luatId];
+      if (tb.vung[zk] && tb.vung[zk][kind] != null) tb.vung[zk][kind]++;
+      if (moiId && VC_MOI[moiId]) {
+        if (!tb.moi[moiId]) tb.moi[moiId] = { quang: 0, can: 0, cauDuoc: 0 };
+        if (tb.moi[moiId][kind] != null) tb.moi[moiId][kind]++;
+      }
     }
     vcRatesSave();
   }
@@ -8570,7 +8602,14 @@ var ITEM_SLOT = {};
     var mp = [];
     Object.keys(r.moi).forEach(function (k) { var o = r.moi[k]; if (o.quang > 0) mp.push(VC_MOI[k].ten + ' ' + o.quang + 'q·' + o.can + ' cắn ' + vcRatePct(o) + '%·' + o.cauDuoc + ' được'); });
     if (!parts.length && !mp.length) return 'chưa có dữ liệu tỷ lệ (hệ v3, ghi từ v1.38)';
-    return (parts.length ? 'vùng: ' + parts.join('; ') : '') + (mp.length ? (parts.length ? ' | ' : '') + 'mồi: ' + mp.join('; ') : '');
+    var luatNow = null; try { luatNow = vcReadLuat(); } catch (e) {}
+    var tp = []; // v2.0.10: tóm tắt bucket thời tiết hiện tại
+    if (luatNow && luatNow.id && r.tt && r.tt[luatNow.id]) {
+      var tb = r.tt[luatNow.id];
+      ['nong', 'giua', 'sau'].forEach(function (z) { var o = tb.vung[z]; if (o.quang > 0) tp.push((z === 'nong' ? 'Nông' : z === 'giua' ? 'Giữa' : 'Sâu') + ' ' + o.quang + 'q·' + vcRatePct(o) + '%'); });
+      Object.keys(tb.moi).forEach(function (k) { var o = tb.moi[k]; if (o.quang > 0) tp.push(VC_MOI[k].ten + ' ' + o.quang + 'q·' + vcRatePct(o) + '%'); });
+    }
+    return (parts.length ? 'vùng: ' + parts.join('; ') : '') + (mp.length ? (parts.length ? ' | ' : '') + 'mồi: ' + mp.join('; ') : '') + (tp.length ? ' | thời tiết ' + luatNow.ten + ': ' + tp.join('; ') : '');
   }
   // v1.27 (Bui 20:50): luồng cá Hồ Tây = "dấu nước" (nuoc) server gửi qua tin nhắn vc
   // (act "tt" có a.nuoc, act "nuoc" o.nuoc=a — VanCanUI.nhan). Dấu {t:bậc, x, y} px thế
@@ -9258,6 +9297,168 @@ var ITEM_SLOT = {};
   function vcTamQuang(luc) { var l = Math.max(0, Math.min(1, luc || 0)); return 56 + 194 * l; }
   function vcLucForDist(px) { return Math.max(0.05, Math.min(0.95, ((px || 0) - 56) / 194)); } // v1.37: trần 0,95 — tránh mép đỉnh 800ms (lệch rơi ≤10px, dấu cá bán kính 58px)
   function vcVungOfLuc(luc) { return luc < 0.34 ? 'Nông' : luc < 0.68 ? 'Giữa' : 'Sâu'; }
+  // ============ v2.0.10 (Bui lệnh 03:02 + 03:03 ngày 2026-11-29: tính chỗ
+  // đứng + LỰC QUĂNG để phao rơi đúng vào luồng cá) ============
+  // Bằng chứng mã client (js/game.531628916167.js, MapData VAN_CAN.vc):
+  // client gửi vc.quang {luc, moi} → server trả điểm rơi {px, py}; client có
+  // sẵn thuật toán dự đoán điểm rơi để vẽ ngắm (veNgam):
+  // - huongRa(w,t): hướng ra nước sâu — tổng có trọng số các ô nước trong
+  //   9×9 quanh người chơi (trọng số (1+2·doSau)/khoảng cách², ô cách ≤144px),
+  //   chuẩn hóa; tia phải chạm nước trong 112px, không thì hướng ô nước gần nhất.
+  // - diemPhao(w,o,b): đi dọc huongRa từng 4px tới tamQuang(b)+160; điểm rơi
+  //   là điểm nước cuối cùng trước khi tia rời nước / vượt max(tamQuang,
+  //   điểm nước đầu tiên + 16).
+  // - doSau(x,y): BFS khoảng cách ô nước tới bờ → min(1,(s-1)/(max-1)).
+  // Tool sao chép đúng 3 thuật toán này trên lưới ground van_can 56×36 trích
+  // từ client (đối chiếu vc-shore-extract.json), rồi duyệt 62 ô bờ × lực
+  // 0,05–0,95 tìm (ô bờ, lực) cho điểm rơi dự đoán gần tâm ô luồng nhất
+  // (trúng dấu khi lệch ≤58px DAU_R). Vị trí người chơi lấy tâm ô bờ (± nửa
+  // ô) — điểm rơi cuối vẫn do server quyết, nhật ký ghi rõ lệch dự đoán.
+  var VC_HO_W = 56, VC_HO_H = 36, VC_HO_PX = 32;
+  var VC_HO_GROUND = [
+    'XXXXXXXXXXXXX######b#####b######www#b###b##bb#XXXXXXXXXX',
+    'XXXXXXXXXXXXX########b####b#####www##b#####b####XXXXXXXX',
+    'XXXXXXXXXXbX...b####.,.,####.s,.wwwwk,,.######bb..XXXXXX',
+    'XXXXXXXXX.......,,#..b,.b...,s.kwwww.,......b..b....####',
+    '##...eddde,....b.......,..,..s..wwwwk...ss,b..,,,.,.b###',
+    'b#,..edDdeb..##.b..sssssssssY,..wwwkkg....ss.....,.#bb##',
+    '###..eeeee......ssx,.Y...,.....wwwwww.,..k,,s,....#.####',
+    '##.....s.,l..,.s.xRxkkg.k.....wwwwwwwww.wg.k.s..,..b.###',
+    'b#.,...sxxx...s.kkxkLwwwwwwwwwwwwwwwwwwwwwwkk,s.....##b#',
+    '##.#...xxRxx.s.kkwwLwLwwwwwwwwwwwwwwwwwwwxxw.g.sb.#b####',
+    'b#......xxx.s,kkwwLwLLLwwwwwwwwwwwwwwwwwwxRww.,s.,.#####',
+    '##.......s.s.g.wwwwwLwwwwwwwwwwwwwwwwwwwwwwww..s.n..##b#',
+    '##b.....Y.s.gkwwwwwwLwwwwwwwwwwwwwwwwwwwwwwwwg.s,.....#b',
+    '##...n....s..wwwwwwwwwwwwwwwwwwwwwwwwwwwwwww.kls.ss.ssss',
+    '##......sskkkkkkkkkwwwwwwwwwwwwwwwwwww========s.b.......',
+    '##.....s..kkkkkkkkkwwwwwwwwwwwwwwwwwww======o=ss...b#.b#',
+    '##..,,s...kkkkkkkwwwwwwwwwwwwwwwwwwwwwwwww.,s,.s....b###',
+    '##...sx..wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwk..x...b..,.##b',
+    '##.,sxRxwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwkxRx.,.b#bb###',
+    '##..s,xwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww..x,.b..b.,##b',
+    'b#..s.kwwwwwwwwwwwwwwwwwwwwwwwLwwwwwwwwwww.g.s.....b.###',
+    '##b.s,kwwwwLwwwwwwwwwwwwwwwwwwLwwwwwwwwwwww..s.Y,...,###',
+    '###.s.kkwwLLLwwwwwwwwwwwwwwwwwLwwwwwwwwwwwwk.s.......###',
+    '###.s,kwwwLLLwwwwwwwwwwwwwwwwwwwwwwwwwLwwwwk,s,..,..,###',
+    '#b##s.kkwwwwwwwwwwwwwwwwwwwwwwwwwwwwwLwwwkkk.s...b...###',
+    '####.s,kkwwwwwwwkk,k.xxxxxwwwwwwwwwwwLwLkk..s,,....#,b#b',
+    'bb##..s,kkkkkkkkk...xxxxxxxw..k...wwwwwkk.sY....,.b..##b',
+    '####.,.s..,.Y.,..sssxxxRxxx....x.g...kkk.s....b.b....###',
+    '####....sssssssss..,.xxxxxx.,sxRx.s,,...s............###',
+    '####..b,........n.,.,xxxx.sss.qqqqqqqlqs,.....,bb....##b',
+    '####.....,.b.......bb.....b.,,qqqqqqtqqb...,...,..b..###',
+    '####b..#......,........b..n...qqqqqqqqq.#..b#.#..b...###',
+    '#####....,#.................b.qqqqqqqqq......b#...#.b###',
+    '######....b.#b##....#.b####b...b###b#.b.,.#.b###....####',
+    '#####b###b#b####b#b#########b#b#######b############b##b#',
+    '#b###################bb##b##b######b#b######b######b####'
+  ];
+  var _vcHoDepth = null;
+  function vcHoWater(x, y) {
+    if (y < 0 || y >= VC_HO_H || x < 0 || x >= VC_HO_W) return false;
+    var ch = VC_HO_GROUND[y].charAt(x);
+    return ch === 'w' || ch === 'L';
+  }
+  function vcHoDepthInit() {
+    if (_vcHoDepth) return _vcHoDepth;
+    var s = new Array(VC_HO_W * VC_HO_H), q = [], maxD = 1, i, x, y;
+    for (i = 0; i < s.length; i++) s[i] = 255;
+    for (y = 0; y < VC_HO_H; y++) for (x = 0; x < VC_HO_W; x++) if (!vcHoWater(x, y)) { s[y * VC_HO_W + x] = 0; q.push(y * VC_HO_W + x); }
+    for (i = 0; i < q.length; i++) {
+      var e = q[i], ex = e % VC_HO_W, ey = (e / VC_HO_W) | 0, u = s[e] + 1;
+      var nb = [[ex - 1, ey], [ex + 1, ey], [ex, ey - 1], [ex, ey + 1]];
+      for (var j = 0; j < 4; j++) {
+        var nx = nb[j][0], ny = nb[j][1];
+        if (nx < 0 || ny < 0 || nx >= VC_HO_W || ny >= VC_HO_H) continue;
+        var d = ny * VC_HO_W + nx;
+        if (s[d] > u) { s[d] = u; q.push(d); if (u > maxD) maxD = u; }
+      }
+    }
+    _vcHoDepth = { s: s, maxD: maxD };
+    return _vcHoDepth;
+  }
+  function vcHoDepth(x, y) {
+    if (!vcHoWater(x, y)) return 0;
+    var d = vcHoDepthInit();
+    return Math.min(1, (d.s[y * VC_HO_W + x] - 1) / Math.max(1, d.maxD - 1));
+  }
+  // huongRa của client (hàm thuần): hướng quăng ra nước sâu từ điểm px (w,t).
+  function vcHuongRa(w, t) {
+    var a = VC_HO_PX;
+    var o = Math.floor(w / a), b = Math.floor(t / a), r = 0, s = 0;
+    for (var yy = b - 4; yy <= b + 4; yy++) for (var xx = o - 4; xx <= o + 4; xx++) {
+      if (!vcHoWater(xx, yy)) continue;
+      var k = (xx + 0.5) * a - w, x2 = (yy + 0.5) * a - t, u = k * k + x2 * x2;
+      if (u < 1 || u > 20736) continue;
+      var wgt = (1 + 2 * vcHoDepth(xx, yy)) / u;
+      r += k * wgt; s += x2 * wgt;
+    }
+    var y = Math.sqrt(r * r + s * s);
+    if (y > 1e-9) {
+      var l = { x: r / y, y: s / y };
+      for (var h = 4; h <= 112; h += 4) {
+        if (vcHoWater(Math.floor((w + l.x * h) / a), Math.floor((t + l.y * h) / a))) return l;
+      }
+    }
+    var d = null, v = 1e9;
+    for (var gy = b - 4; gy <= b + 4; gy++) for (var gx = o - 4; gx <= o + 4; gx++) {
+      if (!vcHoWater(gx, gy)) continue;
+      var f = (gx + 0.5) * a - w, q2 = (gy + 0.5) * a - t, p = f * f + q2 * q2;
+      if (p < v) { v = p; d = { x: f, y: q2 }; }
+    }
+    if (!d) return null;
+    var m = Math.sqrt(v) || 1;
+    return { x: d.x / m, y: d.y / m };
+  }
+  // diemPhao của client (hàm thuần): điểm rơi dự đoán khi đứng tại px (w,o)
+  // thả lực b. dirOpt: hướng huongRa tính sẵn (tránh tính lại khi duyệt lực).
+  function vcDiemPhao(w, o, b, dirOpt) {
+    var r = dirOpt || vcHuongRa(w, o);
+    if (!r) return null;
+    var a = VC_HO_PX, s = vcTamQuang(b), last = null, c = -1;
+    for (var e = 4; e <= s + 160; e += 4) {
+      var k = w + r.x * e, u = o + r.y * e;
+      if (vcHoWater(Math.floor(k / a), Math.floor(u / a))) {
+        if (c < 0) c = e;
+        if (e > Math.max(s, c + 16)) break;
+        last = { x: Math.floor(k), y: Math.floor(u) };
+      } else if (c >= 0 || e > 112) break;
+    }
+    return last;
+  }
+  // Kế hoạch CHÍNH XÁC cho luồng có ô thật (quét màn hình): duyệt 62 ô bờ ×
+  // lực 0,05–0,95 (bước 0,01) bằng vcDiemPhao, chọn (ô bờ, lực) cho điểm rơi
+  // gần tâm ô luồng nhất; hòa thì ô gần chỗ đứng hiện tại hơn (đỡ đi bộ).
+  function vcExactStreamPlan(luong, curSpot) {
+    if (!luong || !luong.tile) return null;
+    var sx = luong.tile.x * VC_HO_PX + 16, sy = luong.tile.y * VC_HO_PX + 16;
+    var best = null;
+    for (var i = 0; i < CONBANG.shore.length; i++) {
+      var sh = CONBANG.shore[i];
+      var cx = sh[0] * VC_HO_PX + 16, cy = sh[1] * VC_HO_PX + 16;
+      var dir = vcHuongRa(cx, cy);
+      if (!dir) continue;
+      var walk = curSpot ? Math.hypot(sh[0] - curSpot[0], sh[1] - curSpot[1]) : 0;
+      for (var li = 5; li <= 95; li++) {
+        var luc = li / 100;
+        var land = vcDiemPhao(cx, cy, luc, dir);
+        if (!land) continue;
+        var err = Math.hypot(land.x - sx, land.y - sy);
+        if (!best || err < best.errPx - 0.001 || (Math.abs(err - best.errPx) <= 0.001 && walk < best.walk)) {
+          best = { shoreIdx: i, shore: sh, luc: luc, land: land, errPx: err, walk: walk };
+        }
+      }
+    }
+    if (!best) return null;
+    var zk = vcZoneKeyOfVungTen(vcVungOfLuc(best.luc));
+    return {
+      shoreIdx: best.shoreIdx, shore: best.shore, luc: best.luc, holdMs: Math.round(best.luc * 800),
+      distPx: vcTamQuang(best.luc), luong: luong, bac: luong.bac, bacTen: luong.bacTen,
+      errPx: best.errPx, land: best.land, hitMark: best.errPx <= 58, exact: true,
+      zoneKey: zk, zoneSrc: 'luồng ' + luong.bacTen + ' (quét màn hình — tính điểm rơi chính xác)',
+      why: 'luồng ' + luong.bacTen + ' tại ô (' + luong.tile.x + ',' + luong.tile.y + ') (quét màn hình — ô thật) → đứng ô bờ (' + best.shore[0] + ',' + best.shore[1] + '), thả lực ' + Math.round(best.luc * 100) + '% (giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' : 'ngoài 58px — ô bờ gần nhất có thể, phao vẫn gần dấu nhất') + '; điểm rơi cuối server quyết)'
+    };
+  }
   // v1.28 (Bui 21:17): LUÔN quăng vùng Sâu nhất (VUNG sau = lực ≥0.68 theo mã client;
   // không có luồng bậc cao thì thả lực 0,85 — tâm vùng Sâu theo cách v3.1, v1.37).
   var VC_LUC_SAU_MIN = 0.68;
@@ -9356,6 +9557,19 @@ var ITEM_SLOT = {};
     var luong = vcScanLuong();
     if (opts.conBang) return vcPlanForLuong(luong, curSpot);
     var zoneMode = vcZoneGet();
+    // v2.0.10 (Bui lệnh 03:02 + 03:03 ngày 2026-11-29): luồng quét màn hình có
+    // ô thật → tính CHÍNH XÁC ô bờ + lực quăng (vcExactStreamPlan, thuật toán
+    // điểm rơi của game) thay cho ước khoảng cách. Luồng Giao/Yêu thắng chọn
+    // tay vùng như luật v1.28; luồng Linh/Phàm chỉ đuổi khi vùng Tự động hoặc
+    // đúng bậc mục tiêu câu (luật chọn tay thắng của v1.35 giữ nguyên).
+    if (luong && luong.tile && luong.src === 'screen') {
+      var hiBac = (luong.bac === 'yeu' || luong.bac === 'giao');
+      var tgtNow = vcTargetGet();
+      if (hiBac || zoneMode === 'auto' || tgtNow === 'auto' || tgtNow === luong.bac) {
+        var ep = vcExactStreamPlan(luong, curSpot);
+        if (ep) return ep;
+      }
+    }
     if (luong && (luong.fromPos || luong.tile) && (luong.bac === 'yeu' || luong.bac === 'giao')) {
       var p = vcPlanForLuong(luong, curSpot);
       p.zoneKey = 'xa';
@@ -9420,6 +9634,70 @@ var ITEM_SLOT = {};
       if (v.casts > 0) parts.push('ô (' + k + ') bắt ' + v.caught + '/' + v.casts + ' (' + Math.round(v.caught * 100 / v.casts) + '%)');
     }
     return parts.join('; ');
+  }
+  // ============ v2.0.10: thời tiết hồ (luật hồ) + chọn mồi theo thời tiết
+  // (Bui lệnh 03:02 ngày 2026-11-29: "hiện thời tiết nên câu cá bằng mồi gì") ==
+  // Bằng chứng mã client: LUAT 6 loại (id/ten/cau nguyên văn dưới đây);
+  // thời tiết theo ngày bằng luatKy("YYYY-MM-DD" giờ VN): i=7; i=(31*i+code)
+  // >>>0; LUAT[i%6]. Server có thể ghi đè qua tin tt nên DOM (.vc-luat-ten)
+  // là nguồn chính, hash ngày là dự phòng (khôi phục cách v1.37).
+  // Mồi: mô tả vật phẩm trong client chỉ nói bậc cá ưa mồi (Ngọc Hà→Linh Ngư,
+  // Linh Nhĩ→nước sâu cá lớn, Vân Khâu→Linh+Yêu ít rác, Xích Huyết→Yêu Ngư,
+  // Long Hương→Giao Ngư nước sâu); KHÔNG có bảng tỷ lệ mồi×thời tiết trong
+  // client (tỷ lệ cắn do server quyết). Tool ghép mô tả luật + mô tả mồi để
+  // gợi ý mồi/vùng khi mục tiêu Tự động (ghi rõ là suy từ mô tả), đồng thời
+  // ghi tỷ lệ cắn theo bucket thời tiết — đủ mẫu (≥3 quăng) thì dữ liệu thật
+  // của bucket thời tiết hiện tại thắng gợi ý mô tả.
+  var VC_LUAT = {
+    nang_gat: { ten: 'Nắng Gắt', cau: 'Cá sâu ăn mồi, chỗ nông vắng.' },
+    mua_bui: { ten: 'Mưa Bụi', cau: 'Giữa hồ đông cá, rỉa mồi nhiều.' },
+    gio_nom: { ten: 'Gió Nồm', cau: 'Gió dạt, quăng khó trúng chỗ.' },
+    nuoc_duc: { ten: 'Nước Đục', cau: 'Dấu nước mờ, cá to hơn.' },
+    linh_trieu: { ten: 'Linh Triều', cau: 'Giao Ngư dễ cắn mà giãy dữ.' },
+    lang_song: { ten: 'Lặng Sóng', cau: 'Hồ yên, nhiều vật lạ.' }
+  };
+  var VC_LUAT_ORDER = ['nang_gat', 'mua_bui', 'gio_nom', 'nuoc_duc', 'linh_trieu', 'lang_song'];
+  function vcNgayVNStr(ms) {
+    var d = new Date(ms + 7 * 3600000);
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate());
+  }
+  function vcLuatKy(ngayStr) {
+    var s = String(ngayStr || ''), i = 7;
+    for (var k = 0; k < s.length; k++) i = (31 * i + s.charCodeAt(k)) >>> 0;
+    return VC_LUAT_ORDER[i % VC_LUAT_ORDER.length];
+  }
+  function vcReadLuat() {
+    var e = $('.vc-luat-ten');
+    var ten = e ? (e.textContent || '').trim() : '';
+    if (ten) {
+      for (var id in VC_LUAT) if (VC_LUAT[id].ten === ten) return { id: id, ten: ten, cau: VC_LUAT[id].cau, src: 'dom' };
+      return { id: null, ten: ten, cau: '', src: 'dom' };
+    }
+    var hid = vcLuatKy(vcNgayVNStr(Date.now()));
+    return { id: hid, ten: VC_LUAT[hid].ten, cau: VC_LUAT[hid].cau, src: 'tinh' };
+  }
+  function vcLuatNote(luat) {
+    if (!luat) return;
+    var key = luat.id || luat.ten;
+    if (S.vcLuatSeen === key) return;
+    S.vcLuatSeen = key;
+    log('Câu Hồ Tây: thời tiết (luật hồ) hiện tại — ' + luat.ten + (luat.cau ? ' ("' + luat.cau + '")' : '') + ' [nguồn: ' + (luat.src === 'dom' ? 'giao diện game' : 'tính theo hash ngày như client') + ']');
+  }
+  // Gợi ý mồi + vùng theo thời tiết — SUY TỪ MÔ TẢ luật + mô tả mồi trong mã
+  // client (không có số tỷ lệ trong client, không bịa): chỉ dùng khi mục
+  // tiêu Tự động và chưa đủ mẫu tỷ lệ của bucket thời tiết hiện tại.
+  var VC_LUAT_MOI = {
+    linh_trieu: { moi: 'long_huong', duPhong: 'linh_nhi', vung: 'sau', why: 'luật "Giao Ngư dễ cắn" + Long Diên Hương "thả nước sâu thì Giao Ngư ngóc đầu"' },
+    nang_gat: { moi: 'linh_nhi', duPhong: 'long_huong', vung: 'sau', why: 'luật "Cá sâu ăn mồi, chỗ nông vắng" + Linh Nhĩ Mồi "thả nước sâu cá lớn ngóc lên"' },
+    mua_bui: { moi: 'ngoc_ha', duPhong: 'van_khau', vung: 'giua', why: 'luật "Giữa hồ đông cá" + Ngọc Hà "Linh Ngư mê mùi này"' },
+    nuoc_duc: { moi: 'linh_nhi', duPhong: 'long_huong', vung: 'sau', why: 'luật "cá to hơn" + mồi nước sâu cá lớn (Linh Nhĩ/Long Hương)' },
+    lang_song: { moi: 'giun', duPhong: null, vung: null, why: 'luật "nhiều vật lạ" — dùng Giun Đất rẻ, không tốn mồi quý' },
+    gio_nom: { moi: null, duPhong: null, vung: null, why: 'luật "quăng khó trúng chỗ" — giữ mồi theo mục tiêu, ưu tiên kế hoạch điểm rơi chính xác' }
+  };
+  function vcWeatherBait(luatId) {
+    var g = luatId ? VC_LUAT_MOI[luatId] : null;
+    return g && g.moi ? g : null;
   }
   function vcBaitState() {
     var out = {};
@@ -9656,6 +9934,7 @@ var ITEM_SLOT = {};
       // Đảm bảo đúng mồi cho mục tiêu trước khi quăng (damBaoMoi của v3)
       await vcEnsureBait(runId);
       if (!alive(runId)) return { r: 'stopped' };
+      var luatNow = vcReadLuat(); vcLuatNote(luatNow); // v2.0.10: thời tiết lúc quăng (ghi tỷ lệ theo bucket + nhật ký khi đổi)
       // Mồi đang chọn thật (để ghi tỷ lệ cắn theo mồi)
       var baitNow = vcBaitState(), castMoi = vcV3.moiDangDung || 'giun';
       for (var bid in baitNow) if (baitNow[bid].selected) castMoi = bid;
@@ -9678,7 +9957,7 @@ var ITEM_SLOT = {};
       var heldMs = Date.now() - pressT;
       log('Đã quăng cần (mục tiêu ' + VC_TARGETS[vcTargetGet()].ten + ', vùng ' + vungTen + ', giữ ' + heldMs + 'ms như v3 — lực đích ~' + Math.round(targetLuc * 100) + '%, height% thanh lực lúc thả ' + hRead + '%, pha lúc thả "' + phaLuc + '", phao rơi cách bờ ~' + Math.round(vcTamQuang(targetLuc)) + 'px theo công thức client; điểm rơi cuối server quyết)');
       if (hRead <= 0 && phaLuc !== 'luc') log('Câu: CHẨN ĐOÁN — lúc thả thanh lực vẫn 0% và pha không vào "luc": handler giữ của game có thể không chạy với sự kiện tool gửi (hoặc chưa trong phiên câu) — xem pha sau thả');
-      vcRateRecord('quang', vungTen, castMoi); // v3 ghiNhanQuang: ghi tỷ lệ theo vùng + mồi của lượt này
+      vcRateRecord('quang', vungTen, castMoi, luatNow.id); // v3 ghiNhanQuang: ghi tỷ lệ theo vùng + mồi của lượt này (+ bucket thời tiết v2.0.10)
       var cho = await vcWaitPhase(runId, ['cho', 'can', 'conRanh'], 5000);
       if (!cho || cho === 'stopped') {
         if (cho !== 'stopped') log('Câu: thả xong 5s mà pha vẫn "' + vcPhase() + '" — game không nhận quăng (handler thả không tới game, lệnh quăng bị server từ chối, hoặc chưa sát mép nước)');
@@ -9703,7 +9982,7 @@ var ITEM_SLOT = {};
         }
         return { r: bite === 'stopped' ? 'stopped' : 'miss', why: 'cá không cắn', cast: true, castMoi: castMoi, castVung: vungTen };
       }
-      vcV3Can(vungTen, castMoi); // v3 ghiNhanCan: đã cắn ở vùng này → giữ vùng + ghi tỷ lệ + luồng suy từ cắn
+      vcV3Can(vungTen, castMoi, luatNow.id); // v3 ghiNhanCan: đã cắn ở vùng này → giữ vùng + ghi tỷ lệ + luồng suy từ cắn
       // Giật như v3: trễ ngẫu nhiên 80–250ms rồi tap giữ 60ms
       var jerkDelay = vcRandInt(VC_V3_CFG.jerkDelayMin, VC_V3_CFG.jerkDelayMax);
       log('Phao chìm — giật sau ~' + jerkDelay + 'ms…');
@@ -9723,7 +10002,7 @@ var ITEM_SLOT = {};
       if (card) log('Câu được: ' + card.name + (card.weight ? ' — ' + card.weight : ''));
       var why = null;
       if (!card && rr2.r === 'done') why = rr2.peakTen >= 2 ? 'có thể đứt dây (căng đỏ)' : (rr2.lastDist != null && rr2.lastDist >= 85) ? 'có thể sổng (cá chạy xa)' : 'hụt không rõ lý do';
-      if (card && rr2.r === 'done') vcRateRecord('cauDuoc', vungTen, castMoi); // kéo được cá (thẻ cá của game — tool chính đọc được, v3 chỉ suy từ kéo xong)
+      if (card && rr2.r === 'done') vcRateRecord('cauDuoc', vungTen, castMoi, luatNow.id); // kéo được cá (thẻ cá của game — tool chính đọc được, v3 chỉ suy từ kéo xong)
       return { r: rr2.r === 'done' ? (card ? 'caught' : 'miss') : rr2.r, fish: card, why: why, cast: true, castMoi: castMoi, castVung: vungTen };
     })();
   }
@@ -21320,6 +21599,13 @@ function runSchedule(runId) {
     vcLuongEstPos: vcLuongEstPos,
     vcShoreSavedLoad: vcShoreSavedLoad,
     vcPlanCast: vcPlanCast,
+    vcExactStreamPlan: vcExactStreamPlan,
+    vcDiemPhao: vcDiemPhao,
+    vcHuongRa: vcHuongRa,
+    vcReadLuat: vcReadLuat,
+    vcLuatKy: vcLuatKy,
+    vcWeatherBait: vcWeatherBait,
+    VC_LUAT: VC_LUAT,
     vcPlanAutoZone: vcPlanAutoZone,
     vcZoneGet: vcZoneGet,
     vcZoneSet: vcZoneSet,
