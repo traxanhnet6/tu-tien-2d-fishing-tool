@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.7
+// @version      2.0.8
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -98,7 +98,7 @@
         } catch (e) {}
       });
       document.body.appendChild(fab);
-      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.7)'); } catch (e) {}
+      try { console.log('[TTPX] nút Tool đã hiện sớm (v2.0.8)'); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.7';
+    return '2.0.8';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -851,6 +851,7 @@ var ITEM_SLOT = {};
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
     vcScreenLuongList: [], vcScreenOn: false, vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
+    hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
     // v1.37: bỏ trạng thái thả lực thích ứng v1.31 (vcLucOffset/vcLucReleaseH/vcLucPref/
     // vcLucMethodStats) — thả lực nay theo cách v3.1: giữ cố định đích×800ms rồi thả.
     mapBrightAuto: false, // Map sáng do tool tự bật ở map tối (v1.27) — tắt tay thì không tự tắt nữa
@@ -6131,6 +6132,23 @@ var ITEM_SLOT = {};
       var hpStart = hpRef, hpMin = hpRef;
       var bossBaseName = String(pt.name || '').split('·')[0].trim();
       var bossSeenOnHud = false, bossGoneChecks = 0, lastHudLog = '';
+      // v2.0.8: bằng chứng quét màn hình — nhãn tên boss / thanh máu boss rộng
+      // ≥48px thấy trên màn hình = boss còn sống chắc chắn (bổ sung HUD mục
+      // tiêu, chặn kết luận gục oan khi HUD chập chờn); mất dấu màn hình ≥4s ở
+      // vòng gần + HUD mất dấu = gục nhanh hơn mốc 12s.
+      var bossSeenOnScreen = false, lastBossScreenAt = 0;
+      function noteScreenBoss() {
+        var sb = hxScreenBossFresh();
+        var bossBars = hxScreenBarsNear(pt.tx, pt.ty, 3).filter(function (b) { return b.boss; });
+        if (sb || bossBars.length) {
+          if (!bossSeenOnScreen) log('Boss ' + pt.name + ': quét màn hình thấy ' + (sb ? 'nhãn tên boss' : 'thanh máu boss') + ' trên màn hình (còn sống) — đánh tiếp tới khi mất dấu');
+          bossSeenOnScreen = true; lastBossScreenAt = Date.now(); bossGoneChecks = 0;
+          lastDropAt = Date.now(); // boss còn trên màn hình = còn sống, không tính đứng yên
+          if (!fought) { fought = true; log('Đang giao chiến boss ' + pt.name + ' (quét màn hình thấy boss)'); }
+          return true;
+        }
+        return false;
+      }
       // v1.92 mục 9 (Bui chọn 20:50 + bổ sung 20:51 ngày 2026-11-28: né sát thương
       // khi có ô đỏ skill boss — tự nhận diện di chuyển né): ô đỏ vẽ trên canvas
       // (BossTactics.draw khi ctWind>0, trạng thái trong closure SceneWorld) nên DOM
@@ -6220,6 +6238,7 @@ var ITEM_SLOT = {};
           hpRef = readHpPct(); hpStart = hpRef; hpMin = hpRef; bossGoneChecks = 0; lastDropAt = Date.now(); // v1.89: hồi sinh xong tính lại mốc tụt tích lũy từ Khí Huyết hiện tại
           hpSamples = []; dodgePending = false; // v2.0.1: hồi sinh xong xóa mẫu tụt cũ, tránh né oan ngay khi vào lại trận
           bossPrevPct = null; bossHudPct = null; milestonePending = null; // v1.92: hồi sinh xong đọc lại % máu boss từ đầu (mốc đã né giữ nguyên)
+          bossSeenOnScreen = false; lastBossScreenAt = 0; // v2.0.8: hồi sinh xong quét màn hình lại từ đầu
         }
         if (await hxMapChanged(runId, mapId)) return done('mapchange'); // v1.85: đọc ổn định mới kết luận đổi map
         if (Date.now() - t0 > 240000) { log('Đánh boss ' + pt.name + ' quá 240s chưa gục — chuyển điểm kế (boss có thể vẫn còn)'); return done('timeout'); }
@@ -6257,6 +6276,7 @@ var ITEM_SLOT = {};
           await sleep(250);
           noteHp();
           noteTargetHud(); // v1.89: boss còn trên HUD mục tiêu = còn sống (chặn kết luận gục oan)
+          noteScreenBoss(); // v2.0.8: boss còn trên màn hình = còn sống (chặn kết luận gục oan)
           // v1.84: Khí Huyết vừa tụt mạnh (đòn diện rộng trúng) → né ra xa boss
           // 1 nhịp rồi quay lại vòng đánh (hồi né 4s).
           if (dodgePending) {
@@ -6305,6 +6325,14 @@ var ITEM_SLOT = {};
             log('Boss ' + pt.name + ' đã gục (HUD mục tiêu mất dấu boss 3 nhịp liên tiếp ở vòng gần sau giao chiến, ' + lap + ' vòng di chuyển liên tục)');
             return done('dead');
           }
+          // v2.0.8: đường nhanh bằng quét màn hình — boss từng thấy trên màn
+          // hình (nhãn/thanh máu) rồi mất dấu ≥4s ở vòng gần (đang đứng quanh
+          // điểm boss bán kính 2 ô, boss còn sống thì nhãn/thanh máu phải hiện)
+          // + HUD cũng mất dấu (hoặc chưa từng hiện) → boss đã gục.
+          if (fought && bossSeenOnScreen && radius === 2 && Date.now() - lastBossScreenAt > 4000 && (!bossSeenOnHud || bossGoneChecks >= 2)) {
+            log('Boss ' + pt.name + ' đã gục (quét màn hình mất dấu boss 4s ở vòng gần sau giao chiến' + (bossSeenOnHud ? ', HUD mục tiêu mất dấu ' + bossGoneChecks + ' nhịp' : ', HUD chưa từng hiện boss') + ', ' + lap + ' vòng di chuyển liên tục)');
+            return done('dead');
+          }
           // v1.53: đi vòng quanh điểm boss 25s mà không giao chiến lần nào (Khí
           // Huyết không tụt) → boss đã gục từ trước, thoát sớm thay vì quay đủ 240s.
           // v1.89: chỉ kết luận khi HUD mục tiêu cũng chưa từng hiện boss.
@@ -6347,6 +6375,14 @@ var ITEM_SLOT = {};
           }
           if (hpMin == null || hp < hpMin) { hpMin = hp; lastDropAt = Date.now(); }
           hpRef = hp;
+        }
+        // v2.0.8: quét màn hình thấy thanh máu quái trong 2 ô quanh điểm = quái
+        // còn sống tại điểm (dù Khí Huyết chưa tụt — quái chưa kịp đánh trúng
+        // hoặc đang bị kẹt) → tính giao chiến, không kết luận 'none'/'quiet'
+        // oan. Quái chết thì thanh máu biến mất, 4s sau mới 'quiet' như cũ.
+        if (hxScreenBarsNear(pt.tx, pt.ty, 2).length) {
+          if (!fought) log('Điểm ' + pt.name + ': quét màn hình thấy thanh máu quái tại điểm (còn sống) — đánh tới khi hết quái ở điểm này');
+          fought = true; lastDropAt = Date.now();
         }
         var el = Date.now() - t0;
         if (fought && Date.now() - lastDropAt >= 4000) { log('Điểm ' + pt.name + ': hết giao chiến (Khí Huyết không xuống mức thấp mới 4s, tụt tích lũy ' + (hpStart != null && hpMin != null ? Math.round((hpStart - hpMin) * 100) : '?') + '%) — sang điểm kế'); return 'quiet'; }
@@ -6483,7 +6519,25 @@ var ITEM_SLOT = {};
       if (stand !== 'ok') { log('Thu hoạch ' + pt.id + ': không thấy nút Tương Tác ở ô nào quanh điểm — bỏ điểm này'); return 'tried'; }
       var itemId = hxItemOf(pt);
       var bagBefore = itemId ? countItem(itemId) : null;
-      releaseAllInputs(); // v1.84: nhả hết phím lái trước khi bấm — thu hoạch bắt đứng yên, phím còn giữ là đứt thu
+      // v2.0.8 (Bui chốt 02:37 ngày 2026-11-29: thu hoạch cần ĐỨNG YÊN 3 giây
+      // không di chuyển, di chuyển >12px là đứt kênh; Phi Hành+Chạy bật vẫn thu
+      // được): chờ nhân vật đứng yên ổn định (cùng ô 3 nhịp đọc liên tiếp
+      // ~750ms, trần 2s) rồi mới bấm — bấm lúc còn đang trượt tới điểm (bay tới
+      // + dung sai 1 ô) là kênh khởi rồi đứt ngay, điểm bị bỏ oan (lỗi map 1
+      // Bui báo 02:36). Trong lúc chờ kênh không gửi lệnh di chuyển nào.
+      async function settleStand() {
+        releaseAllInputs(); // v1.84: nhả hết phím lái — thu hoạch bắt đứng yên, phím còn giữ là đứt thu
+        var sp0 = readPos(), sn = 0, st0 = Date.now();
+        while (alive(runId) && Date.now() - st0 < 2000) {
+          if (isDowned()) return false;
+          var sp = readPos();
+          if (sp && sp0 && sp.x === sp0.x && sp.y === sp0.y) { sn++; if (sn >= 3) break; }
+          else { sp0 = sp; sn = 0; }
+          await sleep(250);
+        }
+        return true;
+      }
+      if (!(await settleStand())) return 'downed';
       // v1.85: chỉ bấm khi nút nhắm đúng prop của điểm này (aria-label, khớp tiền tố)
       var pressed = await pressInteractBtn(runId, 2000, pt.name, pt.name);
       if (!pressed) { log('Thu hoạch ' + pt.id + ': không thấy nút Tương Tác — bỏ điểm này'); return 'tried'; }
@@ -6514,26 +6568,38 @@ var ITEM_SLOT = {};
       // lần 2 cho tín hiệu chắc chắn: còn cấm chế → caption số yêu thú; kênh
       // thu đang chạy → caption "Đang thu hoạch — đứng yên…"; điểm đã thu →
       // thoại "đã được đội thu hoạch".
-      for (var pressTry = 1; pressTry <= 2 && !capKind; pressTry++) {
-        if (pressTry === 2) {
-          log('Thu hoạch ' + pt.id + ': bấm lần 1 chưa thấy tín hiệu (kênh thu có thể đang chạy ngầm) — bấm Tương Tác lần 2 để game báo rõ trạng thái');
-          releaseAllInputs();
+      for (var pressTry = 1; pressTry <= 3 && !capKind; pressTry++) {
+        if (pressTry > 1) {
+          log('Thu hoạch ' + pt.id + ': bấm lần ' + (pressTry - 1) + ' chưa thu được (kênh thu có thể đang chạy ngầm / bị đứt) — đứng yên ổn định rồi bấm Tương Tác lần ' + pressTry + ' để game báo rõ trạng thái');
+          if (!(await settleStand())) return 'downed';
           var pressed2 = await pressInteractBtn(runId, 2000, pt.name, pt.name);
-          if (!pressed2) { log('Thu hoạch ' + pt.id + ': bấm lần 2 không thấy nút Tương Tác — kiểm túi đồ lần cuối rồi kết luận'); break; }
+          if (!pressed2) { log('Thu hoạch ' + pt.id + ': bấm lần ' + pressTry + ' không thấy nút Tương Tác — kiểm túi đồ lần cuối rồi kết luận'); break; }
         }
         var capT0b = Date.now();
-        while (alive(runId) && Date.now() - capT0b < 3000) {
+        // v2.0.8: poll 5s (kênh thu 3s + độ trễ lưu túi) thay 3s cũ — poll đúng
+        // 3s đua với kênh 3s nên túi tăng ở rìa dễ hụt. Trong lúc poll không gửi
+        // lệnh di chuyển nào; caption bị đứt hoặc nhân vật trôi >2 ô khỏi điểm
+        // (Auto kéo đi đánh quái) = kênh đứt → bấm lại ngay sau khi đứng yên.
+        while (alive(runId) && Date.now() - capT0b < 5000) {
           if (isDowned()) return 'downed';
           if (dialogOpen()) { capKind = 'dialog'; break; }
           cap = readCaption();
           if (/quét sạch\s*\d+\s*yêu thú/.test(cap) || cap.indexOf('Cấm chế còn phong') >= 0) { capKind = 'sealed'; break; }
           if (cap.indexOf('Thu hoạch được') >= 0) { capKind = 'got'; break; }
           if (cap.indexOf('Đang thu hoạch') >= 0 || /đứng yên\s*\d+\s*giây/.test(cap) || cap.indexOf('đứng yên cho tới khi đầy thanh') >= 0) { capKind = 'harvest'; break; }
+          if (cap.indexOf('bị gián đoạn') >= 0 || cap.indexOf('bị đứt') >= 0 || cap.indexOf('Di chuyển nên') >= 0) { capKind = 'broken'; break; }
+          var posPoll = readPos();
+          if (posPoll && Math.max(Math.abs(posPoll.x - pt.tx), Math.abs(posPoll.y - pt.ty)) > 2) { capKind = 'broken'; break; }
           if (itemId && bagBefore != null) {
             var bagNow2 = countItem(itemId);
             if (bagNow2 != null && bagNow2 > bagBefore) { capKind = 'got'; break; }
           }
           await sleep(300);
+        }
+        if (capKind === 'broken') {
+          log('Thu hoạch ' + pt.id + ': kênh thu bị đứt (nhân vật bị kéo di chuyển trong lúc thu — kênh cần đứng yên 3s) — đứng yên ổn định rồi bấm lại');
+          capKind = '';
+          continue;
         }
       }
       if (isDowned()) return 'downed';
@@ -6774,6 +6840,7 @@ var ITEM_SLOT = {};
       setStatus('Huyết Xích: quét sạch ' + MAPS[mapId].name + '…');
       await ensureCombatTrio(runId, 'quét sạch ' + MAPS[mapId].name);
       hxSealWatchStart(mapId); // v1.55: canh thông báo quét sạch liên tục suốt pha quét
+      hxScreenWatchStart(); // v2.0.8: quét màn hình quái/boss trong suốt pha Huyết Xích (tắt ở hxEnd)
       function clearedLog(round, viaNotify) {
         if (viaNotify) log('Thấy thông báo quét sạch yêu thú — thu hoạch luôn');
         var bossTxt = bossPt ? (totals.bossDead && totals.bossDead[mapId] ? ', boss ' + bossPt.name + ' đã gục' : ', boss ' + bossPt.name + ' chưa xác nhận gục') : '';
@@ -7125,6 +7192,21 @@ var ITEM_SLOT = {};
       async function harvestOne(pt) {
         var st = trioState();
         if (!st.fly || !st.auto || !st.run) { log('Thu hoạch ' + pt.id + ': thấy ' + (!st.fly ? 'Phi Hành' : (!st.auto ? 'Auto' : 'Chạy')) + ' đang TẮT — bật lại (chỉ nhấn nút đang tắt)'); await ensureCombatTrio(runId, 'thu hoạch ' + pt.id); }
+        // v2.0.8: quét màn hình thấy thanh máu quái trong 3 ô quanh điểm →
+        // quét quái quanh điểm TRƯỚC khi thu (kênh thu cần đứng yên 3s, quái
+        // còn sống gần điểm sẽ kéo Auto di chuyển làm đứt kênh lặp lại — một
+        // nguyên nhân bỏ điểm map 1). Chỉ ở chế độ thường (cửa 2 phút map 3
+        // không quét thêm).
+        if (tp.mode === 'normal') {
+          var nearBars = hxScreenBarsNear(pt.tx, pt.ty, 3);
+          if (nearBars.length) {
+            log('Thu hoạch ' + pt.id + ': quét màn hình thấy ' + nearBars.length + ' thanh máu quái gần điểm — quét quái quanh điểm trước khi thu');
+            var sr0 = await hxSweepAroundPoint(runId, mapId, pt, totals, true);
+            if (sr0 === 'hp') return 'hp';
+            if (sr0 === 'mapchange') return 'mapchange';
+            await ensureCombatTrio(runId, 'thu hoạch ' + pt.id);
+          }
+        }
         var res;
         try { res = await hxHarvestPoint(runId, pt); }
         catch (e) { if (!alive(runId)) throw e; log('Thu hoạch ' + pt.id + ' lỗi: ' + e.message); res = 'tried'; }
@@ -7396,7 +7478,7 @@ var ITEM_SLOT = {};
     opts = opts || {};
     return (async function () {
       // Trong chuỗi cày cấp (v1.17): trả lý do kết thúc thay vì dừng tool
-      function hxEnd(reason) { if (opts.chain || opts.schedule || opts.multi) { log('Huyết Xích (' + (opts.chain ? 'trong chuỗi cày cấp' : opts.multi ? 'chạy nhiều lượt' : 'lịch trình') + '): kết thúc lượt — ' + reason); return reason; } stopTool(reason); return reason; }
+      function hxEnd(reason) { hxScreenWatchStop(); if (opts.chain || opts.schedule || opts.multi) { log('Huyết Xích (' + (opts.chain ? 'trong chuỗi cày cấp' : opts.multi ? 'chạy nhiều lượt' : 'lịch trình') + '): kết thúc lượt — ' + reason); return reason; } stopTool(reason); return reason; }
       var hp0 = readHpPct();
       if (hp0 != null && hp0 < 0.5) { log('Khí Huyết dưới 50% — không vào Huyết Xích'); return hxEnd('Khí Huyết thấp'); }
       log('Bắt đầu Huyết Xích… (mỗi map: quét sạch quái+boss — tự nhận biết hết quái qua caption cấm chế — rồi thu hoạch đủ mọi điểm mới sang map kế; luôn Bay+Chạy+Auto; đánh boss di chuyển liên tục quanh boss không đứng yên; chết trong cụm tự hồi sinh rồi quay lại việc đang làm)');
@@ -8698,16 +8780,139 @@ var ITEM_SLOT = {};
     S.vcScreenLuongList = (S.vcScreenLuongList || []).filter(function (l) { return now - l.lastSeen <= VC_SCREEN_FRESH_MS; });
     return S.vcScreenLuongList;
   }
+  // ============ v2.0.8 (Bui lệnh 02:36 ngày 2026-11-29: "Áp dụng quét màn hình
+  // cho Huyết Xích") ============
+  // Bằng chứng mã client (P.draw trong js/game.531628916167.js): quái vẽ trên
+  // overlay theo px game (s = e.x − camX, u = e.y − camY); thanh máu vẽ bằng
+  // fillRect trực tiếp (Pixel.r): nền "#5a1c16" rộng barW (thường 14, boss
+  // ≥56, biến dị ≥48), cao 2 (thường) / 4 (boss, biến dị), tại y = u − 16;
+  // quái chết không vẽ. Quái thường không có nhãn tên; boss có nhãn tên + cấp
+  // qua Pixel.text (P.bossLabel → {ten, cap}) — cùng cơ chế canvas đệm + blit
+  // lên canvas game như nhãn luồng cá v2.0.7. Điểm thu hoạch vẽ sprite + hào
+  // quang, KHÔNG có nhãn chữ → quét màn hình không bắt được prop (giữ cơ chế
+  // nút Tương Tác + túi đồ). Màu "#5a1c16" còn dùng ở thanh máu thực thể chung
+  // (người chơi/đồng đội) → loại thanh đúng ô nhân vật; chấm minimap
+  // dùng #e0604a không có nền → bắt buộc nền #5a1c16 + cao 2/4 + canvas lớn
+  // (overlay, loại canvas nhỏ minimap/UI). Thanh vẽ lại mỗi khung hình nên
+  // "còn tươi" = thấy trong 2,5s gần nhất.
+  var HX_BAR_BG = '#5a1c16', HX_BAR_FRESH_MS = 2500, HX_BOSS_FRESH_MS = 3000, HX_BAR_ABOVE_PX = 16; // thanh máu trên tâm quái 16px (barY trong mã client)
+  function hxBossBaseNames() {
+    var out = [];
+    ['rung_mang_xa', 'mach_dat_dong', 'dam_lay_boss'].forEach(function (id) {
+      var m = MAPS[id];
+      (m && m.monsterPoints || []).forEach(function (p) { if (p.boss) out.push(String(p.name || '').split('·')[0].trim()); });
+    });
+    return out;
+  }
+  function hxBossLabelTagOf(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (!t) return null;
+    if (/^Yêu Thú Cấp \d+$/.test(t)) return { hxBossCap: true };
+    var names = hxBossBaseNames();
+    for (var i = 0; i < names.length; i++) if (t === names[i]) return { hxBoss: names[i] };
+    return null;
+  }
+  function hxBarIsMonsterBar(fillStyle, w, h) {
+    return fillStyle === HX_BAR_BG && (h === 2 || h === 4) && w >= 10 && w <= 80;
+  }
+  // Đổi rect thanh máu (px game trên overlay) thành ô: tâm canvas = ô nhân vật
+  // (camAnchor nếu có), 32px = 1 ô, thanh nằm trên tâm quái 16px nên cộng 16
+  // vào y trước khi đổi. Trả {x,y} nguyên hoặc null.
+  function hxBarTileFromRect(x, y, w, h, userW, userH, centerTile, mapW, mapH) {
+    if (!(userW > 0) || !(userH > 0) || !centerTile) return null;
+    var cx = x + w / 2, cy = y + h / 2 + HX_BAR_ABOVE_PX;
+    var tx = Math.round(centerTile.x + (cx - userW / 2) / 32);
+    var ty = Math.round(centerTile.y + (cy - userH / 2) / 32);
+    if (mapW) tx = Math.max(0, Math.min(mapW - 1, tx));
+    if (mapH) ty = Math.max(0, Math.min(mapH - 1, ty));
+    return { x: tx, y: ty };
+  }
+  function hxScreenBarRecord(ctx, x, y, w, h) {
+    if (!S.hxScreenOn || !S.running) return;
+    if (!hxBarIsMonsterBar(ctx.fillStyle, w, h)) return;
+    var cv = ctx.canvas;
+    if (!cv || !(cv.width > 0)) return;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var userW = cv.width / scale, userH = cv.height / scale;
+    if (userW < 200) return; // canvas nhỏ (minimap/UI) — thanh máu quái vẽ trên overlay cỡ khung nhìn
+    var center = camAnchor || readPos();
+    if (!center) return;
+    var mid = readMapId(), mm = mid && MAPS[mid];
+    var tile = hxBarTileFromRect(x, y, w, h, userW, userH, center, mm ? mm.w : 0, mm ? mm.h : 0);
+    if (!tile) return;
+    var me = readPos();
+    if (me && tile.x === me.x && tile.y === me.y) return; // thanh của chính nhân vật (quái cận chiến kề 1 ô vẫn phải tính)
+    var now = Date.now(), isBoss = w >= 48;
+    var list = S.hxScreenBars || (S.hxScreenBars = []);
+    for (var i = 0; i < list.length; i++) {
+      if (Math.max(Math.abs(list[i].tile.x - tile.x), Math.abs(list[i].tile.y - tile.y)) <= 1) {
+        list[i].tile = tile; list[i].lastSeen = now; list[i].boss = list[i].boss || isBoss; list[i].w = w;
+        return;
+      }
+    }
+    list.push({ tile: tile, boss: isBoss, w: w, lastSeen: now });
+    if (list.length > 40) list.splice(0, list.length - 40);
+    if (now - (S.hxScreenLogAt || 0) >= 5000) {
+      S.hxScreenLogAt = now;
+      log('Quét màn hình Huyết Xích: thấy thanh máu ' + (isBoss ? 'BOSS' : 'quái') + ' tại ô (' + tile.x + ',' + tile.y + ') — còn sống trên màn hình');
+    }
+  }
+  function hxScreenBossRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.hxScreenOn || !S.running) return;
+    try {
+      var rect = destCanvas.getBoundingClientRect ? destCanvas.getBoundingClientRect() : null;
+      var pxTile = (S.pxX && rect && rect.width) ? S.pxX * (destCanvas.width / rect.width) : 0;
+      var center = camAnchor || readPos();
+      if (!pxTile || !center) return;
+      // Nhãn tên boss vẽ trên thanh máu (b − 4 − 11px khi có cấp), thanh trên
+      // tâm boss 16px → tâm boss ≈ tâm nhãn + ~36px game (≈1,1 ô) xuống dưới.
+      var cx = dx + dw / 2, cy = dy + dh / 2 + (36 * pxTile / 32);
+      var mid = readMapId(), mm = mid && MAPS[mid];
+      var tx = Math.round(center.x + (cx - destCanvas.width / 2) / pxTile);
+      var ty = Math.round(center.y + (cy - destCanvas.height / 2) / pxTile);
+      if (mm) { tx = Math.max(0, Math.min(mm.w - 1, tx)); ty = Math.max(0, Math.min(mm.h - 1, ty)); }
+      var now = Date.now();
+      var prev = S.hxScreenBoss;
+      S.hxScreenBoss = { name: tag.hxBoss || (prev && prev.name) || '', capOnly: !tag.hxBoss, tile: { x: tx, y: ty }, lastSeen: now };
+      if (tag.hxBoss && (!prev || prev.name !== tag.hxBoss || now - prev.lastSeen > HX_BOSS_FRESH_MS)) {
+        log('Quét màn hình Huyết Xích: thấy nhãn tên boss "' + tag.hxBoss + '" tại ô (' + tx + ',' + ty + ') — boss còn sống trên màn hình');
+      }
+    } catch (e) {}
+  }
+  function hxScreenBarsFresh() {
+    var now = Date.now();
+    S.hxScreenBars = (S.hxScreenBars || []).filter(function (b) { return now - b.lastSeen <= HX_BAR_FRESH_MS; });
+    return S.hxScreenBars;
+  }
+  function hxScreenBarsNear(tx, ty, r) {
+    if (!S.hxScreenOn) return [];
+    return hxScreenBarsFresh().filter(function (b) { return Math.max(Math.abs(b.tile.x - tx), Math.abs(b.tile.y - ty)) <= r; });
+  }
+  function hxScreenBossFresh() {
+    if (!S.hxScreenOn || !S.hxScreenBoss) return null;
+    return (Date.now() - S.hxScreenBoss.lastSeen <= HX_BOSS_FRESH_MS) ? S.hxScreenBoss : null;
+  }
+  function hxScreenWatchStart() {
+    var ok = installVcScreenHook();
+    S.hxScreenOn = true; S.hxScreenBars = []; S.hxScreenBoss = null;
+    log('Quét màn hình Huyết Xích: ' + (ok ? 'ĐÃ BẬT (bắt thanh máu quái + nhãn tên boss qua tầng vẽ canvas) — bằng chứng quái/boss còn sống bổ sung HUD + vòng quét' : 'chưa cài được vá canvas trên trình duyệt này — giữ cơ chế HUD + vòng quét như cũ'));
+    return ok;
+  }
+  function hxScreenWatchStop() { S.hxScreenOn = false; }
   function installVcScreenHook() {
     if (S.vcScreenHookInstalled || !_vcLabelCanvases) return !!S.vcScreenHookInstalled;
     try {
       var Ctx = PAGE_WIN.CanvasRenderingContext2D;
       if (!Ctx || !Ctx.prototype) return false;
-      var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage;
+      var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage, origFillRect = Ctx.prototype.fillRect;
       if (typeof origFillText !== 'function' || typeof origDrawImage !== 'function') return false;
       function tagCanvas(ctx, text) {
         try {
           var tag = vcLabelTagOf(text);
+          // v2.0.8: nhãn tên boss Huyết Xích cũng vẽ qua Pixel.text (canvas đệm
+          // + blit như nhãn luồng cá) — gắn thẻ khi pha Huyết Xích đang quét.
+          if (!tag && S.hxScreenOn) tag = hxBossLabelTagOf(text);
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -8722,7 +8927,8 @@ var ITEM_SLOT = {};
                 var dw = img.width, dh = img.height;
                 if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
                 else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
-                vcScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+                if (tag.hxBoss || tag.hxBossCap) hxScreenBossRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+                else vcScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
               } else {
                 _vcLabelCanvases.set(this.canvas, tag); // truyền dấu qua canvas hợp nhất (viền chữ)
               }
@@ -8730,6 +8936,14 @@ var ITEM_SLOT = {};
           }
         } catch (e) {}
         return origDrawImage.apply(this, arguments);
+      };
+      // v2.0.8: thanh máu quái Huyết Xích vẽ bằng fillRect trực tiếp trên overlay
+      // (Pixel.r trong mã client: nền "#5a1c16" cao 2/4, rộng barW 14/48/56) —
+      // vá fillRect bắt đúng chữ ký đó khi pha Huyết Xích đang quét. Kiểm màu
+      // trước (rẻ) nên không làm chậm các fillRect khác; hàm gốc luôn được gọi.
+      if (typeof origFillRect === 'function') Ctx.prototype.fillRect = function (x, y, w, h) {
+        try { if (S.hxScreenOn && this.fillStyle === '#5a1c16') hxScreenBarRecord(this, x, y, w, h); } catch (e) {}
+        return origFillRect.apply(this, arguments);
       };
       S.vcScreenHookInstalled = true;
       return true;
