@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.16
+// @version      2.0.17
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.16';
+    return '2.0.17';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -1943,6 +1943,117 @@ var ITEM_SLOT = {};
     el.dispatchEvent(new PointerEvent('pointerup', opts));
     try { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: opts.clientX, clientY: opts.clientY })); } catch (e) {}
     return true;
+  }
+  // ============ v2.0.17 (Bui lệnh 10:03 ngày 2026-11-29: cày cấp tân thủ + nhiệm vụ
+  // chính bị dừng ngay bước đầu) ============
+  // Nguyên nhân: tool giả định người chơi ĐÃ ở trong game. Bấm chế độ khi còn ở
+  // màn tạo nhân vật → runCayCap đọc cảnh giới thất bại → dừng; runMainQuest đọc
+  // bảng nhiệm vụ trống → dừng. Bằng chứng mã client: ô vào game là #btn-enter
+  // "Bước Vào Tiên Đồ" (khóa khi đạo hiệu #opt-name chưa hợp lệ); giới thiệu là
+  // Tiền Truyện (ScenePrologue) chiếu trên canvas — Escape thoát hẳn, Space/
+  // ArrowRight bỏ qua cảnh (listener keydown trên window, chỉ có khi phim chiếu);
+  // thẻ hướng dẫn tân thủ #tut-card có nút .tut-skip "Bỏ qua"; ô hiện vàng là
+  // vòng gợi ý #hint-ring/#fly-hint-ring đặt quanh mục tiêu cần bấm.
+  function elShown(el) {
+    if (!el || el.hidden) return false;
+    try {
+      var r = el.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) return false;
+      var cs = window.getComputedStyle ? getComputedStyle(el) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      return true;
+    } catch (e) { return false; }
+  }
+  function inGameNow() { try { return readPos() != null; } catch (e) { return false; } }
+  // Bỏ qua thẻ hướng dẫn tân thủ (#tut-card) bằng nút "Bỏ qua" của game.
+  function skipTutorialCard() {
+    var card = $('#tut-card');
+    if (!elShown(card)) return false;
+    var skip = card.querySelector('.tut-skip');
+    if (!skip || !elShown(skip)) return false;
+    log('Bỏ qua hướng dẫn tân thủ (bấm "Bỏ qua" trên thẻ hướng dẫn)');
+    pressDom(skip);
+    return true;
+  }
+  // Làm theo ô hiện vàng: vòng gợi ý #hint-ring (nhiệm vụ) / #fly-hint-ring (bay)
+  // đặt quanh đúng phần tử game muốn người chơi bấm. Tâm vòng nằm trên phần tử
+  // UI (nút...) thì bấm phần tử đó; nằm trên canvas (vật trong thế giới) thì để
+  // suy diễn nhiệm vụ chính xử lý theo dữ liệu, không bấm mò lên canvas.
+  function followYellowHint() {
+    var rings = ['#hint-ring', '#fly-hint-ring'];
+    for (var i = 0; i < rings.length; i++) {
+      var ring = $(rings[i]);
+      if (!elShown(ring)) continue;
+      var r = ring.getBoundingClientRect();
+      var cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      var el = null;
+      try { el = document.elementFromPoint(cx, cy); } catch (e) {}
+      if (!el || el === ring) continue;
+      if (el.closest && el.closest('#ttpx-panel, #ttpx-fab')) continue; // panel của chính tool
+      if (el.closest && el.closest('#hint-card, #hint-ring, #fly-hint-ring, #fly-hint-arrow, #fly-hint-chip')) continue;
+      if (el.tagName === 'CANVAS') continue; // mục tiêu trong thế giới — suy diễn nhiệm vụ lo
+      var btn = (el.closest && el.closest('button, [role="button"], a')) || el;
+      var title = '';
+      var tEl = document.querySelector('#hint-card .tut-title');
+      if (tEl) title = (tEl.textContent || '').trim();
+      log('Làm theo ô hiện vàng' + (title ? ' ("' + title + '")' : '') + ': bấm ' + (btn.id ? '#' + btn.id : btn.tagName));
+      pressDom(btn);
+      return true;
+    }
+    return false;
+  }
+  // Tự vào game: bấm ô "Bước Vào Tiên Đồ" → bỏ qua Tiền Truyện (Escape) → bỏ qua
+  // thẻ hướng dẫn. Chờ tối đa 3 phút; nút vào game bị khóa (chưa có đạo hiệu hợp
+  // lệ) thì chờ tiếp chứ không dừng tool. Promise dùng chung để preflight + chế
+  // độ chính không chạy trùng hai vòng.
+  var _ensureInGameP = null;
+  function ensureInGame(runId) {
+    if (inGameNow()) { skipTutorialCard(); return Promise.resolve(true); }
+    if (_ensureInGameP) return _ensureInGameP;
+    _ensureInGameP = (async function () {
+      try {
+        log('Chưa vào game — tự thao tác: bấm ô Vào game, bỏ qua giới thiệu (Tiền Truyện + hướng dẫn tân thủ)…');
+        var deadline = Date.now() + 180000;
+        var escTries = 0, nameWarned = false, enterTries = 0;
+        while (alive(runId) && Date.now() < deadline) {
+          if (inGameNow()) {
+            log('Đã vào game (HUD sống) — tiếp tục việc đang làm');
+            await sleep(800);
+            skipTutorialCard();
+            return true;
+          }
+          var btn = $('#btn-enter');
+          if (elShown(btn)) {
+            if (!btn.disabled && enterTries < 5) {
+              enterTries++;
+              log('Bấm ô "Bước Vào Tiên Đồ" (Vào game) lần ' + enterTries);
+              pressDom(btn);
+              await sleep(3000);
+              continue;
+            }
+            if (btn.disabled && !nameWarned) {
+              nameWarned = true;
+              log('Ô Vào game đang khóa — đạo hiệu chưa hợp lệ hoặc đang tạo nhân vật; tool chờ tiếp (không dừng), nhập đạo hiệu xong là tự bấm vào');
+            }
+            await sleep(1500);
+            continue;
+          }
+          var loading = $('#map-loading');
+          if (gameCanvas() && !elShown(loading) && escTries < 40) {
+            escTries++;
+            pressKey('Escape', 'Escape'); // bỏ qua Tiền Truyện (giới thiệu)
+            if (escTries === 1) log('Đang chiếu giới thiệu (Tiền Truyện) — bấm Escape bỏ qua');
+            await sleep(1200);
+            continue;
+          }
+          await sleep(1000);
+        }
+        if (inGameNow()) { skipTutorialCard(); return true; }
+        log('Chưa vào được game sau 3 phút — kiểm tra màn hình đăng nhập/tạo nhân vật');
+        return false;
+      } finally { _ensureInGameP = null; }
+    })();
+    return _ensureInGameP;
   }
   function findByText(rootSel, needles) {
     var root = rootSel ? $(rootSel) : document.body;
@@ -11904,6 +12015,10 @@ var ITEM_SLOT = {};
       // Trong chuỗi cày cấp (v1.17): trả lý do kết thúc thay vì dừng tool
       function qEnd(reason, stopReason) { if (opts.chain) return reason; stopTool(stopReason || reason); return reason; }
       log('Bắt đầu Nhiệm vụ chính…');
+      // v2.0.17 (Bui 10:03): chưa vào game thì tự bấm ô Vào game + bỏ qua giới
+      // thiệu trước (trước đây đọc bảng nhiệm vụ trống là dừng ngay bước đầu).
+      if (!(await ensureInGame(runId))) { if (!alive(runId)) return; return qEnd('notingame', 'chưa vào được game (màn hình vào game/giới thiệu)'); }
+      if (!alive(runId)) return;
       await flyCheckAtStart(runId, 'Nhiệm vụ chính', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
@@ -11911,6 +12026,11 @@ var ITEM_SLOT = {};
       var lastKey = '', retries = 0, lastStageLogged = -1;
       while (alive(runId)) {
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
+        // v2.0.17 (Bui 10:03): thẻ hướng dẫn tân thủ còn hiện thì bỏ qua; có ô
+        // hiện vàng (vòng gợi ý quanh nút cần bấm) thì làm theo ô vàng trước,
+        // xong mới tới suy diễn nhiệm vụ như cũ.
+        skipTutorialCard();
+        if (followYellowHint()) { await sleep(1200); if (!alive(runId)) return; }
         // v2.0.9: tính năng nền song song — chen ngang boss tới giờ + việc nhà
         // (đeo đồ/mở rương/luyện đan khi đủ nguyên liệu) ở ranh giới vòng nhiệm vụ.
         if (await maybeBossInterrupt(runId, 'nhiệm vụ chính')) { if (!alive(runId)) return; continue; }
@@ -16861,6 +16981,11 @@ function runSchedule(runId) {
 
   function preflight(runId, mode) {
     return (async function () {
+      // v2.0.17 (Bui 10:03): mọi chế độ đều tự vào game trước (bấm ô Vào game +
+      // bỏ qua giới thiệu) — promise dùng chung với runMainQuest/runCayCap nên
+      // không chạy trùng. Chưa vào được thì vẫn để chế độ chính tự quyết dừng.
+      try { await ensureInGame(runId); } catch (e) { if (!alive(runId)) throw e; }
+      if (!alive(runId)) return;
       // v1.63 (Bui 18:47): kiểm Gift Code đầu phiên — chỉ khi chưa kiểm phiên này hoặc
       // cảnh giới đã tăng từ lần kiểm trước (đạt cấp là nhập ngay ở lần kiểm kế).
       try {
@@ -20936,6 +21061,10 @@ function runSchedule(runId) {
   }
   function runCayCap(runId) {
     return (async function () {
+      // v2.0.17 (Bui 10:03): chưa vào game thì tự bấm ô Vào game + bỏ qua giới
+      // thiệu trước (trước đây đọc cảnh giới thất bại là dừng ngay bước đầu).
+      if (!(await ensureInGame(runId))) { if (!alive(runId)) return; stopTool('chưa vào được game (màn hình vào game/giới thiệu)'); return; }
+      if (!alive(runId)) return;
       var startRealm = await readRealmInfoRetry(runId);
       if (!startRealm) { log('Cày cấp: không đọc được cảnh giới — dữ liệu thô: ' + realmDiag()); stopTool('không đọc được cảnh giới'); return; }
       await moveGuard(runId, 'Cày cấp tân thủ'); // v1.67: di chuyển phải Phi Hành + Chạy đều bật // v1.36: ghi trạng thái Phi Hành lúc bắt đầu (từng việc trong chuỗi tự kiểm tra riêng)
