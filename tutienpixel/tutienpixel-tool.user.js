@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.30
+// @version      2.0.31
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -1036,6 +1036,86 @@ var ITEM_SLOT = {};
       var raw = localStorage.getItem('pntt_progress_v1');
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
+  }
+  // v2.0.31 (Bui lệnh 13:09 + bổ sung 13:10 ngày 2026-11-29): khi ghi danh Đại Hội
+  // mà bị bắt ngồi tù thì dừng các việc trong thời gian tù — không tham gia Đại
+  // Hội/sự kiện nào, không cố ghi danh lại, không săn boss; hết tù tự làm tiếp
+  // Lịch trình. Cơ chế client (module HacThi): trạng thái giam nằm ở
+  // Progress.hacThi.giamDen (mốc ms hết tù; dangGiam = giamDen > now; GIAM_PHUT
+  // = 10 phút), HUD hiện thẻ .hct-dai "Thiên Lao · còn <thời gian>", máy chủ trả
+  // lỗi dang_giam ("Đang bị giam.") cho mọi sự kiện khi đang giam. Tool nhận
+  // biết theo thứ tự: (1) pntt_progress_v1.hacThi.giamDen, (2) thẻ .hct-dai,
+  // (3) chữ nổi "Đang bị giam", (4) vị trí trong ô lao (map bat_quai_thach_phan,
+  // x 50–53, y 11 — vùng LAO của client, ô lao (51,11)).
+  var PRISON_MAP = 'bat_quai_thach_phan';
+  function prisonParseRemain(text) {
+    var t = String(text || '');
+    var m = t.match(/(\d+)\s*giờ\s*(\d+)\s*phút/);
+    if (m) return (+m[1] * 3600 + +m[2] * 60) * 1000;
+    m = t.match(/(\d+)\s*phút\s*(\d+)\s*giây/);
+    if (m) return (+m[1] * 60 + +m[2]) * 1000;
+    m = t.match(/(\d+):(\d{2})/);
+    if (m) return (+m[1] * 60 + +m[2]) * 1000;
+    m = t.match(/(\d+)\s*phút/);
+    if (m) return (+m[1] * 60) * 1000;
+    return null;
+  }
+  function prisonState() {
+    var now = Date.now();
+    try {
+      var p = readLocal();
+      var gd = p && p.hacThi ? Number(p.hacThi.giamDen) : 0;
+      if (gd && gd > now) return { jailed: true, remainMs: gd - now, untilMs: gd, source: 'giamDen' };
+    } catch (e) {}
+    try {
+      var el = document.querySelector('.hct-dai');
+      var tx = el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (/Thiên Lao/.test(tx) && /còn/.test(tx)) {
+        var rm = prisonParseRemain(tx);
+        return { jailed: true, remainMs: rm, untilMs: rm != null ? now + rm : null, source: 'hud' };
+      }
+    } catch (e) {}
+    try {
+      var cap = readCaption();
+      if (cap && /Đang bị giam/.test(cap)) return { jailed: true, remainMs: null, untilMs: null, source: 'caption' };
+    } catch (e) {}
+    try {
+      if (readMapId() === PRISON_MAP) {
+        var pos = readPos();
+        if (pos && pos.x > 49 && pos.x < 54 && pos.y > 10 && pos.y < 12) return { jailed: true, remainMs: null, untilMs: null, source: 'cell' };
+      }
+    } catch (e) {}
+    return { jailed: false, remainMs: 0, untilMs: null, source: null };
+  }
+  // Chờ hết tù: đang giam thì đứng yên chờ (kiểm lại mỗi nhịp), hết tù trả true
+  // để nơi gọi tính lại việc theo giờ hiện tại (Lịch trình tự làm tiếp). Không
+  // giam thì trả false ngay. Trong lúc chờ xóa mốc boss để nhịp nền không chen
+  // ngang săn boss (lệnh 13:09: trong thời gian tù không săn boss).
+  function prisonWait(runId, label) {
+    return (async function () {
+      var st = prisonState();
+      if (!st.jailed) return false;
+      S.prisonWait = true;
+      S.bossNext = null; S.bossDepartAt = null; S.bgBossLogKey = '';
+      log('Ngồi tù: nhân vật đang bị giam' + (st.remainMs != null ? ' (còn ' + fmtCountdown(st.remainMs) + ')' : '') + ' — dừng ' + label + ': không ghi danh/tham gia Đại Hội hay sự kiện nào, không săn boss trong thời gian tù; hết tù tool tự làm tiếp (Bui lệnh 13:09 + 13:10 ngày 2026-11-29)');
+      setStatus('Đang ngồi tù — chờ hết tù');
+      setDoing('Ngồi tù — chờ hết tù', null);
+      var lastBeat = Date.now();
+      while (alive(runId)) {
+        st = prisonState();
+        if (!st.jailed) break;
+        var waitMs = st.remainMs != null ? Math.min(Math.max(st.remainMs + 1000, 2000), 15000) : 5000;
+        if (Date.now() - lastBeat >= 60000) {
+          lastBeat = Date.now();
+          log('Ngồi tù: vẫn đang bị giam' + (st.remainMs != null ? ' (còn ' + fmtCountdown(st.remainMs) + ')' : '') + ' — tiếp tục chờ, không làm việc gì');
+        }
+        await sleep(waitMs);
+      }
+      S.prisonWait = false;
+      if (!alive(runId)) return true;
+      log('Ngồi tù: đã hết thời gian tù — tự làm tiếp ' + label);
+      return true;
+    })();
   }
   function dialogOpen() {
     var d = $('#dialog');
@@ -8100,6 +8180,7 @@ var ITEM_SLOT = {};
         var autoRound = 0, hxHangDone = false; // v1.94 mục 10: ghé Huyết Xích hạ boss nhỏ tối đa 1 lần/phiên treo
         while (alive(runId)) {
           autoRound++;
+          if (await prisonWait(runId, 'Căn giờ Boss')) { if (!alive(runId)) return; continue; } // v2.0.31: trong thời gian tù không săn boss, hết tù săn tiếp
           var pick = await pickNextBoss(runId);
           if (!alive(runId)) return;
           if (!pick) {
@@ -15119,6 +15200,7 @@ var ITEM_SLOT = {};
   // săn thật (đọc lại + luật nhường sự kiện như cũ).
   function bgBossRefresh(runId) {
     return (async function () {
+      if (prisonState().jailed) { S.bossNext = null; S.bossDepartAt = null; return; } // v2.0.31: trong thời gian tù không săn boss
       if (!bgOn('boss') || !evOn('boss', 'play')) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; return; }
       if (S.mode === 'boss') return; // chế độ Căn giờ Boss tự quản giờ boss (v2.0.16: Lịch trình thì nhịp nền cập nhật S.bossDepartAt giữa khung)
       var mapId0 = readMapId();
@@ -15161,6 +15243,7 @@ var ITEM_SLOT = {};
   // Trả true nếu đã săn (vòng gọi continue để tính lại việc đang làm).
   function maybeBossInterrupt(runId, label) {
     return (async function () {
+      if (prisonState().jailed) { S.bossNext = null; S.bossDepartAt = null; return false; } // v2.0.31: trong thời gian tù không săn boss
       if (!bgOn('boss') || !S.bossNext || !S.bossDepartAt) return false;
       if (Date.now() < S.bossDepartAt) return false;
       if (S.mode === 'boss' || S.mode === 'schedule') return false;
@@ -15189,6 +15272,7 @@ var ITEM_SLOT = {};
   function llInviteWatch() {
     // v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29): Lãm Làng đã tắt tay thì
     // không tự chấp nhận lời mời nữa — tôn trọng lựa chọn tắt tay.
+    if (prisonState().jailed) return false; // v2.0.31: đang tù không tham gia sự kiện nào (kể cả chấp nhận mời Lãm Làng)
     if (!evOn('lamlang', 'play')) return false;
     var hud = document.querySelector('#invite-hud');
     if (!hud || hud.classList.contains('hidden')) return false;
@@ -15238,7 +15322,7 @@ var ITEM_SLOT = {};
     (async function () {
       S.bgBusy = true;
       try {
-        if (bgOn('hk') && BG_HK_MODES[S.mode] && bgSafeWindow()) {
+        if (bgOn('hk') && BG_HK_MODES[S.mode] && bgSafeWindow() && !prisonState().jailed) { // v2.0.31: đang tù thì nhịp nền cũng dừng việc
           // đeo đồ + mở rương (mỗi việc tự giới hạn 60s); luyện đan đi Đan Lô là
           // rời map nên vẫn chỉ chạy inline ở ranh giới vòng chính như cũ.
           S.bagBusy = true;
@@ -15249,7 +15333,7 @@ var ITEM_SLOT = {};
           } finally { S.bagBusy = false; }
         }
         if (!alive(runId)) return;
-        if (bgOn('boss') && Date.now() - (S.bgBossLastAt || 0) >= 60000 && bgSafeWindow()) {
+        if (bgOn('boss') && Date.now() - (S.bgBossLastAt || 0) >= 60000 && bgSafeWindow() && !prisonState().jailed) { // v2.0.31: trong thời gian tù không săn boss
           S.bgBossLastAt = Date.now();
           await bgBossRefresh(runId);
         }
@@ -15610,6 +15694,9 @@ var ITEM_SLOT = {};
       while (alive(runId)) {
         if (Date.now() >= deadlineMs) return 'deadline';
         await sleep(1500);
+        // v2.0.31: bị bắt ngồi tù giữa khung farm thì cắt khung ngay — vòng lịch
+        // sẽ chờ hết tù (prisonWait ở đầu vòng) rồi farm tiếp.
+        if (prisonState().jailed) { log('Lịch trình: nhân vật bị bắt ngồi tù giữa khung farm — dừng khung farm, chờ hết tù'); return 'jailed'; }
         // v2.0.6 (gợi ý căn giờ boss mục 1, Bui lệnh 02:14 ngày 2026-11-29):
         // đang farm mà boss tới giờ xuất phát (S.bossDepartAt) hoặc game báo
         // boss ĐÃ RA sớm hơn giờ ước trong plan → cắt khung farm ngay, trả
@@ -17418,6 +17505,7 @@ function runSchedule(runId) {
       // Khung này chạy TRƯỚC các khung đầu phiên (rút bí tịch/Dược Công/Huyết Xích) và ở
       // đầu mỗi vòng lặp — trước đây khung đầu phiên chạy dài làm lỡ giờ ghi danh.
       async function dueEventFrame() {
+        if (prisonState().jailed) return 'none'; // v2.0.31: đang tù — hủy mọi sự kiện, không ghi danh/tham gia
         var due = evDueList(Date.now());
         for (var di = 0; di < due.length && alive(runId); di++) {
           var ev = due[di];
@@ -17437,6 +17525,9 @@ function runSchedule(runId) {
           if (!alive(runId)) return 'none';
           log('Lịch trình: xong sự kiện ' + ev.ten + ' (' + evRes + ') — quay lại việc đang làm (vòng farm/boss)');
           if (evRes === 'hp') return 'hp';
+          // v2.0.31: bị giam giữa chừng — không đánh dấu xong suất, vòng lịch chờ
+          // hết tù ở đầu vòng rồi tính lại (suất còn trong cửa thì làm tiếp).
+          if (evRes === 'jailed') { log('Lịch trình: sự kiện ' + ev.ten + ' bị hủy vì nhân vật ngồi tù — chờ hết tù, hết tù tính lại theo Lịch trình'); return 'ran'; }
           // v2.0.23 (Bui lệnh 11:38 ngày 2026-11-29): kết quả "chưa đủ cảnh
           // giới/cấp" là xong suất (không thử lại mỗi 60s vô ích tới hết cửa).
           if (/chưa đủ Trúc Cơ|chưa đủ cảnh giới|chưa đủ cấp|chưa đủ Luyện Khí/i.test(String(evRes))) {
@@ -17473,6 +17564,7 @@ function runSchedule(runId) {
       // (<15 phút) thì hoãn boss như luật cũ để không lỡ ghi danh.
       async function bossFrame() {
         nextBoss = null; nextPlan = null;
+        if (prisonState().jailed) { S.bossDepartAt = null; return 'none'; } // v2.0.31: trong thời gian tù không săn boss
         if (!evOn('boss', 'play')) {
           S.bossDepartAt = null;
           // v2.0.15 (Bui chốt 09:19 ngày 2026-11-29): acc dưới Trúc Cơ không săn
@@ -17547,6 +17639,7 @@ function runSchedule(runId) {
       async function randEventFrame() {
         var ev = S.randEv;
         if (!ev) return 'none';
+        if (prisonState().jailed) { S.randEv = null; return 'none'; } // v2.0.31: đang tù — hủy sự kiện ngẫu nhiên, không tham gia
         if (!evOn('sukienngau', 'play')) { S.randEv = null; return 'none'; }
         if (Date.now() - ev.t0 > RANDEVENT_FRESH_MS) {
           log('Lịch trình: sự kiện ngẫu nhiên ' + (ev.kind === 'xongchuong' ? 'Xổng Chuồng' : 'Thương Đội') + ' ở ' + mapNameOf(ev.mapId) + ' đã quá 10 phút từ lúc báo — bỏ qua (bầy/đoàn đã đi hoặc đã bị hạ)');
@@ -17652,6 +17745,11 @@ function runSchedule(runId) {
       var lastVnOffLog = 0;
       while (alive(runId)) {
         await dismissLoneLuiBuoc(runId, 'lịch trình'); // v1.48: thoại chỉ có Lui Bước thì đóng ngay, không ngắt phiên lịch trình
+        // v2.0.31 (Bui lệnh 13:09 + 13:10): đang ngồi tù thì dừng mọi việc của
+        // Lịch trình (không ghi danh/tham gia Đại Hội, không sự kiện nào, không
+        // săn boss) — chờ hết tù rồi vòng tự tính lại theo giờ hiện tại và làm
+        // tiếp Lịch trình (suất sự kiện trôi qua trong lúc tù coi như bỏ).
+        if (await prisonWait(runId, 'Lịch trình')) { if (!alive(runId)) return; continue; }
         // v2.0.15 (Bui bổ sung 09:21 ngày 2026-11-29: lịch trình tự cài theo cấp
         // độ/cảnh giới, không cần chọn tay): đọc lại cảnh giới mỗi vòng — nhân
         // vật đổi lớp cảnh giới giữa phiên (phá quan lên Trúc Cơ, hoặc đầu phiên
@@ -17994,6 +18092,7 @@ function runSchedule(runId) {
           continue;
         }
         if (fr === 'stonecap') { log('Lịch Luyện Khí: farm chạm trần Linh Thạch từ quái — tính lại vòng (sang câu Hồ Tây/vườn/phá quan)'); continue; }
+        if (fr === 'jailed') { log('Lịch trình: khung farm dừng vì nhân vật ngồi tù — tính lại vòng (đầu vòng chờ hết tù rồi làm tiếp)'); continue; } // v2.0.31
         if (fr === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi farm — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
         if (fr === 'map') { log('Lịch trình: bị văng sang map khác khi farm — tính lại vòng'); continue; }
         log('Lịch trình: hết khung farm (' + why + ') — tính lại vòng');
@@ -18097,6 +18196,9 @@ function runSchedule(runId) {
     var schedStop = function (r) { if (opts.schedule) return r; stopTool(r); return r; };
     return (async function () {
       log('Đại Hội: suất khai hội 09:16/13:16/17:16/20:16 giờ VN (suất 20:16 nghỉ Thứ Ba/Năm/Bảy), mở ghi danh trước 16 phút; điều kiện Luyện Khí tầng 7–13 hoặc Trúc Cơ; bảng Trúc Cơ chỉ mở 13:16/20:16 mỗi ngày + 17:16 Thứ Bảy/Chủ Nhật — không có suất 09:16 (mã client GIO_KHAI_TRUC_CO=[13,17,20], TRUC_CO_CHI_THU={17:[6,0]}, v2.0.14); mã client không thấy phí Linh Thạch (tool ghi số Linh Thạch trước/sau để kiểm chứng)');
+      // v2.0.31 (Bui lệnh 13:09): đang ngồi tù thì không ghi danh Đại Hội, không
+      // thử lại — trả 'jailed' để Lịch trình chờ hết tù (prisonWait ở đầu vòng).
+      if (prisonState().jailed) { log('Đại Hội: nhân vật đang bị giam — không ghi danh, không tham gia Đại Hội trong thời gian tù'); return 'jailed'; }
       await flyCheckAtStart(runId, 'Đại Hội', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
@@ -18147,6 +18249,7 @@ function runSchedule(runId) {
           }
           var tAfter = readDaiHoiToast();
           log('Đại Hội: đã nhấp banner lần ' + bannerClicked + ' chưa thấy "Đã ghi danh" (nút: "' + (tAfter ? tAfter.actText : '?') + '"' + (tAfter && tAfter.msg ? ' — "' + tAfter.msg + '"' : '') + ') — thử lại');
+          if (prisonState().jailed) { log('Đại Hội: vừa ghi danh thì bị bắt ngồi tù — dừng, không ghi danh lại trong thời gian tù'); return 'jailed'; } // v2.0.31
           if (bannerClicked >= 5) break;
           await sleep(2000);
           continue;
@@ -23768,6 +23871,10 @@ function runSchedule(runId) {
     // v1.14: trước khi vào việc chính — mặc đồ tốt hơn trong túi (v1.21: không còn mở Sự Kiện Điểm Danh ở đây)
     var mainJob = job;
     job = (async function () {
+      // v2.0.31: đang ngồi tù thì chờ hết tù mới bắt đầu việc (mọi chế độ) —
+      // trong lúc tù không ghi danh/tham gia sự kiện, không săn boss.
+      await prisonWait(runId, modeName);
+      if (!alive(runId)) return;
       await preflight(runId, mode);
       if (!alive(runId)) return;
       return await mainJob;
