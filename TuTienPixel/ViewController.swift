@@ -41,6 +41,8 @@ final class ViewController: UIViewController {
     private var orientationMode = UserDefaults.standard.integer(forKey: "ttpx.orientationMode") // 0 tự, 1 dọc, 2 ngang
     private var statusTimer: Timer?
     private var dragStartCenter: CGPoint = .zero
+    // v10: nút tròn nổi + menu tròn chọn nhanh chế độ tool.
+    private let toolMenu = ToolModeRadialMenu()
 
     private let counts = [2, 3, 4, 6]
 
@@ -52,6 +54,19 @@ final class ViewController: UIViewController {
         setupTopBar()
         setupGrid()
         setupBubble()
+
+        // v10 (lệnh Bui 00:03 ngày 2026-11-30): nút tròn nổi "Tool" — chạm
+        // hiện menu tròn chọn chế độ, áp cho tất cả các ô hoặc từng ô.
+        toolMenu.frame = view.bounds
+        toolMenu.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        toolMenu.slotCountProvider = { [weak self] in self?.cells.count ?? 4 }
+        toolMenu.onApply = { [weak self] api, slots in
+            guard let self = self else { return }
+            for i in slots where self.cells.indices.contains(i) {
+                self.cells[i].startToolMode(apiName: api)
+            }
+        }
+        view.addSubview(toolMenu)
 
         // PiP giữ nền (v3): gắn lớp video 1x1 + nút bật/tắt trên thanh trên.
         PiPManager.shared.attach(to: view)

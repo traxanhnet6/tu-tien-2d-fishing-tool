@@ -150,12 +150,20 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         // rõ là đang tải chứ không phải hình trắng.
         webView.backgroundColor = .black
         webView.navigationDelegate = self
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // v10: KHÔNG dùng autoresizing — layoutSubviews tự đặt khung nội bộ
+        // rộng 1280pt rồi thu nhỏ cả webview bằng transform (xem
+        // applyDesktopViewport). Neo transform ở góc trái-trên.
+        webView.layer.anchorPoint = CGPoint(x: 0, y: 0)
         webView.scrollView.bounces = false
         // Chống nháy (v3): bàn phím hiện/ẩn không đổi inset → không thêm lượt
         // layout; tắt pinch để chạm không phóng to trang.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.pinchGestureRecognizer?.isEnabled = false
+        // v10: khóa zoom của scrollView ở 1 — tỉ lệ hiển thị do transform
+        // quyết định, WebKit không tự phóng/thu thêm.
+        webView.scrollView.minimumZoomScale = 1
+        webView.scrollView.maximumZoomScale = 1
+        webView.scrollView.zoomScale = 1
         // Webview mới → quên scale/nhịp rAF đã áp của webview cũ.
         lastAppliedWidth = 0
         lastAppliedScale = 0
@@ -198,51 +206,58 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         frozenLabel.frame = CGRect(x: (bounds.width - 150) / 2, y: (bounds.height - 24) / 2, width: 150, height: 24)
     }
 
-    /// Giao diện máy tính: ép viewport width=1280 + initial-scale vừa bề rộng ô.
-    /// v3 chống nháy: chỉ áp khi bề rộng ô đổi thật (>2pt) và scale đổi thật
-    /// (>0,001); gộp nhiều lượt layout liên tiếp thành một lần áp; khóa zoom
-    /// người dùng (user-scalable=no + maximum-scale = initial-scale) để chạm /
-    /// focus ô nhập không làm WebKit tự phóng to rồi bị kéo về — vòng lặp gây
-    /// nháy đen ↔ form phóng to ở v2.
-    /// v4 vừa khung như APK: thêm minimum-scale = scale. Thiếu nó, WebKit kẹp
-    /// initial-scale ở mức tối thiểu mặc định (~0,25) — ô ~195pt cần scale
-    /// 0,152 bị kẹp lên 0,25 → trang rộng 320pt trong ô 195pt → cắt phải +
-    /// cuộn ngang (đúng lỗi Bui báo 10:32). Ghim cả minimum + maximum =
-    /// scale (= bề rộng ô ÷ 1280) như APK v29 setInitialScale. Áp xong phát
-    /// sự kiện resize để canvas game chốt lại cỡ theo viewport 1280.
+    /// Giao diện máy tính (v10 — sửa theo cơ chế, ảnh Bui 00:00 ngày
+    /// 2026-11-30 cho thấy v9 vẫn hiện giao diện điện thoại):
+    ///
+    /// Cơ chế gốc: game chốt cỡ canvas + bố cục theo `window.innerWidth`
+    /// (Renderer.resize trong client). WKWebView trên iPhone: meta viewport
+    /// đặt bằng JS sau khi trang tải KHÔNG được WebKit áp lại ổn định —
+    /// meta `width=device-width` sẵn trong HTML của game thắng, innerWidth
+    /// vẫn ~390 → bố cục điện thoại dọc, nút cảm ứng to. Các lần trước đều
+    /// sửa ở tầng meta/matchMedia (v4 ghim scale vào meta, v7 giả lập
+    /// matchMedia + screen, v9 bỏ observer giữ meta) nên đều hụt: meta đặt
+    /// sau tải không ăn.
+    ///
+    /// Cách v10 (tầng native, không phụ thuộc meta): cho WKWebView khung
+    /// nội bộ rộng đúng 1280pt (bounds.width = 1280) rồi thu nhỏ toàn bộ
+    /// webview bằng transform scale = bề rộng ô ÷ 1280. innerWidth luôn
+    /// bằng 1280 bất kể meta nào thắng → game luôn bố cục giao diện máy
+    /// tính 1280, thu vừa ô như APK. Meta JS chỉ còn vai trò dự phòng
+    /// (width=1280, scale=1) cho khớp khung nội bộ.
     func applyDesktopViewport() {
-        let width = bounds.width
-        guard width > 10 else { return }
-        guard abs(width - lastAppliedWidth) > 2 else { return }
-        guard !viewportApplyScheduled else { return }
-        viewportApplyScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            self.viewportApplyScheduled = false
-            let w = self.bounds.width
-            guard w > 10 else { return }
-            let scale = w / Self.desktopWidth
-            guard abs(scale - self.lastAppliedScale) > 0.001 else {
-                self.lastAppliedWidth = w
-                return
-            }
-            self.lastAppliedWidth = w
-            self.lastAppliedScale = scale
-            let js = """
-            (function(){
-              var content = 'width=1280, initial-scale=\(scale), minimum-scale=\(scale), maximum-scale=\(scale), user-scalable=no, viewport-fit=cover';
-              var metas = document.querySelectorAll('meta[name="viewport"]');
-              var m = metas.length ? metas[0] : null;
-              if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
-              if (m.content !== content) m.content = content;
-              // v7: xóa meta viewport thừa (trang game có meta riêng
-              // width=device-width) để WebKit chỉ còn một meta 1280 duy nhất.
-              for (var i = 1; i < metas.length; i++) { try { metas[i].remove(); } catch(e){} }
-              try { window.dispatchEvent(new Event('resize')); } catch(e){}
-            })();
-            """
-            self.webView.evaluateJavaScript(js, completionHandler: nil)
+        let cellW = bounds.width
+        let cellH = bounds.height
+        guard cellW > 10, cellH > 10 else { return }
+        let scale = cellW / Self.desktopWidth
+        let innerH = cellH / scale
+        // Chỉ đặt lại khi cỡ ô đổi thật (>1pt) để không làm game resize thừa.
+        let target = CGSize(width: Self.desktopWidth, height: innerH)
+        if abs(webView.bounds.width - target.width) > 1 || abs(webView.bounds.height - target.height) > 1
+            || abs(webView.transform.a - scale) > 0.0005 {
+            webView.transform = .identity
+            webView.bounds = CGRect(origin: .zero, size: target)
+            webView.layer.position = .zero
+            webView.transform = CGAffineTransform(scaleX: scale, y: scale)
         }
+        lastAppliedWidth = cellW
+        lastAppliedScale = scale
+    }
+
+    /// Dự phòng: khẳng định meta viewport width=1280, scale=1 (khớp khung
+    /// nội bộ 1280pt) ở mốc tải xong — không còn gánh việc ép bố cục như
+    /// v4–v9, chỉ để WebKit không tự suy scale khác.
+    private func assertViewportMeta() {
+        let js = """
+        (function(){
+          var content = 'width=1280, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+          var metas = document.querySelectorAll('meta[name="viewport"]');
+          var m = metas.length ? metas[0] : null;
+          if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
+          if (m.content !== content) m.content = content;
+          for (var i = 1; i < metas.length; i++) { try { metas[i].remove(); } catch(e){} }
+        })();
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     /// Tiết kiệm pin: bóp nhịp requestAnimationFrame của trang qua shim.
@@ -260,13 +275,13 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     // MARK: - WKNavigationDelegate
 
     // v7: tài liệu mới (tải lại/chuyển trang) → quên scale đã áp của tài
-    // liệu cũ. Thiếu bước này, applyDesktopViewport thấy bề rộng ô không
-    // đổi nên bỏ qua, meta 1280 không được áp lại cho tài liệu mới — trang
-    // rơi về meta width=device-width của game (giao diện điện thoại vỡ/cắt).
+    // liệu cũ. v10: khung nội bộ 1280 do native giữ (transform) nên tài
+    // liệu mới vẫn innerWidth=1280; chỉ cần khẳng định lại meta dự phòng.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         lastAppliedWidth = 0
         lastAppliedScale = 0
         applyDesktopViewport()
+        assertViewportMeta()
         // v9: tài liệu mới → đặt lại trạng thái watchdog/tự đăng nhập.
         pageLoaded = false
         lastFrameCount = -1
@@ -283,11 +298,11 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             self?.tryAutoLogin()
         }
         // v8: native chốt cuối — quên scale đã áp rồi áp lại theo bề rộng ô
-        // thật, để scale cuối cùng luôn đúng bất kể script documentStart
-        // tính theo innerWidth mặc định (980) lúc trang chưa có meta.
+        // thật. v10: chốt lại khung nội bộ 1280 + transform + meta dự phòng.
         lastAppliedWidth = 0
         lastAppliedScale = 0
         applyDesktopViewport()
+        assertViewportMeta()
         // Trang tải lại → shim rAF về nhịp nhúng sẵn lúc dựng webview; áp lại
         // nhịp mong muốn hiện tại (có thể đã đổi do chọn ô/thu nhỏ).
         appliedRafMs = -1
@@ -453,6 +468,55 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     /// khi tắt màn hình (cố gắng tối đa, iOS vẫn có thể đóng băng vẽ/rAF).
     func heartbeatPoke() {
         webView.evaluateJavaScript("window.__ttpxHeartbeat = Date.now();", completionHandler: nil)
+        // v10 (lệnh Bui 00:05 ngày 2026-11-30): chạm nhẹ định kỳ theo nhịp
+        // tim 25s để game luôn có hoạt động, tránh bị văng phiên vì đứng
+        // yên khi tắt màn hình. Chỉ chạm khi trang đang ẩn (tắt màn
+        // hình/ra nền) để không cắt đường đi của tool lúc đang chạy tiền
+        // cảnh; chạm đúng tâm canvas — camera bám nhân vật nên tâm màn
+        // hình ~ ô nhân vật đang đứng, lệnh đi tới chính ô đó coi như
+        // đứng yên, không kéo nhân vật đi chỗ khác.
+        // GIỚI HẠN: iOS tắt màn hình đóng băng trang thì JS này không chạy
+        // được, chạm không tới game — cách chắc vẫn là giữ màn hình sáng.
+        let tapJS = """
+        (function(){
+          try {
+            if (!document.hidden && document.visibilityState !== 'hidden') return;
+            var cv = document.querySelector('canvas');
+            if (!cv) return;
+            var r = cv.getBoundingClientRect();
+            var x = r.left + r.width / 2, y = r.top + r.height / 2;
+            function fire(type){
+              var t;
+              try { t = new Touch({identifier: 1, target: cv, clientX: x, clientY: y}); } catch(e) { t = null; }
+              var ev;
+              if (t) {
+                ev = new TouchEvent(type, {touches: type === 'touchend' ? [] : [t],
+                  targetTouches: type === 'touchend' ? [] : [t],
+                  changedTouches: [t], bubbles: true, cancelable: true});
+              } else {
+                ev = new MouseEvent(type === 'touchstart' ? 'mousedown' : 'mouseup',
+                  {clientX: x, clientY: y, bubbles: true, cancelable: true});
+              }
+              cv.dispatchEvent(ev);
+            }
+            fire('touchstart');
+            setTimeout(function(){ fire('touchend'); }, 60);
+            window.__ttpxLastTap = Date.now();
+          } catch(e) {}
+        })();
+        """
+        webView.evaluateJavaScript(tapJS, completionHandler: nil)
+    }
+
+    /// v10 (lệnh Bui 00:03 ngày 2026-11-30): bảng chọn nhanh chế độ tool —
+    /// gọi hàm bắt đầu chế độ của tool trong ô này qua cầu native
+    /// (`window.__ttpxTool.startX()` do tool phơi ra ở page world).
+    /// apiName là tên hàm trong __ttpxApi (vd "startSchedule").
+    func startToolMode(apiName: String) {
+        let safe = apiName.filter { $0.isLetter || $0.isNumber }
+        guard !safe.isEmpty else { return }
+        let js = "try { var a = window.__ttpxTool; if (a && typeof a.\(safe) === 'function') { a.\(safe)(); 'ok'; } else { 'noapi'; } } catch(e) { 'err'; }"
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     private func notifyLoggedOut() {
@@ -610,29 +674,19 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
 
     // MARK: - Viewport máy tính ngay documentStart (v4, giữ meta ở v7)
 
-    /// Ép viewport width=1280 + scale = innerWidth/1280 ngay khi tài liệu mới
-    /// bắt đầu (lúc chưa có meta, innerWidth = bề rộng ô theo điểm) để game
-    /// chốt cỡ canvas đúng ngay từ đầu. Ghim cả minimum-scale vì thiếu nó
-    /// WebKit kẹp scale ở ~0,25 → trang không vừa ô. Native vẫn áp lại theo
-    /// bề rộng ô thật ở layout/didFinish (chốt cuối cùng).
-    /// v7: trang game tự có meta viewport (width=device-width) được parser
-    /// chèn SAU script này và có thể đè meta của ta → script khẳng định lại
-    /// meta + xóa meta thừa, giữ đúng một meta 1280. v8: bỏ MutationObserver
-    /// toàn cây của v7 (tranh chấp viewport lúc tải → không lên hình), chỉ
-    /// khẳng định ở các mốc có giới hạn rồi dừng.
+    /// Ép viewport width=1280, scale=1 ngay khi tài liệu mới bắt đầu.
+    /// v10: khung nội bộ của webview đã rộng đúng 1280pt (native transform
+    /// thu nhỏ khi hiển thị) nên meta chỉ cần width=1280 + scale=1 cho
+    /// khớp — không còn tính scale theo innerWidth như v4–v9 (cách đó hụt
+    /// trên máy thật: meta đặt sau tải không được WebKit áp lại, innerWidth
+    /// vẫn ~390). Khẳng định có giới hạn rồi dừng (v8 bỏ MutationObserver
+    /// toàn cây vì tranh chấp viewport lúc tải gây không lên hình).
     static let viewportScriptJS = """
     (function(){
       if (window.__ttpxViewportKeep) return; window.__ttpxViewportKeep = true;
-      function desired(){
-        var w = window.innerWidth || document.documentElement.clientWidth || 0;
-        if (!(w > 10) || w >= 1280) return null;
-        var s = w / 1280;
-        return 'width=1280, initial-scale=' + s + ', minimum-scale=' + s + ', maximum-scale=' + s + ', user-scalable=no, viewport-fit=cover';
-      }
       function assertMeta(){
         try {
-          var content = desired();
-          if (!content) return;
+          var content = 'width=1280, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
           var metas = document.querySelectorAll('meta[name="viewport"]');
           var m = metas.length ? metas[0] : null;
           if (!m) {
@@ -644,14 +698,6 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         } catch(e){}
       }
       assertMeta();
-      // v8: BỎ MutationObserver toàn cây DOM của v7. Observer chạy mỗi khi
-      // game/tool đổi DOM (liên tục) và mỗi lần lại đặt meta theo innerWidth
-      // tại thời điểm đó — lúc trang đang tải innerWidth dao động (980 mặc
-      // định → 1280 sau meta → device-width khi meta của game thắng) nên
-      // viewport bị đặt qua đặt lại đúng lúc game chốt cỡ canvas, canvas bị
-      // resize/xóa liên tục → mở lên không thấy hình. Thay bằng khẳng định
-      // meta có giới hạn: lúc đầu + DOMContentLoaded + 300ms + 1200ms rồi
-      // dừng hẳn; native chốt cuối ở didFinish.
       try {
         document.addEventListener('DOMContentLoaded', function(){ assertMeta(); setTimeout(assertMeta, 300); setTimeout(assertMeta, 1200); });
       } catch(e){}

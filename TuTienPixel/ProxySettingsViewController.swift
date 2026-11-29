@@ -99,7 +99,7 @@ final class ProxySettingsViewController: UIViewController {
         ])
 
         let intro = UILabel()
-        intro.text = "Mỗi ô một proxy riêng: bật proxy thì ô đó đi qua proxy (game + tool). Mật khẩu lưu trong Keychain. Lưu xong, ô đổi proxy sẽ tải lại để áp proxy mới."
+        intro.text = "Mỗi ô một proxy riêng: bật proxy thì ô đó đi qua proxy (game + tool). Nhập tay hoặc chọn Tự động để app tự tìm proxy miễn phí còn sống (mỗi ô một proxy khác nhau). Mật khẩu lưu trong Keychain. Lưu xong, ô đổi proxy sẽ tải lại để áp proxy mới."
         intro.textColor = UIColor(white: 0.75, alpha: 1)
         intro.font = .systemFont(ofSize: 12)
         intro.numberOfLines = 0
@@ -111,6 +111,8 @@ final class ProxySettingsViewController: UIViewController {
             let form = SlotForm(slot: slot)
             form.testButton.tag = slot
             form.testButton.addTarget(self, action: #selector(testTapped(_:)), for: .touchUpInside)
+            form.findButton.tag = slot
+            form.findButton.addTarget(self, action: #selector(findTapped(_:)), for: .touchUpInside)
             forms.append(form)
             contentStack.addArrangedSubview(form.cardView)
         }
@@ -146,6 +148,8 @@ final class ProxySettingsViewController: UIViewController {
             }
             let old = ProxyStore.load(slot: form.slot)
             let oldPw = ProxyStore.password(slot: form.slot)
+            UserDefaults.standard.set(form.modeControl.selectedSegmentIndex == 1,
+                                      forKey: "ttpx.slot.\(form.slot).proxyAuto")
             if cfg != old || pw != oldPw {
                 ProxyStore.save(slot: form.slot, config: cfg, password: pw)
                 changed.append(form.slot)
@@ -187,6 +191,22 @@ final class ProxySettingsViewController: UIViewController {
         }.resume()
     }
 
+    @objc private func findTapped(_ sender: UIButton) {
+        let form = forms[sender.tag]
+        form.resultLabel.text = "Đang tìm proxy miễn phí (kiểm sống tới 2 đích game)…"
+        form.findButton.isEnabled = false
+        let slot = form.slot
+        Task { @MainActor in
+            let found = await ProxyPool.findForSlot(slot)
+            form.findButton.isEnabled = true
+            if let found = found {
+                form.fillFound(found)
+            } else {
+                form.resultLabel.text = "Không tìm được proxy sống — thử lại sau hoặc nhập tay"
+            }
+        }
+    }
+
     @objc private func checkUpdateTapped() {
         AppUpdateManager.shared.checkForUpdate(force: true) { [weak self] result in
             guard let self = self else { return }
@@ -226,6 +246,10 @@ private final class SlotForm {
     let slot: Int
     let cardView = UIView()
     let enabledSwitch = UISwitch()
+    // v10 (lệnh Bui 00:01 ngày 2026-11-30): chế độ Nhập tay / Tự động tìm
+    // proxy miễn phí (ProxyPool) — giữ nhập tay như cũ.
+    let modeControl = UISegmentedControl(items: ["Nhập tay", "Tự động"])
+    let findButton = UIButton(type: .system)
     let kindControl = UISegmentedControl(items: ["HTTP", "HTTPS", "SOCKS5"])
     let hostField = UITextField()
     let portField = UITextField()
@@ -263,6 +287,17 @@ private final class SlotForm {
         titleRow.alignment = .center
         enabledSwitch.isOn = cfg.enabled
         stack.addArrangedSubview(titleRow)
+
+        // Chế độ Tự động: nút Tìm proxy điền sẵn host/cổng/loại, bấm Lưu
+        // ở thanh trên là áp dụng (mỗi ô một proxy khác nhau).
+        modeControl.selectedSegmentIndex =
+            UserDefaults.standard.bool(forKey: "ttpx.slot.\(slot).proxyAuto") ? 1 : 0
+        stack.addArrangedSubview(modeControl)
+        findButton.setTitle("Tìm proxy miễn phí", for: .normal)
+        findButton.contentHorizontalAlignment = .leading
+        findButton.isHidden = modeControl.selectedSegmentIndex == 0
+        modeControl.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
+        stack.addArrangedSubview(findButton)
 
         kindControl.selectedSegmentIndex = SlotForm.index(for: cfg.kind)
         stack.addArrangedSubview(kindControl)
@@ -307,6 +342,25 @@ private final class SlotForm {
         field.heightAnchor.constraint(equalToConstant: 36).isActive = true
     }
 
+    @objc private func modeChanged() {
+        findButton.isHidden = modeControl.selectedSegmentIndex == 0
+        if modeControl.selectedSegmentIndex == 1 {
+            resultLabel.text = "Bấm \"Tìm proxy miễn phí\" rồi bấm Lưu để áp dụng"
+        }
+    }
+
+    /// Điền proxy tìm được vào form (chưa lưu — bấm Lưu mới áp dụng).
+    func fillFound(_ found: ProxyPool.Found) {
+        enabledSwitch.isOn = true
+        kindControl.selectedSegmentIndex = SlotForm.index(for: found.config.kind)
+        hostField.text = found.config.host
+        portField.text = String(found.config.port)
+        userField.text = ""
+        passField.text = ""
+        let ipText = found.exitIp.map { " · IP ra \($0)" } ?? ""
+        resultLabel.text = "Tìm được: \(found.config.host):\(found.config.port) (\(found.latencyMs)ms)\(ipText) — bấm Lưu để áp dụng"
+    }
+
     func readConfig() -> (SlotProxyConfig, String) {
         var cfg = SlotProxyConfig()
         cfg.enabled = enabledSwitch.isOn
@@ -339,35 +393,100 @@ private final class SlotForm {
 /// nhập tại đây (ô nhập trong app, mật khẩu dạng secure) và lưu Keychain
 /// — không nhận mật khẩu qua chat. Ô nào có lưu thì AccountWebView tự
 /// điền form đăng nhập của game khi trang hiện form.
-final class AutoLoginSettingsViewController: UIViewController {
+final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelegate {
     var onSave: (() -> Void)?
     private var userFields: [UITextField] = []
     private var passFields: [UITextField] = []
+    private let scroll = UIScrollView()
+    private var activeField: UITextField?
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(white: 0.1, alpha: 1)
-        let scroll = UIScrollView()
-        scroll.frame = view.bounds
-        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        // v10 (lệnh Bui 00:01 ngày 2026-11-30): thanh đầu CỐ ĐỊNH luôn
+        // thấy (Đóng trái, Lưu phải) — bản cũ nút Lưu/Đóng nằm cuối danh
+        // sách cuộn nên bàn phím che mất, không thoát ra được.
+        let header = UIView()
+        header.backgroundColor = UIColor(white: 0.16, alpha: 1)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(header)
+
+        let closeButton = UIButton(type: .system)
+        closeButton.setTitle("Đóng", for: .normal)
+        closeButton.titleLabel?.font = .systemFont(ofSize: 17)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        header.addSubview(closeButton)
+
+        let saveButton = UIButton(type: .system)
+        saveButton.setTitle("Lưu", for: .normal)
+        saveButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .bold)
+        saveButton.translatesAutoresizingMaskIntoConstraints = false
+        saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
+        header.addSubview(saveButton)
+
+        let headerTitle = UILabel()
+        headerTitle.text = "Tự đăng nhập"
+        headerTitle.textColor = .white
+        headerTitle.font = .systemFont(ofSize: 16, weight: .bold)
+        headerTitle.textAlignment = .center
+        headerTitle.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(headerTitle)
+
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: 52),
+            closeButton.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 8),
+            closeButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            saveButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+            saveButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            headerTitle.centerXAnchor.constraint(equalTo: header.centerXAnchor),
+            headerTitle.centerYAnchor.constraint(equalTo: header.centerYAnchor)
+        ])
+
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.keyboardDismissMode = .interactive
         view.addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        // Chạm ngoài ô nhập là ẩn bàn phím.
+        let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+        tap.cancelsTouchesInView = false
+        scroll.addGestureRecognizer(tap)
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 12),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -16),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32)
+        ])
 
         let title = UILabel()
-        title.text = "Tự đăng nhập từng ô (lưu Keychain)"
+        title.text = "Tài khoản/mật khẩu từng ô — lưu Keychain"
         title.textColor = .white
-        title.font = .systemFont(ofSize: 16, weight: .bold)
-        title.frame = CGRect(x: 16, y: 56, width: view.bounds.width - 32, height: 24)
-        scroll.addSubview(title)
+        title.font = .systemFont(ofSize: 15, weight: .bold)
+        title.numberOfLines = 0
+        stack.addArrangedSubview(title)
 
-        var y: CGFloat = 96
         for slot in 0..<6 {
             let label = UILabel()
             label.text = "Ô \(slot + 1)"
             label.textColor = .white
             label.font = .systemFont(ofSize: 14, weight: .semibold)
-            label.frame = CGRect(x: 16, y: y, width: view.bounds.width - 32, height: 20)
-            scroll.addSubview(label)
-            y += 24
+            stack.addArrangedSubview(label)
 
             let userField = UITextField()
             userField.placeholder = "Tài khoản / email"
@@ -376,10 +495,11 @@ final class AutoLoginSettingsViewController: UIViewController {
             userField.autocorrectionType = .no
             userField.backgroundColor = .white
             userField.borderStyle = .roundedRect
-            userField.frame = CGRect(x: 16, y: y, width: view.bounds.width - 32, height: 36)
-            scroll.addSubview(userField)
+            userField.delegate = self
+            userField.returnKeyType = .next
+            userField.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            stack.addArrangedSubview(userField)
             userFields.append(userField)
-            y += 44
 
             let passField = UITextField()
             passField.placeholder = "Mật khẩu"
@@ -389,30 +509,62 @@ final class AutoLoginSettingsViewController: UIViewController {
             passField.autocorrectionType = .no
             passField.backgroundColor = .white
             passField.borderStyle = .roundedRect
-            passField.frame = CGRect(x: 16, y: y, width: view.bounds.width - 32, height: 36)
-            scroll.addSubview(passField)
+            passField.delegate = self
+            passField.returnKeyType = .done
+            passField.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            stack.addArrangedSubview(passField)
             passFields.append(passField)
-            y += 52
         }
 
-        let saveButton = UIButton(type: .system)
-        saveButton.setTitle("Lưu", for: .normal)
-        saveButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .bold)
-        saveButton.frame = CGRect(x: 16, y: y, width: 120, height: 44)
-        saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
-        scroll.addSubview(saveButton)
+        // Bàn phím hiện: đẩy nội dung cuộn lên để ô đang nhập không bị che.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardWillShow(_:)),
+            name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardWillHide(_:)),
+            name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
 
-        let closeButton = UIButton(type: .system)
-        closeButton.setTitle("Đóng", for: .normal)
-        closeButton.titleLabel?.font = .systemFont(ofSize: 17)
-        closeButton.frame = CGRect(x: 152, y: y, width: 120, height: 44)
-        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-        scroll.addSubview(closeButton)
+    @objc private func dismissKeyboard() {
+        view.endEditing(true)
+    }
 
-        scroll.contentSize = CGSize(width: view.bounds.width, height: y + 80)
+    @objc private func keyboardWillShow(_ note: Notification) {
+        guard let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+        let overlap = max(0, view.bounds.height - frame.origin.y)
+        scroll.contentInset.bottom = overlap + 16
+        scroll.verticalScrollIndicatorInsets.bottom = overlap + 16
+        if let field = activeField {
+            let rect = field.convert(field.bounds, to: scroll)
+            scroll.scrollRectToVisible(rect.insetBy(dx: 0, dy: -24), animated: true)
+        }
+    }
+
+    @objc private func keyboardWillHide(_ note: Notification) {
+        scroll.contentInset.bottom = 0
+        scroll.verticalScrollIndicatorInsets.bottom = 0
+    }
+
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        activeField = textField
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        if activeField === textField { activeField = nil }
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        // Next: nhảy sang ô mật khẩu cùng ô; Done: ẩn bàn phím.
+        if let idx = userFields.firstIndex(of: textField) {
+            passFields[idx].becomeFirstResponder()
+        } else {
+            textField.resignFirstResponder()
+        }
+        return true
     }
 
     @objc private func saveTapped() {
+        view.endEditing(true)
         for slot in 0..<6 {
             let user = (userFields[slot].text ?? "").trimmingCharacters(in: .whitespaces)
             let pass = passFields[slot].text ?? ""
@@ -429,6 +581,7 @@ final class AutoLoginSettingsViewController: UIViewController {
     }
 
     @objc private func closeTapped() {
+        view.endEditing(true)
         dismiss(animated: true)
     }
 }
