@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.36
+// @version      2.0.37
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.36';
+    return '2.0.37';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -24070,9 +24070,10 @@ function runSchedule(runId) {
       startTool(plan.mode);
     }
     if (plan.kind === 'queue') {
-      log('Không tự dừng (lệnh Bui 10:56): lượt ' + modeLabel(stoppedMode) + ' kết thúc (' + (reason || '') + ') — 2s nữa chạy chế độ kế trong hàng đợi: ' + modeLabel(S.modeQueue[0]) + '. Chỉ nút Dừng mới dừng tool');
-      setStatus('Tự chạy tiếp chế độ kế sau 2s…');
-      setTimeout(restartNow, plan.delayMs);
+      var qDelay = queueDelayMs(stoppedMode, plan.delayMs); // v2.0.37: Lịch trình kết thúc → chạy chế độ kế ngay, không chờ 2s
+      log('Không tự dừng (lệnh Bui 10:56): lượt ' + modeLabel(stoppedMode) + ' kết thúc (' + (reason || '') + ') — ' + (qDelay > 0 ? Math.round(qDelay / 1000) + 's nữa' : 'ngay bây giờ') + ' chạy chế độ kế trong hàng đợi: ' + modeLabel(S.modeQueue[0]) + '. Chỉ nút Dừng mới dừng tool');
+      setStatus(qDelay > 0 ? 'Tự chạy tiếp chế độ kế sau ' + Math.round(qDelay / 1000) + 's…' : 'Chạy tiếp chế độ kế ngay…');
+      setTimeout(restartNow, qDelay);
     } else if (plan.kind === 'done') {
       log('Không tự dừng (lệnh Bui 10:56): đã xong việc (' + (reason || '') + ') — 5s nữa chuyển Lịch trình chạy tiếp. Chỉ nút Dừng mới dừng tool');
       setStatus('Xong việc — tự chuyển Lịch trình sau 5s…');
@@ -24098,11 +24099,33 @@ function runSchedule(runId) {
     }
     setDoing('—', null);
   }
+  // v2.0.37 (Bui lệnh 19:44 ngày 2026-11-29: "Khi dừng lịch trình có thể dùng
+  // luôn công cụ tools khác không cần hàng chờ"): Lịch trình là chế độ vô hạn
+  // — bấm công cụ khác trong lúc Lịch trình đang chạy thì dừng Lịch trình ngay
+  // và chạy công cụ đó luôn, không xếp hàng chờ Lịch trình nhả (trước đây xếp
+  // hàng rồi bấm Dừng lại xóa hàng đợi, phải bấm lại từ đầu). Hàm thuần để
+  // kiểm offline được.
+  function scheduleSwitchNow(runningMode, wantMode) {
+    return runningMode === 'schedule' && !!wantMode && wantMode !== 'schedule';
+  }
+  // Độ trễ chạy chế độ kế trong hàng đợi sau khi lượt hiện tại kết thúc:
+  // Lịch trình kết thúc/dừng thì chạy ngay (0ms), chế độ khác giữ nhịp cũ.
+  function queueDelayMs(stoppedMode, planDelayMs) {
+    return stoppedMode === 'schedule' ? 0 : planDelayMs;
+  }
   function startTool(mode) {
     if (S.running) {
       // v2.0.9: chế độ chính loại trừ nhau — bấm chế độ khác khi đang chạy thì
       // xếp hàng chạy tiếp sau lượt hiện tại (thay vì bắt bấm Dừng trước).
       if (mode === S.mode) { log(modeLabel(mode) + ' đang chạy rồi — không xếp hàng trùng'); return; }
+      // v2.0.37: đang chạy Lịch trình mà bấm công cụ khác → dừng Lịch trình
+      // ngay, chạy công cụ đó luôn (không xếp hàng).
+      if (scheduleSwitchNow(S.mode, mode)) {
+        log('Chuyển chế độ ngay (lệnh Bui 19:44): dừng Lịch trình, chạy ' + modeLabel(mode) + ' luôn — không xếp hàng chờ Lịch trình nhả');
+        stopTool('người chơi bấm Dừng');
+        startTool(mode);
+        return;
+      }
       if (S.modeQueue.indexOf(mode) >= 0) { log(modeLabel(mode) + ' đã có trong hàng đợi — không xếp trùng'); return; }
       S.modeQueue.push(mode);
       renderQueueLine();
@@ -24222,7 +24245,7 @@ function runSchedule(runId) {
         S.running = false; S.runId++;
         bgStop();
         log('Hàng đợi chế độ: ' + modeName + ' tự kết thúc — chạy tiếp chế độ kế trong hàng đợi');
-        setTimeout(queueAdvance, 2000);
+        setTimeout(queueAdvance, queueDelayMs(mode, 2000)); // v2.0.37: Lịch trình tự kết thúc → chế độ kế chạy ngay
       } else if (alive(runId)) {
         // v2.0.21 (Bui lệnh 10:56): chế độ tự kết thúc mà không còn hàng đợi
         // cũng không để tool đứng yên — dừng mềm dạng xong việc → Lịch trình.
