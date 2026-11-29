@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.41
+// @version      2.0.42
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.41';
+    return '2.0.42';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -13690,6 +13690,12 @@ var ITEM_SLOT = {};
         var names = Object.keys(NAME2ID).sort(function (x, y) { return y.length - x.length; });
         for (var i = 0; i < names.length; i++) if (ten.indexOf(names[i]) >= 0) { mapId = NAME2ID[names[i]]; break; }
       }
+      // v2.0.42: dự phòng theo từ khóa — khe nứt chỉ hiện ở đúng 2 map
+      // (VetNut.NOI = thach_phong_thung_lung + long_uyen) nên khớp từ khóa là an toàn.
+      if (!mapId) {
+        if (/Thung Lũng/.test(ten)) mapId = 'thach_phong_thung_lung';
+        else if (/Long Uyên/.test(ten)) mapId = 'long_uyen';
+      }
     }
     return {
       visible: !toast.classList.contains('hidden'),
@@ -13700,6 +13706,89 @@ var ITEM_SLOT = {};
   }
   function vnAtRift(t) {
     return !!t && (t.msg.indexOf('Đứng sát vết nứt') >= 0 || !t.actDisabled);
+  }
+  // v2.0.42 (Bui lệnh 21:11 ngày 2026-11-29: "vào khe nứt phải có Lệnh Bài
+  // Khe Nứt mới vô được"): vật phẩm là Hư Không Lệnh (hu_khong_lenh, "Cầm nó
+  // mới bước vào được Vết Nứt Không Gian"), mỗi lần vào trừ 1 cái, mua ở Hồng
+  // Tỷ 300 Linh Thạch/vé (VetNut.VE/GIA_VE; chữ lỗi client thieu_ve = "Cần
+  // một Hư Không Lệnh (mua ở Hồng Tỷ)."). Kiểm túi trước khi đi: biết chắc 0
+  // cái thì không đi vô ích; chưa đọc được túi (null) thì vẫn đi, toast sẽ báo.
+  function vnTicketPlan(count) {
+    if (count === 0) return { go: false, why: 'trong túi không có Hư Không Lệnh (Lệnh Bài Khe Nứt) — mua ở Hồng Tỷ (' + VETNUT.ticketPrice + ' Linh Thạch/vé) rồi mới vào được; không đi vô ích' };
+    if (count == null) return { go: true, why: 'chưa đọc được túi — cứ đi, toast của game sẽ báo nếu thiếu Hư Không Lệnh' };
+    return { go: true, why: 'trong túi có ' + count + ' Hư Không Lệnh — đủ điều kiện vào (mỗi lần vào trừ 1 cái)' };
+  }
+  // v2.0.42 (Bui lệnh 21:11: "đến map thì quét màn hình xem khe nứt ở đâu, di
+  // chuyển tới đó, nhấn vô"): khe nứt được vẽ trên tiểu đồ (#minimap) bằng
+  // VetNutUI.veMini — vòng tròn tím rgba(200,140,255,α) bán kính 3,5px, α nhấp
+  // nháy .6+.4·sin(t/200). Tool quét pixel tiểu đồ tìm cụm tím đó, đổi ra ô
+  // map theo đúng hình học TieuDoDep.ve (k = min(cw/mapW, ch/mapH) × mức
+  // phóng [1,2,4]; khung nhìn kẹp quanh người chơi), tới nơi kiểm chứng bằng
+  // toast (vnAtRift) rồi mới bấm Vào. Không quét được thì quay về quét lưới cũ.
+  function vnMiniPurpleScore(r, g, b) {
+    if (!(b >= r && r > g)) return -1;
+    return Math.min(b - g, r - g);
+  }
+  function vnMiniTileCandidates(px, py, cw, ch, mapW, mapH, ptx, pty) {
+    var out = [], seen = {};
+    if (!(cw > 0 && ch > 0 && mapW > 0 && mapH > 0)) return out;
+    var k0 = Math.min(cw / mapW, ch / mapH);
+    [1, 2, 4].forEach(function (R) {
+      var k = k0 * R, w = cw / k, h = ch / k;
+      var q = mapW <= w ? (mapW - w) / 2 : Math.max(0, Math.min(mapW - w, ptx - w / 2));
+      var A = mapH <= h ? (mapH - h) / 2 : Math.max(0, Math.min(mapH - h, pty - h / 2));
+      var U = Math.round(-q * k), L = Math.round(-A * k);
+      var tx = Math.round((px - U) / k), ty = Math.round((py - L) / k);
+      tx = Math.max(0, Math.min(mapW - 1, tx));
+      ty = Math.max(0, Math.min(mapH - 1, ty));
+      var key = tx + ',' + ty;
+      if (!seen[key]) { seen[key] = 1; out.push({ tx: tx, ty: ty, zoom: R }); }
+    });
+    return out;
+  }
+  async function vnScanMinimap(runId, mapId) {
+    var cv = $('#minimap');
+    if (!cv || !cv.getContext) { log('Khe Nứt: không thấy tiểu đồ (#minimap) — bỏ qua quét màn hình'); return []; }
+    var rect = cv.getBoundingClientRect();
+    if (!(rect.width >= 10 && rect.height >= 10)) { log('Khe Nứt: tiểu đồ đang thu gọn/ẩn — bỏ qua quét màn hình'); return []; }
+    var m = MAPS[mapId];
+    var p = readPos();
+    if (!m || !p) return [];
+    var ctx2 = null;
+    try { ctx2 = cv.getContext('2d'); } catch (e) {}
+    if (!ctx2) return [];
+    var cw = cv.width, ch = cv.height;
+    if (!(cw > 0 && ch > 0)) return [];
+    var best = new Float32Array(cw * ch);
+    var frames = 0;
+    for (var f = 0; f < 8; f++) {
+      if (!alive(runId)) return [];
+      var img = null;
+      try { img = ctx2.getImageData(0, 0, cw, ch); } catch (e) { break; }
+      if (!img) break;
+      frames++;
+      var d = img.data;
+      for (var idx = 0; idx < cw * ch; idx++) {
+        var s = vnMiniPurpleScore(d[idx * 4], d[idx * 4 + 1], d[idx * 4 + 2]);
+        if (s > best[idx]) best[idx] = s;
+      }
+      if (f < 7) await sleep(200);
+    }
+    if (!frames) return [];
+    var maxS = -1, maxI = -1;
+    for (var j = 0; j < best.length; j++) if (best[j] > maxS) { maxS = best[j]; maxI = j; }
+    if (maxS < 25 || maxI < 0) { log('Khe Nứt: quét tiểu đồ ' + frames + ' khung không thấy dấu tím của khe nứt (điểm tím cao nhất ' + Math.round(maxS) + ')'); return []; }
+    var mx = maxI % cw, my = Math.floor(maxI / cw);
+    var thr = Math.max(25, maxS * 0.6), sx = 0, sy = 0, cnt = 0;
+    for (var yy = Math.max(0, my - 12); yy <= Math.min(ch - 1, my + 12); yy++) {
+      for (var xx = Math.max(0, mx - 12); xx <= Math.min(cw - 1, mx + 12); xx++) {
+        if (best[yy * cw + xx] >= thr) { sx += xx; sy += yy; cnt++; }
+      }
+    }
+    if (!cnt) return [];
+    var cands = vnMiniTileCandidates(sx / cnt, sy / cnt, cw, ch, m.w, m.h, p.x, p.y);
+    log('Khe Nứt: quét tiểu đồ thấy dấu tím khe nứt (điểm ' + Math.round(maxS) + ', ' + cnt + ' pixel) — ô ứng viên: ' + cands.map(function (c) { return '(' + c.tx + ',' + c.ty + ')×' + c.zoom; }).join(' '));
+    return cands;
   }
   // Điểm quét tìm vết nứt: lưới 3 ô (96px) trên ô bay được — vòng nhận diện 72px nên không lọt khe.
   // Điểm lưới rơi vào ô chặn thì dời sang ô trống gần nhất (bán kính 2) để không hở vùng quét.
@@ -13725,6 +13814,11 @@ var ITEM_SLOT = {};
       // Luyện Khí Tầng 13+ (mã client VetNut CANH_TOI_THIEU="luyen_khi_13").
       var riVN = readRealmInfo();
       if (realmTierAtLeast(riVN, 13) === false) { log('Khe Nứt: cần Luyện Khí Tầng 13 trở lên (mã client VetNut CANH_TOI_THIEU) — nhân vật đang ' + riVN.name + ', chưa đủ cấp — bỏ qua, làm việc khác'); return vnStop('chưa đủ cảnh giới Vết Nứt (cần Luyện Khí Tầng 13+)'); }
+      // v2.0.42 (Bui lệnh 21:11): kiểm Lệnh Bài (Hư Không Lệnh) trong túi
+      // trước khi đi — không có thì ghi nhật ký rõ + không đi vô ích.
+      var vnTp = vnTicketPlan(countItem(VETNUT.ticket));
+      if (!vnTp.go) { log('Khe Nứt: ' + vnTp.why); return vnStop('thiếu Hư Không Lệnh'); }
+      log('Khe Nứt: ' + vnTp.why);
       log('Bắt đầu Khe Nứt (Vết Nứt Không Gian)…');
       await flyCheckAtStart(runId, 'Khe Nứt', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
@@ -13763,6 +13857,23 @@ var ITEM_SLOT = {};
       toast = readVetNutToast();
       if (!toast || !toast.visible) { log('Vết nứt đã khép trước khi tới nơi — dừng'); return vnStop('vết nứt đã khép'); }
       var found = vnAtRift(toast);
+      // v2.0.42 (Bui lệnh 21:11): quét màn hình (tiểu đồ) xem khe nứt ở đâu →
+      // di chuyển tới đó → kiểm chứng đứng sát bằng toast. Không quét được
+      // mới quay về quét lưới toàn map như cũ.
+      if (!found) {
+        var miniCands = await vnScanMinimap(runId, toast.mapId);
+        for (var mi = 0; mi < miniCands.length && !found; mi++) {
+          if (!alive(runId)) return;
+          toast = readVetNutToast();
+          if (!toast || !toast.visible) { log('Vết nứt đã khép trong lúc tới điểm tiểu đồ — dừng'); return vnStop('vết nứt đã khép'); }
+          log('Khe Nứt: tiểu đồ chỉ khe nứt ở ô (' + miniCands[mi].tx + ',' + miniCands[mi].ty + ') (phóng ×' + miniCands[mi].zoom + ') — di chuyển tới đó');
+          try { await goToPath(runId, miniCands[mi].tx, miniCands[mi].ty, 1, 60000, 'điểm khe nứt trên tiểu đồ'); }
+          catch (e) { if (!alive(runId)) throw e; continue; }
+          toast = readVetNutToast();
+          if (vnAtRift(toast)) { found = true; log('Khe Nứt: đã đứng sát khe nứt theo điểm tiểu đồ — chuẩn bị nhấn Vào'); }
+        }
+        if (!found && miniCands.length) log('Khe Nứt: điểm tiểu đồ chưa đứng sát được — quay về quét lưới toàn map');
+      }
       if (!found) {
         var pts = vnSweepPoints(toast.mapId);
         var p0 = readPos();
@@ -18108,6 +18219,13 @@ function runSchedule(runId) {
               if (Date.now() - lastVnOffLog > 300000) {
                 lastVnOffLog = Date.now();
                 log('Lịch trình: vết nứt đang hiện nhưng nhân vật đang ' + riVnS.name + ' — Vết Nứt cần Luyện Khí Tầng 13+ (mã client VetNut CANH_TOI_THIEU), chưa đủ cấp — bỏ qua suất này, làm việc khác');
+              }
+            } else if (countItem(VETNUT.ticket) === 0) {
+              // v2.0.42 (Bui lệnh 21:11): không có Lệnh Bài (Hư Không Lệnh)
+              // trong túi thì không đi vô ích.
+              if (Date.now() - lastVnOffLog > 300000) {
+                lastVnOffLog = Date.now();
+                log('Lịch trình: vết nứt đang hiện nhưng trong túi không có Hư Không Lệnh (Lệnh Bài Khe Nứt) — mua ở Hồng Tỷ 300 Linh Thạch/vé; bỏ qua suất này, không đi vô ích');
               }
             } else {
               log('Lịch trình: vết nứt đang hiện (' + vn.sub + ') — tự bật công cụ Khe Nứt (Vết Nứt Không Gian) trong tool');
@@ -25742,6 +25860,10 @@ function runSchedule(runId) {
     readVetNutToast: readVetNutToast,
     vnNextOpenMs: vnNextOpenMs,
     vnSweepPoints: vnSweepPoints,
+    vnTicketPlan: vnTicketPlan,
+    vnMiniPurpleScore: vnMiniPurpleScore,
+    vnMiniTileCandidates: vnMiniTileCandidates,
+    vnScanMinimap: vnScanMinimap,
     bosses: BOSSES,
     bossById: bossById,
     bossPlan: bossPlan,
