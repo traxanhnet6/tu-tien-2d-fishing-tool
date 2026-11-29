@@ -90,7 +90,11 @@ final class ViewController: UIViewController {
     private func rebuildCells() {
         cells.forEach { $0.removeFromSuperview() }
         cells = (0..<cellCount).map { i in
-            let cell = AccountWebView(slotIndex: i)
+            // v4: ô chưa chọn bóp rAF ngay từ khung hình đầu (không chờ chọn
+            // mới bóp) + tải lệch nhau 400ms/ô để giảm nóng máy lúc mở app.
+            let cell = AccountWebView(slotIndex: i,
+                                      initialRafMs: i == selectedIndex ? 0 : 200,
+                                      loadDelay: Double(i) * 0.4)
             cell.layer.borderWidth = 0.5
             cell.layer.borderColor = UIColor.darkGray.cgColor
             // Chạm ô để chọn ô (không nuốt chạm của game).
@@ -113,17 +117,18 @@ final class ViewController: UIViewController {
         }
     }
 
-    /// Tiết kiệm pin (v3): ô đang chọn chạy đầy đủ (rAF theo vsync), ô chưa
-    /// chọn bóp rAF 100ms (~10fps); lưới thu nhỏ thì mọi ô bóp 250ms (~4fps)
-    /// — vẫn chạy nền trong app nhưng vẽ ít hơn hẳn. Ô đang chọn viền xanh.
+    /// Tiết kiệm pin: ô đang chọn chạy đầy đủ (rAF theo vsync), ô chưa chọn
+    /// bóp rAF 200ms (~5fps, v4 mạnh hơn v3 100ms); lưới thu nhỏ thì mọi ô
+    /// bóp 1000ms (~1fps — vẽ gần như dừng hẳn nhưng vòng game còn sống để
+    /// acc nền không đứng). Ô đang chọn viền xanh.
     private func applyPowerModes() {
         for cell in cells {
             if gridMinimized {
-                cell.setPowerMode(rafMs: 250)
+                cell.setPowerMode(rafMs: 1000)
             } else if cell.slotIndex == selectedIndex {
                 cell.setPowerMode(rafMs: 0)
             } else {
-                cell.setPowerMode(rafMs: 100)
+                cell.setPowerMode(rafMs: 200)
             }
             if !gridMinimized && cell.slotIndex == selectedIndex {
                 cell.layer.borderWidth = 2

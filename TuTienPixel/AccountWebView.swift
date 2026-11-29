@@ -16,12 +16,17 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private var lastAppliedWidth: CGFloat = 0
     private var lastAppliedScale: CGFloat = 0
     private var viewportApplyScheduled = false
-    // Tiết kiệm pin (v3): nhịp rAF mong muốn (ms), 0 = đầy đủ.
-    private(set) var desiredRafMs: Int = 0
+    // Tiết kiệm pin: nhịp rAF mong muốn (ms), 0 = đầy đủ, <0 = tạm dừng vẽ.
+    // v4: bóp sẵn ngay từ lúc tạo ô (không chờ didFinish mới bóp).
+    private(set) var desiredRafMs: Int
     private var appliedRafMs: Int = -1
+    // v4: tải trang lệch nhau từng ô để giảm đỉnh tải lúc mở app.
+    private var pendingLoadDelay: TimeInterval
 
-    init(slotIndex: Int) {
+    init(slotIndex: Int, initialRafMs: Int = 200, loadDelay: TimeInterval = 0) {
         self.slotIndex = slotIndex
+        self.desiredRafMs = initialRafMs
+        self.pendingLoadDelay = loadDelay
         // UUID bền theo ô để mỗi ô giữ đăng nhập riêng qua các lần mở app.
         let key = "ttpx.slot.\(slotIndex).storeID"
         if let saved = UserDefaults.standard.string(forKey: key), let uuid = UUID(uuidString: saved) {
@@ -49,8 +54,16 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true,
                                        in: .page))
-        // Shim bóp rAF tiết kiệm pin (v3), chạy trước tool.
-        ucc.addUserScript(WKUserScript(source: Self.powerShimJS,
+        // Shim bóp rAF tiết kiệm pin, chạy trước tool. v4: nhúng sẵn nhịp ban
+        // đầu của ô này vào shim để bóp ngay từ khung hình đầu tiên (v3 để 0
+        // = đầy đủ cho tới didFinish → mọi ô vẽ 60fps lúc tải → nóng máy).
+        ucc.addUserScript(WKUserScript(source: Self.powerShimJS(initialMs: desiredRafMs),
+                                       injectionTime: .atDocumentStart,
+                                       forMainFrameOnly: true,
+                                       in: .page))
+        // v4: ép viewport máy tính ngay documentStart (trước khi game chốt cỡ
+        // canvas) — scale tính từ innerWidth lúc chưa có meta (= bề rộng ô).
+        ucc.addUserScript(WKUserScript(source: Self.viewportScriptJS,
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true,
                                        in: .page))
@@ -77,7 +90,18 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         appliedRafMs = -1
         webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
         addSubview(webView)
-        webView.load(URLRequest(url: Self.gameURL))
+        // v4: tải lệch nhau từng ô (ô sau chậm hơn 400ms) để 4–6 webview
+        // không cùng tải game một lúc gây nóng máy ngay khi mở app.
+        let delay = pendingLoadDelay
+        pendingLoadDelay = 0
+        if delay > 0 {
+            let wv = webView!
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak wv] in
+                wv?.load(URLRequest(url: Self.gameURL))
+            }
+        } else {
+            webView.load(URLRequest(url: Self.gameURL))
+        }
     }
 
     /// Dựng lại webview với tool mới (sau khi ToolManager tải bản mới).
@@ -101,6 +125,12 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     /// người dùng (user-scalable=no + maximum-scale = initial-scale) để chạm /
     /// focus ô nhập không làm WebKit tự phóng to rồi bị kéo về — vòng lặp gây
     /// nháy đen ↔ form phóng to ở v2.
+    /// v4 vừa khung như APK: thêm minimum-scale = scale. Thiếu nó, WebKit kẹp
+    /// initial-scale ở mức tối thiểu mặc định (~0,25) — ô ~195pt cần scale
+    /// 0,152 bị kẹp lên 0,25 → trang rộng 320pt trong ô 195pt → cắt phải +
+    /// cuộn ngang (đúng lỗi Bui báo 10:32). Ghim cả minimum + maximum =
+    /// scale (= bề rộng ô ÷ 1280) như APK v29 setInitialScale. Áp xong phát
+    /// sự kiện resize để canvas game chốt lại cỡ theo viewport 1280.
     func applyDesktopViewport() {
         let width = bounds.width
         guard width > 10 else { return }
@@ -123,27 +153,32 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             (function(){
               var m = document.querySelector('meta[name="viewport"]');
               if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
-              m.content = 'width=1280, initial-scale=\(scale), maximum-scale=\(scale), user-scalable=no, viewport-fit=cover';
+              m.content = 'width=1280, initial-scale=\(scale), minimum-scale=\(scale), maximum-scale=\(scale), user-scalable=no, viewport-fit=cover';
+              try { window.dispatchEvent(new Event('resize')); } catch(e){}
             })();
             """
             self.webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 
-    /// Tiết kiệm pin (v3): bóp nhịp requestAnimationFrame của trang qua shim.
-    /// rafMs = 0: đầy đủ; 100: ~10fps (ô chưa chọn); 250: ~4fps (lưới thu nhỏ).
+    /// Tiết kiệm pin: bóp nhịp requestAnimationFrame của trang qua shim.
+    /// rafMs = 0: đầy đủ (ô đang chọn); 200: ~5fps (ô chưa chọn, v4 bóp mạnh
+    /// hơn v3 100ms); 1000: ~1fps (lưới thu nhỏ — vẽ gần như dừng hẳn nhưng
+    /// vòng game còn sống); <0: tạm dừng vẽ hẳn (shim giữ callback trong hàng
+    /// đợi, đặt lại >=0 + kick là chạy tiếp).
     func setPowerMode(rafMs: Int) {
         desiredRafMs = rafMs
         guard rafMs != appliedRafMs else { return }
         appliedRafMs = rafMs
-        webView.evaluateJavaScript("window.__ttpxRafMs = \(rafMs);", completionHandler: nil)
+        webView.evaluateJavaScript("window.__ttpxRafMs = \(rafMs); if (window.__ttpxKick) window.__ttpxKick();", completionHandler: nil)
     }
 
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         applyDesktopViewport()
-        // Trang tải lại → shim rAF về mặc định 0, áp lại nhịp mong muốn.
+        // Trang tải lại → shim rAF về nhịp nhúng sẵn lúc dựng webview; áp lại
+        // nhịp mong muốn hiện tại (có thể đã đổi do chọn ô/thu nhỏ).
         appliedRafMs = -1
         setPowerMode(rafMs: desiredRafMs)
     }
@@ -215,30 +250,58 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     })();
     """
 
-    // MARK: - Shim bóp rAF tiết kiệm pin (v3)
+    // MARK: - Shim bóp rAF tiết kiệm pin
 
     /// Bọc requestAnimationFrame: nhịp do native đặt qua `window.__ttpxRafMs`
-    /// (0 = theo vsync như gốc; >0 = gộp callback chạy mỗi N ms bằng setTimeout).
-    /// Chỉ bóp rAF (vòng vẽ game), không đụng setTimeout/setInterval của tool.
-    static let powerShimJS = """
+    /// (0 = theo vsync như gốc; >0 = gộp callback chạy mỗi N ms bằng setTimeout;
+    /// <0 = tạm dừng vẽ, giữ callback trong hàng đợi tới khi native đặt lại
+    /// nhịp >= 0 rồi gọi `__ttpxKick`). Chỉ bóp rAF (vòng vẽ game), không đụng
+    /// setTimeout/setInterval của tool. v4: nhịp ban đầu của ô được nhúng sẵn
+    /// vào shim để bóp ngay từ khung hình đầu tiên, không chờ didFinish.
+    static func powerShimJS(initialMs: Int) -> String {
+        return """
+        (function(){
+          if (window.__ttpxPowerShim) return; window.__ttpxPowerShim = true;
+          var origRAF = window.requestAnimationFrame.bind(window);
+          window.__ttpxRafMs = \(initialMs);
+          var pending = {}, nextId = 1, scheduled = false;
+          function flush(ts){
+            scheduled = false;
+            var cbs = pending; pending = {};
+            for (var k in cbs) { try { cbs[k](ts); } catch(e){} }
+          }
+          function schedule(){
+            if (scheduled) return;
+            var ms = window.__ttpxRafMs || 0;
+            if (ms < 0) return;
+            scheduled = true;
+            if (ms > 0) setTimeout(function(){ flush(performance.now()); }, ms);
+            else origRAF(flush);
+          }
+          window.__ttpxKick = function(){ if (Object.keys(pending).length) schedule(); };
+          window.requestAnimationFrame = function(cb){ var id = nextId++; pending[id] = cb; schedule(); return id; };
+          window.cancelAnimationFrame = function(id){ if (pending[id]) delete pending[id]; };
+        })();
+        """
+    }
+
+    // MARK: - Viewport máy tính ngay documentStart (v4)
+
+    /// Ép viewport width=1280 + scale = innerWidth/1280 ngay khi tài liệu mới
+    /// bắt đầu (lúc chưa có meta, innerWidth = bề rộng ô theo điểm) để game
+    /// chốt cỡ canvas đúng ngay từ đầu. Ghim cả minimum-scale vì thiếu nó
+    /// WebKit kẹp scale ở ~0,25 → trang không vừa ô. Native vẫn áp lại theo
+    /// bề rộng ô thật ở layout/didFinish (chốt cuối cùng).
+    static let viewportScriptJS = """
     (function(){
-      if (window.__ttpxPowerShim) return; window.__ttpxPowerShim = true;
-      var origRAF = window.requestAnimationFrame.bind(window);
-      window.__ttpxRafMs = 0;
-      var pending = {}, nextId = 1, scheduled = false;
-      function flush(ts){
-        scheduled = false;
-        var cbs = pending; pending = {};
-        for (var k in cbs) { try { cbs[k](ts); } catch(e){} }
-      }
-      function schedule(){
-        if (scheduled) return; scheduled = true;
-        var ms = window.__ttpxRafMs || 0;
-        if (ms > 0) setTimeout(function(){ flush(performance.now()); }, ms);
-        else origRAF(flush);
-      }
-      window.requestAnimationFrame = function(cb){ var id = nextId++; pending[id] = cb; schedule(); return id; };
-      window.cancelAnimationFrame = function(id){ if (pending[id]) delete pending[id]; };
+      try {
+        var w = window.innerWidth || document.documentElement.clientWidth || 0;
+        if (!(w > 10) || w >= 1280) return;
+        var s = w / 1280;
+        var m = document.querySelector('meta[name="viewport"]');
+        if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
+        m.content = 'width=1280, initial-scale=' + s + ', minimum-scale=' + s + ', maximum-scale=' + s + ', user-scalable=no, viewport-fit=cover';
+      } catch(e){}
     })();
     """
 }
