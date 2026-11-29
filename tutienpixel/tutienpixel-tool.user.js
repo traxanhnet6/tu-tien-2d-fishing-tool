@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.13
+// @version      2.0.14
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -14095,7 +14095,7 @@ var ITEM_SLOT = {};
   //  - Vận Tiêu: nhận tiêu 11:00–22:00 mỗi ngày (GIO_MO=11 GIO_DONG=22) — chưa có chế độ.
   //  - Boss: theo giờ hồi đọc mục Hoạt Động; Dược Công: tối đa 15 lượt/ngày.
   var WEEK_EVENTS = [
-    { id: 'daihoi', ten: 'Đại Hội Tu Tiên', lich: '09:16/13:16/17:16/20:16 mỗi ngày (20:16 nghỉ Thứ Ba/Năm/Bảy), ghi danh trước 16 phút', hasReg: true },
+    { id: 'daihoi', ten: 'Đại Hội Tu Tiên', lich: '09:16/13:16/17:16/20:16 mỗi ngày (20:16 nghỉ Thứ Ba/Năm/Bảy), ghi danh trước 16 phút — bảng Trúc Cơ chỉ mở 13:16/20:16 mỗi ngày + 17:16 Thứ Bảy/Chủ Nhật, KHÔNG có suất 09:16 (mã client GIO_KHAI_TRUC_CO, v2.0.14)', hasReg: true },
     { id: 'conbang', ten: 'Côn Bằng Hồ Tây', lich: '12:30 + 19:30 mỗi ngày, 6 phút/lần', hasReg: false },
     { id: 'vetnut', ten: 'Vết Nứt Không Gian', lich: '22:00 mỗi tối, cửa vào 10 phút', hasReg: false },
     { id: 'sysach', ten: 'Sỹ Sách Điện', lich: '20:16 Thứ Năm (20:00 chốt danh sách, đóng nhận 20:36)', hasReg: false },
@@ -14167,10 +14167,12 @@ var ITEM_SLOT = {};
   // Các suất sự kiện của hôm nay + ngày mai (giờ VN), đã sắp theo giờ bắt đầu.
   function weekEventsAround(nowMs) {
     var out = [];
+    var isTcEv = isTrucCoUpRealm(readRealmInfo()); // v2.0.14: lọc suất Đại Hội theo bảng cảnh giới (Trúc Cơ không có suất 09:16 — khung 9h farm/câu cá tiếp)
     for (var add = 0; add < 2; add++) {
       var day = vnDayStartMs(nowMs, add), dow = vnDow(day);
       [9, 13, 17, 20].forEach(function (h) {
         if (DAIHOI.rest[dow] && DAIHOI.rest[dow].indexOf(h) >= 0) return;
+        if (!daiHoiSessionForRealm(h, dow, isTcEv)) return; // v2.0.14: suất này không có bảng cho cảnh giới hiện tại
         var st = msAtVN(day, h, 16);
         out.push({ id: 'daihoi', ten: 'Đại Hội Tu Tiên', startMs: st, regMs: st - 16 * 60000, closeMs: st, leadMs: 2 * 60000 }); // v1.67: xuất phát trước giờ ghi danh 2 phút để tới Chấp Sự kịp nhấp ghi danh
       });
@@ -15343,7 +15345,11 @@ function runSchedule(runId) {
         // tới khi game báo đủ cá trong ngày (tối đa 11:55) → 12:00 Vận Tiêu → 12:30 Côn
         // Bằng → 13:00 ghi danh Đại Hội, 13:16 đấu (thua bấm Về Làng) → câu Linh Ngư ở
         // Dược (5 phút không ra Linh Ngư thì về Phong Địa farm) → tối tự đăng ký sự kiện.
-        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu trống vừa vừa người tới 10:50 → Hồ Tây Khu 1 câu tới đủ cá/ngày (tối đa 11:55) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
+        // v2.0.14 (Bui lệnh 09:13 ngày 2026-11-29): suất Đại Hội 09:16 không có bảng
+        // Trúc Cơ (GIO_KHAI_TRUC_CO=[13,17,20]) nên khung 9h farm Phong Địa tiếp tới
+        // 10:50 sang Hồ Tây câu — weekEventsAround/daiHoiSessions đã lọc suất theo
+        // cảnh giới (daiHoiSessionForRealm) nên khung farm không còn bị cắt ở 09:00.
+        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu trống vừa vừa người tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → Hồ Tây Khu 1 câu tới đủ cá/ngày (tối đa 11:55) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
@@ -16052,19 +16058,41 @@ function runSchedule(runId) {
   // (20,11): Tương Tác → bảng #daihoi; nút #dh-act dataset.act="ghi_danh" (chữ "Ghi Danh"),
   // ghi danh xong đổi thành "huy" ("Rút tên khỏi sổ"). Toast #dh-toast cũng có nút
   // #dh-toast-act cùng dataset.act. Giai đoạn ở #dh-phase, lý do ở #dh-info/#dh-msg.
+  // v2.0.14 (Bui lệnh 09:13 ngày 2026-11-29: "trúc cơ không có đại hội lúc 9h thời
+  // gian đó cho đi farm hoặc câu cá trong lịch trình"): bảng Trúc Cơ chỉ mở ở
+  // GIO_KHAI_TRUC_CO=[13,17,20] và suất 17:16 chỉ Thứ Bảy + Chủ Nhật
+  // (TRUC_CO_CHI_THU={17:[6,0]}) — acc Trúc Cơ không có suất 09:16, khung 9h trong
+  // lịch trình để farm Phong Địa tiếp (tới 10:50 sang Hồ Tây câu theo lịch Trúc Cơ).
   var DAIHOI = {
     hours: [9, 13, 17, 20], minute: 16, regBeforeMs: 960000, // 16 phút
     rest: { 2: [20], 4: [20], 6: [20] }, // thứ VN (0=CN): suất 20:16 nghỉ T3/T5/T7
+    trucCoHours: [13, 17, 20], // GIO_KHAI_TRUC_CO (mã client): bảng Trúc Cơ KHÔNG mở suất 09:16
+    trucCoOnlyDow: { 17: [6, 0] }, // TRUC_CO_CHI_THU: suất 17:16 bảng Trúc Cơ chỉ Thứ Bảy + Chủ Nhật
     npcMap: 'tan_vien', npc: { id: 'chap_su_dai_hoi', name: 'Chấp Sự Đại Hội', tx: 20, ty: 11 }
   };
+  // v2.0.14: suất Đại Hội giờ h (thứ VN dow, 0=CN) có bảng cho cảnh giới của nhân
+  // vật không — bằng chứng mã client Tournament: GIO_KHAI=[9,13,17,20],
+  // GIO_KHAI_TRUC_CO=[13,17,20], TRUC_CO_CHI_THU={17:[6,0]}, bảng Luyện Khí
+  // TANG_TOI_THIEU=7/TANG_TOI_DA=13 đủ 4 suất. isTc=true (Trúc Cơ trở lên): không
+  // có suất 09:16; suất 17:16 chỉ Thứ Bảy + Chủ Nhật. Chưa đọc được cảnh giới
+  // (isTc=false) → giữ mọi suất như cũ, game tự báo lý do nếu không đủ tư cách.
+  function daiHoiSessionForRealm(h, dow, isTc) {
+    if (!isTc) return true;
+    if (DAIHOI.trucCoHours.indexOf(h) < 0) return false;
+    var only = DAIHOI.trucCoOnlyDow[h];
+    if (only && only.indexOf(dow) < 0) return false;
+    return true;
+  }
   function daiHoiSessions(nowMs) {
     var out = [];
+    var isTc = isTrucCoUpRealm(readRealmInfo()); // v2.0.14: lọc suất theo bảng cảnh giới (Trúc Cơ không có suất 09:16)
     var vn = new Date(nowMs + 7 * 3600 * 1000);
     for (var dayOff = 0; dayOff <= 1; dayOff++) {
       var base = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate() + dayOff) - 7 * 3600 * 1000;
       var dow = new Date(base + 7 * 3600 * 1000).getUTCDay();
       DAIHOI.hours.forEach(function (h) {
         if (DAIHOI.rest[dow] && DAIHOI.rest[dow].indexOf(h) >= 0) return;
+        if (!daiHoiSessionForRealm(h, dow, isTc)) return; // v2.0.14: suất này không có bảng cho cảnh giới hiện tại
         var start = base + (h * 60 + DAIHOI.minute) * 60000;
         out.push({ startMs: start, regMs: start - DAIHOI.regBeforeMs });
       });
@@ -16117,7 +16145,7 @@ function runSchedule(runId) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopTool(r); return r; };
     return (async function () {
-      log('Đại Hội: suất khai hội 09:16/13:16/17:16/20:16 giờ VN (suất 20:16 nghỉ Thứ Ba/Năm/Bảy), mở ghi danh trước 16 phút; điều kiện Luyện Khí tầng 7–13 hoặc Trúc Cơ; mã client không thấy phí Linh Thạch (tool ghi số Linh Thạch trước/sau để kiểm chứng)');
+      log('Đại Hội: suất khai hội 09:16/13:16/17:16/20:16 giờ VN (suất 20:16 nghỉ Thứ Ba/Năm/Bảy), mở ghi danh trước 16 phút; điều kiện Luyện Khí tầng 7–13 hoặc Trúc Cơ; bảng Trúc Cơ chỉ mở 13:16/20:16 mỗi ngày + 17:16 Thứ Bảy/Chủ Nhật — không có suất 09:16 (mã client GIO_KHAI_TRUC_CO=[13,17,20], TRUC_CO_CHI_THU={17:[6,0]}, v2.0.14); mã client không thấy phí Linh Thạch (tool ghi số Linh Thạch trước/sau để kiểm chứng)');
       await flyCheckAtStart(runId, 'Đại Hội', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
