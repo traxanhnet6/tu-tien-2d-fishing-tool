@@ -14,6 +14,7 @@ final class ViewController: UIViewController {
     private let topBar = UIView()
     private let countControl = UISegmentedControl(items: ["2 ô", "3 ô", "4 ô", "6 ô"])
     private let minimizeButton = UIButton(type: .system)
+    private let pipButton = UIButton(type: .system)
     private let updateButton = UIButton(type: .system)
     private let reloadButton = UIButton(type: .system)
     private let statusLabel = UILabel()
@@ -29,6 +30,11 @@ final class ViewController: UIViewController {
         setupTopBar()
         setupGrid()
         setupBubble()
+
+        // PiP giữ nền (v3): gắn lớp video 1x1 + nút bật/tắt trên thanh trên.
+        PiPManager.shared.attach(to: view)
+        PiPManager.shared.onStateChanged = { [weak self] in self?.updatePiPButton() }
+        updatePiPButton()
 
         ToolManager.shared.onToolUpdated = { [weak self] in
             self?.cells.forEach { $0.rebuildWithCurrentTool() }
@@ -49,6 +55,9 @@ final class ViewController: UIViewController {
         minimizeButton.setTitle("Thu nhỏ", for: .normal)
         minimizeButton.addTarget(self, action: #selector(minimizeGrid), for: .touchUpInside)
         topBar.addSubview(minimizeButton)
+
+        pipButton.addTarget(self, action: #selector(togglePiP), for: .touchUpInside)
+        topBar.addSubview(pipButton)
 
         updateButton.setTitle("Cập nhật tool", for: .normal)
         updateButton.addTarget(self, action: #selector(updateToolNow), for: .touchUpInside)
@@ -134,10 +143,11 @@ final class ViewController: UIViewController {
 
         let w = view.bounds.width
         countControl.frame = CGRect(x: 8, y: 6, width: min(240, w - 16), height: 30)
+        statusLabel.frame = CGRect(x: 256, y: 6, width: max(0, w - 264), height: 30)
         minimizeButton.frame = CGRect(x: 8, y: 42, width: 90, height: 34)
-        updateButton.frame = CGRect(x: 104, y: 42, width: 120, height: 34)
-        reloadButton.frame = CGRect(x: 230, y: 42, width: 80, height: 34)
-        statusLabel.frame = CGRect(x: 316, y: 42, width: max(0, w - 324), height: 34)
+        pipButton.frame = CGRect(x: 104, y: 42, width: 90, height: 34)
+        updateButton.frame = CGRect(x: 200, y: 42, width: 110, height: 34)
+        reloadButton.frame = CGRect(x: 316, y: 42, width: 66, height: 34)
 
         let gridY = safe.top + barH
         gridContainer.frame = CGRect(x: 0, y: gridY, width: w, height: view.bounds.height - gridY - safe.bottom)
@@ -192,6 +202,17 @@ final class ViewController: UIViewController {
         bubbleButton.isHidden = true
         applyPowerModes()
         view.setNeedsLayout()
+    }
+
+    @objc private func togglePiP() {
+        PiPManager.shared.setEnabled(!PiPManager.shared.isEnabled)
+        updatePiPButton()
+    }
+
+    private func updatePiPButton() {
+        let on = PiPManager.shared.isEnabled
+        pipButton.setTitle(on ? "PiP: Bật" : "PiP: Tắt", for: .normal)
+        pipButton.setTitleColor(on ? .systemGreen : nil, for: .normal)
     }
 
     @objc private func updateToolNow() {

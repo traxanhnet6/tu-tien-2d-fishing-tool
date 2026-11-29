@@ -14,6 +14,8 @@
 		AA100005 /* ToolManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200005 /* ToolManager.swift */; };
 		AA100006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA200006 /* Assets.xcassets */; };
 		AA100007 /* tool-fallback.user.js in Resources */ = {isa = PBXBuildFile; fileRef = AA200007 /* tool-fallback.user.js */; };
+		AA100008 /* PiPManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200010 /* PiPManager.swift */; };
+		AA100009 /* pip-blank.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = AA200011 /* pip-blank.mp4 */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +28,8 @@
 		AA200007 /* tool-fallback.user.js */ = {isa = PBXFileReference; lastKnownFileType = text; path = "tool-fallback.user.js"; sourceTree = "<group>"; };
 		AA200008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA200009 /* TuTienPixel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TuTienPixel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA200010 /* PiPManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiPManager.swift; sourceTree = "<group>"; };
+		AA200011 /* pip-blank.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "pip-blank.mp4"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -58,6 +62,8 @@
 				AA200006 /* Assets.xcassets */,
 				AA200007 /* tool-fallback.user.js */,
 				AA200008 /* Info.plist */,
+				AA200010 /* PiPManager.swift */,
+				AA200011 /* pip-blank.mp4 */,
 			);
 			path = TuTienPixel;
 			sourceTree = "<group>";
@@ -130,6 +136,7 @@
 			files = (
 				AA100006 /* Assets.xcassets in Resources */,
 				AA100007 /* tool-fallback.user.js in Resources */,
+				AA100009 /* pip-blank.mp4 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -145,6 +152,7 @@
 				AA100003 /* ViewController.swift in Sources */,
 				AA100004 /* AccountWebView.swift in Sources */,
 				AA100005 /* ToolManager.swift in Sources */,
+				AA100008 /* PiPManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

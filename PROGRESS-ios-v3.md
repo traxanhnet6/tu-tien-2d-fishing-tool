@@ -13,6 +13,7 @@
 3. Tiết kiệm pin: shim bóp `requestAnimationFrame` — ô đang chọn đầy đủ, ô chưa chọn 100ms (~10fps), lưới thu nhỏ mọi ô 250ms (~4fps); chạm ô để chọn ô (viền xanh). Timer của tool giữ nguyên (không bóp để khỏi phá logic tool).
 4. ToolManager: nhịp tự kiểm tra cập nhật 60s → 300s, bỏ qua khi app không ở tiền cảnh.
 5. Nâng version 1.1 (2) → 1.2 (3); tag release ios-v3-*.
+6. PiP giữ nền (bổ sung Bui 10:17 ngày 2026-11-29): `PiPManager.swift` — AVPlayer phát `pip-blank.mp4` (video đen 16x16 + tiếng lặng, lặp vô hạn) qua AVPlayerLayer 1x1 + AVPictureInPictureController (`canStartPictureInPictureAutomaticallyFromInline`), AVAudioSession .playback + UIBackgroundModes audio; nút "PiP: Bật/Tắt" trên thanh trên; ra nền tự bật PiP, về tiền cảnh tự tắt. GIỚI HẠN: iOS/WebKit vẫn có thể treo/throttle WKWebView ngoài màn hình — chờ máy thật kiểm chứng.
 
 ## Tiến độ
 - [x] Chẩn đoán xong
