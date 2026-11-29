@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.23
+// @version      2.0.24
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.23';
+    return '2.0.24';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4955,6 +4955,32 @@ var ITEM_SLOT = {};
       return true;
     })();
   }
+  // v2.0.24 (cơ chế client, sửa gốc "phần dược tân thủ vẫn lỗi" — lần sửa thứ 7):
+  // giai đoạn 8–13 (cung Dược Viên, DUOC_VIEN_LAST_STAGE=13) khi CHƯA có việc
+  // Dược Công đang giữ, thoại ĐẦU của Đại Phu là thoại nhiệm vụ theo giai đoạn,
+  // chỉ có 1 mục "Sổ Dược Công · đổi hạt" → bấm vào mới mở sổ việc De(c) (Mở
+  // Quầy Đổi Hạt / Nhận Việc Dược Công / Tự Đi Làm Việc Dược Công). Có việc
+  // đang giữ hoặc đã qua giai đoạn 13 + báo công thì sổ việc mở thẳng. Các bản
+  // trước tìm mục trong thoại đầu nên nhận việc/đổi hạt của tân thủ luôn hụt.
+  function seedMenuGateChoice(labels) {
+    // Hàm thuần: trả nhãn mục trung gian cần bấm trước để mở sổ việc, hoặc null.
+    for (var i = 0; i < (labels || []).length; i++) {
+      if (String(labels[i]).indexOf('Sổ Dược Công') >= 0) return labels[i];
+    }
+    return null;
+  }
+  function openSeedMenuGate(runId) {
+    return (async function () {
+      var labels = dialogChoiceBtns().map(function (c) { return c.label; });
+      var gate = seedMenuGateChoice(labels);
+      if (!gate) return false;
+      log('Thoại Đại Phu đang ở thoại nhiệm vụ theo giai đoạn (giai đoạn 8–13, chưa có việc Dược Công đang giữ) — bấm "' + gate + '" để mở sổ việc Dược Công');
+      if (!clickDialogChoice(['Sổ Dược Công'], 'Sổ Dược Công · đổi hạt')) return false;
+      await sleep(900);
+      await waitDialogChoices(runId, 5000);
+      return true;
+    })();
+  }
   // Nhận việc Dược Công đủ 3 bước + kiểm chứng seedQuest.active/task. Trả {picked} | {reason}.
   function acceptSeedJob(runId) {
     return (async function () {
@@ -4965,6 +4991,7 @@ var ITEM_SLOT = {};
         if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Nhận việc: không mở được thoại Đại Phu (lần ' + attempt + ')'); continue; }
         await sleep(700);
         await waitDialogChoices(runId, 5000);
+        await openSeedMenuGate(runId); // v2.0.24: giai đoạn 8–13 thoại đầu chỉ có "Sổ Dược Công · đổi hạt" — bấm qua mới thấy mục nhận việc
         var men = dialogChoiceByLabel(['Nhận Việc Dược Công']);
         if (!men) {
           log('Nhận việc: thoại Đại Phu không có mục "Nhận Việc Dược Công" — thoại ghi: ' + readDialogText());
@@ -5000,6 +5027,7 @@ var ITEM_SLOT = {};
       if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Hủy việc: không mở được thoại Đại Phu'); return false; }
       await sleep(700);
       await waitDialogChoices(runId, 5000);
+      await openSeedMenuGate(runId); // v2.0.24: bấm qua mục trung gian nếu thoại đầu là thoại nhiệm vụ theo giai đoạn
       var btn = dialogChoiceByLabel(['Huỷ Nhiệm Vụ', 'Hủy Nhiệm Vụ']);
       if (!btn) { log('Hủy việc: thoại không có mục "Huỷ Nhiệm Vụ" — thoại ghi: ' + readDialogText()); dumpDialogChoices(); closeDialogIfOpen(); return false; }
       pressDom(btn.el);
@@ -5021,6 +5049,7 @@ var ITEM_SLOT = {};
         if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Trả việc: không mở được thoại Đại Phu (lần ' + attempt + ')'); continue; }
         await sleep(700);
         await waitDialogChoices(runId, 5000);
+        await openSeedMenuGate(runId); // v2.0.24: có việc đang giữ thì sổ việc mở thẳng (helper tự bỏ qua), chưa có thì bấm qua mục trung gian
         if (!(await pressDialogActionByLabel(runId, ['Giao Nguyên Liệu', 'Giao Ba Cá'], 'trả việc ' + (JOB_NAMES[picked] || picked)))) { dumpDialogChoices(); closeDialogIfOpen(); continue; }
         await sleep(1500);
         closeDialogIfOpen();
@@ -5444,6 +5473,7 @@ var ITEM_SLOT = {};
       }
       await sleep(700);
       await waitDialogChoices(runId, 5000);
+      await openSeedMenuGate(runId); // v2.0.24: bấm qua mục trung gian nếu thoại đầu là thoại nhiệm vụ theo giai đoạn
       var el = findByText('#dialog-choices', ['Tự Đi Làm Việc Dược Công']) || findByText('#dialog', ['Tự Đi Làm Việc Dược Công']);
       if (!el) {
         dumpDialogChoices();
@@ -12283,8 +12313,12 @@ var ITEM_SLOT = {};
           var st2 = readQuestState();
           var still2 = null;
           for (var j2 = 0; j2 < st2.objs.length; j2++) if (st2.objs[j2].text === obj.text) { still2 = st2.objs[j2]; break; }
-          log('Nhiệm vụ: đã luyện ' + itemNameV123(pillId) + ' cho bước "' + obj.text + '"' + (!still2 || still2.done ? ' — mục tiêu đã xong' : ' — mục tiêu vẫn còn trong bảng, vòng sau kiểm lại'));
-          return 'done';
+          // v2.0.24: chỉ trả 'done' khi mục tiêu thật sự hết/đã xong — bản cũ
+          // trả 'done' cả khi mục tiêu còn nguyên, vòng ngoài tưởng bước đan
+          // đã xong trong khi đan chưa vào túi.
+          if (!still2 || still2.done) { log('Nhiệm vụ: đã luyện ' + itemNameV123(pillId) + ' cho bước "' + obj.text + '" — mục tiêu đã xong'); return 'done'; }
+          log('Nhiệm vụ: đã bấm luyện ' + itemNameV123(pillId) + ' mà mục tiêu "' + obj.text + '" vẫn còn trong bảng — coi như chưa xong, vòng sau luyện lại');
+          return 'fail';
         }
         log('Nhiệm vụ: luyện ' + itemNameV123(pillId) + ' chưa được — ' + (bw.missing || []).join('; '));
       return 'fail';
@@ -12405,6 +12439,45 @@ var ITEM_SLOT = {};
       return 'fail';
     })();
   }
+  // v2.0.24 (cơ chế client): một số giai đoạn KHÔNG tự qua khi đủ mục tiêu
+  // (autoAdvances=false: {6,13,15,16,23,27,28,29,36}) — phải gặp NPC báo công
+  // (turnInNpc) bấm nút hành động mới qua giai đoạn. Trong cung tân thủ dược:
+  // giai đoạn 6 → Huấn Sư Huynh (bao_cong_3), giai đoạn 13 → Đại Phu bấm
+  // "Báo Công & Bái Tạ" (bao_cong_4, thưởng Dược Y Bội + 3+3 hạt). Bản cũ:
+  // hết mục tiêu là runMainQuest trả 'noquest', caycap ngủ 10s thử lại vô hạn
+  // → tân thủ kẹt ở giai đoạn 13 (và 6) không qua được.
+  var TURN_IN_NPCS_V2024 = {
+    6: { npcId: 'ly_thanh', name: 'Huấn Sư Huynh' },
+    13: { npcId: 'dai_phu', name: 'Đại Phu' }
+  };
+  function turnInNpcForStage(stageNum) { return TURN_IN_NPCS_V2024[stageNum] || null; }
+  function allObjsDone(st) {
+    var objs = (st && st.objs) || [];
+    if (!objs.length) return false;
+    return objs.every(function (o) { return o.done || (o.max != null && o.cur != null && o.cur >= o.max); });
+  }
+  function questTurnIn(runId, stageNum) {
+    return (async function () {
+      var spec = turnInNpcForStage(stageNum);
+      if (!spec) return false;
+      var target = null;
+      Object.keys(MAPS).forEach(function (mid) {
+        (MAPS[mid].npcs || []).forEach(function (n) { if (n.id === spec.npcId) target = { mapId: mid, npc: n }; });
+      });
+      if (!target) { log('Báo công: không thấy NPC ' + spec.name + ' trong dữ liệu map'); return false; }
+      log('Nhiệm vụ: giai đoạn ' + stageNum + ' đã đủ mục tiêu nhưng game không tự qua giai đoạn (autoAdvances=false theo mã) — tới gặp ' + spec.name + ' báo công');
+      var okGo = await gotoQuestNpc(runId, target, 'Báo công giai đoạn ' + stageNum);
+      if (!alive(runId)) return false;
+      if (!okGo) { log('Báo công: chưa tới được chỗ ' + spec.name + ' — vòng sau thử lại'); return false; }
+      await questTalk(runId, { text: 'Báo công giai đoạn ' + stageNum }, 8000);
+      if (!alive(runId)) return false;
+      var st2 = readQuestState();
+      var stage2 = questStageNum(st2.stage);
+      if (stage2 != null && stage2 > stageNum) { log('Báo công xong: giai đoạn ' + stageNum + ' → ' + stage2); return true; }
+      log('Báo công: đã gặp ' + spec.name + ' mà giai đoạn chưa đổi (đang ' + (stage2 != null ? stage2 : '?') + ') — vòng sau kiểm lại');
+      return false;
+    })();
+  }
   function runMainQuest(runId, opts) {
     opts = opts || {};
     return (async function () {
@@ -12419,7 +12492,7 @@ var ITEM_SLOT = {};
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
       await ensureFly(runId, true);
-      var lastKey = '', retries = 0, lastStageLogged = -1;
+      var lastKey = '', retries = 0, lastStageLogged = -1, turnInTried = {};
       while (alive(runId)) {
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
         // v2.0.17 (Bui 10:03): thẻ hướng dẫn tân thủ còn hiện thì bỏ qua; có ô
@@ -12445,6 +12518,15 @@ var ITEM_SLOT = {};
           if (gl) log('Hướng dẫn tân thủ (giai đoạn ' + stageData.s + '): ' + gl);
         }
         var pending = st.objs.filter(function (o) { return !o.done; });
+        // v2.0.24: giai đoạn không tự qua (6/13) mà mọi mục tiêu đã xong/đủ số
+        // → gặp NPC báo công trước, qua được giai đoạn thì vòng tiếp làm tiếp.
+        if (stageNum != null && turnInNpcForStage(stageNum) && !turnInTried[stageNum] && allObjsDone(st)) {
+          turnInTried[stageNum] = true;
+          var turnedIn = false;
+          try { turnedIn = await questTurnIn(runId, stageNum); } catch (eTI) { if (!alive(runId)) throw eTI; log('Báo công lỗi: ' + eTI.message); }
+          if (!alive(runId)) return;
+          if (turnedIn) { await sleep(1200); continue; }
+        }
         if (st.hidden || !pending.length) {
           log('Nhiệm vụ chính: không còn mục tiêu nào trong bảng nhiệm vụ — dừng');
           return qEnd('noquest', 'hết nhiệm vụ chính');
@@ -14113,7 +14195,7 @@ var ITEM_SLOT = {};
     var has = typeof ctx.has === 'function' ? ctx.has : function () { return false; };
     switch (pillId) {
       case 'tay_tuy_thang': return stage === 3 || stage === 4;
-      case 'tu_khi_duoc': return (stage === 9 || stage === 10) && !has('tu_khi_duoc');
+      case 'tu_khi_duoc': return (stage === 9 || stage === 10) && !has('tu_khi_duoc') && !(ctx.flags && ctx.flags.dung_tu_khi_duoc); // v2.0.24: client brewList đóng ô khi đã uống (cờ dung_tu_khi_duoc)
       case 'tu_khi_dan': return (stage != null && stage >= 11) || has('phuong_tu_khi_dan');
       case 'luyen_khi_dan': return rIdx >= REALM_ORDER.indexOf('luyen_khi_4');
       case 'pha_canh_dan': return rIdx >= REALM_ORDER.indexOf('luyen_khi_7');
@@ -14133,6 +14215,7 @@ var ITEM_SLOT = {};
       stage: questStageNum(readQuestState().stage),
       realmId: realm ? realm.realmId : '',
       satNghiep: loc.satNghiep || 0,
+      flags: loc.flags || {}, // v2.0.24: cổng ô đan theo cờ (vd dung_tu_khi_duoc đóng ô Linh Dược)
       has: function (id) { var n = countItem(id); return n != null && n > 0; }
     };
   }
@@ -20704,16 +20787,29 @@ function runSchedule(runId) {
       var beforeN = countItem(prodId);
       pressDom(actBtn);
       log('Đã bấm Luyện ' + pillName + ' — chờ lò xong…');
-      await sleep(5000);
-      closeDialogIfOpen();
-      var afterN = countItem(prodId);
-      if (beforeN != null && afterN != null) {
-        log('Luyện đan xong: ' + pillName + ' — đan trong túi ' + beforeN + ' → ' + afterN + (afterN > beforeN ? ' (đã vào túi)' : ' (chưa thấy tăng — kiểm lại vòng sau)'));
-      } else {
-        log('Luyện đan xong: ' + pillName + ' (không đọc được túi để kiểm chứng — kiểm lại qua bảng Đột Phá ở vòng sau)');
+      // v2.0.24 (cơ chế client): luyện là kênh 2,6s (Tụ Khí Đan 3,4s), xong
+      // mới trừ nguyên liệu + đan vào túi + hiện thoại kết quả (có thể sau
+      // phim DanThanhVao). Bản cũ chờ cố định 5s rồi trả ok:true kể cả khi
+      // đan không tăng → vòng ngoài tưởng đã luyện xong. Nay poll đếm đan
+      // tới ~9s; không tăng (đọc được túi) thì trả ok:false để thử lại.
+      var brewWait0 = Date.now();
+      while (alive(runId) && Date.now() - brewWait0 < 9000) {
+        if (beforeN != null && (countItem(prodId) || 0) > beforeN) break;
+        await sleep(400);
       }
+      if (dialogOpen()) closeDialogIfOpen(); // thoại kết quả luyện đan
+      var afterN = countItem(prodId);
       // v1.49 (Bui lệnh 07:14): luyện xong bật lại Phi Hành, không đi bộ tiếp.
       await ensureFly(runId, true);
+      if (beforeN != null && afterN != null) {
+        if (afterN > beforeN) {
+          log('Luyện đan xong: ' + pillName + ' — đan trong túi ' + beforeN + ' → ' + afterN + ' (đã vào túi, kiểm chứng)');
+          return { ok: true, missing: [] };
+        }
+        log('Luyện đan: đã bấm Luyện ' + pillName + ' mà đan trong túi không tăng (' + beforeN + ' → ' + afterN + ' sau ~' + Math.round((Date.now() - brewWait0) / 1000) + 's) — coi như chưa luyện được, vòng sau thử lại');
+        return { ok: false, missing: [] };
+      }
+      log('Luyện đan xong: ' + pillName + ' (không đọc được túi để kiểm chứng — kiểm lại qua bảng Đột Phá ở vòng sau)');
       return { ok: true, missing: [] };
     })();
   }
@@ -21345,6 +21441,7 @@ function runSchedule(runId) {
       await travelTo(runId, DAI_PHU.map);
       if (!alive(runId)) return 'fail';
       if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Đổi hạt: không mở được thoại Đại Phu'); return 'fail'; }
+      await openSeedMenuGate(runId); // v2.0.24: giai đoạn 8–13 thoại đầu chỉ có "Sổ Dược Công · đổi hạt" — bấm qua mới thấy quầy đổi hạt
       if (!clickDialogChoice(['Mở Quầy Đổi Hạt'], 'Mở Quầy Đổi Hạt')) { closeDialogIfOpen(); return 'fail'; }
       await sleep(1200);
       var el = findByText('#dialog-choices', ['Đổi ' + pack.name, pack.name]) || findByText('#dialog', ['Đổi ' + pack.name, pack.name]);
@@ -21499,6 +21596,7 @@ function runSchedule(runId) {
         }
         if (wetOk) { log('Vườn: đã tưới luống ' + (pi + 1) + ' (wet — còn ~' + stW.remainSec + 's nữa chín theo thời gian tưới' + (wt > 1 ? ', lần bấm ' + wt + '/3' : '') + ')'); return true; }
         if (S.gardenScreenNoWater && S.gardenScreenNoWater.t > noWaterBefore) {
+          S.gardenNoWaterSeen = true; // v2.0.24: ghi lại để cuối vòng vườn quay lại ao mở nước rồi tưới tiếp
           log('Vườn: tưới luống ' + (pi + 1) + ' không ăn — màn hình báo chưa có nguồn nước ("Tới Hồ Nước múc nước một lần"), cần múc nước ở Ao Bích Thuỷ trước');
           return false;
         }
@@ -21530,6 +21628,35 @@ function runSchedule(runId) {
       return watered;
     })();
   }
+  // v2.0.24 (cơ chế client): tưới miễn phí cần cờ nước vĩnh viễn
+  // ho_bich_thuy_da_muc (múc ở Ao Bích Thuỷ 1 lần, giai đoạn ≥8); chưa có cờ
+  // và không có vật phẩm linh_tuyen_thuy thì bấm tưới chỉ hiện chữ bay "Tới
+  // Hồ Nước múc nước một lần". Bản cũ bấm múc nước xong không kiểm chứng cờ —
+  // hụt 1 lần là cả vòng vườn tưới không ăn. Nay kiểm chứng cờ sau khi bấm,
+  // thử tối đa 2 lần; giữa vòng thấy chưa có nước thì quay lại ao mở rồi tưới tiếp.
+  function waterUnlocked() {
+    var f = (readLocal() || {}).flags || {};
+    return !!f.ho_bich_thuy_da_muc;
+  }
+  function unlockWater(runId) {
+    return (async function () {
+      for (var attempt = 1; attempt <= 2 && alive(runId); attempt++) {
+        if (waterUnlocked()) return true;
+        log('Vườn: chưa mở nguồn nước — tới Ao Bích Thuỷ múc nước lần đầu (lần ' + attempt + '/2)');
+        await standNextTo(runId, GARDEN.pond.tx, GARDEN.pond.ty, GARDEN.pond.label);
+        if (!alive(runId)) return false;
+        if (!(await pressInteractBtn(runId, 6000, 'múc nước ở Ao Bích Thuỷ'))) { log('Vườn: không thấy nút Tương Tác ở Ao Bích Thuỷ (lần ' + attempt + '/2)'); continue; }
+        await sleep(800);
+        if (dialogOpen()) {
+          if (clickDialogChoice(['Múc nước'], 'Múc nước')) await sleep(1000);
+          closeDialogIfOpen();
+        }
+        if (waterUnlocked()) { log('Vườn: đã múc nước — nguồn nước vĩnh viễn đã mở (kiểm chứng cờ ho_bich_thuy_da_muc)'); return true; }
+        log('Vườn: bấm múc nước mà cờ nguồn nước chưa bật (lần ' + attempt + '/2)' + (attempt < 2 ? ' — thử lại' : ' — tưới sẽ tốn Linh Tuyền Thuỷ nếu có'));
+      }
+      return waterUnlocked();
+    })();
+  }
   // Một vòng vườn trọn vẹn: múc nước (nếu chưa mở nguồn) → hái luống chín → gieo hạt cần →
   // tưới luống khô. wantSeeds = danh sách id hạt muốn gieo (null = gieo mọi hạt đang có).
   function gardenRound(runId, wantSeeds) {
@@ -21541,23 +21668,16 @@ function runSchedule(runId) {
       gardenScreenWatchStart(); // v2.0.20: quét màn hình vườn suốt vòng vườn
       await ensureAuto(runId, false);
       await ensureFly(runId, false);
-      // Mở nguồn nước vĩnh viễn lần đầu (cần giai đoạn ≥8 theo mã)
-      var flags = (readLocal() || {}).flags || {};
-      if (!flags.ho_bich_thuy_da_muc) {
+      // Mở nguồn nước vĩnh viễn lần đầu (cần giai đoạn ≥8 theo mã) — v2.0.24:
+      // kiểm chứng cờ sau khi bấm qua unlockWater (thử tối đa 2 lần).
+      if (!waterUnlocked()) {
         if (stage != null && stage < 8) {
           log('Vườn: giai đoạn ' + stage + ' chưa mở Vườn Cá Nhân (cần giai đoạn 8+) — chưa gieo/tưới được');
           res.blocked = 'stage';
           return res;
         }
-        log('Vườn: chưa mở nguồn nước — tới Ao Bích Thuỷ múc nước lần đầu');
-        await standNextTo(runId, GARDEN.pond.tx, GARDEN.pond.ty, GARDEN.pond.label);
-        if (await pressInteractBtn(runId, 6000, 'múc nước ở Ao Bích Thuỷ')) {
-          await sleep(800);
-          if (dialogOpen()) {
-            if (clickDialogChoice(['Múc nước'], 'Múc nước')) { await sleep(1000); log('Vườn: đã múc nước — nguồn nước vĩnh viễn đã mở'); }
-            closeDialogIfOpen();
-          }
-        } else log('Vườn: không thấy nút Tương Tác ở Ao Bích Thuỷ — tưới sẽ tốn Linh Tuyền Thuỷ nếu có');
+        await unlockWater(runId);
+        if (!alive(runId)) return res;
       }
       // v1.50 (Bui lệnh 07:16 ngày 2026-11-27): vào vườn là thu hoạch HẾT thảo dược đã
       // chín trước khi gieo việc khác, quét lại kiểm chứng không còn ô chín nào.
@@ -21620,6 +21740,15 @@ function runSchedule(runId) {
             } else log('Vườn: bấm Tương Tác luống ' + (pi + 1) + ' mà thoại gieo hạt chưa mở');
           }
         }
+      }
+      // v2.0.24: giữa vòng tưới gặp "chưa có nguồn nước" mà cờ vẫn chưa bật
+      // (múc nước đầu vòng hụt) → quay lại ao mở nước ngay trong vòng này,
+      // rồi lượt quét-tưới cuối vòng dưới đây tưới nốt các luống khô.
+      if (alive(runId) && S.gardenNoWaterSeen && !waterUnlocked()) {
+        S.gardenNoWaterSeen = false;
+        log('Vườn: trong vòng có luống tưới không ăn vì chưa có nguồn nước — quay lại Ao Bích Thuỷ mở nước rồi tưới tiếp');
+        await unlockWater(runId);
+        if (!alive(runId)) return res;
       }
       // v2.0.20: quét-tưới mọi luống khô còn sót trước khi rời vườn (ô vừa gieo
       // tưới hụt ở lượt trên được tưới lại ở đây, có kiểm chứng wet từng ô).
@@ -23967,6 +24096,7 @@ function runSchedule(runId) {
     bossWaitPoint: bossWaitPoint, BOSSES: BOSSES,
     listMissingConditions: listMissingConditions, missingIngredients: missingIngredients,
     plotStatusFromState: plotStatusFromState, gardenSummary: gardenSummary, readyPlotIdsFromState: readyPlotIdsFromState, gardenHarvestAllReady: gardenHarvestAllReady,
+    seedMenuGateChoice: seedMenuGateChoice, turnInNpcForStage: turnInNpcForStage, allObjsDone: allObjsDone, pillUnlocked: pillUnlocked, waterUnlocked: waterUnlocked,
     scanTagFromFillRect: scanTagFromFillRect, scanTagFromPathFill: scanTagFromPathFill, scanPlotStageFromSheetDraw: scanPlotStageFromSheetDraw, gardenTextTagOf: gardenTextTagOf, gardenWaitDecide: gardenWaitDecide, scanTileFromBlit: scanTileFromBlit, hxScreenPropSeenAt: hxScreenPropSeenAt, waterAllDryPlots: waterAllDryPlots,
     SEED_PACKS_V123: SEED_PACKS_V123, SEED_DEFS_V123: SEED_DEFS_V123, HERB_SEED: HERB_SEED,
     packForSeed: packForSeed, seedExchangeDecision: seedExchangeDecision, ensureSeedsForHerbs: ensureSeedsForHerbs, exchangeSeedPack: exchangeSeedPack,
