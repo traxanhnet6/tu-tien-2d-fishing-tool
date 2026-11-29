@@ -19,6 +19,10 @@ final class ViewController: UIViewController {
     private let updateButton = UIButton(type: .system)
     private let reloadButton = UIButton(type: .system)
     private let proxyButton = UIButton(type: .system)
+    // v12 (lệnh Bui 00:43 ngày 2026-11-30): nút nhập mã mở khóa tool ngay
+    // trên thanh trên màn hình chính + hiện trạng thái đã mở/chưa.
+    private let keyButton = UIButton(type: .system)
+    private var keyUnlocked = false
     private let statusLabel = UILabel()
     private let bubbleButton = UIButton(type: .custom)
     // v9: hàng nút thứ 3 (10 tính năng Bui chọn 23:45 ngày 2026-11-29).
@@ -142,8 +146,15 @@ final class ViewController: UIViewController {
         proxyButton.addTarget(self, action: #selector(openProxySettings), for: .touchUpInside)
         topBar.addSubview(proxyButton)
 
-        // Hàng nút thứ 2 chữ nhỏ hơn để vừa 5 nút trên màn hẹp.
-        for b in [minimizeButton, pipButton, updateButton, reloadButton, proxyButton] {
+        // v12 (lệnh Bui 00:43 ngày 2026-11-30): nhập mã mở khóa tool ngay
+        // bên ngoài (thanh trên) — chạm là hiện hộp nhập mã 6 ký tự, áp
+        // cho mọi ô; tiêu đề nút hiện trạng thái đã mở khóa/chưa.
+        keyButton.addTarget(self, action: #selector(openKeyEntry), for: .touchUpInside)
+        topBar.addSubview(keyButton)
+        updateKeyButton()
+
+        // Hàng nút thứ 2 chữ nhỏ hơn để vừa 6 nút trên màn hẹp.
+        for b in [minimizeButton, pipButton, updateButton, reloadButton, proxyButton, keyButton] {
             b.titleLabel?.font = .systemFont(ofSize: 14)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.8
@@ -276,10 +287,10 @@ final class ViewController: UIViewController {
         let w = view.bounds.width
         countControl.frame = CGRect(x: 8, y: 6, width: min(240, w - 16), height: 30)
         statusLabel.frame = CGRect(x: 256, y: 6, width: max(0, w - 264), height: 30)
-        // Hàng nút thứ 2 (5 nút) chia theo tỉ lệ để vừa mọi bề rộng màn.
+        // Hàng nút thứ 2 (6 nút) chia theo tỉ lệ để vừa mọi bề rộng màn.
         let rowButtons: [(UIButton, CGFloat)] = [
-            (minimizeButton, 72), (pipButton, 80), (updateButton, 100),
-            (reloadButton, 56), (proxyButton, 52)
+            (minimizeButton, 64), (pipButton, 72), (updateButton, 92),
+            (reloadButton, 50), (proxyButton, 48), (keyButton, 76)
         ]
         let gap: CGFloat = 4
         let totalWeight = rowButtons.reduce(CGFloat(0)) { $0 + $1.1 }
@@ -415,6 +426,64 @@ final class ViewController: UIViewController {
             self.updateStatus()
         }
         present(vc, animated: true)
+    }
+
+    // MARK: - v12: mã mở khóa tool ngay trên màn hình chính (lệnh Bui 00:43 ngày 2026-11-30)
+
+    /// Nút "Mã khóa" trên thanh trên: chạm là hiện hộp nhập mã 6 ký tự
+    /// (điền sẵn mã đã lưu nếu có). Bấm Mở khóa → lưu mã ở native
+    /// (UserDefaults) rồi áp cho MỌI ô qua đúng cơ chế mã khóa của tool
+    /// (điền #ttpx-key-input + bấm #ttpx-key-unlock; tool tự tải key.txt
+    /// từ server tool qua cầu native để kiểm, đúng thì tự nhớ trong ngày).
+    /// Mã sai thì tool vẫn khóa và dòng trạng thái của tool báo rõ.
+    @objc private func openKeyEntry() {
+        let alert = UIAlertController(
+            title: "Mã mở khóa tool",
+            message: "Nhập mã khóa 6 ký tự của hôm nay — áp cho tất cả các ô",
+            preferredStyle: .alert)
+        alert.addTextField { tf in
+            tf.placeholder = "Mã khóa 6 ký tự"
+            tf.text = UserDefaults.standard.string(forKey: "ttpx.keyCode") ?? ""
+            tf.autocapitalizationType = .allCharacters
+            tf.autocorrectionType = .no
+            tf.font = .systemFont(ofSize: 20, weight: .bold)
+            tf.textAlignment = .center
+        }
+        alert.addAction(UIAlertAction(title: "Hủy", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Mở khóa", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let code = AccountWebView.normalizeKeyCode(alert.textFields?[0].text ?? "")
+            guard code.count == 6 else {
+                self.statusLabel.text = "Mã khóa phải gồm đúng 6 ký tự (chữ/số) — chưa áp"
+                return
+            }
+            UserDefaults.standard.set(code, forKey: "ttpx.keyCode")
+            self.statusLabel.text = "Đang áp mã khóa cho \(self.cells.count) ô — tool tự kiểm với server…"
+            for cell in self.cells { cell.applyKeyCode(code) }
+            // Tool kiểm mã qua mạng (tải key.txt) nên chờ vài giây rồi đọc
+            // lại trạng thái thật từ bảng tool để hiện lên nút.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                self?.refreshKeyStatus()
+            }
+        })
+        present(alert, animated: true)
+    }
+
+    /// Đọc trạng thái mã khóa thật từ bảng tool trong ô (chữ ở
+    /// #ttpx-key-status do tool vẽ) — "Đã mở khóa..." là đã mở. Đọc ô đầu
+    /// tiên có bảng; chưa ô nào có bảng thì giữ trạng thái cũ.
+    private func refreshKeyStatus() {
+        guard let cell = cells.first else { return }
+        cell.readKeyStatus { [weak self] text in
+            guard let self = self, !text.isEmpty else { return }
+            self.keyUnlocked = text.contains("Đã mở khóa")
+            self.updateKeyButton()
+        }
+    }
+
+    private func updateKeyButton() {
+        keyButton.setTitle(keyUnlocked ? "Mã khóa: Mở" : "Mã khóa: Khóa", for: .normal)
+        keyButton.setTitleColor(keyUnlocked ? .systemGreen : nil, for: .normal)
     }
 
     // MARK: - v9: hành động tính năng mới
@@ -617,6 +686,9 @@ final class ViewController: UIViewController {
     }
 
     private func updateStatus() {
+        // v12: trạng thái mã khóa trên nút thanh trên đọc theo nhịp 5s
+        // (cùng nhịp statusTimer) từ bảng tool thật.
+        refreshKeyStatus()
         var text = "Tool v\(ToolManager.shared.toolVersion) · \(cellCount) ô"
         let proxied = ProxyStore.enabledSlots()
         if !proxied.isEmpty {
