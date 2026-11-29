@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.18
+// @version      2.0.28
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.18';
+    return '2.0.28';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -688,8 +688,11 @@
   }
   // v1.94 (Bui lệnh 21:15 ngày 2026-11-28): săn boss chỉ khi boss chuẩn bị hồi
   // sinh trong vòng 5 phút mới di chuyển đến điểm boss — còn lâu thì làm việc
-  // khác theo lịch trình, không đi đứng chờ ở điểm boss. departAt = giờ ra - 5
-  // phút (không trừ hao thời gian di chuyển như trước).
+  // khác theo lịch trình, không đi đứng chờ ở điểm boss.
+  // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "đến chỗ boss thế giới trước 5
+  // phút"): departAt = giờ ra − 5 phút − thời gian di chuyển ước tính → có
+  // mặt tại điểm boss trước giờ ra 5 phút (trước đây chỉ xuất phát khi còn 5
+  // phút, tới nơi muộn hơn tùy quãng đường).
   var BOSS_GO_LEAD_MS = 5 * 60000;
   // v1.94 (Bui lệnh 21:15 ngày 2026-11-28): Song Dực Ma Báo mỗi ngày chỉ xuất
   // hiện 1 lần trong khung giờ — trước khi đi săn PHẢI kiểm tra mục Hoạt Động
@@ -756,11 +759,10 @@
       source = 'Chủ Nhật (giờ ra do server quyết — chỉ đi khi Hoạt Động báo đang/sắp xuất hiện)';
     }
     var travelMs = estimateTravelMs(curMap, boss.map, boss.id); // v2.0.6 mục 9: ưu tiên số đo riêng của boss này
-    // v1.94: chỉ di chuyển khi còn 5 phút tới giờ ra (BOSS_GO_LEAD_MS) — còn lâu
-    // thì làm việc khác theo lịch trình. Mục 2 (travel đo thật) dung hòa: tuyến
-    // nào đo thật lâu hơn 5 phút thì xuất phát sớm hơn đúng bằng phần vượt để
-    // vẫn kịp đánh boss vừa ra (departAt = giờ ra − max(5 phút, travel)).
-    var departAt = spawnAt != null ? spawnAt - Math.max(BOSS_GO_LEAD_MS, travelMs) : nowMs;
+    // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29): có mặt tại điểm boss TRƯỚC giờ
+    // ra 5 phút → xuất phát = giờ ra − 5 phút − thời gian di chuyển ước tính
+    // (thay công thức cũ giờ ra − max(5 phút, travel) của v1.94).
+    var departAt = spawnAt != null ? spawnAt - BOSS_GO_LEAD_MS - travelMs : nowMs;
     // v1.94: boss daily/weekly (Ma Báo/Giao Long) mà Hoạt Động chưa cho tín hiệu
     // chắc chắn (chưa có dữ liệu server) và game chưa báo boss đã xuất hiện →
     // hdUnknown: nơi gọi KHÔNG được đi chờ mò, phải đọc lại Hoạt Động vòng sau.
@@ -3204,15 +3206,20 @@ var ITEM_SLOT = {};
   // v1.79 (Bui chốt 23:06 ngày 2026-11-27 "chọn khu trống vừa vừa người"): midCrowd=true
   // thì cùng hạng ưu tiên mức đông/vắng vừa (vang ≤50% trần trước, rồi không rõ mức,
   // rồi dong >50%, cuối cùng day chạm trần) — khu đất trống nhưng không quá đông.
+  // v2.0.25 (Bui lệnh 12:32 ngày 2026-11-29 "farm Phong Địa chọn khu NHIỀU người, các
+  // map khác chọn khu ÍT người"): luật v1.79 bị thay — crowded=true (mặc định khi farm
+  // Phong Địa) thì cùng hạng ưu tiên ĐÔNG nhất (dong >50% trước, rồi không rõ mức, rồi
+  // vang ≤50%, cuối cùng day chạm trần — đầy để cuối vì chạm trần khó vào được).
   // Game chỉ hiện 3 mức qua class ô khu, không hiện số người chính xác (xem readKhuCrowd).
   function pdCrowdRank(crowd) { return crowd === 'vang' ? 0 : crowd === 'dong' ? 2 : crowd === 'day' ? 3 : 1; }
-  function pdPickFarmable(list, midCrowd) {
+  function pdCrowdRankCrowded(crowd) { return crowd === 'dong' ? 0 : crowd === 'vang' ? 2 : crowd === 'day' ? 3 : 1; }
+  function pdPickFarmable(list, crowded) {
     var ok = list.filter(function (z) { return z.farmable; });
     if (!ok.length) return null;
     ok.sort(function (a, b) {
       var d = pdHangOf(b.k).daoHanh - pdHangOf(a.k).daoHanh;
       if (d !== 0) return d;
-      if (midCrowd) { var cd = pdCrowdRank(a.crowd) - pdCrowdRank(b.crowd); if (cd !== 0) return cd; }
+      if (crowded) { var cd = pdCrowdRankCrowded(a.crowd) - pdCrowdRankCrowded(b.crowd); if (cd !== 0) return cd; }
       return a.k - b.k;
     });
     return ok[0];
@@ -3268,9 +3275,12 @@ var ITEM_SLOT = {};
   }
   // Bảo đảm đang ở khu Phong Địa farm được (không phải đất phong). Trả số khu hoặc null.
   // want = khu người dùng chọn (có thể null). Khu đang chọn là đất phong → tự đổi khu khác.
+  // v2.0.25 (Bui lệnh 12:32 ngày 2026-11-29): farm Phong Địa chọn khu NHIỀU người —
+  // crowded mặc định BẬT (opts.crowded === false mới tắt); khu hiện tại farm được nhưng
+  // có khu hạng cao hơn, hoặc cùng hạng đông hơn, thì đổi sang khu đông nhất.
   function phongDiaEnsureFarmZone(runId, want, opts) {
     opts = opts || {};
-    var midCrowd = !!opts.midCrowd; // v1.79: "khu trống vừa vừa người" (lịch Trúc Cơ)
+    var crowded = opts.crowded !== false; // v2.0.25: "khu nhiều người" (thay luật v1.79 "khu trống vừa vừa người")
     return (async function () {
       if (readMapId() !== 'phong_dia') { log('Phong Địa: chưa ở map Phong Địa — bỏ qua kiểm tra khu'); return null; }
       var m = MAPS.phong_dia;
@@ -3307,22 +3317,23 @@ var ITEM_SLOT = {};
         else log('Phong Địa: Khu ' + want + ' anh chọn là ' + pdZoneText(byK[want]) + ' — tự đổi sang khu đất trống');
       }
       if (target == null && cur && byK[cur] && byK[cur].farmable && !want) {
-        if (!midCrowd) target = cur;
+        if (!crowded) target = cur;
         else {
-          // v1.79: khu hiện tại farm được nhưng đông/đầy thì tìm khu cùng hạng vắng hơn
-          var bestMid = pdPickFarmable(zones.list, true);
-          var curBetter = !bestMid || bestMid.k === cur || pdHangOf(bestMid.k).daoHanh < pdHangOf(cur).daoHanh || (pdHangOf(bestMid.k).daoHanh === pdHangOf(cur).daoHanh && pdCrowdRank(bestMid.crowd) >= pdCrowdRank(byK[cur].crowd));
+          // v2.0.25: khu hiện tại farm được nhưng có khu hạng cao hơn, hoặc cùng hạng
+          // đông người hơn, thì đổi sang khu đông nhất (lệnh Bui 12:32)
+          var bestCrowd = pdPickFarmable(zones.list, true);
+          var curBetter = !bestCrowd || bestCrowd.k === cur || pdHangOf(bestCrowd.k).daoHanh < pdHangOf(cur).daoHanh || (pdHangOf(bestCrowd.k).daoHanh === pdHangOf(cur).daoHanh && pdCrowdRankCrowded(bestCrowd.crowd) >= pdCrowdRankCrowded(byK[cur].crowd));
           if (curBetter) target = cur;
-          else log('Phong Địa: Khu ' + cur + ' đang ' + khuCrowdText(byK[cur].crowd) + ' — đổi sang Khu ' + bestMid.k + ' (' + khuCrowdText(bestMid.crowd) + ') cho vừa người');
+          else log('Phong Địa: Khu ' + cur + ' đang ' + khuCrowdText(byK[cur].crowd) + ' — đổi sang Khu ' + bestCrowd.k + ' (' + khuCrowdText(bestCrowd.crowd) + ') cho nhiều người');
         }
       }
       if (target == null) {
-        var best = pdPickFarmable(zones.list, midCrowd);
+        var best = pdPickFarmable(zones.list, crowded);
         if (!best) { log('Phong Địa: cả ' + zones.list.length + ' khu đều là đất phong/không vào được — không có khu farm được'); closeKhuPanel(); await sleep(500); return null; }
         target = best.k;
-        log('Phong Địa: chọn Khu ' + target + ' (' + pdZoneText(best) + ', hạng ' + pdHangOf(target).ten + ' — Đạo Hạnh ×' + String(pdHangOf(target).daoHanh).replace('.', ',') + (midCrowd ? ', ' + khuCrowdText(best.crowd) + ' — khu trống vừa vừa người' : '') + ') để farm');
+        log('Phong Địa: chọn Khu ' + target + ' (' + pdZoneText(best) + ', hạng ' + pdHangOf(target).ten + ' — Đạo Hạnh ×' + String(pdHangOf(target).daoHanh).replace('.', ',') + (crowded ? ', ' + khuCrowdText(best.crowd) + ' — khu nhiều người' : '') + ') để farm');
       }
-      if (cur === target) { log('Phong Địa: đã ở Khu ' + target + ' (' + pdZoneText(byK[target]) + (midCrowd ? ', ' + khuCrowdText(byK[target].crowd) : '') + ') — farm luôn'); closeKhuPanel(); await sleep(500); return target; }
+      if (cur === target) { log('Phong Địa: đã ở Khu ' + target + ' (' + pdZoneText(byK[target]) + (crowded ? ', ' + khuCrowdText(byK[target].crowd) : '') + ') — farm luôn'); closeKhuPanel(); await sleep(500); return target; }
       var btn = document.querySelector('#khu-panel .khu-o[data-khu="' + target + '"]');
       if (!btn) { log('Phong Địa: bảng khu không có Khu ' + target + ' — không đổi được'); closeKhuPanel(); await sleep(500); return null; }
       log('Phong Địa: đang ở Khu ' + (cur == null ? '?' : cur) + (cur && byK[cur] ? ' (' + pdZoneText(byK[cur]) + ')' : '') + ' — bấm đổi sang Khu ' + target);
@@ -3482,9 +3493,11 @@ var ITEM_SLOT = {};
   // gian đi lại nên không đổi khi chỉ nhỉnh hơn chút). Trả số khu mới khi đã đổi,
   // null khi giữ nguyên/không đổi được. Khuôn theo duocEnsureEmptyZone, áp cho
   // mọi map farm có bảng khu (MAPS[mapId].signs).
-  function ensureEmptiestZone(runId, mapId) {
+  function ensureEmptiestZone(runId, mapId, opts) {
+    opts = opts || {};
     return (async function () {
       if (readMapId() !== mapId) return null;
+      if (mapId === 'phong_dia') return null; // v2.0.25: Phong Địa theo luật khu nhiều người (phongDiaEnsureFarmZone), không áp khu vắng nhất
       var m = MAPS[mapId];
       var signs = (m && m.signs) || [];
       if (!signs.length) return null;
@@ -3514,7 +3527,9 @@ var ITEM_SLOT = {};
       if (cur === best.k) { closeKhuPanel(); await sleep(500); return null; }
       var vnHour = Math.floor((Date.now() - vnDayStartMs(Date.now())) / 3600000);
       var night = vnHour >= 23 || vnHour < 5;
-      if (!night) {
+      // v2.0.26: opts.force (thu thập mỏ hụt liên tiếp — mạch khu hiện tại đã bị
+      // thu hết) thì đổi sang khu vắng nhất bất kể giờ, không chờ cổng ban ngày.
+      if (!night && !opts.force) {
         // Ban ngày: chỉ đổi khi khu hiện tại đông/đầy và khu đích vắng hẳn
         var curCrowd = curZ ? curZ.crowd : '?';
         if (!(curCrowd === 'dong' || curCrowd === 'day') || best.crowd !== 'vang') {
@@ -3544,6 +3559,10 @@ var ITEM_SLOT = {};
   }
   // Kiểm khu farm định kỳ trong vòng farm (10 phút/lần): đổi khu xong quay lại
   // điểm farm + bật lại bộ ba. Trả true khi đã đổi khu.
+  // v2.0.25 (Bui lệnh 12:32 ngày 2026-11-29): Phong Địa kiểm lại theo luật khu
+  // NHIỀU người (phongDiaEnsureFarmZone), các map khác giữ luật khu ÍT người
+  // (ensureEmptiestZone) — trước đây kiểm định kỳ áp khu vắng nhất cho cả Phong
+  // Địa, xung đột luật mới.
   function farmZoneCheck(runId, targetMap, d, noAuto) {
     return (async function () {
       var now = Date.now();
@@ -3554,7 +3573,15 @@ var ITEM_SLOT = {};
       var ti = null;
       try { ti = readTargetInfo(); } catch (e) {}
       if (ti && ti.name) return false; // đang đánh — để vòng sau
-      var newZone = await ensureEmptiestZone(runId, targetMap);
+      var newZone = null;
+      if (targetMap === 'phong_dia') {
+        var zoneBefore = readCurrentZone();
+        var pdZ = await phongDiaEnsureFarmZone(runId, null);
+        if (!alive(runId)) return false;
+        if (pdZ != null && zoneBefore != null && pdZ !== zoneBefore) newZone = pdZ;
+      } else {
+        newZone = await ensureEmptiestZone(runId, targetMap);
+      }
       if (!alive(runId) || newZone == null) return false;
       if (!noAuto) await ensureCombatTrio(runId, 'quay lại điểm farm sau đổi khu');
       try { await goToPath(runId, d.tx, d.ty, 1, 120000, d.label); } catch (e) { if (!alive(runId)) throw e; }
@@ -4955,6 +4982,32 @@ var ITEM_SLOT = {};
       return true;
     })();
   }
+  // v2.0.24 (cơ chế client, sửa gốc "phần dược tân thủ vẫn lỗi" — lần sửa thứ 7):
+  // giai đoạn 8–13 (cung Dược Viên, DUOC_VIEN_LAST_STAGE=13) khi CHƯA có việc
+  // Dược Công đang giữ, thoại ĐẦU của Đại Phu là thoại nhiệm vụ theo giai đoạn,
+  // chỉ có 1 mục "Sổ Dược Công · đổi hạt" → bấm vào mới mở sổ việc De(c) (Mở
+  // Quầy Đổi Hạt / Nhận Việc Dược Công / Tự Đi Làm Việc Dược Công). Có việc
+  // đang giữ hoặc đã qua giai đoạn 13 + báo công thì sổ việc mở thẳng. Các bản
+  // trước tìm mục trong thoại đầu nên nhận việc/đổi hạt của tân thủ luôn hụt.
+  function seedMenuGateChoice(labels) {
+    // Hàm thuần: trả nhãn mục trung gian cần bấm trước để mở sổ việc, hoặc null.
+    for (var i = 0; i < (labels || []).length; i++) {
+      if (String(labels[i]).indexOf('Sổ Dược Công') >= 0) return labels[i];
+    }
+    return null;
+  }
+  function openSeedMenuGate(runId) {
+    return (async function () {
+      var labels = dialogChoiceBtns().map(function (c) { return c.label; });
+      var gate = seedMenuGateChoice(labels);
+      if (!gate) return false;
+      log('Thoại Đại Phu đang ở thoại nhiệm vụ theo giai đoạn (giai đoạn 8–13, chưa có việc Dược Công đang giữ) — bấm "' + gate + '" để mở sổ việc Dược Công');
+      if (!clickDialogChoice(['Sổ Dược Công'], 'Sổ Dược Công · đổi hạt')) return false;
+      await sleep(900);
+      await waitDialogChoices(runId, 5000);
+      return true;
+    })();
+  }
   // Nhận việc Dược Công đủ 3 bước + kiểm chứng seedQuest.active/task. Trả {picked} | {reason}.
   function acceptSeedJob(runId) {
     return (async function () {
@@ -4965,6 +5018,7 @@ var ITEM_SLOT = {};
         if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Nhận việc: không mở được thoại Đại Phu (lần ' + attempt + ')'); continue; }
         await sleep(700);
         await waitDialogChoices(runId, 5000);
+        await openSeedMenuGate(runId); // v2.0.24: giai đoạn 8–13 thoại đầu chỉ có "Sổ Dược Công · đổi hạt" — bấm qua mới thấy mục nhận việc
         var men = dialogChoiceByLabel(['Nhận Việc Dược Công']);
         if (!men) {
           log('Nhận việc: thoại Đại Phu không có mục "Nhận Việc Dược Công" — thoại ghi: ' + readDialogText());
@@ -5000,6 +5054,7 @@ var ITEM_SLOT = {};
       if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Hủy việc: không mở được thoại Đại Phu'); return false; }
       await sleep(700);
       await waitDialogChoices(runId, 5000);
+      await openSeedMenuGate(runId); // v2.0.24: bấm qua mục trung gian nếu thoại đầu là thoại nhiệm vụ theo giai đoạn
       var btn = dialogChoiceByLabel(['Huỷ Nhiệm Vụ', 'Hủy Nhiệm Vụ']);
       if (!btn) { log('Hủy việc: thoại không có mục "Huỷ Nhiệm Vụ" — thoại ghi: ' + readDialogText()); dumpDialogChoices(); closeDialogIfOpen(); return false; }
       pressDom(btn.el);
@@ -5021,6 +5076,7 @@ var ITEM_SLOT = {};
         if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Trả việc: không mở được thoại Đại Phu (lần ' + attempt + ')'); continue; }
         await sleep(700);
         await waitDialogChoices(runId, 5000);
+        await openSeedMenuGate(runId); // v2.0.24: có việc đang giữ thì sổ việc mở thẳng (helper tự bỏ qua), chưa có thì bấm qua mục trung gian
         if (!(await pressDialogActionByLabel(runId, ['Giao Nguyên Liệu', 'Giao Ba Cá'], 'trả việc ' + (JOB_NAMES[picked] || picked)))) { dumpDialogChoices(); closeDialogIfOpen(); continue; }
         await sleep(1500);
         closeDialogIfOpen();
@@ -5444,6 +5500,7 @@ var ITEM_SLOT = {};
       }
       await sleep(700);
       await waitDialogChoices(runId, 5000);
+      await openSeedMenuGate(runId); // v2.0.24: bấm qua mục trung gian nếu thoại đầu là thoại nhiệm vụ theo giai đoạn
       var el = findByText('#dialog-choices', ['Tự Đi Làm Việc Dược Công']) || findByText('#dialog', ['Tự Đi Làm Việc Dược Công']);
       if (!el) {
         dumpDialogChoices();
@@ -7251,6 +7308,10 @@ var ITEM_SLOT = {};
           }
         }
         var res;
+        // v2.0.20: quét màn hình xác nhận điểm còn trên màn hình trước khi thu
+        // (điểm đã thu bị ẩn — thấy là chắc chắn chưa thu); không thấy vẫn thu
+        // như cũ (có thể ngoài tầm nhìn), luật v2.0.11 giữ nguyên.
+        if (hxScreenPropSeenAt(pt)) log('Thu hoạch ' + pt.id + ': quét màn hình thấy điểm ' + pt.name + ' còn trên màn hình tại ô (' + pt.tx + ',' + pt.ty + ') — chưa thu, thu hoạch ngay');
         try { res = await hxHarvestPoint(runId, pt); }
         catch (e) { if (!alive(runId)) throw e; log('Thu hoạch ' + pt.id + ' lỗi: ' + e.message); res = 'tried'; }
         if (res === 'downed') {
@@ -7347,6 +7408,17 @@ var ITEM_SLOT = {};
         // sau khi boss gục, thứ tự cố định cũ chạy ngược hàng tốn thời gian.
         remaining = hxSortPointsNear(remaining, readPos());
         if (pass >= 2) log('Rà lại ' + remaining.length + ' điểm còn sót ở ' + MAPS[mapId].name + ' (lượt ' + pass + '/4) — thu đủ mới qua map khác');
+        // v2.0.20 (Bui bổ sung 10:49 ngày 2026-11-29: áp quét màn hình cho
+        // Huyết Xích): đối chiếu điểm chưa thu với điểm linh dược còn thấy
+        // trên màn hình qua quét canvas — thấy trên màn hình = chắc chắn chưa
+        // thu (điểm đã thu bị game ẩn, không còn vẽ). Chỉ ghi nhật ký đối
+        // chiếu, KHÔNG bỏ điểm nào theo màn hình (điểm ngoài tầm nhìn vẫn
+        // phải tới đứng đúng ô kiểm chứng như v2.0.11).
+        var scrProps = hxScreenPropsFresh();
+        if (scrProps.length) {
+          var seenLeft = remaining.filter(function (p) { return hxScreenPropSeenAt(p); });
+          log('Quét màn hình Huyết Xích (lượt ' + pass + '): màn hình đang thấy ' + scrProps.length + ' điểm linh dược chưa thu (' + scrProps.map(function (p) { return (SCAN_PROP_NAMES[p.type] || p.type) + ' (' + p.tile.x + ',' + p.tile.y + ')'; }).join(', ') + ')' + (seenLeft.length ? ' — khớp ' + seenLeft.length + ' điểm còn sót: ' + seenLeft.map(function (p) { return p.id; }).join(', ') : ''));
+        }
         for (var i = 0; i < remaining.length; i++) {
           if (!alive(runId)) throw new Error('đã dừng');
           var mmChanged = await hxMapChanged(runId, mapId); // v1.85: đọc ổn định mới kết luận đổi map
@@ -8091,7 +8163,7 @@ var ITEM_SLOT = {};
           log('Không đọc được thời gian hồi trong mục Hoạt động — quay về cách ước (thông báo Yêu thú sắp ra + chu kỳ hồi sinh)');
         }
         if (plan.spawnAt != null) {
-          log('Giờ xuất hiện kế tiếp: ' + fmtTime(plan.spawnAt) + ' (' + plan.source + ') — di chuyển ước ' + Math.round(plan.travelMs / 60000) + ' phút, xuất phát ' + fmtTime(plan.departAt) + ' (di chuyển khi còn 5 phút tới giờ ra)');
+          log('Giờ xuất hiện kế tiếp: ' + fmtTime(plan.spawnAt) + ' (' + plan.source + ') — di chuyển ước ' + Math.round(plan.travelMs / 60000) + ' phút, xuất phát ' + fmtTime(plan.departAt) + ' (có mặt tại điểm boss trước giờ ra 5 phút)');
         } else {
           log('Chưa biết giờ xuất hiện của ' + boss.name + ' (không có thông báo game, chưa có mốc chu kỳ) — đi tới vị trí boss ngay và chờ tại chỗ');
         }
@@ -8766,6 +8838,10 @@ var ITEM_SLOT = {};
   function vcScanLuong() {
     var srcs = [];
     var cap = readCaption(); if (cap) srcs.push({ name: 'caption', text: cap });
+    // v2.0.23 (Bui lệnh 11:29): chốt cờ kịch trần ngay khi caption hiện chữ
+    // du_ca/đóng cửa (caption chỉ sống 2,8s — observer/poll bắt tại đây, vòng
+    // câu đọc cờ S.vcCapAt mỗi vòng để dừng câu chuyển việc khác ngay).
+    if (cap && vcCapCaptionHit(cap) && !S.vcCapAt) { S.vcCapAt = Date.now(); S.vcCapText = cap; log('Câu Hồ Tây: game báo "' + cap + '" — đã kịch trần cá/ngày (du_ca), dừng câu chuyển việc khác ngay'); }
     var logEl = $('#thu-log');
     if (logEl) { var lt = logEl.innerText || logEl.textContent || ''; if (lt) srcs.push({ name: 'chat #thu-log', text: lt.slice(-3000) }); }
     var wl = $('#world-chat-line');
@@ -9031,6 +9107,169 @@ var ITEM_SLOT = {};
     if (!S.hxScreenOn || !S.hxThuBar) return null;
     return (Date.now() - S.hxThuBar.lastSeen <= HX_THU_BAR_FRESH_MS) ? S.hxThuBar : null;
   }
+  // ============ v2.0.20 (Bui báo 10:49 ngày 2026-11-29: nhiệm vụ trồng dược
+  // không tự tưới — căn giờ chín thu hoạch ngay bằng quét màn hình xem ô nào
+  // chín/chưa thu; bổ sung cùng giờ: áp quét màn hình cho Huyết Xích) ============
+  // Bằng chứng mã client: prop thu hoạch Huyết Xích + luống vườn đều vẽ vào
+  // canvas đệm nhỏ (ObjectArt cache ≤64px) rồi blit lên canvas game mỗi khung;
+  // điểm đã thu bị ẩn (hidden=true) nên KHÔNG còn vẽ — thấy prop trên màn hình
+  // = điểm chưa thu. Chữ ký vẽ trong canvas đệm (Pixel.r/dot → fillRect;
+  // ellipse/polygon → fill đường path):
+  //  - truc_co_thao (32×32): fillRect "#581c87" 4×13 + "#9333ea" 2×11.
+  //  - tran_than_thach (36×36): polygon fill "#0284c7"/"#38bdf8".
+  //  - dia_linh_qua (32×34): ellipse fill "#ef4444"/"#f97316".
+  //  - bich_ngoc_chop (42×58): drawItemIcon ảnh "co_bich_moc" vào canvas đệm.
+  //  - herb_plot (32×42): đất fillRect 4×1 "#3f2f19" (đã tưới) / "#6a573a"
+  //    (khô); cây vẽ từ sheet herb_plot_sheet sx=32*(3*art+stage), stage
+  //    0/1/2 = mầm/lớn/chín → sx%96: 0/32/64.
+  // Chữ bay vườn (VFX.spawnText → Pixel.text → canvas đệm + blit như nhãn
+  // luồng cá): "Đã tưới — còn Xs", "Tới Hồ Nước múc nước một lần", "+1 <thảo>".
+  // Quét màn hình chỉ là bằng chứng phụ + nhật ký vị trí — quyết định tưới/hái
+  // vẫn từ trạng thái farm thật (pntt_progress_v1.farm) và luật v2.0.11 cho
+  // Huyết Xích (đứng đúng ô dung sai 0, ghi đúng điểm thật đã thu).
+  var SCAN_PROP_FRESH_MS = 3000, SCAN_PLOT_FRESH_MS = 3000;
+  var _scanCanvasTags = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  function scanTagFromFillRect(style, w, h, canvasW) {
+    if (!(canvasW > 0 && canvasW <= 80)) return null;
+    if (style === '#581c87' && w === 4 && h === 13) return { prop: 'truc_co_thao' };
+    if (style === '#9333ea' && w === 2 && h === 11) return { prop: 'truc_co_thao' };
+    if (style === '#3f2f19' && w === 4 && h === 1) return { plot: 'wet' };
+    if (style === '#6a573a' && w === 4 && h === 1) return { plot: 'dry' };
+    return null;
+  }
+  function scanTagFromPathFill(style, canvasW) {
+    if (!(canvasW > 0 && canvasW <= 80)) return null;
+    if (style === '#0284c7' || style === '#38bdf8') return { prop: 'tran_than_thach' };
+    if (style === '#ef4444' || style === '#f97316') return { prop: 'dia_linh_qua' };
+    return null;
+  }
+  // Giai đoạn cây từ khung sheet herb_plot (sx = 32*(3*art + stage)) — hàm thuần.
+  function scanPlotStageFromSheetDraw(sx, sw, sh) {
+    if (sw !== 32 || sh !== 32 || !(sx >= 0)) return null;
+    var r = sx % 96;
+    return r === 0 ? 0 : (r === 32 ? 1 : (r === 64 ? 2 : null));
+  }
+  function gardenTextTagOf(text) {
+    var t = String(text == null ? '' : text).trim();
+    var m = t.match(/^Đã tưới — còn (\d+)s$/);
+    if (m) return { gardenWaterSec: +m[1] };
+    if (t === 'Tới Hồ Nước múc nước một lần') return { gardenNoWater: true };
+    if (/^\+1 /.test(t)) return { gardenHarvestText: t };
+    return null;
+  }
+  // Quyết định chờ tại vườn khi nhiệm vụ trồng dược chưa đủ (hàm thuần):
+  // 'wait' = ở lại vườn quét chờ chín (luống chín kế trong ngưỡng chờ),
+  // 'leave' = chín còn lâu, ghi giờ chín dự kiến rồi trả về, 'none' = không
+  // có cây đang lớn nào (không chờ).
+  function gardenWaitDecide(nextReadySec, capSec) {
+    if (nextReadySec == null) return 'none';
+    return nextReadySec <= capSec ? 'wait' : 'leave';
+  }
+  function scanCanvasTagSet(canvas, tag) {
+    if (!_scanCanvasTags || !canvas || !tag) return;
+    try {
+      var old = _scanCanvasTags.get(canvas) || {};
+      Object.keys(tag).forEach(function (k) { old[k] = tag[k]; });
+      _scanCanvasTags.set(canvas, old);
+    } catch (e) {}
+  }
+  // Đổi hộp blit (px canvas game) thành ô map (hàm thuần): tâm hộp + lệch
+  // dọc anchorDyPx (px canvas) rồi chia pxTile quanh ô tâm canvas.
+  function scanTileFromBlit(blit, cvW, cvH, pxTile, centerTile, mapW, mapH, anchorDyPx) {
+    if (!blit || !(cvW > 0) || !(cvH > 0) || !(pxTile > 0) || !centerTile) return null;
+    var cx = blit.dx + blit.w / 2;
+    var cy = blit.dy + blit.h / 2 + (anchorDyPx || 0);
+    var tx = Math.round(centerTile.x + (cx - cvW / 2) / pxTile);
+    var ty = Math.round(centerTile.y + (cy - cvH / 2) / pxTile);
+    if (mapW) tx = Math.max(0, Math.min(mapW - 1, tx));
+    if (mapH) ty = Math.max(0, Math.min(mapH - 1, ty));
+    return { x: tx, y: ty };
+  }
+  function scanBlitTile(img, dx, dy, dw, dh, destCanvas, anchorDyPx) {
+    var gc = vcGameCanvasCached();
+    if (!gc || destCanvas !== gc) return null;
+    var r = gc.getBoundingClientRect();
+    if (!(r.width > 0)) return null;
+    var pxTile = (S.pxX || 32) * (gc.width / r.width);
+    var center = camAnchor || readPos();
+    var mid = readMapId(), mm = mid && MAPS[mid];
+    return scanTileFromBlit({ dx: dx, dy: dy, w: dw || img.width || 0, h: dh || img.height || 0 }, gc.width, gc.height, pxTile, center, mm ? mm.w : 0, mm ? mm.h : 0, anchorDyPx);
+  }
+  var SCAN_PROP_NAMES = { truc_co_thao: 'Trúc Cơ Thảo', tran_than_thach: 'Trấn Thần Thạch', dia_linh_qua: 'Địa Linh Hóa Quả', bich_ngoc_chop: 'Cổ Bích Mộc' };
+  function hxScreenPropRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.hxScreenOn || !S.running || !tag || !tag.prop) return;
+    var tile = scanBlitTile(img, dx, dy, dw, dh, destCanvas, (dh || img.height || 0) / 2 - 6);
+    if (!tile) return;
+    var now = Date.now();
+    var list = S.hxScreenProps || (S.hxScreenProps = []);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].type === tag.prop && Math.abs(list[i].tile.x - tile.x) <= 1 && Math.abs(list[i].tile.y - tile.y) <= 1) {
+        list[i].tile = tile; list[i].lastSeen = now; return;
+      }
+    }
+    list.push({ type: tag.prop, tile: tile, lastSeen: now });
+    if (list.length > 40) list.splice(0, list.length - 40);
+    log('Quét màn hình Huyết Xích: thấy điểm ' + (SCAN_PROP_NAMES[tag.prop] || tag.prop) + ' chưa thu tại ô (' + tile.x + ',' + tile.y + ') trên màn hình');
+  }
+  function hxScreenPropsFresh() {
+    var now = Date.now();
+    S.hxScreenProps = (S.hxScreenProps || []).filter(function (p) { return now - p.lastSeen <= SCAN_PROP_FRESH_MS; });
+    return S.hxScreenProps;
+  }
+  // Điểm thu hoạch Huyết Xích còn thấy trên màn hình (khớp theo loại + ô ±1) —
+  // bằng chứng phụ: thấy = chắc chắn chưa thu; không thấy có thể ngoài tầm
+  // nhìn nên KHÔNG dùng để bỏ điểm (vẫn đứng đúng ô kiểm chứng như v2.0.11).
+  function hxScreenPropSeenAt(pt) {
+    if (!S.hxScreenOn || !pt) return false;
+    return hxScreenPropsFresh().some(function (p) {
+      return Math.abs(p.tile.x - pt.tx) <= 1 && Math.abs(p.tile.y - pt.ty) <= 1;
+    });
+  }
+  function gardenScreenPlotRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.running || !tag || (!tag.plot && tag.stage == null)) return;
+    if (readMapId() !== 'vuon_ca_nhan') return;
+    var tile = scanBlitTile(img, dx, dy, dw, dh, destCanvas, (dh || img.height || 0) / 2 - 6);
+    if (!tile) return;
+    var now = Date.now();
+    var list = S.gardenScreenPlots || (S.gardenScreenPlots = []);
+    for (var i = 0; i < list.length; i++) {
+      if (Math.abs(list[i].tile.x - tile.x) <= 1 && Math.abs(list[i].tile.y - tile.y) <= 1) {
+        list[i].tile = tile; list[i].lastSeen = now;
+        if (tag.plot) list[i].wet = tag.plot === 'wet';
+        if (tag.stage != null) list[i].stage = tag.stage;
+        return;
+      }
+    }
+    list.push({ tile: tile, wet: tag.plot === 'wet', stage: tag.stage != null ? tag.stage : null, lastSeen: now });
+    if (list.length > 20) list.splice(0, list.length - 20);
+  }
+  function gardenScreenPlotsFresh() {
+    var now = Date.now();
+    S.gardenScreenPlots = (S.gardenScreenPlots || []).filter(function (p) { return now - p.lastSeen <= SCAN_PLOT_FRESH_MS; });
+    return S.gardenScreenPlots;
+  }
+  function gardenScreenTextRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.running || !tag) return;
+    if (readMapId() !== 'vuon_ca_nhan') return;
+    var tile = scanBlitTile(img, dx, dy, dw, dh, destCanvas, 0);
+    var now = Date.now();
+    if (tag.gardenWaterSec != null) {
+      S.gardenScreenWater = { sec: tag.gardenWaterSec, tile: tile, t: now };
+      log('Quét màn hình vườn: thấy chữ "Đã tưới — còn ' + tag.gardenWaterSec + 's"' + (tile ? ' tại ô (' + tile.x + ',' + tile.y + ')' : '') + ' — tưới đã ăn trên màn hình');
+    } else if (tag.gardenNoWater) {
+      S.gardenScreenNoWater = { t: now };
+      log('Quét màn hình vườn: thấy chữ "Tới Hồ Nước múc nước một lần" — chưa có nguồn nước nên cú tưới vừa rồi KHÔNG ăn');
+    } else if (tag.gardenHarvestText) {
+      S.gardenScreenHarvest = { text: tag.gardenHarvestText, tile: tile, t: now };
+      log('Quét màn hình vườn: thấy chữ "' + tag.gardenHarvestText + '"' + (tile ? ' tại ô (' + tile.x + ',' + tile.y + ')' : '') + ' — vừa thu hoạch trên màn hình');
+    }
+  }
+  function gardenScreenWatchStart() {
+    var ok = installVcScreenHook();
+    S.gardenScreenOn = true; S.gardenScreenPlots = [];
+    log('Quét màn hình vườn: ' + (ok ? 'ĐÃ BẬT (bắt luống khô/đã tưới + giai đoạn cây + chữ bay tưới/hái qua tầng vẽ canvas)' : 'chưa cài được vá canvas — quét vườn bằng trạng thái farm như cũ'));
+    return ok;
+  }
   // v2.0.11: điểm thu hoạch GẦN ô đứng nhất (hàm thuần) — game chọn prop gần
   // nhất theo px (Targeting.refresh), nên điểm thật được thu là điểm gần chỗ
   // đứng lúc bấm nhất, không nhất thiết là điểm tool đang nhắm. Ghi đúng điểm
@@ -9103,8 +9342,8 @@ var ITEM_SLOT = {};
   }
   function hxScreenWatchStart() {
     var ok = installVcScreenHook();
-    S.hxScreenOn = true; S.hxScreenBars = []; S.hxScreenBoss = null; S.hxThuBar = null;
-    log('Quét màn hình Huyết Xích: ' + (ok ? 'ĐÃ BẬT (bắt thanh máu quái + nhãn tên boss qua tầng vẽ canvas) — bằng chứng quái/boss còn sống bổ sung HUD + vòng quét' : 'chưa cài được vá canvas trên trình duyệt này — giữ cơ chế HUD + vòng quét như cũ'));
+    S.hxScreenOn = true; S.hxScreenBars = []; S.hxScreenBoss = null; S.hxThuBar = null; S.hxScreenProps = [];
+    log('Quét màn hình Huyết Xích: ' + (ok ? 'ĐÃ BẬT (bắt thanh máu quái + nhãn tên boss + điểm linh dược chưa thu qua tầng vẽ canvas) — bằng chứng quái/boss/điểm thu còn trên màn hình bổ sung HUD + vòng quét' : 'chưa cài được vá canvas trên trình duyệt này — giữ cơ chế HUD + vòng quét như cũ'));
     return ok;
   }
   function hxScreenWatchStop() { S.hxScreenOn = false; }
@@ -9121,6 +9360,8 @@ var ITEM_SLOT = {};
           // v2.0.8: nhãn tên boss Huyết Xích cũng vẽ qua Pixel.text (canvas đệm
           // + blit như nhãn luồng cá) — gắn thẻ khi pha Huyết Xích đang quét.
           if (!tag && S.hxScreenOn) tag = hxBossLabelTagOf(text);
+          // v2.0.20: chữ bay vườn (tưới/hái) cùng cơ chế canvas đệm + blit.
+          if (!tag && S.gardenScreenOn) tag = gardenTextTagOf(text);
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -9128,6 +9369,16 @@ var ITEM_SLOT = {};
       if (typeof origStrokeText === 'function') Ctx.prototype.strokeText = function (text) { tagCanvas(this, text); return origStrokeText.apply(this, arguments); };
       Ctx.prototype.drawImage = function (img) {
         try {
+          // v2.0.20: gắn thẻ canvas đệm nhỏ theo ảnh nguồn — sheet luống vườn
+          // (khung sx cho giai đoạn cây) + icon Cổ Bích Mộc (prop Huyết Xích).
+          if (this.canvas && this.canvas.width > 0 && this.canvas.width <= 80 && img && img.tagName === 'IMG' && img.src) {
+            if (img.src.indexOf('herb_plot_sheet') >= 0 && arguments.length === 9) {
+              var stg = scanPlotStageFromSheetDraw(arguments[1] || 0, arguments[3] || 0, arguments[4] || 0);
+              if (stg != null) scanCanvasTagSet(this.canvas, { stage: stg });
+            } else if (img.src.indexOf('co_bich_moc') >= 0) {
+              scanCanvasTagSet(this.canvas, { prop: 'bich_ngoc_chop' });
+            }
+          }
           if (img && img.tagName === 'CANVAS' && this.canvas) {
             var tag = _vcLabelCanvases.get(img);
             if (tag) {
@@ -9136,10 +9387,21 @@ var ITEM_SLOT = {};
                 if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
                 else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
                 if (tag.hxBoss || tag.hxBossCap) hxScreenBossRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+                else if (tag.gardenWaterSec != null || tag.gardenNoWater || tag.gardenHarvestText) gardenScreenTextRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else vcScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
               } else {
                 _vcLabelCanvases.set(this.canvas, tag); // truyền dấu qua canvas hợp nhất (viền chữ)
               }
+            }
+            // v2.0.20: canvas đệm prop/luống đã gắn thẻ chữ ký vẽ → blit lên
+            // canvas game là ghi nhận điểm chưa thu / luống trên màn hình.
+            var stag = _scanCanvasTags ? _scanCanvasTags.get(img) : null;
+            if (stag && this.canvas === vcGameCanvasCached()) {
+              var dw2 = img.width, dh2 = img.height;
+              if (arguments.length === 5) { dw2 = arguments[3]; dh2 = arguments[4]; }
+              else if (arguments.length === 9) { dw2 = arguments[7]; dh2 = arguments[8]; }
+              if (stag.prop) hxScreenPropRecord(stag, img, arguments[1] || 0, arguments[2] || 0, dw2, dh2, this.canvas);
+              else if (stag.plot || stag.stage != null) gardenScreenPlotRecord(stag, img, arguments[1] || 0, arguments[2] || 0, dw2, dh2, this.canvas);
             }
           }
         } catch (e) {}
@@ -9155,8 +9417,27 @@ var ITEM_SLOT = {};
             if (this.fillStyle === '#5a1c16') hxScreenBarRecord(this, x, y, w, h);
             else if (this.fillStyle === '#3a1414' && w === 34 && h === 5) hxThuBarRecord(this, x, y, w, h); // v2.0.11: thanh tiến độ kênh thu hoạch (drawThu)
           }
+          // v2.0.20: chữ ký vẽ trong canvas đệm nhỏ (prop Huyết Xích + đất
+          // luống vườn khô/đã tưới) — gắn thẻ canvas để blit sau ghi nhận.
+          if ((S.hxScreenOn || S.gardenScreenOn) && this.canvas && this.canvas.width <= 80) {
+            var ft = scanTagFromFillRect(this.fillStyle, w, h, this.canvas.width);
+            if (ft) scanCanvasTagSet(this.canvas, ft);
+          }
         } catch (e) {}
         return origFillRect.apply(this, arguments);
+      };
+      // v2.0.20: prop Trấn Thần Thạch/Địa Linh Hóa Quả vẽ bằng polygon/ellipse
+      // (fill đường path, không qua fillRect) — vá fill() bắt chữ ký màu trong
+      // canvas đệm nhỏ. Kiểm canvas nhỏ + màu trước nên không chậm fill khác.
+      var origFill = Ctx.prototype.fill;
+      if (typeof origFill === 'function') Ctx.prototype.fill = function () {
+        try {
+          if ((S.hxScreenOn || S.gardenScreenOn) && this.canvas && this.canvas.width <= 80) {
+            var pt2 = scanTagFromPathFill(this.fillStyle, this.canvas.width);
+            if (pt2) scanCanvasTagSet(this.canvas, pt2);
+          }
+        } catch (e) {}
+        return origFill.apply(this, arguments);
       };
       S.vcScreenHookInstalled = true;
       return true;
@@ -10196,12 +10477,80 @@ var ITEM_SLOT = {};
     }
     return null;
   }
+  // ============ v2.0.23 (Bui lệnh 11:29 ngày 2026-11-29: "Câu kịch trần câu phải
+  // đi làm cái khác ngay") ============
+  // Cơ chế trần cá/ngày theo mã client (module VanCan): trần do MÁY CHỦ giữ —
+  // client không có hằng số trần, chỉ có mã lỗi du_ca = "Hôm nay câu đủ cá rồi
+  // — mai quay lại." và câu giúp "Mỗi ngày câu có giới hạn số cá — đủ thì mai
+  // quay lại." Khi quăng (vc.quang) bị máy chủ từ chối vì du_ca, client chỉ
+  // phát tiếng "deny" (nhánh lỗi `else p("deny")`), KHÔNG hiện chữ nào —
+  // viLoi không được gọi ở đâu trong VanCanUI. Nên kiểm caption /đủ cá/ của
+  // các bản trước không bao giờ trúng, tool cứ đổi ô bờ quăng lại vô ích.
+  // Cách nhận biết kịch trần của v2.0.23 (bằng chứng hành vi trên DOM):
+  //  (1) quăng bị từ chối (denied) LIÊN TIẾP VC_DENIED_CAP_STREAK lượt qua các
+  //      ô bờ khác nhau (mỗi lượt denied tool đã đổi ô bờ — loại trừ chat_ben
+  //      "chỗ có người câu" và khong_ben "chưa sát mép nước" vì đổi ô là hết)
+  //      trong khi mồi còn (Giun Đất vô hạn) và đã hạ cánh đứng bờ → kết luận
+  //      kịch trần du_ca, dừng câu NGAY, ghi nhớ ngày để mọi khung câu sau
+  //      trong ngày bỏ qua (không đi tới hồ nữa), lịch trình chuyển việc khác.
+  //  (2) caption latch: vcScanLuong (observer + poll 2s) thấy chữ kịch trần
+  //      trong caption thì chốt cờ S.vcCapAt — phòng khi máy chủ có đẩy chữ
+  //      (caption chỉ sống 2,8s, đọc điểm như cũ dễ hụt).
+  var VC_DENIED_CAP_STREAK = 3; // số tạm do tool chọn: 3 lượt quăng bị từ chối liên tiếp qua 3 ô bờ khác nhau
+  var VC_CAP_DAY_KEY = 'ttpx_vc_cap_day_v1';
+  function vcDeniedStreakNext(streak, resR) { return resR === 'denied' ? (streak || 0) + 1 : 0; }
+  // v2.0.26 (Bui lệnh 12:38 ngày 2026-11-29: "câu cá ở hồ tây xác định vị trí
+  // luồng cá để câu, khi đáp xuống câu mà bị báo có người chỗ đó thì di chuyển
+  // lệch ra các vị trí bên cạnh"): quăng bị từ chối (chat_ben "Chỗ này có người
+  // câu rồi, sang chỗ khác." / khong_ben chưa sát mép nước — client không hiện
+  // chữ lỗi nên tool chỉ thấy denied) thì lệch sang ô bờ KỀ BÊN gần nhất chưa
+  // thử trong chuỗi denied này, thay vì nhảy ô kế trong danh sách 62 ô (xa).
+  // tried = object khóa "x,y" các ô đã thử trong chuỗi denied hiện tại.
+  function vcAdjacentShore(spot, tried) {
+    if (!spot) return null;
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < CONBANG.shore.length; i++) {
+      var s = CONBANG.shore[i];
+      if (s[0] === spot[0] && s[1] === spot[1]) continue;
+      if (tried && tried[s[0] + ',' + s[1]]) continue;
+      var d = Math.abs(s[0] - spot[0]) + Math.abs(s[1] - spot[1]);
+      if (d < bestD) { bestD = d; best = { shoreIdx: i, shore: s, dist: d }; }
+    }
+    return best;
+  }
+  function vcCapConclude(streak, baitOk) { return (streak || 0) >= VC_DENIED_CAP_STREAK && baitOk !== false; }
+  function vcCapCaptionHit(text) { return /đủ cá|mai quay lại|đã đóng cửa/.test(String(text || '')); }
+  function vcCapMarkDay(nowMs) { try { localStorage.setItem(VC_CAP_DAY_KEY, String(vnDayStartMs(nowMs || Date.now(), 0))); } catch (e) {} }
+  function vcCapHitToday(nowMs) {
+    try {
+      var v = localStorage.getItem(VC_CAP_DAY_KEY);
+      return v != null && Number(v) === vnDayStartMs(nowMs || Date.now(), 0);
+    } catch (e) { return false; }
+  }
+  function vcBaitOkForCast() {
+    var st = vcBaitState();
+    var any = false, ok = false;
+    for (var id in st) { any = true; if (st[id].count > 0) ok = true; }
+    return any ? ok : true; // chưa đọc được nút mồi (chưa vào giao diện câu) thì không kết luận hết mồi
+  }
   function runConBang(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopTool(r); return r; };
     return (async function () {
       var ri = readRealmInfo();
       if (ri && ri.tier < 7) { log('Hồ Tây cần Luyện Khí Tầng 7+ (CANH_TOI_THIEU) — nhân vật đang ' + ri.name + ' — dừng'); return schedStop('chưa đủ cảnh giới câu Hồ Tây'); }
+      // v2.0.23 (Bui lệnh 11:29): hôm nay đã kịch trần cá/ngày thì không quăng
+      // cá thường nữa — khung Côn còn xa thì kết thúc khung chuyển việc khác
+      // ngay (lịch trình sẽ vào lại gần giờ Côn); đã gần/trong khung Côn thì
+      // vẫn vào hồ nhưng chỉ chờ móc Côn (capOnlyCon), không quăng vô ích.
+      var capOnlyCon = false;
+      S.vcCapAt = null; S.vcCapText = '';
+      if (vcCapHitToday()) {
+        var winCap = conBangNext(Date.now());
+        if (Date.now() < winCap.start - 15 * 60000) { log('Câu Côn Bằng: hôm nay đã kịch trần cá/ngày (du_ca) và khung Côn kế còn xa (' + fmtTime(winCap.start) + ') — kết thúc khung, chuyển việc khác ngay'); return schedStop('hôm nay câu đủ cá'); }
+        capOnlyCon = true;
+        log('Câu Côn Bằng: hôm nay đã kịch trần cá/ngày (du_ca) — vào hồ chỉ chờ móc Côn, không quăng cá thường');
+      }
       var win = conBangNext(Date.now());
       log('Câu Côn Bằng ở Hồ Tây: Côn ra 12:30 + 19:30 giờ VN, mỗi lần 6 phút. Khung kế: ' + fmtTime(win.start) + '–' + fmtTime(win.end) + ' (còn ' + Math.max(0, Math.round((win.start - Date.now()) / 60000)) + ' phút)');
       await flyCheckAtStart(runId, 'Câu Côn Bằng', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
@@ -10249,7 +10598,7 @@ var ITEM_SLOT = {};
       vcLuongWatchStart(); // v1.29: ghi luồng ngay khi thông báo hiện (caption chỉ sống 2,8s)
       setStatus('Đang câu ở Hồ Tây — chờ Côn Bằng ' + fmtTime(win.start));
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu, chờ Côn lúc ' + fmtTime(win.start));
-      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0;
+      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
       log('Câu Côn Bằng: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — tỷ lệ cắn đã lưu: ' + vcRatesText() + ' — vòng câu v3.0.0 (luồng Giao/Yêu → vùng Sâu vào luồng, không thì giữ nút 680ms vùng Sâu như v3; móc Côn tap 60ms)');
       var targetWin = conBangNext(Date.now()); // khung Côn đích của phiên này (cố định)
@@ -10278,6 +10627,20 @@ var ITEM_SLOT = {};
           continue;
         }
         if (Date.now() > targetWin.end + 60000) break; // đã qua khung Côn đích + 1 phút đệm — kết thúc phiên
+        // v2.0.23 (Bui lệnh 11:29): caption latch báo kịch trần giữa phiên —
+        // ghi nhớ ngày; còn xa khung Côn thì kết thúc khung chuyển việc khác,
+        // gần/trong khung Côn thì chuyển sang chỉ chờ móc Côn.
+        if (S.vcCapAt && !capOnlyCon) {
+          vcCapMarkDay();
+          if (Date.now() < targetWin.start - 15 * 60000) { log('Câu Côn Bằng: game báo "' + S.vcCapText + '" — kịch trần cá/ngày, khung Côn còn xa — kết thúc khung chuyển việc khác ngay'); vcRelease(); return schedStop('hôm nay câu đủ cá'); }
+          capOnlyCon = true;
+          log('Câu Côn Bằng: game báo "' + S.vcCapText + '" — kịch trần cá/ngày, từ giờ chỉ chờ móc Côn, không quăng cá thường');
+        }
+        // v2.0.23: đã kịch trần mà dây chưa xuống nước (pha ranh) và Côn chưa
+        // trồi thì đứng chờ Côn, không quăng cá thường vô ích. Dây đang trong
+        // nước (cho/can) hoặc Côn đang trồi (conRanh/conKeo) thì vẫn để
+        // vcFishOnce xử lý nốt (thu/kéo/móc Côn).
+        if (capOnlyCon && vcPhase() === 'ranh') { await sleep(5000); continue; }
         if (Date.now() - lastBeat >= 60000) {
           lastBeat = Date.now();
           var left = Math.round((targetWin.start - Date.now()) / 60000);
@@ -10295,6 +10658,8 @@ var ITEM_SLOT = {};
         vcNoteShore(spot, res);
         if (!alive(runId)) return;
         vcNoteResult(res);
+        deniedStreak = vcDeniedStreakNext(deniedStreak, res.r); // v2.0.23: đếm quăng bị từ chối liên tiếp để nhận biết kịch trần
+        if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
         if (res.r === 'caught' || res.r === 'con-done') noBiteStreak = 0;
@@ -10321,9 +10686,29 @@ var ITEM_SLOT = {};
           timeouts = 0;
           log('Đã kéo Côn xong lượt này (' + (res.conChu || '') + ')');
         } else if (res.r === 'denied') {
-          shoreIdx++;
-          log('Quăng bị từ chối ở ô bờ này (chưa sát mép nước?) — đổi ô bờ (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
-          await gotoShore(shoreIdx);
+          // v2.0.23 (Bui lệnh 11:29): quăng bị từ chối liên tiếp qua nhiều ô bờ
+          // mà mồi còn → kịch trần du_ca (client không hiện chữ lỗi) — ghi nhớ
+          // ngày; còn xa khung Côn thì kết thúc khung, gần/trong khung Côn thì
+          // chỉ chờ móc Côn.
+          if (vcCapConclude(deniedStreak, vcBaitOkForCast())) {
+            vcCapMarkDay();
+            if (Date.now() < targetWin.start - 15 * 60000) { log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca), khung Côn còn xa — kết thúc khung chuyển việc khác ngay'); vcRelease(); return schedStop('hôm nay câu đủ cá'); }
+            capOnlyCon = true;
+            log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp, mồi còn — kết luận kịch trần cá/ngày (du_ca), từ giờ chỉ chờ móc Côn, không quăng cá thường');
+          } else {
+            // v2.0.26 (Bui lệnh 12:38): chỗ này bị báo có người câu (chat_ben) /
+            // chưa sát mép nước → lệch sang ô bờ KỀ BÊN gần nhất chưa thử.
+            deniedTried[spot[0] + ',' + spot[1]] = true;
+            var adjC = vcAdjacentShore(spot, deniedTried);
+            if (adjC) {
+              log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') (chỗ có người câu/chưa sát mép nước — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — lệch sang ô bờ bên cạnh (' + adjC.shore[0] + ',' + adjC.shore[1] + '), cách ' + adjC.dist + ' ô');
+              shoreIdx = adjC.shoreIdx;
+            } else {
+              shoreIdx++;
+              log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') — hết ô kề bên chưa thử, đổi ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+            }
+            await gotoShore(shoreIdx);
+          }
         } else if (res.r === 'timeout') {
           timeouts++;
           log('Một lượt câu quá lâu không xong (' + timeouts + '/3)');
@@ -10354,6 +10739,10 @@ var ITEM_SLOT = {};
     return (async function () {
       var ri = readRealmInfo();
       if (ri && ri.tier < 7) { log('Hồ Tây cần Luyện Khí Tầng 7+ (CANH_TOI_THIEU) — nhân vật đang ' + ri.name + ' — dừng'); return htEnd('chưa đủ cảnh giới câu Hồ Tây'); }
+      // v2.0.23 (Bui lệnh 11:29): hôm nay đã kịch trần cá/ngày thì không vào hồ
+      // câu nữa — chuyển việc khác ngay (không đi tới hồ vô ích).
+      if (vcCapHitToday()) { log('Câu cá Hồ Tây: hôm nay đã kịch trần cá/ngày (du_ca: "Hôm nay câu đủ cá rồi — mai quay lại.") — không câu tiếp, chuyển việc khác ngay'); return htEnd('hôm nay câu đủ cá'); }
+      S.vcCapAt = null; S.vcCapText = '';
       log('Câu cá Hồ Tây: hồ mở cả ngày — câu liên tục tới khi anh bấm Dừng (trần phiên 4 giờ); vòng câu v3.0.0 (mồi theo mục tiêu, quăng giữ cố định theo vùng); Côn Bằng trồi (12:30/19:30) thì tool vẫn móc Côn');
       await flyCheckAtStart(runId, 'Câu cá Hồ Tây', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false); // đi đường tắt Auto như luật cũ
@@ -10399,7 +10788,7 @@ var ITEM_SLOT = {};
       vcLuongWatchStart(); // v1.29: ghi luồng ngay khi thông báo hiện (caption chỉ sống 2,8s)
       setStatus('Đang câu cá ở Hồ Tây…');
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu liên tục');
-      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0;
+      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
       log('Câu cá Hồ Tây: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — vùng quăng ' + VC_ZONES[vcZoneGet()].ten + ' — vòng câu v3.0.0 — tỷ lệ cắn đã lưu: ' + vcRatesText());
       while (alive(runId)) {
@@ -10435,7 +10824,7 @@ var ITEM_SLOT = {};
           continue;
         }
         var cap = readCaption();
-        if (cap && /đủ cá/.test(cap)) { log('Câu cá Hồ Tây: game báo "' + cap + '" — dừng'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
+        if ((cap && /đủ cá/.test(cap)) || S.vcCapAt) { vcCapMarkDay(); log('Câu cá Hồ Tây: game báo "' + (S.vcCapText || cap) + '" — kịch trần cá/ngày (du_ca), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
         if (Date.now() - lastBeat >= 60000) {
           lastBeat = Date.now();
           var st = S.vcStats;
@@ -10456,6 +10845,8 @@ var ITEM_SLOT = {};
         vcNoteShore(spot, res);
         if (!alive(runId)) return;
         vcNoteResult(res);
+        deniedStreak = vcDeniedStreakNext(deniedStreak, res.r); // v2.0.23: đếm quăng bị từ chối liên tiếp để nhận biết kịch trần
+        if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
         if (res.r === 'caught' || res.r === 'con-done') noBiteStreak = 0;
@@ -10481,9 +10872,22 @@ var ITEM_SLOT = {};
           if (res.r === 'con-done') log('Đã kéo Côn xong lượt này (' + (res.conChu || '') + ')');
         } else if (res.r === 'denied') {
           var cap2 = readCaption();
-          if (cap2 && /đủ cá/.test(cap2)) { log('Câu cá Hồ Tây: game báo "' + cap2 + '" — dừng'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
-          shoreIdx++;
-          log('Quăng bị từ chối ở ô bờ này (chưa sát mép nước/chỗ có người câu?) — đổi ô bờ (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+          if ((cap2 && /đủ cá/.test(cap2)) || S.vcCapAt) { vcCapMarkDay(); log('Câu cá Hồ Tây: game báo "' + (S.vcCapText || cap2) + '" — kịch trần cá/ngày (du_ca), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
+          // v2.0.23 (Bui lệnh 11:29): quăng bị từ chối liên tiếp qua nhiều ô bờ
+          // mà mồi còn → kịch trần du_ca (client không hiện chữ lỗi khi quăng
+          // bị từ chối) — dừng câu NGAY, chuyển việc khác.
+          if (vcCapConclude(deniedStreak, vcBaitOkForCast())) { vcCapMarkDay(); log('Câu cá Hồ Tây: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca: "Hôm nay câu đủ cá rồi — mai quay lại."), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
+          // v2.0.26 (Bui lệnh 12:38): chỗ này bị báo có người câu (chat_ben) /
+          // chưa sát mép nước → lệch sang ô bờ KỀ BÊN gần nhất chưa thử.
+          deniedTried[spot[0] + ',' + spot[1]] = true;
+          var adjH = vcAdjacentShore(spot, deniedTried);
+          if (adjH) {
+            log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') (chỗ có người câu/chưa sát mép nước — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — lệch sang ô bờ bên cạnh (' + adjH.shore[0] + ',' + adjH.shore[1] + '), cách ' + adjH.dist + ' ô');
+            shoreIdx = adjH.shoreIdx;
+          } else {
+            shoreIdx++;
+            log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') — hết ô kề bên chưa thử, đổi ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+          }
           await gotoShore(shoreIdx);
         } else if (res.r === 'timeout') {
           timeouts++;
@@ -10535,6 +10939,74 @@ var ITEM_SLOT = {};
   var TURTLE_COMBAT_QUIET_MS = 6000;
   function turtleSlotIndex(nowMs) {
     return Math.floor(nowMs / TURTLE_SLOT_MS) % TURTLE_POINTS.length;
+  }
+  // v2.0.27 (Bui lệnh 12:45–12:47 ngày 2026-11-29): nâng cấp treo rùa tổ đội —
+  // (a) điểm hẹn lập tổ đội ở làng / cổng Miếu Ông Trường Con (trong miếu là đất
+  // PK tự do, tệp Tool Tổng ghi không lập đội được → tập hợp ở ngoài rồi vào);
+  // (b) 3 vai: 'leader' đội trưởng tự mời theo danh sách tên đã nhập (tối đa 5
+  // tên), 'member' chỉ làm đội viên (không mời ai, chờ acc khác mời + tự chấp
+  // nhận), 'auto' như cũ (mời người gần + tự chấp nhận); (c) chọn khu farm rùa
+  // tay (Khu 1–20, game SO_KHU=20) hoặc tự động khu vắng nhất.
+  // Mời theo tên: mã client chỉ có partyInvite(targetId) gọi từ menu bấm vào
+  // nhân vật trên canvas (≤180px) — không có ô mời theo tên từ xa, nên acc đội
+  // trưởng tới điểm hẹn chung, quét chạm người quanh mình, đọc tên ở #mate-name,
+  // khớp danh sách tên thì bấm "Mời vào tổ đội".
+  var RUA_NAMES_MAX = 5; // Bui chốt 12:47: danh sách tên tối đa 5 nhân vật
+  var RUA_RALLY_WAIT_MS = 300000; // số tạm: chờ tập hợp tối đa 5 phút ở điểm hẹn
+  var RUA_RALLY_POINTS = {
+    gate: { map: 'bai_da_hang_gio', tx: 10, ty: 2, label: 'cổng Miếu Ông Trường Con (Bãi Đá, trước cổng vào miếu)' },
+    village: { map: 'tan_vien', tx: 11, ty: 21, label: 'làng Chân Núi Tản Viên (cạnh NPC Vạn Bảo Phường)' }
+  };
+  function ruaNamesParse(str) {
+    var out = [], seen = {};
+    String(str || '').split(/[,;\n]/).forEach(function (s) {
+      var t = s.replace(/\s+/g, ' ').trim();
+      if (!t || seen[t]) return;
+      seen[t] = true;
+      if (out.length < RUA_NAMES_MAX) out.push(t);
+    });
+    return out;
+  }
+  function ruaNamesGet() {
+    try { return ruaNamesParse(localStorage.getItem('ttpx_rua_names_v1') || ''); } catch (e) { return []; }
+  }
+  function ruaNamesSet(str) {
+    var names = ruaNamesParse(str);
+    try { localStorage.setItem('ttpx_rua_names_v1', names.join(', ')); } catch (e) {}
+    return names;
+  }
+  function ruaRoleGet() {
+    try {
+      var v = localStorage.getItem('ttpx_rua_role_v1');
+      return (v === 'leader' || v === 'member') ? v : 'auto';
+    } catch (e) { return 'auto'; }
+  }
+  function ruaRoleSet(v) {
+    try { localStorage.setItem('ttpx_rua_role_v1', (v === 'leader' || v === 'member') ? v : 'auto'); } catch (e) {}
+  }
+  // Khu farm rùa: 0 = tự động (khu vắng nhất), 1–20 = chọn tay đúng khu đó.
+  function ruaZoneGet() {
+    try {
+      var v = parseInt(localStorage.getItem('ttpx_rua_zone_v1') || '0', 10);
+      return (!isNaN(v) && v >= 1 && v <= 20) ? v : 0;
+    } catch (e) { return 0; }
+  }
+  function ruaZoneSet(v) {
+    var n = parseInt(v, 10);
+    try { localStorage.setItem('ttpx_rua_zone_v1', String((!isNaN(n) && n >= 1 && n <= 20) ? n : 0)); } catch (e) {}
+  }
+  function ruaRallyGet() {
+    try { return localStorage.getItem('ttpx_rua_rally_v1') === 'village' ? 'village' : 'gate'; } catch (e) { return 'gate'; }
+  }
+  function ruaRallySet(v) {
+    try { localStorage.setItem('ttpx_rua_rally_v1', v === 'village' ? 'village' : 'gate'); } catch (e) {}
+  }
+  function ruaRallyPoint(key) {
+    return RUA_RALLY_POINTS[key === 'village' ? 'village' : 'gate'];
+  }
+  // Tên trong danh sách chưa có mặt trong đội (memberNamesObj: {tên: true}).
+  function ruaMissingNames(names, memberNamesObj) {
+    return (names || []).filter(function (n) { return !(memberNamesObj && memberNamesObj[n]); });
   }
   function partyStatus() {
     var hud = $('#party-hud');
@@ -10647,7 +11119,10 @@ var ITEM_SLOT = {};
   // sau 30s; chống spam mời 1,5s/lần (INVITE_COOLDOWN_MS) nên nghỉ 1,6s sau mỗi
   // lần mời. invitedAt: {tên: mốc mời} do vòng farm giữ qua các lần quét.
   // Trả số người đã mời trong lượt quét này.
-  function partyInviteNearby(runId, invitedAt, budgetMs, realmFilter) {
+  // v2.0.27: nameFilter (mảng tên, tùy chọn) — chỉ mời người có tên trong danh
+  // sách (đội trưởng mời theo tên đã nhập); không truyền thì mời tất cả như cũ
+  // (Yên Lãng Sơn vẫn gọi không filter).
+  function partyInviteNearby(runId, invitedAt, budgetMs, realmFilter, nameFilter) {
     return (async function () {
       invitedAt = invitedAt || {};
       var t0 = Date.now(), invited = 0, seen = {};
@@ -10672,6 +11147,7 @@ var ITEM_SLOT = {};
         var name = mateMenuName();
         if (!name || name === myName || seen[name]) { closeMateMenu(); await sleep(300); return false; }
         seen[name] = true;
+        if (nameFilter && nameFilter.length && nameFilter.indexOf(name) < 0) { log('Tổ đội: ' + name + ' không trong danh sách tên đã nhập — bỏ qua, không mời'); closeMateMenu(); await sleep(300); return false; }
         if (memberNames()[name]) { log('Tổ đội: ' + name + ' đã ở cùng đội — bỏ qua'); closeMateMenu(); await sleep(300); return false; }
         // v1.66: đọc cảnh giới người đứng gần khi mời (Yên Lãng Sơn) —
         // #mate-sub hiện "Cảnh giới: X". Bui chốt 19:35 ngày 2026-11-27:
@@ -10711,7 +11187,7 @@ var ITEM_SLOT = {};
       var ring1 = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
       var cardinals = [[0, -1], [1, 0], [0, 1], [-1, 0]];
       var scales = [1.25, 0.75, 1.75];
-      log('Tổ đội: quét mời người đứng gần vào đội (tầm mời ≤180px theo mã client)…');
+      log('Tổ đội: quét mời người đứng gần vào đội (tầm mời ≤180px theo mã client)' + (nameFilter && nameFilter.length ? ' — chỉ mời theo danh sách tên: ' + nameFilter.join(', ') : '') + '…');
       for (var i = 0; i < ring1.length; i++) {
         if (!alive(runId) || overBudget() || partyStatus().count >= 6) break;
         await tryInviteAt(ring1[i][0], ring1[i][1], step);
@@ -10731,9 +11207,20 @@ var ITEM_SLOT = {};
   // trên bảng khu (luật chọn khu hiện có v1.34 — readKhuCrowd + khuPickEmptiest,
   // khu hiện tại đang vắng thì giữ để cả đội không tản khu); không đọc được mức
   // đông/vắng thì dự phòng Khu TURTLE_ZONE như cũ. Trả số khu hoặc null.
-  function turtleEnsureZone(runId) {
+  // v2.0.27: wantZone > 0 = khu chọn tay trên bảng (Bui lệnh 12:45 "có thể chọn
+  // khu trước hoặc tự động chọn khu") — chọn đúng khu đó, hụt thì rơi về tự động
+  // vắng nhất. Đang có đội thì bỏ luật "giữ khu hiện tại nếu vắng" để mọi acc
+  // trong đội cùng tính ra một khu (khu vắng số nhỏ nhất).
+  function turtleEnsureZone(runId, wantZone) {
     return (async function () {
       if (readMapId() !== TURTLE_MAP) return null;
+      if (wantZone && wantZone > 0) {
+        log('Tổ đội farm rùa: khu chọn tay trên bảng = Khu ' + wantZone + ' — tới bảng khu chọn đúng khu này');
+        var zOk = await ensureZone(runId, TURTLE_MAP, wantZone);
+        if (!alive(runId)) return null;
+        if (zOk) return wantZone;
+        log('Tổ đội farm rùa: không chọn được Khu ' + wantZone + ' (khu chọn tay) — chuyển sang tự động chọn khu vắng nhất');
+      }
       var m = MAPS[TURTLE_MAP];
       var signs = (m && m.signs) || [];
       if (!signs.length) { log('Tổ đội farm rùa: không có bảng khu trong dữ liệu — farm ở khu hiện tại'); return null; }
@@ -10763,7 +11250,8 @@ var ITEM_SLOT = {};
       var dong = crowd.list.filter(function (z) { return z.crowd === 'dong'; });
       var day = crowd.list.filter(function (z) { return z.crowd === 'day'; });
       log('Tổ đội farm rùa: bảng khu có ' + crowd.list.length + ' khu — vắng người: ' + (vang.length ? vang.map(function (z) { return z.k; }).join(', ') : 'không có') + ' · đông người: ' + (dong.length ? dong.map(function (z) { return z.k; }).join(', ') : 'không có') + ' · đầy: ' + (day.length ? day.map(function (z) { return z.k; }).join(', ') : 'không có') + ' (game chỉ hiện 3 mức qua class ô khu)');
-      var best = khuPickEmptiest(crowd.list, cur);
+      var inPartyNow = partyStatus().count >= 2;
+      var best = khuPickEmptiest(crowd.list, inPartyNow ? null : cur);
       if (!best) { log('Tổ đội farm rùa: mọi khu đều đầy — không đổi được khu, farm ở khu hiện tại'); closeKhuPanel(); await sleep(500); return null; }
       if (cur === best.k) {
         log('Tổ đội farm rùa: đã ở Khu ' + best.k + ' (' + khuCrowdText(best.crowd) + ') — khu vắng nhất, farm luôn');
@@ -10823,6 +11311,65 @@ var ITEM_SLOT = {};
       if (!partyStatus().inParty) log('Tổ đội: chưa có đội — tool tự mời người chơi đứng gần điểm farm vào đội (tầm mời ≤180px) + tự chấp nhận lời mời khi có người mời; nên lập đội ở làng/Bãi Đá rồi vào miếu (trong miếu là đất PK tự do) nhưng tool vẫn thử mời ngay tại điểm farm. Chưa có đội tool vẫn farm một mình');
       var invitedAt = {}, sessionZone = null, lastInviteAt = 0;
       var memberPrevNames = {}, memberDownedPrev = {};
+      // v2.0.27: cài đặt treo rùa tổ đội trên bảng tool (vai + danh sách tên +
+      // khu chọn tay/tự động + điểm hẹn lập đội)
+      var ruaRole = ruaRoleGet();
+      var ruaNames = ruaNamesGet();
+      var ruaWantZone = ruaZoneGet();
+      var ruaRallyPt = ruaRallyPoint(ruaRallyGet());
+      var ruaNameFilter = (ruaRole === 'leader' && ruaNames.length) ? ruaNames : null;
+      log('Tổ đội farm rùa: vai = ' + (ruaRole === 'leader' ? 'ĐỘI TRƯỞNG (tự mời theo danh sách tên)' : ruaRole === 'member' ? 'CHỈ ĐỘI VIÊN (không mời ai, chờ acc khác mời + tự chấp nhận)' : 'TỰ ĐỘNG (mời người gần + tự chấp nhận như cũ)') + '; danh sách tên (' + ruaNames.length + '/' + RUA_NAMES_MAX + '): ' + (ruaNames.length ? ruaNames.join(', ') : 'trống') + '; khu farm = ' + (ruaWantZone > 0 ? 'Khu ' + ruaWantZone + ' (chọn tay)' : 'tự động khu vắng nhất') + '; điểm hẹn lập đội = ' + ruaRallyPt.label);
+      if (ruaRole === 'leader' && !ruaNames.length) log('Tổ đội farm rùa: vai đội trưởng nhưng danh sách tên đang trống — sẽ mời người đứng gần điểm hẹn/điểm farm như chế độ tự động; nhập tên nhân vật ở ô "Tên nhân vật mời vào đội" trên bảng để mời đúng người');
+      function ruaMemberNameSet() {
+        var s = {};
+        partyMembersDetail().forEach(function (m) { if (m.name) s[m.name] = true; });
+        return s;
+      }
+      // v2.0.27: pha tập hợp ở điểm hẹn (làng / cổng miếu) — đội trưởng quét mời
+      // theo danh sách tên, đội viên chỉ chờ + tự chấp nhận lời mời. Hết trần chờ
+      // thì vẫn vào miếu farm (luật Bui: không để tool tự dừng).
+      async function turtleRally() {
+        setStatus('Tổ đội farm rùa: tới điểm hẹn lập đội — ' + ruaRallyPt.label);
+        log('Tổ đội farm rùa: tới điểm hẹn lập tổ đội — ' + ruaRallyPt.label + ' (' + (MAPS[ruaRallyPt.map] ? MAPS[ruaRallyPt.map].name : ruaRallyPt.map) + ' ' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+        await ensureAuto(runId, false);
+        await ensureRun(runId, true);
+        await ensureFly(runId, true);
+        if (!(await gotoWorkMap(runId, ruaRallyPt.map, 'điểm hẹn lập tổ đội farm rùa'))) { log('Tổ đội farm rùa: không tới được điểm hẹn — vào miếu farm luôn, lập đội trong miếu nếu được'); return; }
+        await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 1, 180000, 'điểm hẹn lập đội (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+        if (!alive(runId)) return;
+        await ensureAuto(runId, false); // đứng yên ở điểm hẹn, không tự chạy đánh quái
+        var rallyT0 = Date.now(), lastRallyBeat = 0;
+        while (alive(runId)) {
+          if (partyInviteVisible() && partyAcceptInvite()) {
+            await sleep(1500);
+            log('Tổ đội: sau khi chấp nhận ở điểm hẹn — ' + partyStatusText());
+          }
+          if (!alive(runId)) return;
+          if (ruaRole === 'member') {
+            if (partyStatus().inParty && partyStatus().count >= 2) { log('Tổ đội: đã vào đội ở điểm hẹn (' + partyStatusText() + ') — vào miếu farm cùng đội'); return; }
+          } else {
+            var missing = ruaMissingNames(ruaNames, ruaMemberNameSet());
+            if (ruaNames.length && !missing.length) { log('Tổ đội: đủ cả ' + ruaNames.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — vào miếu farm'); return; }
+            if (partyStatus().count >= 6) { log('Tổ đội: đội đã đủ 6/6 ở điểm hẹn — vào miếu farm'); return; }
+            if (partyStatus().count < 6) {
+              await partyInviteNearby(runId, invitedAt, 40000, null, ruaNameFilter);
+              lastInviteAt = Date.now();
+              if (!alive(runId)) return;
+              var missing2 = ruaMissingNames(ruaNames, ruaMemberNameSet());
+              if (ruaNames.length && !missing2.length) { log('Tổ đội: đủ cả ' + ruaNames.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — vào miếu farm'); return; }
+            }
+          }
+          if (Date.now() - rallyT0 >= RUA_RALLY_WAIT_MS) {
+            log('Tổ đội farm rùa: chờ ở điểm hẹn ' + Math.round(RUA_RALLY_WAIT_MS / 60000) + ' phút vẫn chưa đủ đội (' + partyStatusText() + (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') : '') + ') — vào miếu farm luôn, ai tới sau tool mời/chấp nhận tiếp trong lúc farm');
+            return;
+          }
+          if (Date.now() - lastRallyBeat >= 30000) {
+            lastRallyBeat = Date.now();
+            log('Tổ đội farm rùa: đang chờ ở điểm hẹn ' + ruaRallyPt.label + ' — ' + partyStatusText() + (ruaRole === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời)' : (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') : '')));
+          }
+          await sleep(3000);
+        }
+      }
       // v1.58 dồn đánh chung: điểm hiện tại theo slot giờ chung + theo dõi giao chiến
       var curSlot = -1, curPt = null;
       var fightStartAt = 0, lastDropAt = 0, hpRef = null, mutantLogged = false, holdStartAt = 0, holdLogged = false;
@@ -10849,12 +11396,15 @@ var ITEM_SLOT = {};
           await ensureCombatTrio(runId, 'farm rùa Miếu Ông Trường Con');
           await gotoTurtlePoint();
           if (!alive(runId)) return;
-          if (partyStatus().count < 6) {
-            await partyInviteNearby(runId, invitedAt, 40000);
+          // v2.0.27: đội viên không mời ai; đội trưởng mời theo danh sách tên
+          // (thành viên tới muộn vẫn được mời trong miếu); tự động mời người gần.
+          if (ruaRole === 'member') log('Tổ đội: chế độ đội viên — không mời ai, chỉ chờ được mời + tự chấp nhận');
+          else if (partyStatus().count < 6) {
+            await partyInviteNearby(runId, invitedAt, 40000, null, ruaNameFilter);
             lastInviteAt = Date.now();
             if (!alive(runId)) return;
           } else log('Tổ đội: đội đã đủ 6/6 — bỏ qua quét mời');
-          var z = await turtleEnsureZone(runId);
+          var z = await turtleEnsureZone(runId, ruaWantZone);
           if (z != null) sessionZone = z;
           if (!alive(runId)) return;
           await ensureCombatTrio(runId, 'qua khu xong farm rùa Khu ' + (sessionZone != null ? sessionZone : TURTLE_ZONE));
@@ -10865,6 +11415,12 @@ var ITEM_SLOT = {};
           await ensureCombatTrio(runId, 'farm rùa Miếu Ông Trường Con Khu ' + wantZ);
         }
         await gotoTurtlePoint();
+      }
+      // v2.0.27: vai đội trưởng/đội viên thì tập hợp lập đội ở điểm hẹn trước
+      // (làng / cổng miếu) rồi mới vào miếu; vai tự động giữ luồng cũ.
+      if (ruaRole !== 'auto') {
+        await turtleRally();
+        if (!alive(runId)) return;
       }
       await enterTurtleMap(true);
       if (!alive(runId)) return;
@@ -10955,9 +11511,11 @@ var ITEM_SLOT = {};
           }
         }
         // v1.57: đội chưa đủ 6 thì mỗi 60s quét mời người đứng gần điểm farm vào đội
-        if (Date.now() - lastInviteAt >= 60000 && partyStatus().count < 6) {
+        // v2.0.27: đội viên không mời ai (chỉ chờ + tự chấp nhận ở đầu vòng);
+        // đội trưởng chỉ mời tên còn thiếu trong danh sách.
+        if (ruaRole !== 'member' && Date.now() - lastInviteAt >= 60000 && partyStatus().count < 6) {
           lastInviteAt = Date.now();
-          await partyInviteNearby(runId, invitedAt, 30000);
+          await partyInviteNearby(runId, invitedAt, 30000, null, ruaNameFilter);
           if (!alive(runId)) return;
           try { await gotoTurtlePoint(); } catch (e) { if (!alive(runId)) throw e; }
           continue;
@@ -11432,10 +11990,70 @@ var ITEM_SLOT = {};
         }
         var gr = await gardenRound(runId, wantSeedsQ);
         if (!alive(runId)) return;
-        var stG = readQuestState();
-        var stillG = null;
-        for (var gj = 0; gj < stG.objs.length; gj++) if (stG.objs[gj].text === obj.text) { stillG = stG.objs[gj]; break; }
-        if (!stillG || stillG.done || (stillG.max != null && stillG.cur != null && stillG.cur >= stillG.max)) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong sau vòng vườn'); return; }
+        function questGardenDone() {
+          var stG = readQuestState();
+          var stillG = null;
+          for (var gj = 0; gj < stG.objs.length; gj++) if (stG.objs[gj].text === obj.text) { stillG = stG.objs[gj]; break; }
+          return !stillG || stillG.done || (stillG.max != null && stillG.cur != null && stillG.cur >= stillG.max);
+        }
+        if (questGardenDone()) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong sau vòng vườn'); return; }
+        // v2.0.20 (Bui báo 10:49 ngày 2026-11-29: "căn giờ dược được thu hoạch
+        // ngay lập tức bằng cách quét màn xem đã chín chưa"): cây chưa đủ số
+        // thì CĂN GIỜ CHÍN ngay tại vườn — luống chín kế trong ngưỡng chờ
+        // (GARDEN_WAIT_CAP_SEC) thì ở lại vườn quét từng ô mỗi 2s, chín là thu
+        // hoạch ngay, luống khô phát sinh thì tưới luôn; chín còn lâu hơn
+        // ngưỡng thì ra farm quái rồi quay lại thu hoạch sau.
+        // v2.0.22 (Bui chốt 11:24 ngày 2026-11-29, thay số tạm 540s của
+        // v2.0.20): dược thảo còn DƯỚI 5 phút chín thì đợi tại vườn thu hoạch;
+        // TRÊN 5 phút thì ra farm quái, xong quay lại thu hoạch sau.
+        var GARDEN_WAIT_CAP_SEC = 300;
+        var sumW = gardenSummary(Date.now());
+        var waitDec = gardenWaitDecide(sumW.nextReadySec, GARDEN_WAIT_CAP_SEC);
+        if (waitDec === 'wait') {
+          log('Nhiệm vụ: vòng vườn xong (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ; luống chín kế sau ~' + sumW.nextReadySec + 's → ở lại vườn căn giờ chín, quét màn hình từng ô, chín là thu hoạch ngay');
+          var waitDeadline = Date.now() + (sumW.nextReadySec + 30) * 1000;
+          var lastScanLog = 0;
+          while (alive(runId) && Date.now() < waitDeadline) {
+            if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
+            if (readMapId() !== 'vuon_ca_nhan') { log('Nhiệm vụ: đã rời vườn trong lúc chờ chín — dừng chờ, vòng sau quay lại'); return; }
+            var sumNow = gardenSummary(Date.now());
+            if (sumNow.ready > 0) {
+              var hh = await gardenHarvestAllReady(runId, 'chín trong lúc chờ — thu hoạch ngay');
+              gr.harvested += hh.harvested;
+              if (questGardenDone()) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong — thu hoạch ngay khi chín trong lúc căn giờ tại vườn'); return; }
+              sumNow = gardenSummary(Date.now());
+              if (sumNow.nextReadySec == null) break;
+              waitDeadline = Date.now() + (sumNow.nextReadySec + 30) * 1000;
+              if (gardenWaitDecide(sumNow.nextReadySec, GARDEN_WAIT_CAP_SEC) !== 'wait') break;
+            }
+            if (sumNow.dry > 0) gr.watered += await waterAllDryPlots(runId, 'trong lúc chờ chín');
+            if (Date.now() - lastScanLog > 30000) {
+              lastScanLog = Date.now();
+              var scrNow = gardenScreenPlotsFresh();
+              log('Nhiệm vụ: đang căn giờ chín tại vườn — còn ' + (sumNow.growing + sumNow.dry) + ' ô đang lớn (khô ' + sumNow.dry + '), chín kế sau ~' + (sumNow.nextReadySec != null ? sumNow.nextReadySec : '?') + 's' + (scrNow.length ? '; màn hình thấy ' + scrNow.length + ' luống (' + scrNow.filter(function (p) { return p.stage === 2; }).length + ' chín, ' + scrNow.filter(function (p) { return p.wet === false; }).length + ' khô)' : ''));
+            }
+            await sleep(2000);
+          }
+          if (questGardenDone()) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong sau khi căn giờ chín tại vườn'); return; }
+          log('Nhiệm vụ: hết lượt căn giờ chín tại vườn (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ, vòng sau quay lại khi cây chín');
+          return;
+        }
+        if (waitDec === 'leave') {
+          // v2.0.22 (Bui chốt 11:24): chín còn trên 5 phút thì RA FARM QUÁI,
+          // xong quay lại thu hoạch sau — farm ở bãi theo tầng (FARM_BY_TIER)
+          // tới giờ chín dự kiến (chia khúc tối đa 30 phút/lần để vòng nhiệm
+          // vụ còn kiểm lại), hết khúc quay lại vườn thu hoạch.
+          var ripeAt = new Date(Date.now() + sumW.nextReadySec * 1000);
+          var ripeMs = Date.now() + sumW.nextReadySec * 1000;
+          var farmDl = Math.min(ripeMs, Date.now() + 30 * 60000);
+          var riFarm = readRealmInfo();
+          var spotFarm = pickFarmByTier(riFarm ? riFarm.tier : 1);
+          log('Nhiệm vụ: vòng vườn xong (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ; luống chín kế sau ~' + sumW.nextReadySec + 's (khoảng ' + ripeAt.getHours() + ':' + String(ripeAt.getMinutes()).padStart(2, '0') + ') trên ngưỡng 5 phút → ra farm quái ở ' + (MAPS[spotFarm.map] ? MAPS[spotFarm.map].name : spotFarm.map) + ' (' + spotFarm.label + ') tới ' + fmtTime(farmDl) + ', xong quay lại vườn thu hoạch');
+          var frLeave = await farmPhase(runId, spotFarm.map, { tx: spotFarm.tx, ty: spotFarm.ty, label: spotFarm.label }, null, farmDl, { bossWatch: true });
+          if (!alive(runId)) return;
+          log('Nhiệm vụ: xong khúc farm quái chờ chín (' + frLeave + ') — quay lại vườn kiểm thu hoạch');
+          return;
+        }
         log('Nhiệm vụ: vòng vườn xong (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ, vòng sau quay lại khi cây chín');
         return;
       }
@@ -11849,12 +12467,26 @@ var ITEM_SLOT = {};
   // Bước sắc/luyện đan theo nhiệm vụ (v1.25): tới đan lô (giai đoạn ghi "trong vườn" thì đan lô
   // vườn, không thì đan lô Tản Viên 16,11) → bấm Tương Tác → xử lý thoại; đan có công thức trong
   // PILL_RECIPES mà thoại chưa xong thì luyện bằng brewPill. Trả 'done'|'fail'.
+  // v2.0.21 (Bui lệnh 10:53 + báo 10:54 ngày 2026-11-29): suy viên đan/thang
+  // từ chữ mục tiêu nhiệm vụ. Nguyên nhân gốc "luyện đan tân thủ chưa được":
+  // mục tiêu giai đoạn 3 "Sắc thuốc ở đan lô trong sân nhà tranh" không chứa
+  // tên viên nào trong PILL_RECIPES (bản cũ thiếu tay_tuy_thang + tu_khi_duoc)
+  // → pillId null → questBrew bấm Tương Tác mở DanLoUI rồi handleQuestDialog
+  // bấm nút đóng (DanLoUI không có #dialog-action) → mục tiêu không xong →
+  // runMainQuest thử lại tới trần → 'stuck' → chuỗi cày cấp dừng ngay giai đoạn 3.
+  function questBrewPillId(text) {
+    var t = String(text || '');
+    if (/Tẩy Tuỷ Thang|Sắc thuốc|Sắc lại/.test(t)) return 'tay_tuy_thang';
+    if (/Linh Dược/.test(t)) return 'tu_khi_duoc';
+    var found = null;
+    Object.keys(PILL_RECIPES).forEach(function (id) { if (t.indexOf(itemNameV123(id)) >= 0) found = id; });
+    return found;
+  }
   function questBrew(runId, obj) {
     return (async function () {
       var inGarden = /trong vườn/.test(obj.text);
-      var pillId = null;
-      Object.keys(PILL_RECIPES).forEach(function (id) { if (obj.text.indexOf(itemNameV123(id)) >= 0) pillId = id; });
-      log('Nhiệm vụ: bước đan "' + obj.text + '" — tới đan lô' + (inGarden ? ' (mục tiêu ghi trong vườn; dữ liệu giai đoạn trỏ đan lô Tản Viên 16,11 — cùng đan lô)' : ' Tản Viên (16,11)'));
+      var pillId = questBrewPillId(obj.text);
+      log('Nhiệm vụ: bước đan "' + obj.text + '" — tới đan lô' + (inGarden ? ' (mục tiêu ghi trong vườn; dữ liệu giai đoạn trỏ đan lô Tản Viên 16,11 — cùng đan lô)' : ' Tản Viên (16,11)') + (pillId ? ' — viên cần luyện: ' + itemNameV123(pillId) : ' — chưa suy được viên, thử đường thoại'));
       await ensureAuto(runId, false);
       if (!(await gotoWorkMap(runId, DAN_LO.map, 'tới Đan Lô làm bước đan'))) return 'fail';
       await standNextTo(runId, DAN_LO.tx, DAN_LO.ty, DAN_LO.label);
@@ -11862,16 +12494,22 @@ var ITEM_SLOT = {};
       // lúc tương tác ở đan lô (bản cũ hạ cánh trước khi đi nên đi bộ cả chặng).
       await ensureFly(runId, false);
       if (!alive(runId)) return 'fail';
-      if (await pressInteractBtn(runId, 8000, obj.text)) {
-        await handleQuestDialog(runId, {});
-        if (!alive(runId)) return 'fail';
-        await sleep(800);
-        var st = readQuestState();
-        var still = null;
-        for (var i = 0; i < st.objs.length; i++) if (st.objs[i].text === obj.text) { still = st.objs[i]; break; }
-        if (!still || still.done) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong ở đan lô'); return 'done'; }
+      if (!pillId) {
+        // v2.0.21: chỉ đi đường thoại khi CHƯA biết viên (giai đoạn 35/37 —
+        // Ngưng Nguyên/Định Cơ chưa có trong PILL_RECIPES). Đã biết viên thì
+        // TUYỆT ĐỐI không mở thoại trước: handleQuestDialog sẽ đóng DanLoUI
+        // (không có nút thoại) làm hỏng bước — đi thẳng lấy nguyên liệu + luyện.
+        if (await pressInteractBtn(runId, 8000, obj.text)) {
+          await handleQuestDialog(runId, {});
+          if (!alive(runId)) return 'fail';
+          await sleep(800);
+          var st = readQuestState();
+          var still = null;
+          for (var i = 0; i < st.objs.length; i++) if (st.objs[i].text === obj.text) { still = st.objs[i]; break; }
+          if (!still || still.done) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong ở đan lô'); return 'done'; }
+        }
+        return 'fail';
       }
-      if (pillId) {
         // v1.46 (Bui lệnh 06:48 ngày 2026-11-27 "Nhiệm vụ cần đổi hạt thì phải chọn làm nhiệm
         // vụ dược trước"): bước luyện đan theo nhiệm vụ mà thiếu nguyên liệu thảo thì lấy
         // nguyên liệu trước — ensurePillIngredients tự làm Dược Công cho đủ điểm → đổi gói
@@ -11887,12 +12525,22 @@ var ITEM_SLOT = {};
           await gardenRound(runId, null);
           if (!alive(runId)) return 'fail';
         }
-        log('Nhiệm vụ: thoại đan lô chưa xong bước — luyện ' + itemNameV123(pillId) + ' bằng đường luyện đan sẵn có');
+        log('Nhiệm vụ: luyện ' + itemNameV123(pillId) + ' ở đan lô cho bước "' + obj.text + '"');
         var bw = await brewPill(runId, pillId, itemNameV123(pillId));
         if (!alive(runId)) return 'fail';
-        if (bw.ok) { log('Nhiệm vụ: đã luyện ' + itemNameV123(pillId) + ' cho bước "' + obj.text + '"'); return 'done'; }
+        if (bw.ok) {
+          await sleep(600);
+          var st2 = readQuestState();
+          var still2 = null;
+          for (var j2 = 0; j2 < st2.objs.length; j2++) if (st2.objs[j2].text === obj.text) { still2 = st2.objs[j2]; break; }
+          // v2.0.24: chỉ trả 'done' khi mục tiêu thật sự hết/đã xong — bản cũ
+          // trả 'done' cả khi mục tiêu còn nguyên, vòng ngoài tưởng bước đan
+          // đã xong trong khi đan chưa vào túi.
+          if (!still2 || still2.done) { log('Nhiệm vụ: đã luyện ' + itemNameV123(pillId) + ' cho bước "' + obj.text + '" — mục tiêu đã xong'); return 'done'; }
+          log('Nhiệm vụ: đã bấm luyện ' + itemNameV123(pillId) + ' mà mục tiêu "' + obj.text + '" vẫn còn trong bảng — coi như chưa xong, vòng sau luyện lại');
+          return 'fail';
+        }
         log('Nhiệm vụ: luyện ' + itemNameV123(pillId) + ' chưa được — ' + (bw.missing || []).join('; '));
-      }
       return 'fail';
     })();
   }
@@ -12011,6 +12659,45 @@ var ITEM_SLOT = {};
       return 'fail';
     })();
   }
+  // v2.0.24 (cơ chế client): một số giai đoạn KHÔNG tự qua khi đủ mục tiêu
+  // (autoAdvances=false: {6,13,15,16,23,27,28,29,36}) — phải gặp NPC báo công
+  // (turnInNpc) bấm nút hành động mới qua giai đoạn. Trong cung tân thủ dược:
+  // giai đoạn 6 → Huấn Sư Huynh (bao_cong_3), giai đoạn 13 → Đại Phu bấm
+  // "Báo Công & Bái Tạ" (bao_cong_4, thưởng Dược Y Bội + 3+3 hạt). Bản cũ:
+  // hết mục tiêu là runMainQuest trả 'noquest', caycap ngủ 10s thử lại vô hạn
+  // → tân thủ kẹt ở giai đoạn 13 (và 6) không qua được.
+  var TURN_IN_NPCS_V2024 = {
+    6: { npcId: 'ly_thanh', name: 'Huấn Sư Huynh' },
+    13: { npcId: 'dai_phu', name: 'Đại Phu' }
+  };
+  function turnInNpcForStage(stageNum) { return TURN_IN_NPCS_V2024[stageNum] || null; }
+  function allObjsDone(st) {
+    var objs = (st && st.objs) || [];
+    if (!objs.length) return false;
+    return objs.every(function (o) { return o.done || (o.max != null && o.cur != null && o.cur >= o.max); });
+  }
+  function questTurnIn(runId, stageNum) {
+    return (async function () {
+      var spec = turnInNpcForStage(stageNum);
+      if (!spec) return false;
+      var target = null;
+      Object.keys(MAPS).forEach(function (mid) {
+        (MAPS[mid].npcs || []).forEach(function (n) { if (n.id === spec.npcId) target = { mapId: mid, npc: n }; });
+      });
+      if (!target) { log('Báo công: không thấy NPC ' + spec.name + ' trong dữ liệu map'); return false; }
+      log('Nhiệm vụ: giai đoạn ' + stageNum + ' đã đủ mục tiêu nhưng game không tự qua giai đoạn (autoAdvances=false theo mã) — tới gặp ' + spec.name + ' báo công');
+      var okGo = await gotoQuestNpc(runId, target, 'Báo công giai đoạn ' + stageNum);
+      if (!alive(runId)) return false;
+      if (!okGo) { log('Báo công: chưa tới được chỗ ' + spec.name + ' — vòng sau thử lại'); return false; }
+      await questTalk(runId, { text: 'Báo công giai đoạn ' + stageNum }, 8000);
+      if (!alive(runId)) return false;
+      var st2 = readQuestState();
+      var stage2 = questStageNum(st2.stage);
+      if (stage2 != null && stage2 > stageNum) { log('Báo công xong: giai đoạn ' + stageNum + ' → ' + stage2); return true; }
+      log('Báo công: đã gặp ' + spec.name + ' mà giai đoạn chưa đổi (đang ' + (stage2 != null ? stage2 : '?') + ') — vòng sau kiểm lại');
+      return false;
+    })();
+  }
   function runMainQuest(runId, opts) {
     opts = opts || {};
     return (async function () {
@@ -12025,7 +12712,7 @@ var ITEM_SLOT = {};
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
       await ensureFly(runId, true);
-      var lastKey = '', retries = 0, lastStageLogged = -1;
+      var lastKey = '', retries = 0, lastStageLogged = -1, turnInTried = {};
       while (alive(runId)) {
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
         // v2.0.17 (Bui 10:03): thẻ hướng dẫn tân thủ còn hiện thì bỏ qua; có ô
@@ -12051,6 +12738,15 @@ var ITEM_SLOT = {};
           if (gl) log('Hướng dẫn tân thủ (giai đoạn ' + stageData.s + '): ' + gl);
         }
         var pending = st.objs.filter(function (o) { return !o.done; });
+        // v2.0.24: giai đoạn không tự qua (6/13) mà mọi mục tiêu đã xong/đủ số
+        // → gặp NPC báo công trước, qua được giai đoạn thì vòng tiếp làm tiếp.
+        if (stageNum != null && turnInNpcForStage(stageNum) && !turnInTried[stageNum] && allObjsDone(st)) {
+          turnInTried[stageNum] = true;
+          var turnedIn = false;
+          try { turnedIn = await questTurnIn(runId, stageNum); } catch (eTI) { if (!alive(runId)) throw eTI; log('Báo công lỗi: ' + eTI.message); }
+          if (!alive(runId)) return;
+          if (turnedIn) { await sleep(1200); continue; }
+        }
         if (st.hidden || !pending.length) {
           log('Nhiệm vụ chính: không còn mục tiêu nào trong bảng nhiệm vụ — dừng');
           return qEnd('noquest', 'hết nhiệm vụ chính');
@@ -12354,6 +13050,10 @@ var ITEM_SLOT = {};
     opts = opts || {};
     function vnStop(reason) { if (opts.schedule) return reason; stopTool(reason); return reason; }
     return (async function () {
+      // v2.0.23 (Bui lệnh 11:30): kiểm cấp thật trước khi đi — Vết Nứt cần
+      // Luyện Khí Tầng 13+ (mã client VetNut CANH_TOI_THIEU="luyen_khi_13").
+      var riVN = readRealmInfo();
+      if (realmTierAtLeast(riVN, 13) === false) { log('Khe Nứt: cần Luyện Khí Tầng 13 trở lên (mã client VetNut CANH_TOI_THIEU) — nhân vật đang ' + riVN.name + ', chưa đủ cấp — bỏ qua, làm việc khác'); return vnStop('chưa đủ cảnh giới Vết Nứt (cần Luyện Khí Tầng 13+)'); }
       log('Bắt đầu Khe Nứt (Vết Nứt Không Gian)…');
       await flyCheckAtStart(runId, 'Khe Nứt', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
@@ -12535,28 +13235,37 @@ var ITEM_SLOT = {};
           log('Đã hồi sinh trong Vết Nứt (game tự hồi ở Sảnh)');
           return true;
         }
-        // Chờ bảng hồi sinh hiện (game hiện sau 1,2s)
-        var shown = await waitFor(function () { return downedPanelVisible() ? true : null; }, 6000, 'bảng hồi sinh');
+        // v2.0.21 (Bui lệnh 10:57 ngày 2026-11-29): hồi sinh NHANH — bấm ngay
+        // khi bảng hồi sinh hiện (quét 150ms, không chờ thêm), bảng còn hiện
+        // sau 800ms thì bấm lại (tối đa 5 lần). Vẫn giữ luật v2.0.13: tại
+        // chỗ trước (tối đa 3 lần/khu), hết lượt mới về làng/cửa.
+        var shown = await waitFor(function () { return downedPanelVisible() ? true : null; }, 6000, 'bảng hồi sinh', 150);
         if (!alive(runId)) return false;
         if (shown) {
-          // v2.0.13 (Bui lệnh 04:12 + 04:13): hồi sinh tại chỗ ngay ở mọi
-          // chế độ — giữ vị trí, sống lại là tiếp tục việc đang làm; hết
-          // lượt tại chỗ mới bấm nút về làng/cửa.
-          var spotB = $('#downed-spot'), home = $('#downed-home');
-          var spotNote = (($('#downed-spot-note') || {}).textContent || '').trim();
-          var spotLeftR = null;
-          var spotMR = spotNote.match(/còn\s*(\d+)\s*lần/);
-          if (spotMR) spotLeftR = +spotMR[1];
-          else if (/Hết lượt/.test(spotNote)) spotLeftR = 0;
-          var revPlan = reviveSpotPlan(!!(spotB && !spotB.disabled), spotLeftR);
-          if (revPlan.spot && spotB) {
-            log('Hồi sinh tại chỗ (#downed-spot — Khí Huyết 35%, tối đa 3 lần/khu' + (spotNote ? ', ghi chú game: "' + spotNote + '"' : '') + ') — ' + revPlan.why);
-            pressDom(spotB);
-          } else if (home) {
-            log('Bấm nút về làng/cửa (#downed-home) — ' + revPlan.why + (spotNote ? ' (ghi chú game: "' + spotNote + '")' : ''));
-            pressDom(home);
-          } else {
-            log('Không thấy nút hồi sinh (#downed-spot/#downed-home) — chờ game tự đưa về làng (tối đa 60s)');
+          for (var rpTry = 0; rpTry < 5 && alive(runId) && downedPanelVisible(); rpTry++) {
+            var spotB = $('#downed-spot'), home = $('#downed-home');
+            var spotNote = (($('#downed-spot-note') || {}).textContent || '').trim();
+            var spotLeftR = null;
+            var spotMR = spotNote.match(/còn\s*(\d+)\s*lần/);
+            if (spotMR) spotLeftR = +spotMR[1];
+            else if (/Hết lượt/.test(spotNote)) spotLeftR = 0;
+            // v2.0.22 (Bui lệnh 11:18 ngày 2026-11-29): chết trong khung PK Chính
+            // Ma 11h–12h (Trúc Cơ đã chọn hệ Chính/Ma) thì bấm về làng ngay —
+            // KHÔNG hồi sinh tại chỗ trong khung này (ghi đè luật v2.0.13).
+            var revPlan = pkChinhMaActive()
+              ? { spot: false, why: 'khung PK Chính Ma 11h–12h: chết là bấm về làng luôn, không hồi sinh tại chỗ (lệnh Bui 11:18 ngày 2026-11-29)' }
+              : reviveSpotPlan(!!(spotB && !spotB.disabled), spotLeftR);
+            if (revPlan.spot && spotB) {
+              log('Hồi sinh tại chỗ ngay (#downed-spot — Khí Huyết 35%, tối đa 3 lần/khu' + (spotNote ? ', ghi chú game: "' + spotNote + '"' : '') + (rpTry ? ', lần bấm ' + (rpTry + 1) : '') + ') — ' + revPlan.why);
+              pressDom(spotB);
+            } else if (home) {
+              log('Bấm nút về làng/cửa (#downed-home)' + (rpTry ? ' lần ' + (rpTry + 1) : '') + ' — ' + revPlan.why + (spotNote ? ' (ghi chú game: "' + spotNote + '")' : ''));
+              pressDom(home);
+            } else {
+              log('Không thấy nút hồi sinh (#downed-spot/#downed-home) — chờ game tự đưa về làng (tối đa 60s)');
+              break;
+            }
+            await sleep(800);
           }
         } else {
           log('Không thấy bảng hồi sinh sau 6s — chờ Khí Huyết hồi lại (game tự về làng sau 60s)');
@@ -12577,6 +13286,11 @@ var ITEM_SLOT = {};
         var stonesAfterRev = readStones();
         var feeNoteRev = (stonesBeforeRev != null && stonesAfterRev != null && stonesAfterRev < stonesBeforeRev) ? ' — Linh Thạch giảm ' + (stonesBeforeRev - stonesAfterRev) + ' (phí hồi sinh phía server)' : '';
         log('Đã hồi sinh ở ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' (Khí Huyết ' + (hpNow != null ? Math.round(hpNow * 100) + '%' : '?') + ')' + feeNoteRev);
+        // v2.0.21 (Bui lệnh 10:57): sống lại Khí Huyết chỉ 35% (tại chỗ) —
+        // ăn cơm ngay nếu có trong túi để hồi nhanh theo giây.
+        S.lastEatCheckMs = 0;
+        try { await maybeAutoEat(runId); } catch (eEat) { if (!alive(runId)) throw eEat; }
+        if (!alive(runId)) return false;
         // Quay lại map + điểm đang làm trước khi chết
         if (ctx.map) {
           try {
@@ -12612,6 +13326,73 @@ var ITEM_SLOT = {};
   // TẮT (đang di chuyển/chờ — không lẫn sát thương quái), hoặc caption khớp /đồ sát|tấn công|PK/i.
   // Khi Auto đang BẬT (farm) chỉ caption mới kích (không phân biệt được sát thương quái).
   var PK_SAFE_MAPS = ['dai_hoi_cho', 'dai_hoi_dau', 'dai_hoi_doi', 'chien_bang_dai', 'san_dau_vip', 'tmc_cho', 'chien_truong', 'chien_truong_cho', 'hac_thi', 'tam_canh', 'lam_lang', 'van_can'];
+
+  // ---- 6a. PK Chính Ma khung 11h–12h (v2.0.22, Bui lệnh 11:18 ngày 2026-11-29) ----
+  // Cơ chế game theo mã client (module ChinhDao): GIO_MO=11, GIO_DONG=12 (giờ VN,
+  // trongGio tính theo UTC+7); dao() = mang Kiếm Hạp (kiem_hap) → Chính/Kiếm Tu,
+  // mang Quỷ Phiên (hon_phien) → Ma/Quỷ Tu (Inventory.count>0); daoDich(e): trong
+  // khung giờ + phe đối nghịch (KIA={ma:'chinh',chinh:'ma'}) + không khóa dao +
+  // không cùng tổ đội/tông môn + map không thuộc SAFE_MAPS → Auto của game tự
+  // nhắm cả người chơi phe đối nghịch (foe:<id> trong danh sách mục tiêu).
+  // Áp theo lệnh Bui: acc Trúc Cơ đã chọn hệ Chính/Ma thì khung 11:00–12:00 luôn
+  // bật PK Chính Ma — farm Phong Địa đủ Auto+Chạy+Phi Hành (Auto tự đánh cả quái
+  // lẫn người phe đối nghịch), chết trong khung thì bấm về làng ngay (KHÔNG hồi
+  // sinh tại chỗ), 12:00 làm Vận Tiêu như lịch cũ. v2.0.23 (Bui lệnh 11:36):
+  // LUÔN BẬT — evOn bỏ qua lựa chọn tắt đã lưu cho riêng mục này.
+  function readDao() {
+    try {
+      var raw = localStorage.getItem('pntt_progress_v1');
+      if (!raw) return '';
+      var p = JSON.parse(raw);
+      var bag = p.bag || {}, bound = p.bound || {};
+      function hasDaoItem(id) {
+        var a = (typeof bag[id] === 'number' ? bag[id] : (bag[id] ? 1 : 0));
+        var b = (typeof bound[id] === 'number' ? bound[id] : (bound[id] ? 1 : 0));
+        return a + b > 0;
+      }
+      if (hasDaoItem('kiem_hap')) return 'chinh';
+      if (hasDaoItem('hon_phien')) return 'ma';
+      // v2.0.23 (Bui báo 11:35 ngày 2026-11-29 "giờ PK không tự đánh, chết không
+      // về làng"): đọc thêm 2 nguồn dự phòng — vật đang mặc (equipment) và cờ
+      // aoDao của game (flags.aoDao.dao ghi hệ đã chọn khi mặc áo đạo) — để
+      // không bỏ sót hệ khi bản lưu túi chưa đồng bộ.
+      var eq = p.equipment || {};
+      for (var slot in eq) {
+        if (eq[slot] === 'kiem_hap') return 'chinh';
+        if (eq[slot] === 'hon_phien') return 'ma';
+      }
+      var aoDao = p.flags && p.flags.aoDao;
+      if (aoDao && (aoDao.dao === 'chinh' || aoDao.dao === 'ma')) return aoDao.dao;
+      return '';
+    } catch (e) { return ''; }
+  }
+  function daoName(dao) { return dao === 'chinh' ? 'Chính (Kiếm Tu)' : (dao === 'ma' ? 'Ma (Quỷ Tu)' : 'chưa chọn hệ'); }
+  function pkChinhMaWindowMs(nowMs) {
+    var day = vnDayStartMs(nowMs, 0);
+    return { start: msAtVN(day, 11, 0), end: msAtVN(day, 12, 0) };
+  }
+  function pkChinhMaEligible() {
+    // v2.0.23 (Bui báo 11:35 + lệnh 11:36 ngày 2026-11-29): điều kiện khung PK
+    // phía tool chỉ còn Trúc Cơ trở lên — bỏ cổng evOn (pkchinhma nay luôn bật
+    // trong evOn) và bỏ cổng đọc hệ (readDao chỉ để ghi nhật ký; hệ Chính/Ma
+    // do game tự quyết khi nhắm mục tiêu qua daoDich). Bản v2.0.22 treo mọi
+    // hành vi PK trên readDao/evOn nên chỉ cần đọc sót 1 điều kiện là bị đánh
+    // thì chạy trốn + chết hồi sinh tại chỗ — đúng lỗi Bui báo 11:35.
+    var ri = readRealmInfo();
+    if (!ri || !isTrucCoUpRealm(ri)) return false;
+    return true;
+  }
+  // Đang trong khung giờ PK 11:00–12:00 (giờ VN) — không kèm điều kiện cảnh giới.
+  function pkInWindow(nowMs) {
+    nowMs = nowMs || Date.now();
+    var w = pkChinhMaWindowMs(nowMs);
+    return nowMs >= w.start && nowMs < w.end;
+  }
+  function pkChinhMaActive(nowMs) {
+    nowMs = nowMs || Date.now();
+    var w = pkChinhMaWindowMs(nowMs);
+    return nowMs >= w.start && nowMs < w.end && pkChinhMaEligible();
+  }
 
   // ---- 6b. Đánh trả quái khi bị đánh (v1.24, lệnh Bui 20:09 ngày 2026-11-26) ----
   // Nhận diện: Khí Huyết tụt ≥3% trong ≤4s khi Auto đang TẮT (đi đường/thu hoạch/gieo trồng/
@@ -12693,6 +13474,10 @@ var ITEM_SLOT = {};
   function pkCheck(runId, opts) {
     return (async function () {
       opts = opts || {};
+      // v2.0.22 (Bui lệnh 11:18): đang trong khung PK Chính Ma 11h–12h thì KHÔNG
+      // chạy trốn PK — đứng farm với đủ trio, Auto của game tự đánh trả người phe
+      // đối nghịch; chết thì handleDeath bấm về làng ngay theo lệnh.
+      if (pkChinhMaActive()) { S.pkLastHp = readHpPct(); S.pkLastAt = Date.now(); return false; }
       if (Date.now() < (S.pkCooldownUntil || 0)) return false;
       var mapId = readMapId();
       if (!mapId || PK_SAFE_MAPS.indexOf(mapId) >= 0) { S.pkLastHp = null; return false; }
@@ -13620,32 +14405,180 @@ var ITEM_SLOT = {};
   var GIFT_BOX_IDS = ['hop_bi_tich_hau_ky', 'ruong_khoi_loi', 'ruong_phi_hanh', 'hop_qua_tan_thu', 'hop_y_phuc', 'hop_ngoai_trang', 'hop_van_bao'];
   var AUTO_BREW_PILLS = ['tu_khi_dan', 'luyen_khi_dan', 'pha_canh_dan', 'truc_co_dan', 'ngu_hanh_dan'];
   var NO_BREW_MAPS = { lam_lang: 1, tam_lo: 1, rung_mang_xa: 1, mach_dat_dong: 1, dam_lay_boss: 1, hu_thien_1: 1, hu_thien_2: 1, hu_thien_3: 1, hu_thien_4: 1, chien_bang_dai: 1, yen_lang_son: 1 };
+  // v2.0.21 (Bui báo 10:54 ngày 2026-11-29): cổng mở ô Đan Lô theo đúng
+  // brewList() của client — ô chưa mở thì DanLoUI không hiện ô, đi Đan Lô
+  // chỉ tốn chuyến. ctx = {stage, realmId, satNghiep, has(id)}.
+  function pillUnlocked(pillId, ctx) {
+    ctx = ctx || {};
+    var stage = ctx.stage, realmId = ctx.realmId || '';
+    var rIdx = REALM_ORDER.indexOf(realmId);
+    var has = typeof ctx.has === 'function' ? ctx.has : function () { return false; };
+    switch (pillId) {
+      case 'tay_tuy_thang': return stage === 3 || stage === 4;
+      case 'tu_khi_duoc': return (stage === 9 || stage === 10) && !has('tu_khi_duoc') && !(ctx.flags && ctx.flags.dung_tu_khi_duoc); // v2.0.24: client brewList đóng ô khi đã uống (cờ dung_tu_khi_duoc)
+      case 'tu_khi_dan': return (stage != null && stage >= 11) || has('phuong_tu_khi_dan');
+      case 'luyen_khi_dan': return rIdx >= REALM_ORDER.indexOf('luyen_khi_4');
+      case 'pha_canh_dan': return rIdx >= REALM_ORDER.indexOf('luyen_khi_7');
+      case 'ngu_hanh_dan': return rIdx >= REALM_ORDER.indexOf('truc_co_1');
+      case 'tay_tam_dan': return (ctx.satNghiep || 0) > 0 || has('tay_tam_dan') || stage === 29 || realmId === 'truc_co_1';
+      case 'truc_co_dan': return rIdx >= REALM_ORDER.indexOf('luyen_khi_7') || has('truc_co_thao') || has('dia_linh_qua') || has('yeu_dan_cap_3');
+      case 'ngung_nguyen_dan': return rIdx >= REALM_ORDER.indexOf('truc_co_1') || has('huyet_ngoc_chi');
+      case 'bao_menh_phu': return rIdx >= REALM_ORDER.indexOf('luyen_khi_7') || has('co_bich_moc') || has('tran_than_thach') || has('bao_menh_phu');
+      case 'ghep_yeu_dan': case 'ghep_yeu_dan_phu': return true;
+      default: return true;
+    }
+  }
+  function brewCtx() {
+    var realm = readRealmInfo();
+    var loc = readLocal() || {};
+    return {
+      stage: questStageNum(readQuestState().stage),
+      realmId: realm ? realm.realmId : '',
+      satNghiep: loc.satNghiep || 0,
+      flags: loc.flags || {}, // v2.0.24: cổng ô đan theo cờ (vd dung_tu_khi_duoc đóng ô Linh Dược)
+      has: function (id) { var n = countItem(id); return n != null && n > 0; }
+    };
+  }
   function maybeAutoBrew(runId, opts) {
     opts = opts || {};
     return (async function () {
-      var now = Date.now();
-      if (S.lastBrewCheckMs && now - S.lastBrewCheckMs < 10 * 60000) return false;
-      S.lastBrewCheckMs = now;
+      // v2.0.23 (Bui báo 11:37 ngày 2026-11-29: acc tân thủ Luyện Khí 1–13 đủ
+      // nguyên liệu vẫn chưa tự luyện đan): sửa gốc 2 điểm — (1) cổng kiểm
+      // đặt TRƯỚC mốc throttle (bản cũ đặt throttle trước cổng "đang có mục
+      // tiêu đánh" nên lúc farm mỗi lượt kiểm đều bị chặn + đốt luôn nhịp 10
+      // phút → không bao giờ luyện); (2) bỏ cổng mục tiêu khi farm (chuyến
+      // Đan Lô an toàn, vòng farm tự quay lại điểm farm) — giữ cổng Khí Huyết
+      // >50%. Thêm: đang trong khung PK Chính Ma thì không rời đi luyện đan.
       var mapId = readMapId();
       if (mapId && NO_BREW_MAPS[mapId]) return false; // đang trong bí cảnh/đài — không bỏ đi luyện đan
+      if (pkChinhMaActive()) return false; // khung PK 11h–12h: ở lại farm/đánh, không đi Đan Lô
       if (opts.farm) {
         var hp = readHpPct();
         if (hp != null && hp <= 0.5) return false;
-        var ti = null;
-        try { ti = readTargetInfo(); } catch (e) {}
-        if (ti && ti.name) return false; // đang có mục tiêu đánh — không bỏ trận
       }
+      var now = Date.now();
+      if (S.lastBrewCheckMs && now - S.lastBrewCheckMs < 5 * 60000) return false;
+      S.lastBrewCheckMs = now;
+      var ctxB = brewCtx();
       for (var i = 0; i < AUTO_BREW_PILLS.length; i++) {
         var pillId = AUTO_BREW_PILLS[i];
+        if (!pillUnlocked(pillId, ctxB)) continue; // v2.0.21: ô chưa mở ở giai đoạn/cảnh giới này — không đi Đan Lô vô ích
         var miss = missingIngredients(pillId, 1, countsForRecipe(pillId));
         if (miss.length) continue;
-        log('Luyện đan tự động: đủ nguyên liệu ' + itemNameV123(pillId) + ' — ghé Đan Lô luyện 1 viên rồi quay lại việc đang làm');
-        var bw = await brewPill(runId, pillId, itemNameV123(pillId));
-        if (!alive(runId)) return false;
-        log('Luyện đan tự động: ' + (bw && bw.ok ? 'đã luyện xong ' + itemNameV123(pillId) : 'chưa luyện được ' + itemNameV123(pillId) + ' (thử lại sau 10 phút)'));
+        // v2.0.23: một chuyến Đan Lô luyện hết số viên đủ nguyên liệu (tối
+        // đa 10 viên) thay vì 1 viên rồi về — đủ nguyên liệu là luyện ngay.
+        var brewedN = 0;
+        while (brewedN < 10 && alive(runId)) {
+          if (missingIngredients(pillId, 1, countsForRecipe(pillId)).length) break;
+          log('Luyện đan tự động: đủ nguyên liệu ' + itemNameV123(pillId) + ' — ghé Đan Lô luyện rồi quay lại việc đang làm');
+          var bw = await brewPill(runId, pillId, itemNameV123(pillId));
+          if (!alive(runId)) return false;
+          if (!(bw && bw.ok)) { log('Luyện đan tự động: chưa luyện được ' + itemNameV123(pillId) + ' (thử lại sau 5 phút)'); break; }
+          brewedN++;
+        }
+        if (brewedN) log('Luyện đan tự động: đã luyện xong ' + brewedN + ' viên ' + itemNameV123(pillId) + ' trong chuyến này');
         return true; // đã rời map đi Đan Lô (dù thành công hay không)
       }
       return false;
+    })();
+  }
+  // v2.0.21 (Bui lệnh 10:57 ngày 2026-11-29): tự ăn cơm/thực phẩm khi có
+  // trong túi. Cơ chế client (Food + SceneWorld.eatFood): ăn = buff hồi
+  // theo giây (hpPct% Khí Huyết + mp Linh Lực + bp Giáp mỗi giây), cộng dồn
+  // giờ tới trần 72h; món yếu hơn món đang dùng bị chặn ("đang dùng X, món
+  // này yếu hơn"); Đan Ngũ Hành cần Trúc Cơ sơ kỳ+. Buff hiện ở #hud-buffs,
+  // chip có title "<tên> — còn … · mỗi giây hồi …".
+  var FOOD_ITEMS = [
+    { id: 'dan_ngu_hanh', name: 'Đan Ngũ Hành', power: 28.5, minRealmId: 'truc_co_1' },
+    { id: 'linh_ke_can', name: 'Linh Kê Can', power: 20.2, minRealmId: null },
+    { id: 'bat_com_linh_me', name: 'Bát Cơm Linh Mễ', power: 17, minRealmId: null }
+  ];
+  function parseBuffClock(txt) {
+    var m = String(txt || '').match(/(\d+):(\d{2})(?::(\d{2}))?/);
+    if (!m) return null;
+    return m[3] != null ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : (+m[1]) * 60 + (+m[2]);
+  }
+  function readFoodBuff() {
+    var box = $('#hud-buffs');
+    if (!box) return null;
+    for (var i = 0; i < box.children.length; i++) {
+      var chip = box.children[i];
+      var tip = chip.getAttribute('title') || chip.getAttribute('aria-label') || '';
+      if (tip.indexOf('mỗi giây hồi') < 0) continue;
+      var name = tip.split(' — ')[0].trim();
+      var clockEl = chip.lastChild;
+      var leftSec = parseBuffClock(clockEl ? clockEl.textContent : '');
+      var power = 0;
+      for (var fi = 0; fi < FOOD_ITEMS.length; fi++) if (FOOD_ITEMS[fi].name === name) power = FOOD_ITEMS[fi].power;
+      return { name: name, leftSec: leftSec, power: power };
+    }
+    return null;
+  }
+  function pickFood(counts, realmIdx, activePower) {
+    for (var i = 0; i < FOOD_ITEMS.length; i++) {
+      var f = FOOD_ITEMS[i];
+      if (!counts || !(counts[f.id] > 0)) continue;
+      if (f.minRealmId && realmIdx < REALM_ORDER.indexOf(f.minRealmId)) continue;
+      if (activePower != null && f.power < activePower) continue;
+      return f;
+    }
+    return null;
+  }
+  function eatFoodItem(runId, food) {
+    return (async function () {
+      try {
+        if (!bagIsOpen()) {
+          var btnBag = $('#btn-bag');
+          if (!btnBag) { log('Ăn cơm: không thấy nút Hành Trang (#btn-bag) — bỏ qua'); return false; }
+          pressDom(btnBag);
+          if (!(await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang (ăn cơm)', 150))) { log('Ăn cơm: không mở được Hành Trang — bỏ qua'); return false; }
+        }
+        var slotEl = document.querySelector('#bag-list .bag-slot[data-item="' + food.id + '"]');
+        if (!slotEl) { log('Ăn cơm: không thấy ô "' + food.name + '" trong Hành Trang — bỏ qua'); return false; }
+        var beforeN = countItem(food.id);
+        pressDom(slotEl);
+        if (!(await waitFor(function () { return bagDetailOpen() ? true : null; }, 2000, 'chi tiết món ăn', 150))) { log('Ăn cơm: không mở được chi tiết "' + food.name + '"'); return false; }
+        var btns = document.querySelectorAll('#bag-detail button');
+        var actBtn = null;
+        for (var bi = 0; bi < btns.length; bi++) {
+          if ((btns[bi].textContent || '').trim() === 'Ăn' && !btns[bi].disabled) { actBtn = btns[bi]; break; }
+        }
+        if (!actBtn) { log('Ăn cơm: "' + food.name + '" không thấy nút Ăn trong chi tiết — bỏ qua'); return false; }
+        pressDom(actBtn);
+        await sleep(900);
+        var afterN = countItem(food.id);
+        var buff = readFoodBuff();
+        if ((beforeN != null && afterN != null && afterN < beforeN) || (buff && buff.name === food.name)) {
+          log('Ăn cơm: đã ăn "' + food.name + '" (còn ' + (afterN != null ? afterN : '?') + ' phần' + (buff ? ', buff còn ~' + Math.round((buff.leftSec || 0) / 60) + ' phút' : '') + ') — hồi Khí Huyết/Linh Lực/Giáp mỗi giây');
+          return true;
+        }
+        log('Ăn cơm: bấm Ăn "' + food.name + '" mà chưa thấy giảm số lượng/buff — kiểm lại vòng sau');
+        return false;
+      } catch (e) {
+        if (!alive(runId)) throw e;
+        log('Ăn cơm: lỗi giữa chừng (' + e.message + ') — bỏ qua');
+        return false;
+      } finally {
+        closeBagDetail();
+        closeHoatDong();
+      }
+    })();
+  }
+  function maybeAutoEat(runId) {
+    return (async function () {
+      var now = Date.now();
+      if (S.lastEatCheckMs && now - S.lastEatCheckMs < 60000) return false;
+      S.lastEatCheckMs = now;
+      var buff = readFoodBuff();
+      if (buff && buff.leftSec != null && buff.leftSec > 1800) return false; // còn no lâu — không ăn thêm
+      var realm = readRealmInfo();
+      var realmIdx = realm ? REALM_ORDER.indexOf(realm.realmId) : -1;
+      var counts = {};
+      FOOD_ITEMS.forEach(function (f) { counts[f.id] = countItem(f.id) || 0; });
+      var food = pickFood(counts, realmIdx, buff ? buff.power : null);
+      if (!food) return false;
+      log('Ăn cơm: ' + (buff ? 'buff "' + buff.name + '" sắp hết (' + Math.round((buff.leftSec || 0) / 60) + ' phút)' : 'chưa có buff no') + ' — ăn "' + food.name + '" trong túi');
+      return await eatFoodItem(runId, food);
     })();
   }
   function equipLootSignature() {
@@ -13669,6 +14602,40 @@ var ITEM_SLOT = {};
       S.lastEquipSig = sig;
       var changed = await autoEquipBetter(runId);
       S.lastEquipSig = equipLootSignature();
+      return changed > 0;
+    })();
+  }
+  // v2.0.23 (Bui báo 11:46 ngày 2026-11-29: tân thủ không tự mở hành trang
+  // trang bị Phi Diệp): ô Phi Hành trống mà túi có món phi hành (Phi Diệp —
+  // vật nhiệm vụ tân thủ, slot phi_hanh, fly.realmMin Luyện Khí Tầng 4 theo mã
+  // client) thì tự mở Hành Trang trang bị ngay để tân thủ bay được. Bản cũ chỉ
+  // đeo qua equipIfNewLoot khi TỔNG số trang bị trong túi tăng — Phi Diệp có
+  // sẵn từ đầu phiên/nhận lúc chưa đủ tầng thì không bao giờ kích hoạt lại.
+  function flyGearNeed(worn, inBagCount, tier) {
+    if (worn) return false;
+    if (!(inBagCount > 0)) return false;
+    if (tier != null && tier < 4) return false; // Phi Diệp cần Luyện Khí Tầng 4 (fly.realmMin mã client)
+    return true;
+  }
+  function equipFlyGearIfNeeded(runId) {
+    return (async function () {
+      var now = Date.now();
+      if (S.lastFlyEquipCheckMs && now - S.lastFlyEquipCheckMs < 5 * 60000) return false;
+      S.lastFlyEquipCheckMs = now;
+      var p = readLocal();
+      if (!p) return false;
+      var eq = p.equipment || {}, bag = p.bag || {};
+      var inBag = [];
+      for (var id in bag) if (bag[id] > 0 && ITEM_SLOT[id] === 'phi_hanh') inBag.push(id);
+      var ri = readRealmInfo();
+      if (!flyGearNeed(eq.phi_hanh || '', inBag.length, ri ? ri.tier : null)) return false;
+      log('Phi Hành: ô Phi Hành đang trống mà túi có ' + inBag.map(function (x) { return itemNameV123(x); }).join(', ') + ' — tự mở Hành Trang trang bị để bay được (tân thủ chưa ngự kiếm)');
+      var changed = await autoEquipBetter(runId);
+      if (!alive(runId)) return false;
+      var p2 = readLocal();
+      var worn2 = p2 && p2.equipment ? (p2.equipment.phi_hanh || '') : '';
+      if (worn2) log('Phi Hành: đã trang bị "' + itemNameV123(worn2) + '" vào ô Phi Hành — nút Phi Hành dùng được');
+      else log('Phi Hành: chưa trang bị được món phi hành (có thể chưa đủ cảnh giới của món) — kiểm lại sau 5 phút');
       return changed > 0;
     })();
   }
@@ -13732,9 +14699,13 @@ var ITEM_SLOT = {};
       if (S.bagBusy) return 'none';
       S.bagBusy = true;
       try {
+        try { await equipFlyGearIfNeeded(runId); } catch (e) { if (!alive(runId)) throw e; } // v2.0.23: tân thủ tự trang bị Phi Diệp khi ô Phi Hành trống
+        if (!alive(runId)) return 'none';
         try { await equipIfNewLoot(runId); } catch (e) { if (!alive(runId)) throw e; }
         if (!alive(runId)) return 'none';
         try { await openGiftBoxes(runId); } catch (e) { if (!alive(runId)) throw e; }
+        if (!alive(runId)) return 'none';
+        try { await maybeAutoEat(runId); } catch (e) { if (!alive(runId)) throw e; } // v2.0.21: tự ăn cơm khi có trong túi
         if (!alive(runId)) return 'none';
         var detour = false;
         try { detour = await maybeAutoBrew(runId, opts); } catch (e) { if (!alive(runId)) throw e; }
@@ -13762,10 +14733,50 @@ var ITEM_SLOT = {};
     try { var m = JSON.parse(localStorage.getItem(BG_KEY) || '{}'); return { hk: m.hk !== false, boss: m.boss !== false }; }
     catch (e) { return { hk: true, boss: true }; }
   }
-  function bgOn(kind) { return !!bgLoad()[kind]; }
+  // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+  // bật"): canh giờ boss nền LUÔN BẬT — bỏ qua lựa chọn tắt đã lưu (như
+  // pkchinhma ở evOn). Việc có săn thật hay không vẫn qua cổng cảnh giới
+  // evOn('boss') (Luyện Khí không săn theo chốt 09:19).
+  function bgOn(kind) { if (kind === 'boss') return true; return !!bgLoad()[kind]; }
   function bgSet(kind, on) {
     var m = bgLoad(); m[kind] = !!on;
     try { localStorage.setItem(BG_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  // v2.0.19 (Bui lệnh 10:39 ngày 2026-11-29: "tool đăng nhập mở khoá tự bật
+  // săn boss"): mở khoá thành công là tự bật canh giờ boss nền ngay từ đầu
+  // phiên (không chờ tới khung lịch trình mới canh).
+  // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+  // bật"): bỏ hai kiểm tắt tay của v2.0.19 — canh giờ boss nền luôn bật,
+  // không tắt tay được nữa (bgOn('boss') luôn true, evOn('boss') bỏ qua lựa
+  // chọn tắt đã lưu). Cổng cảnh giới giữ nguyên theo chốt 09:19: acc dưới
+  // Trúc Cơ không săn thật (evOn chặn mỗi nhịp) — chỉ ghi nhật ký cho rõ.
+  // Chỉ gọi tại điểm mở khoá thành công (1 lần/phiên trang).
+  function bossAutoOnAtUnlock() {
+    var ri = readRealmInfo();
+    if (ri && !isTrucCoUpRealm(ri)) {
+      log('Mở khoá xong: nhân vật đang ' + ri.name + ' (dưới Trúc Cơ) — canh giờ boss luôn bật theo lệnh 12:50 nhưng acc dưới Trúc Cơ không săn boss theo chốt 09:19 ngày 2026-11-29, chỉ tự câu Côn Bằng căn giờ (lên Trúc Cơ là tự săn boss)');
+      return;
+    }
+    bgSet('boss', true);
+    var bossCb = $('#ttpx-bg-boss');
+    if (bossCb) bossCb.checked = true;
+    S.bgBossLastAt = 0; // nhịp nền đầu tiên của phiên canh giờ boss ngay, không chờ 60s
+    log('Mở khoá xong — săn boss LUÔN BẬT theo lệnh 12:50 ngày 2026-11-29 (canh giờ boss nền + chen ngang, có mặt tại điểm boss trước giờ ra 5 phút): vào chế độ là canh giờ boss ngay từ đầu phiên, tới giờ xuất phát tool chen ngang săn một lượt rồi quay lại việc đang làm');
+  }
+  // v2.0.22 (Bui lệnh 11:15 ngày 2026-11-29: "vào game tool tự động bật Lịch
+  // trình"): đăng nhập + mở khoá xong là tự chạy Lịch trình ngay, không cần
+  // bấm tay. Chỉ tự bật 1 lần/phiên trang và chỉ khi chưa chạy chế độ nào
+  // (đang chạy việc khác thì không chen ngang đổi chế độ). Chưa vào game thì
+  // preflight của Lịch trình tự bấm vào game (v2.0.17) rồi mới chạy lịch.
+  function scheduleAutoOnAtUnlock() {
+    if (S.scheduleAutoStarted) return;
+    S.scheduleAutoStarted = true;
+    if (S.running || (S.modeQueue && S.modeQueue.length)) {
+      log('Mở khoá xong: tool đang chạy chế độ khác — không tự bật Lịch trình chen ngang (lệnh 11:15 chỉ áp khi chưa chạy gì)');
+      return;
+    }
+    log('Mở khoá xong — tự bật Lịch trình theo lệnh 11:15 ngày 2026-11-29: vào game là tool tự chạy lịch trình ngay, không cần bấm tay');
+    startTool('schedule');
   }
   // Chế độ được chạy việc nhà nền (farm/lịch trình đã có việc nhà inline nên không cần;
   // bí cảnh/đài/trận/câu cá không mở túi giữa chừng để tránh phá nhịp việc chính).
@@ -13864,6 +14875,9 @@ var ITEM_SLOT = {};
   // lam_lang); đặt S.llInviteAt để vòng chính chen vào llDungeonLoop khi đã vào
   // map. Trả true nếu vừa bấm chấp nhận.
   function llInviteWatch() {
+    // v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29): Lãm Làng đã tắt tay thì
+    // không tự chấp nhận lời mời nữa — tôn trọng lựa chọn tắt tay.
+    if (!evOn('lamlang', 'play')) return false;
     var hud = document.querySelector('#invite-hud');
     if (!hud || hud.classList.contains('hidden')) return false;
     var titleEl = document.querySelector('#invite-title');
@@ -13933,6 +14947,7 @@ var ITEM_SLOT = {};
   }
   function bgStart() {
     if (S.bgTimer) return;
+    S.bgBossLastAt = 0; // v2.0.19: nhịp nền đầu tiên của phiên canh giờ boss ngay (mở khoá xong tự bật săn boss — lệnh 10:39)
     S.bgTimer = setInterval(bgTick, 5000);
     var bg = bgLoad();
     log('Tính năng nền song song (v2.0.9): việc nhà nền (đeo đồ + mở rương) ' + (bg.hk ? 'BẬT' : 'TẮT') + ', canh giờ boss + chen ngang ' + (bg.boss ? 'BẬT' : 'TẮT') + ' — cùng chạy với thống kê/canh Auto/giữ trang sống/Map sáng/theo dõi Thiên Đạo như cũ');
@@ -14000,11 +15015,43 @@ var ITEM_SLOT = {};
   // hết vòng chờ 60s rồi quét lại. Không gồm: vườn cá nhân (cơ chế trồng/tưới riêng),
   // điểm nhiệm vụ (măng tre...), điểm Huyết Xích (chức năng riêng).
   var GATHER_MAP_ORDER = ['tan_vien', 'bai_da_hang_gio', 'mo_linh_thach'];
+  // v2.0.26 (Bui lệnh 12:38 ngày 2026-11-29): thu thập tinh thạch ở Mỏ Linh Thạch
+  // tối đa 50 lần/ngày + chuyển khu cho dễ thu. Cơ chế client: prop mạch (herb +
+  // doiCho — máy chủ đặt vị trí/hidden/regrowAt theo khu) thu bằng nút Tương Tác →
+  // client gửi resource.harvest; thành công thì túi tăng đúng loại tinh thạch,
+  // thất bại máy chủ trả retryAfter + why (chữ nổi — tool không đọc được nguyên
+  // văn nên kiểm chứng bằng đếm túi tăng thật). Đếm lượt thu thật ở mỏ theo ngày
+  // VN, lưu localStorage để qua phiên vẫn nhớ; đủ 50 là bỏ qua mỏ cả ngày.
+  var MINE_MAP = 'mo_linh_thach';
+  var MINE_DAY_CAP = 50; // trần lượt thu ở mỏ mỗi ngày (Bui chốt 12:38 ngày 2026-11-29)
+  var MINE_ITEMS = ['han_tinh_thach', 'tu_tinh_thach', 'luc_tinh_thach'];
+  var MINE_HARVEST_KEY = 'ttpx_mine_harvest_v1';
+  function mineHarvestLoad(nowMs) {
+    var day = vnDayStartMs(nowMs || Date.now(), 0);
+    try {
+      var o = JSON.parse(localStorage.getItem(MINE_HARVEST_KEY) || 'null');
+      if (o && Number(o.day) === day) return Math.max(0, Number(o.n) || 0);
+    } catch (e) {}
+    return 0;
+  }
+  function mineHarvestAdd(delta, nowMs) {
+    var day = vnDayStartMs(nowMs || Date.now(), 0);
+    var n = mineHarvestLoad(nowMs) + Math.max(0, delta || 0);
+    try { localStorage.setItem(MINE_HARVEST_KEY, JSON.stringify({ day: day, n: n })); } catch (e) {}
+    return n;
+  }
+  function mineCapHit(nowMs) { return mineHarvestLoad(nowMs) >= MINE_DAY_CAP; }
+  // Tổng tinh thạch mỏ trong túi (null khi không đọc được bản lưu).
+  function mineItemSum() {
+    var s = 0, any = false;
+    MINE_ITEMS.forEach(function (id) { var n = countItem(id); if (n != null) { s += n; any = true; } });
+    return any ? s : null;
+  }
   function runGather(runId) {
     return (async function () {
       var total = 0;
       GATHER_MAP_ORDER.forEach(function (id) { total += (GATHER_POINTS[id] || []).length; });
-      log('Thu thập: ' + total + ' điểm khoáng/thảo trên ' + GATHER_MAP_ORDER.length + ' map (' + GATHER_MAP_ORDER.map(function (id) { return (MAPS[id] ? MAPS[id].name : id) + ' ' + (GATHER_POINTS[id] || []).length + ' điểm'; }).join(', ') + ') — hết vòng chờ 60s quét lại');
+      log('Thu thập: ' + total + ' điểm khoáng/thảo trên ' + GATHER_MAP_ORDER.length + ' map (' + GATHER_MAP_ORDER.map(function (id) { return (MAPS[id] ? MAPS[id].name : id) + ' ' + (GATHER_POINTS[id] || []).length + ' điểm'; }).join(', ') + ') — hết vòng chờ 60s quét lại; Mỏ Linh Thạch tối đa ' + MINE_DAY_CAP + ' lượt thu/ngày (hôm nay đã thu ' + mineHarvestLoad() + ' lượt' + (mineCapHit() ? ' — ĐÃ ĐỦ TRẦN, bỏ qua mỏ hôm nay' : '') + ')');
       await flyCheckAtStart(runId, 'Thu thập', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
@@ -14022,9 +15069,20 @@ var ITEM_SLOT = {};
           var mapId = GATHER_MAP_ORDER[mi];
           var pts = GATHER_POINTS[mapId] || [];
           if (!pts.length) continue;
+          // v2.0.26: mỏ đủ trần 50 lượt/ngày thì bỏ qua mỏ cả ngày (không đi tới mỏ vô ích)
+          if (mapId === MINE_MAP && mineCapHit()) { log('Thu thập: Mỏ Linh Thạch hôm nay đã đủ ' + MINE_DAY_CAP + ' lượt thu — bỏ qua mỏ, thu map khác'); continue; }
           setStatus('Thu thập: tới ' + (MAPS[mapId] ? MAPS[mapId].name : mapId) + '…');
           if (!(await gotoWorkMap(runId, mapId, 'thu thập tại ' + (MAPS[mapId] ? MAPS[mapId].name : mapId)))) { log('Thu thập: không tới được ' + (MAPS[mapId] ? MAPS[mapId].name : mapId) + ' — sang map kế'); continue; }
           if (!alive(runId)) return;
+          // v2.0.26: tới mỏ là chọn khu vắng người nhất cho dễ thu (mạch theo khu —
+          // khu đông nhiều người thu trước nên mạch ẩn hết); ensureEmptiestZone tự
+          // quyết theo mức đông thật đọc từ bảng khu.
+          var mineZoneChecked = false, mineFailStreak = 0;
+          if (mapId === MINE_MAP) {
+            try { await ensureEmptiestZone(runId, MINE_MAP); } catch (eZ) { if (!alive(runId)) throw eZ; }
+            if (!alive(runId)) return;
+            mineZoneChecked = true;
+          }
           for (var pi = 0; pi < pts.length; pi++) {
             if (!alive(runId)) return;
             if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
@@ -14037,16 +15095,52 @@ var ITEM_SLOT = {};
               if (!(await recoverToMap(runId, mapId, 'thu thập tại ' + (MAPS[mapId] ? MAPS[mapId].name : mapId)))) break;
             }
             var pt = pts[pi];
+            // v2.0.26: đủ trần mỏ giữa vòng thì dừng thu mỏ ngay (không cố thu thêm)
+            if (mapId === MINE_MAP && mineCapHit()) { log('Thu thập: Mỏ Linh Thạch đã đủ ' + MINE_DAY_CAP + ' lượt thu hôm nay — dừng thu mỏ, sang việc khác'); break; }
             snapshotCtx('gather', mapId, pt.tx, pt.ty, false, true, true);
             tried++;
             setStatus('Thu thập ' + pt.name + ' (' + pt.tx + ',' + pt.ty + ') — vòng ' + round);
             try { await standNextTo(runId, pt.tx, pt.ty, pt.name); }
             catch (e) { if (!alive(runId)) throw e; log('Chưa tới được điểm ' + pt.name + ': ' + e.message + ' — sang điểm kế'); continue; }
             await ensureFly(runId, false);
+            // v2.0.26: ở mỏ, đếm tinh thạch trong túi TRƯỚC khi bấm để kiểm chứng
+            // lượt thu thật (máy chủ từ chối thì túi không tăng — không tính vào trần).
+            var mineBefore = (mapId === MINE_MAP) ? mineItemSum() : null;
             var pressed = await pressInteractBtn(runId, 4000, pt.name);
-            if (!pressed) { log('Điểm ' + pt.name + ' (' + pt.tx + ',' + pt.ty + '): chưa mọc/không tương tác được — sang điểm kế'); continue; }
+            if (!pressed) {
+              log('Điểm ' + pt.name + ' (' + pt.tx + ',' + pt.ty + '): chưa mọc/không tương tác được — sang điểm kế');
+              // v2.0.26: ở mỏ hụt liên tiếp nhiều điểm (mạch bị người khác thu hết
+              // ở khu này) → đổi sang khu vắng nhất rồi thu tiếp các điểm còn lại.
+              if (mapId === MINE_MAP) {
+                mineFailStreak++;
+                if (mineFailStreak >= 5 && mineZoneChecked) {
+                  mineFailStreak = 0; mineZoneChecked = false;
+                  log('Thu thập: ở mỏ hụt 5 điểm liên tiếp (mạch khu này có thể đã bị thu hết) — đổi sang khu vắng người nhất rồi thu tiếp');
+                  try { await ensureEmptiestZone(runId, MINE_MAP, { force: true }); } catch (eZ2) { if (!alive(runId)) throw eZ2; }
+                  if (!alive(runId)) return;
+                  if (readMapId() !== MINE_MAP) break;
+                }
+              }
+              continue;
+            }
             await sleep(2500);
             var cap = readCaption();
+            if (mapId === MINE_MAP) {
+              var mineAfter = mineItemSum();
+              var mineDelta = (mineBefore != null && mineAfter != null) ? (mineAfter - mineBefore) : null;
+              if (mineDelta != null && mineDelta <= 0) {
+                log('Điểm ' + pt.name + ' (' + pt.tx + ',' + pt.ty + '): bấm được nhưng túi không tăng tinh thạch (mạch đã bị thu/máy chủ từ chối) — không tính lượt, sang điểm kế');
+                mineFailStreak++;
+                await ensureFly(runId, true);
+                continue;
+              }
+              var mineNow = mineHarvestAdd(mineDelta != null ? mineDelta : 1);
+              mineFailStreak = 0;
+              got++;
+              log('Đã thu ' + pt.name + ' (' + pt.tx + ',' + pt.ty + ') — lượt thu mỏ hôm nay: ' + mineNow + '/' + MINE_DAY_CAP + (mineDelta == null ? ' (không đọc được túi — tính theo cú bấm thành công)' : '') + (cap ? ' — caption: "' + cap + '"' : ''));
+              await ensureFly(runId, true);
+              continue;
+            }
             got++;
             log('Đã thu ' + pt.name + ' (' + pt.tx + ',' + pt.ty + ')' + (cap ? ' — caption: "' + cap + '"' : ''));
             await ensureFly(runId, true);
@@ -14175,7 +15269,7 @@ var ITEM_SLOT = {};
       var zoneOk = true, pdFarmable = false;
       // v1.30 (Bui 21:53 ngày 2026-11-26): Phong Địa tự kiểm tra khu đất phong như runFarm.
       if (targetMap === 'phong_dia') {
-        var pdZone = await phongDiaEnsureFarmZone(runId, zone, { midCrowd: !!opts.midCrowd }); // v1.79: lịch Trúc Cơ chọn khu trống vừa vừa người
+        var pdZone = await phongDiaEnsureFarmZone(runId, zone); // v2.0.25: farm Phong Địa chọn khu nhiều người (mặc định trong hàm)
         if (pdZone) { zone = pdZone; pdFarmable = true; } else zoneOk = false;
         if (!alive(runId)) return 'deadline';
       } else if (targetMap === DUOC_MAP && opts.emptyZone) {
@@ -14198,6 +15292,7 @@ var ITEM_SLOT = {};
       snapshotCtx('farm', targetMap, d.tx, d.ty, !noAuto, true, true);
       log('Lịch trình: đang farm tại ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — ' + d.label + ' (tới ' + fmtTime(deadlineMs) + ')');
       var lastCrowdCheck = Date.now();
+      var lastBreakCheapCheck = 0; // v2.0.23: nhịp kiểm rẻ đủ điều kiện phá quan trong khung farm (15s/lần)
       var lastStoneCheck = 0; // v1.80: kiểm trần Linh Thạch từ quái mỗi 15s khi farm tới max trần (lịch Luyện Khí)
       var lastBossToastCheck = 0; // v2.0.6 mục 1: nhịp đọc thông báo boss trong khung farm (15s/lần)
       while (alive(runId)) {
@@ -14261,7 +15356,17 @@ var ITEM_SLOT = {};
           continue;
         }
         var hp = readHpPct();
-        if (hp != null && hp < 0.35) return 'hp';
+        // v2.0.23 (Bui báo 11:35 ngày 2026-11-29): trong khung PK Chính Ma
+        // 11h–12h KHÔNG dừng ở Khí Huyết <35% — bị người phe đối nghịch đánh
+        // tụt máu là chuyện thường của khung PK; ăn cơm hồi theo giây rồi đánh
+        // tiếp, chết thì handleDeath bấm về làng ngay (lệnh Bui 11:18). Ngoài
+        // khung PK giữ luật dừng cũ.
+        if (hp != null && hp < 0.35) {
+          if (pkChinhMaActive()) {
+            try { await maybeAutoEat(runId); } catch (ePkEat) { if (!alive(runId)) throw ePkEat; }
+            if (!alive(runId)) return 'deadline';
+          } else return 'hp';
+        }
         var m = readMapId();
         if (m && m !== targetMap) {
           // v1.54 (Bui 13:18): lệch map thì tự quay về map farm rồi farm tiếp tới deadline,
@@ -14279,6 +15384,28 @@ var ITEM_SLOT = {};
           log('Lịch trình: đã tránh PK — bật lại Chạy+Phi Hành+Auto rồi quay lại điểm farm');
           if (!noAuto) await ensureCombatTrio(runId, 'khung farm lịch trình sau tránh PK');
           try { await goToPath(runId, d.tx, d.ty, 1, 120000, d.label); } catch (e) { if (!alive(runId)) throw e; }
+        }
+        // v2.0.23 (Bui báo 11:37 ngày 2026-11-29: đủ nguyên liệu vẫn chưa tự
+        // luyện đan): khung farm của Lịch trình nay cũng làm việc nhà trong
+        // vòng (đeo đồ/mở rương/ăn cơm/luyện đan khi đủ nguyên liệu) như
+        // runFarm — trước đây chỉ kiểm ở đầu vòng lịch nên khung farm dài
+        // nhiều giờ không có lượt luyện đan nào. Đang trong khung PK Chính Ma
+        // thì bỏ qua (không rời Phong Địa đi Đan Lô giữa giờ PK).
+        if (!pkChinhMaActive()) {
+          var hkF = await housekeepingFrame(runId, { farm: true });
+          if (!alive(runId)) return 'deadline';
+          if (hkF === 'detour') continue; // vừa đi Đan Lô về — vòng sau tự quay lại map/điểm farm
+        }
+        // v2.0.23 (Bui báo 11:39 ngày 2026-11-29: đủ đồ vẫn chưa tự phá quan):
+        // kiểm rẻ mỗi 15s — thanh Đạo Hạnh đầy + đủ đan cửa quan trong túi thì
+        // cắt khung farm ngay, trả 'breakready' để vòng lịch kiểm bảng Đột Phá
+        // + phá quan luôn (không chờ hết khung farm/mốc kiểm 10 phút).
+        if (opts.breakWatch && Date.now() - lastBreakCheapCheck >= 15000) {
+          lastBreakCheapCheck = Date.now();
+          if (breakReadyCheap()) {
+            log('Lịch trình: thanh Đạo Hạnh đã đầy + đủ đan cửa quan trong túi — dừng khung farm, kiểm bảng Đột Phá + phá quan ngay');
+            return 'breakready';
+          }
         }
       }
       return 'deadline';
@@ -14302,18 +15429,18 @@ var ITEM_SLOT = {};
   //  - Boss: theo giờ hồi đọc mục Hoạt Động; Dược Công: tối đa 15 lượt/ngày.
   var WEEK_EVENTS = [
     { id: 'daihoi', ten: 'Đại Hội Tu Tiên', lich: '09:16/13:16/17:16/20:16 mỗi ngày (20:16 nghỉ Thứ Ba/Năm/Bảy), ghi danh trước 16 phút — bảng Trúc Cơ chỉ mở 13:16/20:16 mỗi ngày + 17:16 Thứ Bảy/Chủ Nhật, KHÔNG có suất 09:16 (mã client GIO_KHAI_TRUC_CO, v2.0.14)', hasReg: true },
-    { id: 'conbang', ten: 'Côn Bằng Hồ Tây', lich: '12:30 + 19:30 mỗi ngày, 6 phút/lần — LUÔN BẬT trong Lịch trình mọi cảnh giới, không tắt được (v2.0.15)', hasReg: false },
+    { id: 'conbang', ten: 'Côn Bằng Hồ Tây', lich: '12:30 + 19:30 mỗi ngày, 6 phút/lần — mặc định BẬT trong Lịch trình mọi cảnh giới, tắt tay được (v2.0.19)', hasReg: false },
     { id: 'vetnut', ten: 'Vết Nứt Không Gian', lich: '22:00 mỗi tối, cửa vào 10 phút', hasReg: false },
     { id: 'sysach', ten: 'Sỹ Sách Điện', lich: '20:16 Thứ Năm (20:00 chốt danh sách, đóng nhận 20:36)', hasReg: false },
     { id: 'huthien', ten: 'Hư Thiên', lich: '20:16 Thứ Năm, 4 ải, 30 phút, PK tự do (trùng giờ Sỹ Sách Điện — cùng NPC Thủ Điện, ghi danh trước giờ)', hasReg: false },
     { id: 'chientruong', ten: 'Vạn Hoang Chiến Trường', lich: '21:16 Thứ Hai + Thứ Sáu, ghi danh từ 21:00', hasReg: true },
     { id: 'tongmonchien', ten: 'Tông Môn Chiến', lich: '21:00 Thứ Ba + Thứ Bảy, mở sổ 20:45 — tông tự vào khi đủ ≥3 người online đủ tư cách (không có nút ghi danh), tới lượt đấu tự bấm Vào Sân + tự đánh (Thứ Bảy là ngày bảng 40 phút, ngày thường 30 phút)', hasReg: false },
-    { id: 'boss', ten: 'Boss theo giờ hồi', lich: 'theo giờ hồi trong mục Hoạt Động — có mặt trước giờ ra 5 phút — chỉ acc Trúc Cơ trở lên và LUÔN BẬT; acc Luyện Khí không săn boss (v2.0.15)', hasReg: false },
+    { id: 'boss', ten: 'Boss theo giờ hồi', lich: 'theo giờ hồi trong mục Hoạt Động — có mặt tại điểm boss trước giờ ra 5 phút — LUÔN BẬT với acc Trúc Cơ trở lên, không tắt tay được (v2.0.28, lệnh 12:50 ngày 2026-11-29); acc Luyện Khí không săn boss (chốt 09:19)', hasReg: false },
     { id: 'sukienngau', ten: 'Sự kiện ngẫu nhiên (Xổng Chuồng/Thương Đội)', lich: 'ngẫu nhiên, Thiên Đạo báo trên kênh Thế Giới — Xổng Chuồng: bầy 3 Xích Nhãn Ngưu + 3 Bạch Hổ Tuyết ở Rừng Trúc/Thảo Dược Cốc/Bãi Đá (báo trước 20s, có số khu); Thương Đội: Thương Nhân + 2 Tiêu Sư + 3 Kiếp Tặc đi ngang bản đồ (hạ Tiêu Sư trước) — lịch trình tự chen ngang đi đánh, xong quay lại việc dở (v1.99)', hasReg: false },
     { id: 'duoccong', ten: 'Việc Dược Công', lich: 'tối đa 15 lượt/ngày — qua 00:00 làm trước mọi việc khác', hasReg: false },
     { id: 'huyetxich', ten: 'Huyết Xích Cấm Địa', lich: '5 lượt/ngày (Luyện Khí), mỗi lượt 15 phút — lịch trình chạy sau khung Dược Công, số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại hôm nay)', hasReg: false },
     { id: 'cauhotay', ten: 'Câu cá Hồ Tây qua đêm', lich: 'khung đêm 23:00–05:00 trong lịch treo Luyện Khí — câu thay farm (cần Luyện Khí Tầng 7+)', hasReg: false },
-    { id: 'cauhotayngay', ten: 'Câu Hồ Tây 10:50 (Trúc Cơ)', lich: '10:50 mỗi ngày trong lịch Trúc Cơ (sau khung farm Phong Địa) — câu ở Khu 1 tới khi game báo đủ cá trong ngày hoặc 11:55 (kịp Vận Tiêu 12:00)', hasReg: false },
+    { id: 'cauhotayngay', ten: 'Câu Hồ Tây 10:50 (Trúc Cơ)', lich: '10:50 mỗi ngày trong lịch Trúc Cơ (sau khung farm Phong Địa) — câu ở Khu 1 tới khi game báo đủ cá trong ngày hoặc 11:55 (kịp Vận Tiêu 12:00); khung câu dừng ở 11:00 nhường khung PK Chính Ma 11h–12h (v2.0.22, v2.0.23 áp mọi acc Trúc Cơ)', hasReg: false },
     { id: 'cauduoc', ten: 'Câu Linh Ngư ở Dược (Trúc Cơ)', lich: 'sau Đại Hội 13:16 trong lịch Trúc Cơ — câu ở Thảo Dược Cốc, 5 phút không ra Linh Ngư thì về Phong Địa farm (game không có trần Linh Ngư/ngày: tỷ lệ 5%/lượt câu)', hasReg: false },
     { id: 'cauhotaylk', ten: 'Câu Hồ Tây tới đủ cá (Luyện Khí)', lich: 'trong lịch Luyện Khí — farm ở Dược max trần Linh Thạch từ quái xong thì sang Hồ Tây câu tới khi game báo đủ cá trong ngày (cần Luyện Khí Tầng 7+)', hasReg: false },
     { id: 'phaquanlk', ten: 'Vườn + Phá quan (Luyện Khí)', lich: 'trong lịch Luyện Khí — tự lấy nguyên liệu đan cửa quan (đổi hạt, gieo/tưới/hái ở Vườn Cá Nhân, farm Dược Linh Thú lấy Linh Thúy) + luyện đan; đủ Đạo Hạnh + đủ đan thì tự phá quan. LK7–12 (v1.86): làm xong Dược Công là đổi hạt Phá Cảnh Đan ngay, thiếu Đạo Hạnh farm quái chọn khu vắng', hasReg: false },
@@ -14321,9 +15448,10 @@ var ITEM_SLOT = {};
     { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư + Chủ Nhật, ghi danh trước 16 phút — tự ghi danh, bấm CHƠI LUÔN, đẩy đường Trung (v2.0.0)', hasReg: true },
     { id: 'tranhbia', ten: 'Tranh Bia Phong Địa', lich: '21:00–21:30 Thứ Năm — tool chưa có chế độ tự làm', noteOnly: true },
     { id: 'vantieu', ten: 'Vận Tiêu', lich: 'khung cố định 12:00 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng đủ 6 chuyến; thêm suất vét 18:00 chạy nốt chuyến còn lại (v2.0.0); chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
+    { id: 'pkchinhma', ten: 'PK Chính Ma 11h–12h (Trúc Cơ)', lich: '11:00–12:00 mỗi ngày (khung giờ game ChinhDao GIO_MO=11/GIO_DONG=12) — LUÔN BẬT với acc Trúc Cơ trở lên (v2.0.23, không tắt tay được): farm Phong Địa với đủ Auto+Chạy+Phi Hành, Auto của game tự đánh trả người phe đối nghịch khi giao chiến (acc đã chọn hệ Chính/Ma mang Kiếm Hạp/Quỷ Phiên); chết trong khung bấm về làng ngay (không hồi sinh tại chỗ); 12:00 làm Vận Tiêu', hasReg: false },
     { id: 'chienbang', ten: 'Tán Tu Chiến Bảng', lich: 'sau khi làm xong Dược Công là đi làm luôn, không đợi giờ (lượt hồi 22:00) — thắng +50 Linh Thạch', hasReg: false },
     { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false },
-    { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — LUÔN BẬT trong Lịch trình, không tắt được (v2.0.18)', hasReg: false }
+    { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — mặc định BẬT trong Lịch trình, tắt tay được (v2.0.19)', hasReg: false }
   ];
   var EV_KEY = 'ttpx_events_v1';
   function evLoad() {
@@ -14342,18 +15470,38 @@ var ITEM_SLOT = {};
     // lưu nữa — Côn Bằng luôn bật mọi cảnh giới; boss theo cảnh giới đọc thật
     // từ HUD/localStorage của nhân vật (Trúc Cơ trở lên luôn bật, dưới Trúc Cơ
     // không săn boss). Chưa đọc được cảnh giới thì theo lựa chọn lưu như cũ.
-    if (id === 'conbang') return true;
     // v2.0.18 (Bui lệnh 10:08 ngày 2026-11-29: "Chức năng lãm làng trong tools
     // luôn bật"): Lãm Làng luôn bật như Côn Bằng — không theo ô chọn lưu, bấm
     // "Bỏ hết" cũng không tắt được; lịch trình tự chạy khung Lãm Làng mỗi ngày
     // (Tông Chủ/Trưởng Lão tự mở, acc thường tự chấp nhận lời mời).
-    if (id === 'lamlang') return true;
+    // v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29: "các chức năng căn sự kiện
+    // theo cấp/cảnh giới TỰ BẬT theo mặc định nhưng người dùng TẮT BẰNG TAY
+    // được — mở khóa các ô chọn sự kiện, tắt tay thì tôn trọng lựa chọn đó,
+    // không tự bật lại trong phiên"): sửa luật luôn-bật của v2.0.15/v2.0.18 —
+    // lựa chọn ĐÃ LƯU (kể cả tắt tay, kể cả "Bỏ hết") luôn thắng; chưa có lựa
+    // chọn lưu thì mặc định theo cảnh giới như cũ (boss: Trúc Cơ+ bật, dưới
+    // Trúc Cơ tắt theo chốt 09:19; Côn Bằng + Lãm Làng bật mọi cảnh giới).
+    // Riêng boss: đã lưu BẬT mà cảnh giới đọc được là dưới Trúc Cơ thì vẫn
+    // không săn (chốt 09:19 chưa bị gỡ — lệnh 10:40 chỉ mở đường TẮT tay).
+    // v2.0.23 (Bui lệnh 11:36 ngày 2026-11-29: "chế độ giờ PK Chính Ma luôn
+    // bật — tới khung 11h–12h tự vào chế độ PK, không cần bật tay"): riêng
+    // pkchinhma LUÔN BẬT, bỏ qua cả lựa chọn tắt đã lưu (ngoại lệ của luật
+    // tắt-tay-thắng v2.0.19, chỉ áp mục này theo lệnh trực tiếp của Bui).
+    if (id === 'pkchinhma') return true;
+    // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+    // bật"): boss LUÔN BẬT như pkchinhma — bỏ qua lựa chọn tắt đã lưu. Cổng
+    // cảnh giới giữ nguyên theo chốt 09:19 ngày 2026-11-29 (Luyện Khí không
+    // săn boss, chỉ Trúc Cơ trở lên săn; lệnh 12:50 không nhắc cảnh giới nên
+    // không gỡ cổng này). Chưa đọc được cảnh giới thì coi như bật (như cũ).
     if (id === 'boss') {
       var riEv = readRealmInfo();
       if (riEv) return isTrucCoUpRealm(riEv);
+      return true;
     }
-    var m = evLoad();
-    if (m[id] && m[id][kind] != null) return !!m[id][kind];
+    var mEv = evLoad();
+    var savedEv = (mEv[id] && mEv[id][kind] != null) ? !!mEv[id][kind] : null;
+    if (savedEv === false) return false; // tắt tay luôn thắng — không tự bật lại
+    if (savedEv != null) return savedEv;
     return true; // chưa có lựa chọn lưu thì bật hết (mặc định v1.27)
   }
   function evSet(id, kind, on) {
@@ -14439,13 +15587,19 @@ var ITEM_SLOT = {};
       // v1.82 (Bui lệnh 06:50 ngày 2026-11-28): Chiến Bảng BỎ khung cố định
       // 08:00–10:00 của v1.77 — làm xong Dược Công là đi Chiến Bảng luôn, không
       // đợi giờ (khung cbFrame trong runSchedule, 1 lần/chu kỳ lượt hồi 22:00).
-      out.push({ id: 'vantieu', ten: 'Vận Tiêu', startMs: msAtVN(day, 12, 0), regMs: msAtVN(day, 12, 0), closeMs: msAtVN(day, 14, 0), leadMs: 0 }); // v1.88: vẫn bắt đầu đúng 12:00, nới cửa thử lại tới 14:00 nếu nhận tiêu hụt
-      // v2.0.0 mục 70 (Bui chọn 00:12 ngày 2026-11-29: tự Vận Tiêu chuyến 2 khi
-      // tới giờ): game không có giờ cố định riêng cho chuyến 2 (nhận tiêu
-      // 11:00–22:00, 6 chuyến/ngày) — suất trưa đã chạy vòng đủ 6 chuyến, thêm
-      // suất vét 18:00 để chạy nốt các chuyến còn lại nếu suất trưa chưa đủ
-      // (runVanTieu tự dừng khi đã đủ 6 chuyến hôm nay).
-      out.push({ id: 'vantieu', ten: 'Vận Tiêu (vét chuyến còn lại)', startMs: msAtVN(day, 18, 0), regMs: msAtVN(day, 18, 0), closeMs: msAtVN(day, 21, 30), leadMs: 0 });
+      // v2.0.23 (Bui lệnh 11:38 ngày 2026-11-29: Luyện Khí không thể Vận Tiêu
+      // — lịch trình bỏ qua Vận Tiêu cho acc Luyện Khí): chỉ liệt kê suất Vận
+      // Tiêu khi nhân vật Trúc Cơ trở lên (VanTieu.REALM_MIN="truc_co_1") —
+      // acc Luyện Khí không còn bị vòng lịch gọi Vận Tiêu rồi thử lại mỗi 60s.
+      if (isTcEv) {
+        out.push({ id: 'vantieu', ten: 'Vận Tiêu', startMs: msAtVN(day, 12, 0), regMs: msAtVN(day, 12, 0), closeMs: msAtVN(day, 14, 0), leadMs: 0 }); // v1.88: vẫn bắt đầu đúng 12:00, nới cửa thử lại tới 14:00 nếu nhận tiêu hụt
+        // v2.0.0 mục 70 (Bui chọn 00:12 ngày 2026-11-29: tự Vận Tiêu chuyến 2 khi
+        // tới giờ): game không có giờ cố định riêng cho chuyến 2 (nhận tiêu
+        // 11:00–22:00, 6 chuyến/ngày) — suất trưa đã chạy vòng đủ 6 chuyến, thêm
+        // suất vét 18:00 để chạy nốt các chuyến còn lại nếu suất trưa chưa đủ
+        // (runVanTieu tự dừng khi đã đủ 6 chuyến hôm nay).
+        out.push({ id: 'vantieu', ten: 'Vận Tiêu (vét chuyến còn lại)', startMs: msAtVN(day, 18, 0), regMs: msAtVN(day, 18, 0), closeMs: msAtVN(day, 21, 30), leadMs: 0 });
+      }
       // v1.41: Tam Ma ghép ngẫu nhiên 22:30–23:30 (TamMa.GHEP tu:22.5 den:23.5)
       out.push({ id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', startMs: msAtVN(day, 22, 30), regMs: msAtVN(day, 22, 30), closeMs: msAtVN(day, 23, 30), leadMs: 10 * 60000 });
     }
@@ -14958,8 +16112,17 @@ var ITEM_SLOT = {};
       var maxTrips = opts.maxTrips || VANTIEU.luotVan;
       var stones0 = readStones();
       var van0 = vtVanCount();
+      // v2.0.26 (Bui lệnh 12:39 ngày 2026-11-29: "Vận Tiêu max lượt thì làm việc
+      // khác ngay — không cố nhận tiêu nữa"): hôm nay đã đủ số chuyến theo cờ của
+      // game thì kết thúc NGAY, không đi tới Huấn Sư Huynh mở thoại vô ích nữa —
+      // lịch trình chuyển việc khác luôn.
+      if (van0 != null && van0 >= VANTIEU.luotVan) {
+        log('Vận Tiêu: hôm nay đã đủ ' + VANTIEU.luotVan + ' chuyến (cờ vanTieuVan=' + van0 + ') — hết lượt ngày, không nhận tiêu nữa, chuyển việc khác ngay');
+        setDoing('Vận Tiêu: đã hết lượt hôm nay (' + van0 + '/' + VANTIEU.luotVan + ' chuyến)', null);
+        return end('hết lượt Vận Tiêu hôm nay');
+      }
       log('Vận Tiêu: cảnh giới ' + realm.name + ' đủ điều kiện — chạy tối đa ' + maxTrips + ' chuyến (game cho ' + VANTIEU.luotVan + '/ngày, đã ghi ' + (van0 == null ? '?' : van0) + ' chuyến hôm nay; phí ' + VANTIEU.phi + ' Linh Thạch ' + VANTIEU.luotRe + ' chuyến đầu, sau ' + VANTIEU.phiThem + '); tuyến Rừng Trúc → Tản Viên → Bãi Đá → Mỏ Linh Thạch → Thung Lũng → Thành Thăng Long; chuyến đầu hôm nay phải tự kéo, xong game mới mở tự chạy');
-      var done = 0, retries = 0, lastR = '';
+      var done = 0, retries = 0, lastR = '', hetLuot = false;
       for (var trip = 1; trip <= maxTrips; trip++) {
         if (!alive(runId)) return;
         // v2.0.15 (Bui lệnh 09:18–09:21 ngày 2026-11-29: săn boss + Côn Bằng luôn
@@ -14982,7 +16145,7 @@ var ITEM_SLOT = {};
         var r = await vtOneTrip(runId, trip);
         if (!alive(runId)) return;
         if (r === 'hp') return end('hp');
-        if (r === 'hetluot') { log('Vận Tiêu: hôm nay đã hết lượt nhận tiêu — dừng'); break; }
+        if (r === 'hetluot') { hetLuot = true; log('Vận Tiêu: hôm nay đã hết lượt nhận tiêu — dừng, chuyển việc khác ngay'); break; }
         if (r === 'thieuphi') { log('Vận Tiêu: không đủ Linh Thạch đóng phí nhận tiêu — dừng'); break; }
         if (r !== 'done') {
           // v1.88: lỗi tạm thời (bấm chưa ăn/mở thoại hụt/giao chưa thành) thì thử
@@ -15009,7 +16172,9 @@ var ITEM_SLOT = {};
       log('Vận Tiêu: tổng giao ' + done + ' chuyến' + (stones0 != null ? ' — Linh Thạch ' + stones0 + ' → ' + readStones() : ''));
       // Chưa giao chuyến nào vì lỗi tạm thời thì trả chuỗi "chưa thành" để khung
       // lịch trình (dueEventFrame) còn thử lại trong cửa giờ thay vì bỏ suất cả ngày.
-      return end(done > 0 ? 'done' : (/chưa thành|không mở được|không thấy mục/.test(lastR) ? 'nhận tiêu chưa thành: ' + lastR : 'không giao được chuyến nào'));
+      // v2.0.26: hết lượt ngày thì trả chuỗi rõ 'hết lượt…' để lịch trình coi như
+      // xong suất, chuyển việc khác ngay (không thử lại nhận tiêu nữa).
+      return end(done > 0 ? 'done' : (hetLuot ? 'hết lượt Vận Tiêu hôm nay' : (/chưa thành|không mở được|không thấy mục/.test(lastR) ? 'nhận tiêu chưa thành: ' + lastR : 'không giao được chuyến nào')));
     })();
   }
 
@@ -15438,6 +16603,11 @@ var ITEM_SLOT = {};
   function runGachaFree(runId, opts) {
     opts = opts || {};
     return (async function () {
+      // v2.0.23 (Bui lệnh 11:30): kiểm cấp thật trước khi đi — rút bí tịch mở
+      // từ Luyện Khí Tầng 4 (mã client BI_TICH_REALM_MIN="luyen_khi_4",
+      // biTichUnlocked). Chưa đủ cấp thì bỏ qua, không đi Tản Viên vô ích.
+      var riGC = readRealmInfo();
+      if (realmTierAtLeast(riGC, 4) === false) { log('Rút bí tịch: cần Luyện Khí Tầng 4 trở lên mới mở tủ bí tịch (mã client BI_TICH_REALM_MIN) — nhân vật đang ' + riGC.name + ', chưa đủ cấp — bỏ qua, làm việc khác'); return 'level'; }
       var todo = GACHA_FREE_POOLS.filter(function (p) { return !gachaFreeUsedToday(p.id); });
       if (!todo.length) {
         log('Rút bí tịch: cả 2 tủ miễn phí (Tàng Kinh Sơ Cấp + Tàng Kinh Bị Động) đã hết lượt miễn phí hôm nay (cờ gacha_mien_phi) — bỏ qua, không rút lượt tốn Linh Thạch');
@@ -15578,7 +16748,7 @@ function runSchedule(runId) {
         // ngay sau Dược Công + kiểm mỗi 10 phút, không chờ max trần Linh Thạch).
         if (isLk712Realm(riSched)) log('Kiểm tra nhân vật: đang ' + riSched.name + ' (Luyện Khí 7–12) — áp luồng LK7–12: làm xong Dược Công → đổi hạt Phá Cảnh Đan → trồng linh thảo/thu hoạch/chế đan → thiếu Đạo Hạnh farm quái chọn khu vắng → đủ Đạo Hạnh + đan tự phá quan');
       } else {
-        log('Lịch trình: cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + (riSched && isTrucCoUpRealm(riSched) ? ' (Trúc Cơ trở lên) — farm mặc định Phong Địa khu trống hạng cao nhất (anh đổi tay trên bảng thì dùng lựa chọn tay); Dược Công dùng tự động của game' : ' — giữ nguyên map/điểm/khu đang chọn trên bảng'));
+        log('Lịch trình: cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + (riSched && isTrucCoUpRealm(riSched) ? ' (Trúc Cơ trở lên) — farm mặc định Phong Địa khu nhiều người hạng cao nhất (anh đổi tay trên bảng thì dùng lựa chọn tay); Dược Công dùng tự động của game' : ' — giữ nguyên map/điểm/khu đang chọn trên bảng'));
         // v1.79 (Bui chốt 23:06 ngày 2026-11-27): lịch ngày cho acc Trúc Cơ — 00:00 rút
         // bí tịch → Dược Công hết → Huyết Xích xong (khoảng 1h15–1h30 sáng) → farm Phong
         // Địa (khu trống vừa vừa người, Auto+Phi Hành+Chạy) tới 10:50 → Hồ Tây Khu 1 câu
@@ -15589,7 +16759,7 @@ function runSchedule(runId) {
         // Trúc Cơ (GIO_KHAI_TRUC_CO=[13,17,20]) nên khung 9h farm Phong Địa tiếp tới
         // 10:50 sang Hồ Tây câu — weekEventsAround/daiHoiSessions đã lọc suất theo
         // cảnh giới (daiHoiSessionForRealm) nên khung farm không còn bị cắt ở 09:00.
-        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu trống vừa vừa người tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → Hồ Tây Khu 1 câu tới đủ cá/ngày (tối đa 11:55) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
+        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → Hồ Tây Khu 1 câu tới đủ cá/ngày (tối đa 11:55; đã chọn hệ Chính/Ma thì 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
@@ -15598,6 +16768,7 @@ function runSchedule(runId) {
       var lastHtDay = null, lastLnDay = null; // v1.79: khung câu Hồ Tây 10:50 + khung câu Linh Ngư ở Dược của lịch Trúc Cơ (1 lần/ngày)
       var lastHtLkDay = null, htLkOff = false, lastBreakCheckMs = 0; // v1.80: khung câu Hồ Tây tới đủ cá + khung vườn/phá quan của lịch Luyện Khí
       var lkBossLogDone = false; // v2.0.15: ghi nhật ký 1 lần/phiên khi acc dưới Trúc Cơ không săn boss
+      var llOffLogDone = false; // v2.0.19: ghi nhật ký 1 lần/phiên khi Lãm Làng bị tắt tay
       // v1.42 (Bui 04:23 ngày 2026-11-27): qua 00:00 rút bí tịch MIỄN PHÍ TRƯỚC Dược Công
       // (lượt miễn phí reset 00:00 VN theo Gacha.freeToday/ngayVN) — chỉ lượt miễn phí,
       // không rút lượt tốn Linh Thạch. Mỗi ngày chạy 1 lần trong lịch trình.
@@ -15666,13 +16837,32 @@ function runSchedule(runId) {
       async function llFrame(reason) {
         var today = vnDayStartMs(Date.now(), 0);
         if (lastLlDay === today) return 'done-day';
+        // v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29): Lãm Làng mặc định bật
+        // nhưng tắt tay được — đã tắt tay thì bỏ qua khung ngày (chưa đánh dấu
+        // xong ngày: bật lại giữa ngày là khung chạy tiếp), ghi nhật ký 1 lần/phiên.
+        if (!evOn('lamlang', 'play')) {
+          if (!llOffLogDone) { llOffLogDone = true; log('Lịch trình: Bí Cảnh Lãm Làng đang TẮT TAY — bỏ qua khung Lãm Làng, tôn trọng lựa chọn (không tự bật lại trong phiên; bật lại ở mục Sự kiện nếu muốn)'); }
+          return 'off';
+        }
+        // v2.0.23 (Bui lệnh 11:30): kiểm cấp thật trước khi vào khung — Lãm
+        // Làng cần Luyện Khí Tầng 7+ (mã client LamLang CANH_GIOI="luyen_khi_7").
+        // Chưa đủ cấp thì bỏ qua khung (không đánh dấu xong ngày — phá quan lên
+        // cấp giữa ngày thì khung chạy tiếp; kiểm lại sau 30 phút tránh spam).
+        if (S.llLevelRetryAt && Date.now() < S.llLevelRetryAt) return 'level';
+        var riLl = readRealmInfo();
+        if (realmTierAtLeast(riLl, 7) === false) {
+          S.llLevelRetryAt = Date.now() + 30 * 60000;
+          log('Lịch trình: Lãm Làng cần Luyện Khí Tầng 7 trở lên (mã client LamLang CANH_GIOI) — nhân vật đang ' + riLl.name + ', chưa đủ cấp — bỏ qua khung Lãm Làng, làm việc khác (kiểm lại sau 30 phút)');
+          return 'level';
+        }
+        S.llLevelRetryAt = null;
         var hpLl = readHpPct();
         if (hpLl != null && hpLl < 0.35) { log('Lịch trình: Khí Huyết dưới 35% (' + Math.round(hpLl * 100) + '%) — không vào Lãm Làng'); return 'hp'; }
         var leadLl = evNextLeadMs(Date.now());
         if (leadLl != null && leadLl - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadLl) + ') — hoãn khung Lãm Làng (' + reason + ') để không lỡ suất, làm sau sự kiện'); return 'defer'; }
-        setStatus('Lịch trình: khung Lãm Làng (luôn bật)');
-        setDoing('Bí Cảnh Lãm Làng (luôn bật — Tông Chủ tự mở tại Tông Môn Quản Sự, acc thường chờ lời mời)', scheduleNextText());
-        log('Lịch trình: vào khung Lãm Làng (' + reason + ') — Lãm Làng luôn bật (v2.0.18): Tông Chủ/Trưởng Lão tự đến Tông Môn Quản Sự mở bí cảnh, acc thường tông chưa mở thì chờ thông báo mời rồi tự vào');
+        setStatus('Lịch trình: khung Lãm Làng');
+        setDoing('Bí Cảnh Lãm Làng (Tông Chủ tự mở tại Tông Môn Quản Sự, acc thường chờ lời mời)', scheduleNextText());
+        log('Lịch trình: vào khung Lãm Làng (' + reason + ') — mặc định bật (v2.0.19, tắt tay được ở mục Sự kiện): Tông Chủ/Trưởng Lão tự đến Tông Môn Quản Sự mở bí cảnh, acc thường tông chưa mở thì chờ thông báo mời rồi tự vào');
         var llRes = await runLamLang(runId, { schedule: true });
         if (!alive(runId)) return 'none';
         log('Lịch trình: xong khung Lãm Làng (' + llRes + ') — chuyển sang vòng farm/sự kiện/boss');
@@ -15717,7 +16907,7 @@ function runSchedule(runId) {
         // khi đy huyết xích xong"): Trúc Cơ trở lên đi Huyết Xích xong thì farm
         // Phong Địa (khu trống hạng cao nhất — luật farm theo cảnh giới v1.34
         // trong khung farm phía dưới đã chọn sẵn map Phong Địa cho Trúc Cơ+).
-        log('Lịch trình: xong khung Huyết Xích (' + hxRes + ') — quay lại vòng farm/sự kiện/boss' + (isTrucCoUpRealm(readRealmInfo()) ? ' — acc Trúc Cơ: farm Phong Địa (khu trống hạng cao nhất) sau Huyết Xích' : ''));
+        log('Lịch trình: xong khung Huyết Xích (' + hxRes + ') — quay lại vòng farm/sự kiện/boss' + (isTrucCoUpRealm(readRealmInfo()) ? ' — acc Trúc Cơ: farm Phong Địa (khu nhiều người hạng cao nhất) sau Huyết Xích' : ''));
       }
       // v1.80 (Bui chốt 23:12 ngày 2026-11-27): khung vườn + phá quan của lịch Luyện
       // Khí — tự lấy nguyên liệu đan cửa quan (BREAK_RULES theo tầng; LK7+ là Phá
@@ -15811,6 +17001,15 @@ function runSchedule(runId) {
           }
         }
         if (dhMiss) {
+          // v2.0.23: đường tích Đạo Hạnh chủ động (đả tọa/farm khu vắng, tốn
+          // thời gian) chỉ lấy khi LK7–12 (luồng cũ) hoặc khi Đạo Hạnh là điều
+          // kiện thiếu DUY NHẤT (đủ đan rồi — tích xong là phá quan ngay).
+          // LK1–6/LK13 còn thiếu cả đan thì farm lịch trình tích dần, không
+          // chen đả tọa làm lệch lịch farm/câu.
+          if (!lk712 && pillMiss) {
+            log('Lịch Luyện Khí: còn thiếu cả đan cửa quan lẫn Đạo Hạnh — farm lịch trình tích Đạo Hạnh dần, chưa chen đả tọa (đủ đan rồi mới tích chủ động + phá quan)');
+            return 'none';
+          }
           if (!canMeditateRealm(realm.realmId)) {
             log('Lịch Luyện Khí: ' + realm.name + ' chưa đả tọa được — tích Đạo Hạnh bằng nhiệm vụ chính/farm, bỏ qua khung này');
             return 'none';
@@ -15882,18 +17081,22 @@ function runSchedule(runId) {
         if (!evOn('phaquanlk', 'play')) return 'off';
         var realm7 = readRealmInfo() || await readRealmInfoRetry(runId);
         if (!alive(runId)) return 'none';
-        if (!isLk712Realm(realm7)) return 'not712';
+        // v2.0.23 (Bui báo 11:39 ngày 2026-11-29: đủ đồ vẫn chưa tự phá quan):
+        // khung kiểm vườn/phá quan nay áp MỌI Luyện Khí 1–13 (trước chỉ
+        // LK7–12; LK13 + LK1–6 chỉ được kiểm khi đã max trần Linh Thạch nên
+        // đủ Đạo Hạnh + đủ đan vẫn farm tiếp không phá quan).
+        if (!realm7 || isTrucCoUpRealm(realm7)) return 'not712';
         var hp7 = readHpPct();
         if (hp7 != null && hp7 < 0.35) { log('LK7–12: Khí Huyết dưới 35% (' + Math.round(hp7 * 100) + '%) — không vào khung vườn/phá quan'); return 'hp'; }
         var lead7 = evNextLeadMs(Date.now());
         if (lead7 != null && lead7 - Date.now() < 15 * 60000) { log('LK7–12: sắp tới giờ sự kiện (' + fmtTime(lead7) + ') — hoãn khung đổi hạt/vườn/phá quan để không lỡ ghi danh, làm sau sự kiện'); return 'defer'; }
         lastBreakCheckMs = Date.now();
-        log('LK7–12: nhân vật đang ' + realm7.name + ' — vào khung đổi hạt Phá Cảnh Đan → trồng/thu hoạch/chế đan → farm khu vắng → phá quan (' + reason + ')');
-        setStatus('Lịch trình: khung LK7–12 (đổi hạt/vườn/chế đan/phá quan)');
-        setDoing('LK7–12: đổi hạt Phá Cảnh Đan + vườn + chế đan + phá quan (' + realm7.name + ')', scheduleNextText());
+        log('Khung vườn/phá quan Luyện Khí: nhân vật đang ' + realm7.name + ' — vào khung lấy nguyên liệu đan cửa quan → trồng/thu hoạch/chế đan → tích Đạo Hạnh → phá quan (' + reason + ')');
+        setStatus('Lịch trình: khung vườn/phá quan Luyện Khí');
+        setDoing('Luyện Khí: nguyên liệu đan cửa quan + vườn + chế đan + phá quan (' + realm7.name + ')', scheduleNextText());
         var r7 = await lkBreakFrame();
         if (!alive(runId)) return 'none';
-        log('LK7–12: xong khung (' + r7 + ') — quay lại vòng lịch');
+        log('Khung vườn/phá quan Luyện Khí: xong khung (' + r7 + ') — quay lại vòng lịch');
         return r7;
       }
       // v1.67 (Bui lệnh 19:56 + báo lỗi 20:00: tới giờ Đại Hội chưa tự nhấp ghi danh):
@@ -15921,6 +17124,21 @@ function runSchedule(runId) {
           if (!alive(runId)) return 'none';
           log('Lịch trình: xong sự kiện ' + ev.ten + ' (' + evRes + ') — quay lại việc đang làm (vòng farm/boss)');
           if (evRes === 'hp') return 'hp';
+          // v2.0.23 (Bui lệnh 11:38 ngày 2026-11-29): kết quả "chưa đủ cảnh
+          // giới/cấp" là xong suất (không thử lại mỗi 60s vô ích tới hết cửa).
+          if (/chưa đủ Trúc Cơ|chưa đủ cảnh giới|chưa đủ cấp|chưa đủ Luyện Khí/i.test(String(evRes))) {
+            S.evDone[key] = true;
+            log('Lịch trình: sự kiện ' + ev.ten + ' — nhân vật chưa đủ cảnh giới/cấp (' + evRes + ') — bỏ qua suất này, không thử lại');
+            return 'ran';
+          }
+          // v2.0.26 (Bui lệnh 12:39 ngày 2026-11-29: Vận Tiêu max lượt thì làm
+          // việc khác ngay): kết quả "hết lượt" là xong suất — không thử lại mỗi
+          // 60s nữa, quay lại vòng farm/boss làm việc khác luôn.
+          if (/hết lượt|đã đủ \d+ chuyến/i.test(String(evRes))) {
+            S.evDone[key] = true;
+            log('Lịch trình: sự kiện ' + ev.ten + ' — hôm nay đã hết lượt (' + evRes + ') — bỏ qua suất này, chuyển việc khác ngay');
+            return 'ran';
+          }
           if (/chưa|không tới được|không mở được|thất bại|lỗi/i.test(String(evRes)) && Date.now() < ev.closeMs - 30000) {
             S.evRetryAt[key] = Date.now() + 60000;
             log('Lịch trình: sự kiện ' + ev.ten + ' chưa xong (' + evRes + ') — còn trong cửa giờ, thử lại sau 60s');
@@ -16116,7 +17334,7 @@ function runSchedule(runId) {
         dests = destinationsFor('phong_dia');
         dest = dests[0] || null;
         zone = null;
-        log('Lịch trình: cảnh giới ' + riSched.name + ' (Trúc Cơ trở lên) — farm mặc định ở Phong Địa, điểm farm: ' + (dest ? dest.label : 'mặc định') + ', khu do tool tự kiểm tra 40 khu chọn khu trống hạng cao nhất (Thượng ×2, Trung ×1,5, Hạ ×1)');
+        log('Lịch trình: cảnh giới ' + riSched.name + ' (Trúc Cơ trở lên) — farm mặc định ở Phong Địa, điểm farm: ' + (dest ? dest.label : 'mặc định') + ', khu do tool tự kiểm tra 40 khu chọn khu nhiều người hạng cao nhất (Thượng ×2, Trung ×1,5, Hạ ×1 — v2.0.25, lệnh Bui 12:32)');
       }
       var lastVnOffLog = 0;
       while (alive(runId)) {
@@ -16167,12 +17385,23 @@ function runSchedule(runId) {
         var vn = readVetNutToast();
         if (vn && vn.visible) {
           if (evOn('vetnut', 'play')) {
-            log('Lịch trình: vết nứt đang hiện (' + vn.sub + ') — tự bật công cụ Khe Nứt (Vết Nứt Không Gian) trong tool');
-            setDoing('Vết Nứt Không Gian (cửa 10 phút)', scheduleNextText());
-            var vnRes = await runVetNut(runId, { schedule: true });
-            if (!alive(runId)) return;
-            log('Lịch trình: khung Khe Nứt kết thúc (' + vnRes + ') — quay lại vòng farm/sự kiện/boss');
-            continue;
+            // v2.0.23 (Bui lệnh 11:30): kiểm cấp thật trước khi vào — Vết Nứt
+            // cần Luyện Khí Tầng 13+ (mã client VetNut CANH_TOI_THIEU), chưa đủ
+            // cấp thì bỏ qua suất này, làm việc khác (không chạy tới vết nứt).
+            var riVnS = readRealmInfo();
+            if (realmTierAtLeast(riVnS, 13) === false) {
+              if (Date.now() - lastVnOffLog > 300000) {
+                lastVnOffLog = Date.now();
+                log('Lịch trình: vết nứt đang hiện nhưng nhân vật đang ' + riVnS.name + ' — Vết Nứt cần Luyện Khí Tầng 13+ (mã client VetNut CANH_TOI_THIEU), chưa đủ cấp — bỏ qua suất này, làm việc khác');
+              }
+            } else {
+              log('Lịch trình: vết nứt đang hiện (' + vn.sub + ') — tự bật công cụ Khe Nứt (Vết Nứt Không Gian) trong tool');
+              setDoing('Vết Nứt Không Gian (cửa 10 phút)', scheduleNextText());
+              var vnRes = await runVetNut(runId, { schedule: true });
+              if (!alive(runId)) return;
+              log('Lịch trình: khung Khe Nứt kết thúc (' + vnRes + ') — quay lại vòng farm/sự kiện/boss');
+              continue;
+            }
           }
           if (Date.now() - lastVnOffLog > 300000) {
             lastVnOffLog = Date.now();
@@ -16249,12 +17478,19 @@ function runSchedule(runId) {
         if (tcMode) {
           var tcNow = Date.now(), tcDay = vnDayStartMs(tcNow, 0);
           var htStart = msAtVN(tcDay, 10, 50), htEnd = msAtVN(tcDay, 11, 55);
-          if (tcNow >= htStart && tcNow < htEnd && lastHtDay !== tcDay && evOn('cauhotayngay', 'play')) {
+          // v2.0.22 (Bui lệnh 11:18): khung PK Chính Ma 11:00–12:00 thay phần
+          // 11:00–11:55 của khung câu khi acc Trúc Cơ đã chọn hệ Chính/Ma —
+          // khung câu bị chặn ở 11:00 (không đánh dấu xong ngày, giống chặn boss),
+          // 11:00 vòng thức dậy vào khung PK (farm Phong Địa đủ trio); đang trong
+          // khung PK thì không vào khung câu nữa.
+          var pkTcToday = pkChinhMaEligible();
+          if (tcNow >= htStart && tcNow < htEnd && lastHtDay !== tcDay && evOn('cauhotayngay', 'play') && !pkChinhMaActive(tcNow)) {
             // v1.87: căn giờ boss song song — khung câu bị chặn ở giờ xuất phát đi
             // boss (nếu boss ra trong khung câu): tới giờ là dừng câu chen ngang săn
             // boss, săn xong vòng quay lại câu tiếp tới 11:55/đủ cá (chưa đánh dấu
             // xong khung ngày khi bị chặn bởi boss).
             var htEndEff = htEnd, htBossCap = false;
+            if (pkTcToday) { var pkStartMs = msAtVN(tcDay, 11, 0); if (pkStartMs > tcNow && pkStartMs < htEndEff) htEndEff = pkStartMs; }
             if (nextPlan && nextPlan.departAt > tcNow && nextPlan.departAt < htEndEff) { htEndEff = nextPlan.departAt; htBossCap = true; }
             log('Lịch Trúc Cơ: tới khung 10:50 — sang Hồ Tây (Khu 1) câu cá tới khi game báo đủ cá trong ngày hoặc 11:55 (kịp Vận Tiêu 12:00)' + (htBossCap ? ' — khung câu bị chặn ở ' + fmtTime(htEndEff) + ' (giờ xuất phát đi boss ' + nextBoss.name + '), săn boss xong quay lại câu tiếp' : ''));
             setDoing('Câu cá Hồ Tây (khung 10:50 Trúc Cơ) tới ' + fmtTime(htEndEff).slice(0, 5), scheduleNextText());
@@ -16359,6 +17595,14 @@ function runSchedule(runId) {
           if (now < htStart2 && lastHtDay !== tcDay2 && evOn('cauhotayngay', 'play') && htStart2 < deadline) { deadline = htStart2; why = 'tới 10:50 — sang Hồ Tây câu cá (lịch Trúc Cơ)'; }
           var lnStart2 = msAtVN(tcDay2, 13, 45);
           if (now < lnStart2 && lastLnDay !== tcDay2 && evOn('cauduoc', 'play') && lnStart2 < deadline) { deadline = lnStart2; why = 'tới 13:45 — sang Dược câu Linh Ngư (lịch Trúc Cơ)'; }
+          // v2.0.22 (Bui lệnh 11:18): khung PK Chính Ma 11:00–12:00 — chặn khung
+          // farm ở 11:00 để vòng thức dậy vào khung PK; đang trong khung PK thì
+          // farm tới đúng 12:00 rồi vòng quay lại làm Vận Tiêu.
+          if (pkChinhMaEligible()) {
+            var pkW2 = pkChinhMaWindowMs(now);
+            if (now < pkW2.start && pkW2.start < deadline) { deadline = pkW2.start; why = 'tới 11:00 — vào khung PK Chính Ma (lịch Trúc Cơ)'; }
+            if (now >= pkW2.start && now < pkW2.end && pkW2.end < deadline) { deadline = pkW2.end; why = 'khung PK Chính Ma 11h–12h — 12:00 làm Vận Tiêu'; }
+          }
         }
         // v1.34: khung đêm 23:00–05:00 của lịch treo Luyện Khí — câu cá Hồ Tây thay farm
         var vnNow = new Date(now + 7 * 3600000);
@@ -16381,17 +17625,34 @@ function runSchedule(runId) {
         }
         // v1.80: Luyện Khí đã max trần Linh Thạch mà khung vườn/phá quan đang chờ
         // nhịp kiểm 10 phút → chặn khung farm ở mốc kiểm kế để vòng thức dậy kiểm lại
+        // v2.0.23 (Bui báo 11:39 ngày 2026-11-29): chặn ở mốc kiểm phá quan cho
+        // MỌI Luyện Khí (không chờ max trần Linh Thạch nữa) — đủ điều kiện là
+        // vòng lịch thức dậy phá quan ngay trong ≤10 phút.
         var sdFarm = lkMode ? readStoneDay() : null;
-        if (lkMode && sdFarm && sdFarm.full && evOn('phaquanlk', 'play')) {
+        if (lkMode && evOn('phaquanlk', 'play')) {
           var bkWake = lastBreakCheckMs + 10 * 60000;
-          if (bkWake > now && bkWake < deadline) { deadline = bkWake; why = 'kiểm lại vườn/phá quan sau 10 phút (đã max trần Linh Thạch từ quái)'; }
+          if (bkWake > now && bkWake < deadline) { deadline = bkWake; why = 'kiểm lại vườn/phá quan sau 10 phút (đủ Đạo Hạnh + đan là phá quan ngay)'; }
         }
         if (lkMode && sdFarm) log('Lịch Luyện Khí: Linh Thạch từ quái hôm nay ' + sdFarm.da + '/' + sdFarm.tran + (sdFarm.full ? ' — ĐÃ MAX TRẦN (farm tiếp lấy Đạo Hạnh/đồ rơi trong lúc chờ câu/vườn/phá quan)' : ' — farm ở Dược tới max trần'));
-        log('Lịch trình: vào khung farm tới ' + fmtTime(deadline) + ' (' + why + ')');
-        setDoing('Farm ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + (zone ? ' — Khu ' + zone : '') + ' tới ' + fmtTime(deadline).slice(0,5), scheduleNextText());
-        var fr = await farmPhase(runId, targetMap, dest, zone, deadline, { emptyZone: lkMode && !manualTouched, midCrowd: tcMode, stopWhenStoneCap: lkMode && !(sdFarm && sdFarm.full), bossWatch: true }); // v1.79: Trúc Cơ farm Phong Địa chọn khu trống vừa vừa người; v1.80: Luyện Khí farm tới max trần Linh Thạch từ quái; v2.0.6 mục 1: boss báo đã ra thì cắt khung farm chen ngang đi săn
+        // v2.0.22 (Bui lệnh 11:18): đang trong khung PK Chính Ma thì ghi rõ —
+        // farm với đủ Auto+Chạy+Phi Hành, Auto của game tự đánh người phe đối
+        // nghịch; chết trong khung handleDeath bấm về làng ngay.
+        var pkFarmNow = pkChinhMaActive(now);
+        var pkDaoNow = pkFarmNow ? readDao() : '';
+        log('Lịch trình: vào khung farm tới ' + fmtTime(deadline) + ' (' + why + ')' + (pkFarmNow ? ' — PK Chính Ma (hệ ' + daoName(pkDaoNow) + '): đủ Auto+Chạy+Phi Hành, Auto game tự đánh trả người phe đối nghịch khi giao chiến; chết trong khung sẽ bấm về làng ngay' + (pkDaoNow ? '' : ' — LƯU Ý: chưa đọc được Kiếm Hạp/Quỷ Phiên trong túi (game chỉ cho đánh trả phe đối nghịch khi đã chọn hệ; kiểm tra túi nếu acc đã chọn hệ mà tool vẫn báo chưa)') : ''));
+        setDoing((pkFarmNow ? 'PK Chính Ma + Farm ' : 'Farm ') + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + (zone ? ' — Khu ' + zone : '') + ' tới ' + fmtTime(deadline).slice(0,5), scheduleNextText());
+        var fr = await farmPhase(runId, targetMap, dest, zone, deadline, { emptyZone: lkMode && !manualTouched, stopWhenStoneCap: lkMode && !(sdFarm && sdFarm.full), bossWatch: true, breakWatch: lkMode && evOn('phaquanlk', 'play') }); // v2.0.25: farm Phong Địa chọn khu nhiều người, map khác khu ít người (lệnh Bui 12:32, thay luật v1.79 "khu trống vừa vừa người"); v1.80: Luyện Khí farm tới max trần Linh Thạch từ quái; v2.0.6 mục 1: boss báo đã ra thì cắt khung farm chen ngang đi săn; v2.0.23: đủ Đạo Hạnh + đan thì cắt khung farm phá quan ngay
         if (!alive(runId)) return;
         if (fr === 'bossdue') { log('Lịch trình: khung farm nhường cho boss (tới giờ xuất phát/boss đã ra) — tính lại vòng để chen ngang săn boss, xong quay lại farm'); continue; }
+        // v2.0.23 (Bui báo 11:39 ngày 2026-11-29): farm báo đủ Đạo Hạnh + đan
+        // cửa quan → kiểm bảng Đột Phá + phá quan ngay trong lượt này.
+        if (fr === 'breakready') {
+          var bkNow = await lk712Frame('farm báo đủ Đạo Hạnh + đan — phá quan ngay');
+          if (!alive(runId)) return;
+          if (bkNow === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm khung vườn/phá quan — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
+          if (bkNow === 'truc-co') { lkMode = false; log('Lịch trình: đã lên Trúc Cơ — khung Luyện Khí dừng, tự chuyển sang lịch Trúc Cơ ngay trong phiên này (v2.0.15)'); }
+          continue;
+        }
         if (fr === 'stonecap') { log('Lịch Luyện Khí: farm chạm trần Linh Thạch từ quái — tính lại vòng (sang câu Hồ Tây/vườn/phá quan)'); continue; }
         if (fr === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi farm — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
         if (fr === 'map') { log('Lịch trình: bị văng sang map khác khi farm — tính lại vòng'); continue; }
@@ -18627,6 +19888,10 @@ function runSchedule(runId) {
     var schedStop = function (r) { if (opts.schedule) return r; stopTool(r); return r; };
     return (async function () {
       await moveGuard(runId, 'Hư Thiên'); // v1.67: di chuyển phải Phi Hành + Chạy đều bật
+      // v2.0.23 (Bui lệnh 11:30): kiểm cấp thật trước khi làm — Hư Thiên cần
+      // Luyện Khí Tầng 7+ (mã client HuThien CAN_CANH_GIOI="luyen_khi_7").
+      var riHT = readRealmInfo();
+      if (realmTierAtLeast(riHT, 7) === false) { log('Hư Thiên: cần Luyện Khí Tầng 7 trở lên (mã client HuThien CAN_CANH_GIOI) — nhân vật đang ' + riHT.name + ', chưa đủ cấp — bỏ qua, làm việc khác'); return schedStop('chưa đủ cảnh giới Hư Thiên (cần Luyện Khí Tầng 7+)'); }
       var startMs = nextWeeklySessionMs(Date.now(), [4], 20, 16);
       log('Hư Thiên: mở 20:16 Thứ Năm, 4 ải (Dược Viên/Băng Hỏa Trận/Nội Điện/Mật Thất), 30 phút, PK tự do — TRÙNG GIỜ Sỹ Sách Điện (cùng NPC Thủ Điện + cùng 4 map); trong lịch trình, Sỹ Sách Điện đóng cửa nhận sớm hơn nên được ưu tiên trước. Suất kế ' + (startMs ? fmtTime(startMs) : '?'));
       await ensureAuto(runId, false);
@@ -19430,7 +20695,7 @@ function runSchedule(runId) {
         log('Cổ Vật Đáy Hồ: ĐÃ SĂN ĐƯỢC cổ vật "' + foundName + '" — suất hôm nay xong');
         return schedStop('đã săn được Cổ Vật Đáy Hồ: ' + foundName);
       }
-      log('Cổ Vật Đáy Hồ: phiên câu này chưa thấy cổ vật (kết quả câu: ' + res + ') — còn trong khung giờ thì lịch trình sẽ thử lại phiên sau');
+      log('Cổ Vật Đáy Hồ: phiên câu này chưa thấy cổ vật (kết quả câu: ' + res + ')' + (res === 'hôm nay câu đủ cá' ? ' — đã kịch trần cá/ngày, hôm nay không câu tiếp được nữa, chuyển việc khác' : ' — còn trong khung giờ thì lịch trình sẽ thử lại phiên sau'));
       return schedStop('chưa thấy Cổ Vật Đáy Hồ trong phiên này');
     })();
   }
@@ -19554,6 +20819,13 @@ function runSchedule(runId) {
     luyen_khi_13: { item: 'truc_co_dan', itemName: 'Trúc Cơ Đan', qty: 1 }
   };
   var PILL_RECIPES = {
+    // v2.0.21 (Bui 10:53 + báo 10:54 ngày 2026-11-29): sắc thuốc tân thủ ở Đan Lô —
+    // client brewList: Tẩy Tuỷ Thang mở giai đoạn 3 (TAY_TUY_THANG_RECIPE =
+    // tay_ue_thao ×3), Linh Dược mở giai đoạn 9–10 (TU_KHI_DUOC_RECIPE =
+    // linh_diep ×2 + huyet_thao ×2). Bản cũ thiếu 2 công thức này nên questBrew
+    // không suy ra pillId → mở DanLoUI rồi đóng, chuỗi cày cấp kẹt ngay giai đoạn 3.
+    tay_tuy_thang: [{ id: 'tay_ue_thao', name: 'Tẩy Uế Thảo', qty: 3 }],
+    tu_khi_duoc: [{ id: 'linh_diep', name: 'Linh Diệp', qty: 2 }, { id: 'huyet_thao', name: 'Huyết Thảo', qty: 2 }],
     tu_khi_dan: [{ id: 'linh_diep', name: 'Linh Diệp', qty: 3 }, { id: 'huyet_thao', name: 'Huyết Thảo', qty: 3 }, { id: 'linh_thuy', name: 'Linh Thúy', qty: 2 }],
     luyen_khi_dan: [{ id: 'linh_ngoc_diep', name: 'Linh Ngọc Diệp', qty: 3 }, { id: 'xich_duong_thao', name: 'Xích Dương Thảo', qty: 3 }, { id: 'linh_thuy', name: 'Linh Thúy', qty: 4 }],
     pha_canh_dan: [{ id: 'bich_van_diep', name: 'Bích Vân Diệp', qty: 3 }, { id: 'long_huyet_thao', name: 'Long Huyết Thảo', qty: 3 }, { id: 'linh_thuy', name: 'Linh Thúy', qty: 5 }],
@@ -19566,6 +20838,7 @@ function runSchedule(runId) {
     ngu_hanh_dan: [{ id: 'ngu_hanh_thao', name: 'Ngũ Hành Thảo', qty: 1 }, { id: 'yeu_dan_cap_1', name: 'Yêu Đan Cấp 1', qty: 5 }, { id: 'yeu_dan_cap_2', name: 'Yêu Đan Cấp 2', qty: 2 }]
   };
   var PILL_SOURCES = {
+    tay_ue_thao: 'hái khóm cỏ phát sáng ven suối Tản Viên (nhiệm vụ chính giai đoạn 2)',
     linh_diep: 'gieo hạt (Gói Hạt Tụ Khí Đan đổi 2 Dược Công ở Đại Phu) ở Vườn Cá Nhân',
     huyet_thao: 'gieo hạt (Gói Hạt Tụ Khí Đan) ở Vườn Cá Nhân',
     linh_ngoc_diep: 'gieo hạt (Gói Hạt Luyện Khí Đan đổi 5 Dược Công ở Đại Phu) ở Vườn Cá Nhân',
@@ -19576,9 +20849,13 @@ function runSchedule(runId) {
     truc_co_thao: 'thu hoạch ở Huyết Xích Cấm Địa (Đầm Lầy) hoặc gieo hạt Gói Hạt Trúc Cơ Đan',
     dia_linh_qua: 'thu hoạch ở Huyết Xích Cấm Địa (Lòng Đất) hoặc gieo hạt Gói Hạt Trúc Cơ Đan',
     yeu_dan_cap_3: 'rơi từ Yêu Thú Cấp 3+ (Thần Thú Xích Long) hoặc ghép 3 Mảnh Yêu Đan + 3 Bảo Mệnh Phù ở Đan Lô',
+    // v2.0.22 (lệnh 11:16): nguồn Yêu Đan theo bản đồ YEU_DAN của client
+    yeu_dan_cap_1: 'rơi khi hạ Bạch Hổ Tuyết (Thung Lũng) / Xích Nhãn Ngưu / Xích Ma / Nhện Ngọc Con — tool farm Bạch Hổ Tuyết',
+    yeu_dan_cap_2: 'rơi khi hạ Xích Mãng Vương (boss Huyết Xích Rừng Mãng Xà) / Ngân Mao Hống — tool chạy Huyết Xích',
+    ngu_hanh_thao: 'gieo hạt (gói Hạt Ngũ Hành Thảo đổi 20 Dược Công ở Đại Phu, Trúc Cơ+) ở Vườn Cá Nhân',
     co_bich_moc: 'thu hoạch ở Huyết Xích Cấm Địa (Rừng Mãng Xà)',
     tran_than_thach: 'thu hoạch ở Huyết Xích Cấm Địa (Lòng Đất)',
-    manh_yeu_dan_cap_3: 'quà Điểm Danh/hộp quà (tool không tự mở hộp) — ghép ở Đan Lô khi đủ 3 mảnh',
+    manh_yeu_dan_cap_3: 'quà Điểm Danh/hộp quà (việc nhà nền tự mở hộp, không farm trực tiếp được) — ghép ở Đan Lô khi đủ 3 mảnh',
     bao_menh_phu: 'luyện ở Đan Lô: 12 Cổ Bích Mộc + 12 Trấn Thần Thạch (Huyết Xích)'
   };
   // Bãi farm theo tầng — trích từ dữ liệu quái (monsters.json): quái thường (không boss) cấp gần tầng nhất,
@@ -19687,6 +20964,14 @@ function runSchedule(runId) {
     return 'pntt_progress_v1 ' + (raw ? 'có dữ liệu' : 'TRỐNG') + ' | khóa: ' + keys + ' | realm thô: ' + realmRaw + ' | realmId thô: ' + realmIdRaw + ' | exp thô: ' + expRaw + ' | #hud-realm: "' + hudTxt + '"';
   }
   // Thử đọc cảnh giới vài lần (bản lưu có thể ghi chậm ngay sau đăng nhập) — dùng ở đầu chuỗi + trong vòng.
+  // v2.0.23 (Bui lệnh 11:30 ngày 2026-11-29: lịch trình việc phải theo cấp độ
+  // nhân vật): kiểm cấp thật trước khi làm việc — trả true đủ cấp, false chưa
+  // đủ, null không đọc được cảnh giới (không chặn việc khi thiếu dữ liệu —
+  // game từ chối thì các vòng việc đã ghi nhật ký rõ).
+  function realmTierAtLeast(ri, minTier) {
+    if (!ri || typeof ri.tier !== 'number') return null;
+    return ri.tier >= minTier;
+  }
   function readRealmInfoRetry(runId) {
     return (async function () {
       for (var i = 0; i < 5 && alive(runId); i++) {
@@ -19742,6 +21027,16 @@ function runSchedule(runId) {
   }
   // Luyện 1 viên đan phá quan ở Đan Lô (giao diện DanLoUI): tới Đan Lô → Tương Tác → chọn ô đan → bấm Luyện.
   // v1.23: opts.exact=true → khớp tên ô chính xác (phân biệt "Ghép Yêu Đan" với "Ghép Yêu Đan · Bảo Mệnh").
+  // v2.0.21 (Bui báo 10:54 ngày 2026-11-29): DanLoUI có 3 tab — pha-canh
+  // (đan phá quan + sắc thuốc tân thủ), dan-khac (Đan Ngũ Hành, Tẩy Tâm Đan,
+  // ghép Yêu Đan), che-phu (Bảo Mệnh Phù). Bản cũ chỉ thử tab Phá Cảnh nên
+  // luyện Bảo Mệnh Phù/Đan Ngũ Hành không thấy ô. Nút tab:
+  // button.bag-filter[data-muc="<tab>"], tab đang chọn có aria-selected="true".
+  function danLoTabFor(pillId) {
+    if (pillId === 'bao_menh_phu') return 'che-phu';
+    if (pillId === 'ngu_hanh_dan' || pillId === 'tay_tam_dan' || pillId === 'ghep_yeu_dan' || pillId === 'ghep_yeu_dan_phu') return 'dan-khac';
+    return 'pha-canh';
+  }
   function brewPill(runId, pillId, pillName, opts) {
     opts = opts || {};
     return (async function () {
@@ -19754,6 +21049,15 @@ function runSchedule(runId) {
       await ensureFly(runId, false);
       var pressed = await pressInteractBtn(runId, 6000, 'mở Đan Lô');
       if (!pressed) { log('Luyện đan: không bấm được Tương Tác ở Đan Lô'); return { ok: false, missing: [] }; }
+      // v2.0.21: chọn đúng tab của viên trước khi tìm ô (tab mặc định của
+      // DanLoUI là pha-canh khi có ô pha-canh — viên ở tab khác sẽ không hiện).
+      var wantTab = danLoTabFor(pillId);
+      var tabBtn = await waitFor(function () { return document.querySelector('button.bag-filter[data-muc="' + wantTab + '"]'); }, 4000, 'tab Đan Lô ' + wantTab, 150);
+      if (tabBtn && tabBtn.getAttribute('aria-selected') !== 'true') {
+        pressDom(tabBtn);
+        log('Luyện đan: chuyển tab Đan Lô sang "' + wantTab + '" cho ' + pillName);
+        await sleep(600);
+      }
       function slotMatches(al) {
         if (!al) return false;
         if (opts.exact) return al === pillName || (al.indexOf(pillName) === 0 && al.indexOf('·') < 0);
@@ -19802,16 +21106,29 @@ function runSchedule(runId) {
       var beforeN = countItem(prodId);
       pressDom(actBtn);
       log('Đã bấm Luyện ' + pillName + ' — chờ lò xong…');
-      await sleep(5000);
-      closeDialogIfOpen();
-      var afterN = countItem(prodId);
-      if (beforeN != null && afterN != null) {
-        log('Luyện đan xong: ' + pillName + ' — đan trong túi ' + beforeN + ' → ' + afterN + (afterN > beforeN ? ' (đã vào túi)' : ' (chưa thấy tăng — kiểm lại vòng sau)'));
-      } else {
-        log('Luyện đan xong: ' + pillName + ' (không đọc được túi để kiểm chứng — kiểm lại qua bảng Đột Phá ở vòng sau)');
+      // v2.0.24 (cơ chế client): luyện là kênh 2,6s (Tụ Khí Đan 3,4s), xong
+      // mới trừ nguyên liệu + đan vào túi + hiện thoại kết quả (có thể sau
+      // phim DanThanhVao). Bản cũ chờ cố định 5s rồi trả ok:true kể cả khi
+      // đan không tăng → vòng ngoài tưởng đã luyện xong. Nay poll đếm đan
+      // tới ~9s; không tăng (đọc được túi) thì trả ok:false để thử lại.
+      var brewWait0 = Date.now();
+      while (alive(runId) && Date.now() - brewWait0 < 9000) {
+        if (beforeN != null && (countItem(prodId) || 0) > beforeN) break;
+        await sleep(400);
       }
+      if (dialogOpen()) closeDialogIfOpen(); // thoại kết quả luyện đan
+      var afterN = countItem(prodId);
       // v1.49 (Bui lệnh 07:14): luyện xong bật lại Phi Hành, không đi bộ tiếp.
       await ensureFly(runId, true);
+      if (beforeN != null && afterN != null) {
+        if (afterN > beforeN) {
+          log('Luyện đan xong: ' + pillName + ' — đan trong túi ' + beforeN + ' → ' + afterN + ' (đã vào túi, kiểm chứng)');
+          return { ok: true, missing: [] };
+        }
+        log('Luyện đan: đã bấm Luyện ' + pillName + ' mà đan trong túi không tăng (' + beforeN + ' → ' + afterN + ' sau ~' + Math.round((Date.now() - brewWait0) / 1000) + 's) — coi như chưa luyện được, vòng sau thử lại');
+        return { ok: false, missing: [] };
+      }
+      log('Luyện đan xong: ' + pillName + ' (không đọc được túi để kiểm chứng — kiểm lại qua bảng Đột Phá ở vòng sau)');
       return { ok: true, missing: [] };
     })();
   }
@@ -19908,6 +21225,25 @@ function runSchedule(runId) {
     if (!line) return false;
     if (line.done) return true;
     return line.cur != null && line.target != null && line.cur >= line.target;
+  }
+  // v2.0.23 (Bui báo 11:39 ngày 2026-11-29: đủ đồ vẫn chưa tự phá quan):
+  // kiểm RẺ đủ điều kiện phá quan mà không cần mở bảng Đột Phá — thanh Đạo
+  // Hạnh trên HUD (#bar-xp, client đặt width = exp/expMax %) đầy + đủ đan cửa
+  // quan (BREAK_RULES) trong túi. Chỉ là tín hiệu cắt khung farm để kiểm bảng
+  // thật (lkBreakFrame/readBreakPanel vẫn là nơi quyết định cuối cùng).
+  function xpBarFull(widthStr) {
+    var w = parseFloat(widthStr);
+    return !isNaN(w) && w >= 99.9;
+  }
+  function breakReadyCheap() {
+    var realm = readRealmInfo();
+    if (!realm || isTrucCoUpRealm(realm)) return false;
+    var rule = BREAK_RULES[realm.realmId] || null;
+    if (!rule) return false;
+    var bar = $('#bar-xp');
+    if (!bar || !xpBarFull((bar.style && bar.style.width) || '')) return false;
+    var have = countItem(rule.item);
+    return have != null && have >= rule.qty;
   }
   function daoHanhText(line) {
     return (line && line.cur != null ? line.cur : '?') + '/' + (line && line.target != null ? line.target : '?');
@@ -20162,6 +21498,7 @@ function runSchedule(runId) {
   // đi đường tắt Auto, đánh nhau bật đủ Bay+Chạy+Auto qua farmPhase/ensureCombatTrio).
   var ITEM_NAMES_V123 = {
     linh_diep: 'Linh Diệp', huyet_thao: 'Huyết Thảo', linh_ngoc_diep: 'Linh Ngọc Diệp', xich_duong_thao: 'Xích Dương Thảo',
+    tay_ue_thao: 'Tẩy Uế Thảo', tay_tuy_thang: 'Tẩy Tuỷ Thang', tu_khi_duoc: 'Linh Dược',
     bich_van_diep: 'Bích Vân Diệp', long_huyet_thao: 'Long Huyết Thảo', linh_thuy: 'Linh Thúy',
     truc_co_thao: 'Trúc Cơ Thảo', dia_linh_qua: 'Địa Linh Hóa Quả', yeu_dan_cap_3: 'Yêu Đan Cấp 3',
     manh_yeu_dan_cap_3: 'Mảnh Yêu Đan Cấp 3', bao_menh_phu: 'Bảo Mệnh Phù', co_bich_moc: 'Cổ Bích Mộc',
@@ -20170,6 +21507,8 @@ function runSchedule(runId) {
     hat_xich_duong: 'Hạt Xích Dương Thảo', hat_bich_van: 'Hạt Bích Vân Diệp', hat_long_huyet: 'Hạt Long Huyết Thảo',
     hat_truc_co_thao: 'Hạt Trúc Cơ Thảo', hat_dia_linh_qua: 'Hạt Địa Linh Hóa Quả',
     tu_khi_dan: 'Tụ Khí Đan', luyen_khi_dan: 'Luyện Khí Đan', pha_canh_dan: 'Phá Cảnh Đan', truc_co_dan: 'Trúc Cơ Đan',
+    ngu_hanh_dan: 'Đan Ngũ Hành', ngu_hanh_thao: 'Ngũ Hành Thảo', yeu_dan_cap_1: 'Yêu Đan Cấp 1', yeu_dan_cap_2: 'Yêu Đan Cấp 2',
+    bat_com_linh_me: 'Bát Cơm Linh Mễ', linh_ke_can: 'Linh Kê Can',
     thiet_kiem: 'Thiết Kiếm', thiet_dao: 'Thiết Đao', thiet_thuong: 'Thiết Thương',
     yeu_cot: 'Yêu Cốt Vụn', doc_dang_doc_dich: 'Độc Đằng Độc Dịch', nguu_sung: 'Ngưu Sừng', nanh_ho: 'Nanh Hổ',
     xuyen_son_giap_phien: 'Xuyên Sơn Giáp Phiến'
@@ -20252,7 +21591,7 @@ function runSchedule(runId) {
   };
   var HERB_SEED = {};
   Object.keys(SEED_DEFS_V123).forEach(function (s) { HERB_SEED[SEED_DEFS_V123[s].crop] = s; });
-  var PILL_PACK = { tu_khi_dan: 'pham', luyen_khi_dan: 'linh', pha_canh_dan: 'huyen', truc_co_dan: 'dia', ngu_hanh_dan: 'ngu_hanh' };
+  var PILL_PACK = { tu_khi_duoc: 'pham', tu_khi_dan: 'pham', luyen_khi_dan: 'linh', pha_canh_dan: 'huyen', truc_co_dan: 'dia', ngu_hanh_dan: 'ngu_hanh' };
   var GARDEN = {
     map: 'vuon_ca_nhan',
     pond: { tx: 12, ty: 4, label: 'Ao Bích Thuỷ' },
@@ -20421,6 +21760,7 @@ function runSchedule(runId) {
       await travelTo(runId, DAI_PHU.map);
       if (!alive(runId)) return 'fail';
       if (!(await openNpcDialog(runId, DAI_PHU.tx, DAI_PHU.ty, 'Đại Phu'))) { log('Đổi hạt: không mở được thoại Đại Phu'); return 'fail'; }
+      await openSeedMenuGate(runId); // v2.0.24: giai đoạn 8–13 thoại đầu chỉ có "Sổ Dược Công · đổi hạt" — bấm qua mới thấy quầy đổi hạt
       if (!clickDialogChoice(['Mở Quầy Đổi Hạt'], 'Mở Quầy Đổi Hạt')) { closeDialogIfOpen(); return 'fail'; }
       await sleep(1200);
       var el = findByText('#dialog-choices', ['Đổi ' + pack.name, pack.name]) || findByText('#dialog', ['Đổi ' + pack.name, pack.name]);
@@ -20470,6 +21810,15 @@ function runSchedule(runId) {
         var ex = await exchangeSeedPack(runId, pack, true, ctxText);
         if (!alive(runId)) return 'fail';
         if (ex !== 'ok') return ex;
+        // v2.0.22 (Bui lệnh 11:14 ngày 2026-11-29 "đổi hạt xong phải tự gieo
+        // hạt luôn"): đổi xong là gieo NGAY mọi hạt của gói vào luống trống +
+        // tưới từng ô (gardenRound), không để hạt nằm trong túi chờ vòng sau.
+        var packSeeds = pack.give.map(function (g) { return g[0]; });
+        log('Đổi hạt xong → gieo luôn: ' + pack.give.map(function (g) { return itemNameV123(g[0]) + ' ×' + (countItem(g[0]) || 0); }).join(', ') + ' vào luống trống ở Vườn Cá Nhân + tưới từng ô');
+        var grSow = await gardenRound(runId, packSeeds);
+        if (!alive(runId)) return 'fail';
+        if (grSow.blocked === 'stage') log('Đổi hạt xong: chưa mở Vườn Cá Nhân (cần giai đoạn 8+) — hạt giữ trong túi, mở vườn là gieo ngay vòng sau');
+        else log('Gieo sau đổi hạt: đã gieo ' + grSow.sown + ' ô, tưới ' + grSow.watered + ' ô' + (grSow.sown === 0 ? ' (chưa gieo được ô nào — luống đang đầy hoặc gieo hụt, vòng vườn sau gieo tiếp)' : ''));
       }
       return 'ok';
     })();
@@ -20505,6 +21854,15 @@ function runSchedule(runId) {
       var total = 0;
       await ensureAuto(runId, false);
       await ensureFly(runId, false);
+      // v2.0.20 (Bui báo 10:49 ngày 2026-11-29): quét từng ô trước khi hái —
+      // ghi rõ vị trí ô đã chín/chưa thu (trạng thái farm + luống giai đoạn
+      // chín thấy trên màn hình qua quét canvas) để hái đúng ô, không sót.
+      var scanState = readFarmState();
+      var readyPlots = GARDEN.plots.filter(function (pl) { return plotStatusFromState(scanState, pl.id, Date.now()).status === 'ready'; });
+      var scrRipe = gardenScreenPlotsFresh().filter(function (p) { return p.stage === 2; });
+      if (readyPlots.length || scrRipe.length) {
+        log('Vườn: quét thấy ' + readyPlots.length + ' ô đã chín chưa thu' + (readyPlots.length ? ' tại ' + readyPlots.map(function (pl) { return 'luống ' + pl.id.replace('plot_', '') + ' (' + pl.tx + ',' + pl.ty + ')'; }).join(', ') : '') + (scrRipe.length ? ' — màn hình cũng thấy ' + scrRipe.length + ' luống chín tại ô ' + scrRipe.map(function (p) { return '(' + p.tile.x + ',' + p.tile.y + ')'; }).join(' ') : '') + ' — thu hoạch ngay' + (ctxLabel ? ' [' + ctxLabel + ']' : ''));
+      }
       for (var pass = 1; pass <= 3 && alive(runId); pass++) {
         var readyIds = readyPlotIdsFromState(readFarmState(), Date.now());
         if (!readyIds.length) break;
@@ -20531,17 +21889,91 @@ function runSchedule(runId) {
   // tưới) sang 'growing' (wet=true trong dữ liệu farm) mới tính là đã tưới. Dùng cho
   // cả luống khô sẵn lẫn luống VỪA GIEO trong cùng vòng vườn (trước đây ô vừa gieo
   // phải chờ vòng vườn sau mới được tưới). Trả true nếu đã tưới (wet).
+  // v2.0.20 (Bui báo 10:49 ngày 2026-11-29 "nhiệm vụ trồng dược không tự tưới"):
+  // nguyên nhân gốc — (1) ô vừa gieo được tưới NGAY khi thoại gieo còn mở (cú
+  // bấm Tương Tác lúc thoại mở chỉ đóng thoại theo mã client, không tưới);
+  // (2) chỉ bấm 1 lần + đọc wet sau 800ms đúng 1 lần nên hụt là bỏ. Nay: đóng
+  // thoại trước khi bấm, thử tối đa 3 lần, mỗi lần poll trạng thái wet tới ~3s
+  // (Farm.save qua Quest.save có thể chậm hơn 800ms), kèm bằng chứng chữ bay
+  // "Đã tưới — còn Xs" từ quét màn hình. Thấy chữ "Tới Hồ Nước múc nước một
+  // lần" (chưa có nguồn nước) thì dừng thử ngay và ghi rõ.
   function waterPlotNow(runId, pl, pi) {
     return (async function () {
       await standNextTo(runId, pl.tx, pl.ty, 'Luống Thuốc ' + (pi + 1));
       if (!alive(runId)) return false;
-      if (!(await pressInteractBtn(runId, 5000, 'tưới luống ' + (pi + 1)))) return false;
-      await sleep(800);
-      var stW = plotStatusFromState(readFarmState(), pl.id, Date.now());
-      var wetOk = stW.status === 'growing' || stW.status === 'ready';
-      if (wetOk) log('Vườn: đã tưới luống ' + (pi + 1) + ' (wet — còn ~' + stW.remainSec + 's nữa chín theo thời gian tưới)');
-      else log('Vườn: tưới luống ' + (pi + 1) + ' chưa thấy đổi trạng thái wet (caption: ' + readCaption() + ') — vòng sau tưới tiếp');
-      return wetOk;
+      for (var wt = 1; wt <= 3; wt++) {
+        if (!alive(runId)) return false;
+        if (dialogOpen()) { closeDialogIfOpen(); await sleep(400); }
+        var noWaterBefore = S.gardenScreenNoWater ? S.gardenScreenNoWater.t : 0;
+        if (!(await pressInteractBtn(runId, 5000, 'tưới luống ' + (pi + 1)))) return false;
+        var w0 = Date.now(), wetOk = false, stW = null;
+        while (alive(runId) && Date.now() - w0 < 3000) {
+          stW = plotStatusFromState(readFarmState(), pl.id, Date.now());
+          if (stW.status === 'growing' || stW.status === 'ready') { wetOk = true; break; }
+          if (S.gardenScreenNoWater && S.gardenScreenNoWater.t > noWaterBefore) break; // chưa có nguồn nước — bấm nữa cũng không ăn
+          await sleep(300);
+        }
+        if (wetOk) { log('Vườn: đã tưới luống ' + (pi + 1) + ' (wet — còn ~' + stW.remainSec + 's nữa chín theo thời gian tưới' + (wt > 1 ? ', lần bấm ' + wt + '/3' : '') + ')'); return true; }
+        if (S.gardenScreenNoWater && S.gardenScreenNoWater.t > noWaterBefore) {
+          S.gardenNoWaterSeen = true; // v2.0.24: ghi lại để cuối vòng vườn quay lại ao mở nước rồi tưới tiếp
+          log('Vườn: tưới luống ' + (pi + 1) + ' không ăn — màn hình báo chưa có nguồn nước ("Tới Hồ Nước múc nước một lần"), cần múc nước ở Ao Bích Thuỷ trước');
+          return false;
+        }
+        log('Vườn: tưới luống ' + (pi + 1) + ' lần ' + wt + '/3 chưa thấy đổi trạng thái wet (caption: ' + readCaption() + ')' + (wt < 3 ? ' — bấm lại' : ' — vòng sau tưới tiếp'));
+        await sleep(400);
+      }
+      return false;
+    })();
+  }
+  // v2.0.20: quét-tưới mọi luống khô còn sót trong vườn (quét từng ô từ trạng
+  // thái farm + đối chiếu luống khô thấy trên màn hình) — tưới từng ô + kiểm
+  // chứng wet. Trả số ô đã tưới được. Dùng cuối vòng vườn và trong lúc chờ chín.
+  function waterAllDryPlots(runId, ctxLabel) {
+    return (async function () {
+      var watered = 0;
+      var state = readFarmState();
+      var dryIdx = [];
+      GARDEN.plots.forEach(function (pl, i) {
+        if (plotStatusFromState(state, pl.id, Date.now()).status === 'dry') dryIdx.push(i);
+      });
+      var scrDry = gardenScreenPlotsFresh().filter(function (p) { return p.wet === false; });
+      if (dryIdx.length) log('Vườn: quét thấy ' + dryIdx.length + ' luống khô chưa tưới (luống ' + dryIdx.map(function (i) { return i + 1; }).join(', ') + ')' + (scrDry.length ? ' — màn hình cũng thấy ' + scrDry.length + ' luống khô tại ô ' + scrDry.map(function (p) { return '(' + p.tile.x + ',' + p.tile.y + ')'; }).join(' ') : '') + ' — tưới từng ô' + (ctxLabel ? ' [' + ctxLabel + ']' : ''));
+      for (var k = 0; k < dryIdx.length; k++) {
+        if (!alive(runId)) return watered;
+        if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return watered; }
+        await fightBackCheck(runId, 'tưới vườn');
+        if (await waterPlotNow(runId, GARDEN.plots[dryIdx[k]], dryIdx[k])) watered++;
+      }
+      return watered;
+    })();
+  }
+  // v2.0.24 (cơ chế client): tưới miễn phí cần cờ nước vĩnh viễn
+  // ho_bich_thuy_da_muc (múc ở Ao Bích Thuỷ 1 lần, giai đoạn ≥8); chưa có cờ
+  // và không có vật phẩm linh_tuyen_thuy thì bấm tưới chỉ hiện chữ bay "Tới
+  // Hồ Nước múc nước một lần". Bản cũ bấm múc nước xong không kiểm chứng cờ —
+  // hụt 1 lần là cả vòng vườn tưới không ăn. Nay kiểm chứng cờ sau khi bấm,
+  // thử tối đa 2 lần; giữa vòng thấy chưa có nước thì quay lại ao mở rồi tưới tiếp.
+  function waterUnlocked() {
+    var f = (readLocal() || {}).flags || {};
+    return !!f.ho_bich_thuy_da_muc;
+  }
+  function unlockWater(runId) {
+    return (async function () {
+      for (var attempt = 1; attempt <= 2 && alive(runId); attempt++) {
+        if (waterUnlocked()) return true;
+        log('Vườn: chưa mở nguồn nước — tới Ao Bích Thuỷ múc nước lần đầu (lần ' + attempt + '/2)');
+        await standNextTo(runId, GARDEN.pond.tx, GARDEN.pond.ty, GARDEN.pond.label);
+        if (!alive(runId)) return false;
+        if (!(await pressInteractBtn(runId, 6000, 'múc nước ở Ao Bích Thuỷ'))) { log('Vườn: không thấy nút Tương Tác ở Ao Bích Thuỷ (lần ' + attempt + '/2)'); continue; }
+        await sleep(800);
+        if (dialogOpen()) {
+          if (clickDialogChoice(['Múc nước'], 'Múc nước')) await sleep(1000);
+          closeDialogIfOpen();
+        }
+        if (waterUnlocked()) { log('Vườn: đã múc nước — nguồn nước vĩnh viễn đã mở (kiểm chứng cờ ho_bich_thuy_da_muc)'); return true; }
+        log('Vườn: bấm múc nước mà cờ nguồn nước chưa bật (lần ' + attempt + '/2)' + (attempt < 2 ? ' — thử lại' : ' — tưới sẽ tốn Linh Tuyền Thuỷ nếu có'));
+      }
+      return waterUnlocked();
     })();
   }
   // Một vòng vườn trọn vẹn: múc nước (nếu chưa mở nguồn) → hái luống chín → gieo hạt cần →
@@ -20552,25 +21984,19 @@ function runSchedule(runId) {
       var stage = questStageNum(readQuestState().stage);
       await travelTo(runId, GARDEN.map);
       if (!alive(runId)) return res;
+      gardenScreenWatchStart(); // v2.0.20: quét màn hình vườn suốt vòng vườn
       await ensureAuto(runId, false);
       await ensureFly(runId, false);
-      // Mở nguồn nước vĩnh viễn lần đầu (cần giai đoạn ≥8 theo mã)
-      var flags = (readLocal() || {}).flags || {};
-      if (!flags.ho_bich_thuy_da_muc) {
+      // Mở nguồn nước vĩnh viễn lần đầu (cần giai đoạn ≥8 theo mã) — v2.0.24:
+      // kiểm chứng cờ sau khi bấm qua unlockWater (thử tối đa 2 lần).
+      if (!waterUnlocked()) {
         if (stage != null && stage < 8) {
           log('Vườn: giai đoạn ' + stage + ' chưa mở Vườn Cá Nhân (cần giai đoạn 8+) — chưa gieo/tưới được');
           res.blocked = 'stage';
           return res;
         }
-        log('Vườn: chưa mở nguồn nước — tới Ao Bích Thuỷ múc nước lần đầu');
-        await standNextTo(runId, GARDEN.pond.tx, GARDEN.pond.ty, GARDEN.pond.label);
-        if (await pressInteractBtn(runId, 6000, 'múc nước ở Ao Bích Thuỷ')) {
-          await sleep(800);
-          if (dialogOpen()) {
-            if (clickDialogChoice(['Múc nước'], 'Múc nước')) { await sleep(1000); log('Vườn: đã múc nước — nguồn nước vĩnh viễn đã mở'); }
-            closeDialogIfOpen();
-          }
-        } else log('Vườn: không thấy nút Tương Tác ở Ao Bích Thuỷ — tưới sẽ tốn Linh Tuyền Thuỷ nếu có');
+        await unlockWater(runId);
+        if (!alive(runId)) return res;
       }
       // v1.50 (Bui lệnh 07:16 ngày 2026-11-27): vào vườn là thu hoạch HẾT thảo dược đã
       // chín trước khi gieo việc khác, quét lại kiểm chứng không còn ô chín nào.
@@ -20620,6 +22046,11 @@ function runSchedule(runId) {
                   log('Vườn: đã gieo ' + itemNameV123(seedId) + ' ở luống ' + (pi + 1) + ' (khô ' + Math.round(SEED_DEFS_V123[seedId].grow / 60) + ' phút / tưới ' + Math.round(SEED_DEFS_V123[seedId].wet / 60) + ' phút)');
                   // v1.90 (Bui bổ sung 20:01 ngày 2026-11-28): trồng xong tự nhấp
                   // tưới nước luôn cho ô vừa gieo + kiểm chứng wet, rồi mới sang ô kế.
+                  // v2.0.20: đóng thoại gieo TRƯỚC khi tưới — bấm Tương Tác lúc
+                  // thoại còn mở chỉ đóng thoại, không tưới (nguyên nhân gốc
+                  // "nhiệm vụ trồng dược không tự tưới" Bui báo 10:49).
+                  closeDialogIfOpen();
+                  await sleep(300);
                   if (await waterPlotNow(runId, pl, pi)) res.watered++;
                 }
                 else log('Vườn: bấm gieo ' + itemNameV123(seedId) + ' mà luống ' + (pi + 1) + ' chưa ghi hạt — kiểm lại vòng sau');
@@ -20629,12 +22060,28 @@ function runSchedule(runId) {
           }
         }
       }
+      // v2.0.24: giữa vòng tưới gặp "chưa có nguồn nước" mà cờ vẫn chưa bật
+      // (múc nước đầu vòng hụt) → quay lại ao mở nước ngay trong vòng này,
+      // rồi lượt quét-tưới cuối vòng dưới đây tưới nốt các luống khô.
+      if (alive(runId) && S.gardenNoWaterSeen && !waterUnlocked()) {
+        S.gardenNoWaterSeen = false;
+        log('Vườn: trong vòng có luống tưới không ăn vì chưa có nguồn nước — quay lại Ao Bích Thuỷ mở nước rồi tưới tiếp');
+        await unlockWater(runId);
+        if (!alive(runId)) return res;
+      }
+      // v2.0.20: quét-tưới mọi luống khô còn sót trước khi rời vườn (ô vừa gieo
+      // tưới hụt ở lượt trên được tưới lại ở đây, có kiểm chứng wet từng ô).
+      if (alive(runId)) res.watered += await waterAllDryPlots(runId, 'cuối vòng vườn');
       // v1.50: cuối vòng quét lại — cây vừa chín trong lúc gieo/tưới hoặc hái hụt ở
       // lượt đầu đều được thu nốt trước khi rời vườn.
       var hLast = await gardenHarvestAllReady(runId, 'cuối vòng vườn');
       res.harvested += hLast.harvested;
       var sum = gardenSummary(Date.now());
       log('Vườn: vòng này hái ' + res.harvested + ', gieo ' + res.sown + ', tưới ' + res.watered + ' — hiện trống ' + sum.empty + ', đang lớn ' + (sum.growing + sum.dry) + ' (khô ' + sum.dry + '), chín ' + sum.ready + (sum.nextReadySec != null ? ', luống chín kế sau ~' + sum.nextReadySec + 's' : ''));
+      // v2.0.22 (Bui lệnh 11:14): hạt còn nằm trong túi sau vòng vườn thì ghi
+      // rõ từng loại + số lượng — vòng sau gieo tiếp khi có luống trống.
+      var seedsLeft = Object.keys(SEED_DEFS_V123).filter(function (sd) { return (countItem(sd) || 0) > 0; });
+      if (seedsLeft.length) log('Vườn: còn hạt trong túi chưa gieo: ' + seedsLeft.map(function (sd) { return itemNameV123(sd) + ' ×' + (countItem(sd) || 0); }).join(', ') + (sum.empty > 0 ? ' (còn ' + sum.empty + ' luống trống — vòng sau gieo tiếp)' : ' (luống đã đầy — hái xong có ô trống là gieo ngay)'));
       return res;
     })();
   }
@@ -20661,6 +22108,71 @@ function runSchedule(runId) {
       // v1.50 (Bui lệnh 07:16 ngày 2026-11-27): săn Linh Thúy trong vườn xong thì kiểm
       // tra thu hoạch hết thảo dược đã chín trước khi rời vườn.
       await gardenHarvestAllReady(runId, 'sau săn Linh Thúy trong vườn');
+      return have >= needQty ? 'ok' : 'short';
+    })();
+  }
+  // v2.0.22 (Bui lệnh 11:16 ngày 2026-11-29 "luyện đan dùng logic cao — thiếu
+  // nguyên liệu gì tự đi farm nguyên liệu đó rồi mới luyện"): hái Tẩy Uế Thảo
+  // ở khóm cỏ ven suối Tản Viên (điểm thao_1..10 của giai đoạn 2 trong dữ
+  // liệu giai đoạn) khi sắc Tẩy Tuỷ Thang mà túi thiếu. Trả 'ok'|'short'|'hp'.
+  var TAY_UE_POINTS = [[14, 20], [20, 21], [22, 26], [26, 17], [26, 11], [23, 9], [27, 10], [21, 19], [26, 20], [22, 25]];
+  function gatherTayUeThao(runId, needQty) {
+    return (async function () {
+      var have = countItem('tay_ue_thao') || 0;
+      log('Tẩy Uế Thảo: đang có ' + have + '/' + needQty + ' — tới ven suối Tản Viên hái khóm cỏ phát sáng (điểm giai đoạn 2)');
+      await travelTo(runId, 'tan_vien');
+      if (!alive(runId)) return 'short';
+      await ensureAuto(runId, false);
+      await ensureFly(runId, false);
+      for (var round = 0; round < 2 && alive(runId) && (countItem('tay_ue_thao') || 0) < needQty; round++) {
+        for (var i = 0; i < TAY_UE_POINTS.length && alive(runId) && (countItem('tay_ue_thao') || 0) < needQty; i++) {
+          if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return 'short'; }
+          await fightBackCheck(runId, 'hái Tẩy Uế Thảo');
+          await standNextTo(runId, TAY_UE_POINTS[i][0], TAY_UE_POINTS[i][1], 'Khóm Tẩy Uế Thảo');
+          if (!alive(runId)) return 'short';
+          var before = countItem('tay_ue_thao') || 0;
+          if (await pressInteractBtn(runId, 4000, 'hái Tẩy Uế Thảo')) {
+            await sleep(900);
+            var after = countItem('tay_ue_thao') || 0;
+            if (after > before) log('Tẩy Uế Thảo: đã hái +' + (after - before) + ' (đang có ' + after + '/' + needQty + ')');
+          }
+        }
+        if (round === 0 && (countItem('tay_ue_thao') || 0) < needQty) { log('Tẩy Uế Thảo: hết 1 vòng điểm ven suối vẫn chưa đủ — chờ khóm mọc lại rồi hái vòng 2'); await sleep(5000); }
+      }
+      var now = countItem('tay_ue_thao') || 0;
+      log('Tẩy Uế Thảo: sau lượt hái đang có ' + now + '/' + needQty);
+      return now >= needQty ? 'ok' : 'short';
+    })();
+  }
+  // v2.0.22 (lệnh 11:16): farm Yêu Đan theo bản đồ rơi của client
+  // (YEU_DAN: Bạch Hổ Tuyết/Xích Nhãn Ngưu/Xích Ma/Nhện Ngọc Con → Cấp 1;
+  // Ngân Mao Hống/Xích Mãng Vương → Cấp 2; Yêu Đan rơi ra mặt đất khi yêu
+  // thú gục). Cấp 1 farm Bạch Hổ Tuyết ở Thung Lũng (điểm farm tầng 12–13
+  // sẵn có); Cấp 2 chỉ có boss Xích Mãng Vương ở map Huyết Xích Rừng Mãng
+  // Xà (Ngân Mao Hống không có điểm spawn cố định trong dữ liệu quái) nên
+  // chạy 1 lượt Huyết Xích rồi đếm túi. Trả 'ok'|'short'|'hp'.
+  function farmYeuDan(runId, danId, needQty) {
+    return (async function () {
+      var have = countItem(danId) || 0;
+      if (danId === 'yeu_dan_cap_2') {
+        log('Yêu Đan Cấp 2: đang có ' + have + '/' + needQty + ' — chạy 1 lượt Huyết Xích hạ Xích Mãng Vương (boss Rừng Mãng Xà rơi Yêu Đan Cấp 2 theo mã client)');
+        var hx = await runHuyetXich(runId, { chain: true });
+        if (!alive(runId)) return 'short';
+        var now2 = countItem(danId) || 0;
+        log('Yêu Đan Cấp 2: lượt Huyết Xích kết thúc (' + hx + ') — đang có ' + now2 + '/' + needQty + (now2 < needQty ? ' (boss không rơi đủ lượt này — vòng sau chạy tiếp)' : ''));
+        return now2 >= needQty ? 'ok' : 'short';
+      }
+      log('Yêu Đan Cấp 1: đang có ' + have + '/' + needQty + ' — farm Bạch Hổ Tuyết ở Thung Lũng (Yêu Thú Cấp 1 rơi Yêu Đan Cấp 1 theo mã client)');
+      var chunks = 0;
+      while (alive(runId) && have < needQty && chunks < 4) {
+        chunks++;
+        var fr = await farmPhase(runId, 'thach_phong_thung_lung', { tx: 29, ty: 4, label: 'Bạch Hổ Tuyết' }, null, Date.now() + 4 * 60000);
+        if (!alive(runId)) return 'short';
+        if (fr === 'hp') return 'hp';
+        var now1 = countItem(danId) || 0;
+        log('Yêu Đan Cấp 1: sau lượt farm ' + chunks + ' đang có ' + now1 + '/' + needQty);
+        have = now1;
+      }
       return have >= needQty ? 'ok' : 'short';
     })();
   }
@@ -20777,6 +22289,24 @@ function runSchedule(runId) {
           }
           continue;
         }
+        // v2.0.22 (Bui lệnh 11:16 "luyện đan logic cao"): nguyên liệu chưa có
+        // đường tự lấy ở bản cũ — nay thiếu gì tự đi farm/hái đúng thứ đó:
+        // Tẩy Uế Thảo hái ven suối Tản Viên; Yêu Đan Cấp 1 farm Bạch Hổ
+        // Tuyết; Yêu Đan Cấp 2 chạy Huyết Xích hạ Xích Mãng Vương.
+        if (m.id === 'tay_ue_thao') {
+          var tg = await gatherTayUeThao(runId, m.need);
+          if (!alive(runId)) return { ready: false, blocked: blocked, growingUntilSec: null };
+          if (tg === 'hp') return { ready: false, blocked: blocked, growingUntilSec: null, hp: true };
+          if (tg !== 'ok') blocked.push({ id: m.id, reason: 'hái Tẩy Uế Thảo ven suối chưa đủ (' + tg + ') — vòng sau hái tiếp khi khóm mọc lại' });
+          continue;
+        }
+        if (m.id === 'yeu_dan_cap_1' || m.id === 'yeu_dan_cap_2') {
+          var yd = await farmYeuDan(runId, m.id, m.need);
+          if (!alive(runId)) return { ready: false, blocked: blocked, growingUntilSec: null };
+          if (yd === 'hp') return { ready: false, blocked: blocked, growingUntilSec: null, hp: true };
+          if (yd !== 'ok') blocked.push({ id: m.id, reason: 'farm ' + m.name + ' chưa đủ (' + yd + ') — vòng sau farm tiếp' });
+          continue;
+        }
         var isHuyetItem = (m.id === 'truc_co_thao' || m.id === 'dia_linh_qua' || m.id === 'co_bich_moc' || m.id === 'tran_than_thach');
         if (isHuyetItem && !opts.prepareOnly) {
           log('Nguyên liệu: thiếu ' + m.name + ' — chạy 1 lượt Huyết Xích thu hoạch');
@@ -20823,12 +22353,19 @@ function runSchedule(runId) {
             }
             log('Đổi hạt: đang cần ' + itemNameV123(pillId) + ' cho cửa phá quan ' + (realmNow ? realmNow.name : '?') + ' → tầng kế nên đổi ' + pack.name + ' (phí ' + pack.cost + ' Dược Công)');
             var tries = 0;
+            var packExchanged = false;
             while (alive(runId) && (countItem(seedId) || 0) < needSeeds && tries < 3) {
               tries++;
               var ex = await exchangeSeedPack(runId, pack, true, 'nguyên liệu ' + itemNameV123(pillId) + ' cho cửa phá quan');
               if (!alive(runId)) return { ready: false, blocked: blocked, growingUntilSec: null };
               if (ex !== 'ok') { blocked.push({ id: m.id, reason: 'đổi gói hạt chưa được (' + ex + (ex === 'noDC' ? (readSeedDaily().left15 <= 0 ? ' — đã hết 15 lượt Dược Công hôm nay, chờ 00:00 reset ngày mới' : ' — thiếu Dược Công, vòng sau làm Dược Công tiếp') : '') + ')' }); break; }
+              packExchanged = true;
             }
+            // v2.0.22 (Bui lệnh 11:14): gói hạt cho nhiều loại hạt — gieo luôn
+            // MỌI hạt của gói đã đổi (kể cả hạt dư ngoài công thức, vd Hạt
+            // Thanh Tâm Hoa của gói Ngũ Hành) vào luống trống trong vòng vườn
+            // cuối lượt này, không để hạt nằm trong túi.
+            if (packExchanged) pack.give.forEach(function (g) { if (sowSeeds.indexOf(g[0]) < 0) sowSeeds.push(g[0]); });
           }
           if (sowSeeds.indexOf(seedId) < 0) sowSeeds.push(seedId);
           continue;
@@ -21207,14 +22744,70 @@ function runSchedule(runId) {
       ' — đã xong: ' + (done.length ? done.join('; ') : '(chưa mục tiêu nào)') +
       ' | còn theo thứ tự: ' + (pend.length ? pend.map(function (t, i) { return '[' + (i + 1) + '] ' + t; }).join('; ') : '(hết mục tiêu — chờ giai đoạn kế)');
   }
+  // v2.0.21 (Bui lệnh 10:56 ngày 2026-11-29): chờ hồi Khí Huyết tại chỗ thay
+  // vì dừng tool — tắt Auto, gục thì hồi sinh tại chỗ (handleDeath), ăn cơm
+  // nếu có trong túi, Khí Huyết ≥60% là xong (trần 300s).
+  function waitHpRecover(runId) {
+    return (async function () {
+      log('Khí Huyết thấp — chờ hồi tại chỗ (không dừng tool, lệnh Bui 10:56)');
+      setStatus('Chờ hồi Khí Huyết…');
+      try { await ensureAuto(runId, false); } catch (e) { if (!alive(runId)) throw e; }
+      S.lastEatCheckMs = 0;
+      try { await maybeAutoEat(runId); } catch (e) { if (!alive(runId)) throw e; }
+      var t0 = Date.now();
+      while (alive(runId) && Date.now() - t0 < 300000) {
+        if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
+        var hp = readHpPct();
+        if (hp != null && hp >= 0.6) { log('Khí Huyết đã hồi ' + Math.round(hp * 100) + '% — làm tiếp việc đang dở'); return; }
+        await sleep(3000);
+      }
+      log('Chờ hồi Khí Huyết quá 300s — vẫn làm tiếp (không dừng tool)');
+    })();
+  }
+  // v2.0.21 (Bui lệnh 10:56): bước nhiệm vụ chưa tự làm được/kẹt thì KHÔNG
+  // dừng chờ nữa — làm việc phụ tích Đạo Hạnh (đả tọa nếu đả tọa được, không
+  // thì farm Rừng Trúc; Khí Huyết thấp thì chờ hồi) rồi vòng sau thử lại
+  // nhiệm vụ chính. Nhật ký ghi rõ bước nào chưa tự làm được để Bui thấy.
+  function caycapFallbackWork(runId, why) {
+    return (async function () {
+      log('Cày cấp: ' + why + ' — không dừng tool (lệnh Bui 10:56), làm việc phụ tích Đạo Hạnh rồi vòng sau thử lại nhiệm vụ chính');
+      setDoing('Bước nhiệm vụ chưa tự làm được — làm việc phụ tích Đạo Hạnh', null);
+      var realm = readRealmInfo();
+      try {
+        if (realm && canMeditateRealm(realm.realmId)) {
+          var mr = await meditateUntilFull(runId);
+          if (!alive(runId)) return;
+          if (mr === 'hp') { await waitHpRecover(runId); return; }
+          if (mr === 'full') return;
+        }
+        var fr = await farmDaoHanhRungTruc(runId);
+        if (!alive(runId)) return;
+        if (fr === 'hp') { await waitHpRecover(runId); return; }
+      } catch (e) {
+        if (!alive(runId)) throw e;
+        log('Cày cấp: việc phụ lỗi (' + e.message + ') — chờ 30s rồi vòng sau thử lại');
+        await sleep(30000);
+      }
+    })();
+  }
   function runCayCap(runId) {
     return (async function () {
       // v2.0.17 (Bui 10:03): chưa vào game thì tự bấm ô Vào game + bỏ qua giới
       // thiệu trước (trước đây đọc cảnh giới thất bại là dừng ngay bước đầu).
-      if (!(await ensureInGame(runId))) { if (!alive(runId)) return; stopTool('chưa vào được game (màn hình vào game/giới thiệu)'); return; }
+      // v2.0.21 (Bui lệnh 10:56): chưa vào được game/không đọc được cảnh giới
+      // thì chờ 10s thử lại, không dừng tool.
+      while (alive(runId) && !(await ensureInGame(runId))) {
+        log('Cày cấp: chưa vào được game (màn hình vào game/giới thiệu) — chờ 10s thử lại (không dừng tool)');
+        await sleep(10000);
+      }
       if (!alive(runId)) return;
       var startRealm = await readRealmInfoRetry(runId);
-      if (!startRealm) { log('Cày cấp: không đọc được cảnh giới — dữ liệu thô: ' + realmDiag()); stopTool('không đọc được cảnh giới'); return; }
+      while (alive(runId) && !startRealm) {
+        log('Cày cấp: không đọc được cảnh giới — dữ liệu thô: ' + realmDiag() + ' — chờ 10s thử lại (không dừng tool)');
+        await sleep(10000);
+        startRealm = await readRealmInfoRetry(runId);
+      }
+      if (!alive(runId)) return;
       await moveGuard(runId, 'Cày cấp tân thủ'); // v1.67: di chuyển phải Phi Hành + Chạy đều bật // v1.36: ghi trạng thái Phi Hành lúc bắt đầu (từng việc trong chuỗi tự kiểm tra riêng)
       if (startRealm.source === 'hud') log('Cày cấp: cảnh giới đọc dự phòng từ HUD (#hud-realm) — localStorage chưa có khóa realm');
       var startStones = readStones();
@@ -21267,17 +22860,17 @@ function runSchedule(runId) {
       }
       while (alive(runId)) {
         cycles++;
-        if (cycles > 200) { log('Cày cấp: quá 200 vòng — dừng'); summary(); stopTool('quá số vòng cày cấp'); return; }
+        if (cycles > 200) { log('Cày cấp: đã 200 vòng — reset bộ đếm vòng, chạy tiếp (không dừng tool, lệnh Bui 10:56)'); summary(); cycles = 0; }
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
         var hp0 = readHpPct();
-        if (hp0 != null && hp0 < 0.35) { log('Cày cấp: Khí Huyết dưới 35% — dừng'); summary(); stopTool('Khí Huyết thấp'); return; }
+        if (hp0 != null && hp0 < 0.35) { log('Cày cấp: Khí Huyết dưới 35% — chờ hồi tại chỗ'); await waitHpRecover(runId); if (!alive(runId)) return; continue; }
         // v2.0.9: chen ngang boss tới giờ ở đầu vòng chuỗi (các khung tích Đạo
         // Hạnh/đả tọa đã tự nhường theo S.bossDepartAt như cũ, nay săn thật một
         // lượt rồi vòng chuỗi tính lại từ đầu vòng).
         if (await maybeBossInterrupt(runId, 'cày cấp')) { if (!alive(runId)) return; continue; }
         if (await maybeLamLangInterrupt(runId, 'cày cấp')) { if (!alive(runId)) return; continue; }
         var realm = readRealmInfo() || await readRealmInfoRetry(runId);
-        if (!realm) { log('Cày cấp: mất dữ liệu cảnh giới — dữ liệu thô: ' + realmDiag()); summary(); stopTool('mất dữ liệu cảnh giới'); return; }
+        if (!realm) { log('Cày cấp: mất dữ liệu cảnh giới — dữ liệu thô: ' + realmDiag() + ' — chờ 10s thử lại (không dừng tool)'); await sleep(10000); if (!alive(runId)) return; continue; }
         logChainScan(questStageNum(readQuestState().stage), realm.tier); // quét chặng: ghi đã qua/đang làm khi giai đoạn đổi
         if (REALM_ORDER.indexOf(realm.realmId) >= REALM_ORDER.indexOf('truc_co_1')) {
           log('Cày cấp: ĐÃ ĐẠT ' + realm.name + ' — chuỗi Luyện Khí 1→13 + Trúc Cơ hoàn tất');
@@ -21314,7 +22907,7 @@ function runSchedule(runId) {
           '|' + (rule ? (countItem(rule.item) || 0) : 0) + '|' + gardenSummary(Date.now()).ready + '|' + (countItem('linh_thuy') || 0) + '|' + (countYeuDanCap3Plus() || 0) +
           '|' + (questStageNum(qstSig.stage) != null ? questStageNum(qstSig.stage) : '?') + '|' + qstSig.objs.map(function (o) { return (o.done ? '1' : '0') + ':' + (o.cur != null ? o.cur : ''); }).join(',');
         if (sig === lastSig) sameSig++; else { sameSig = 0; lastSig = sig; }
-        if (sameSig >= 3) { log('Cày cấp: 3 vòng liên tiếp không tiến triển (' + realm.name + ') — dừng để tránh lặp vô ích'); summary(); stopTool('chuỗi cày cấp không tiến triển'); return; }
+        if (sameSig >= 3) { log('Cày cấp: 3 vòng liên tiếp không tiến triển (' + realm.name + ') — đổi việc phụ tích Đạo Hạnh rồi thử lại (không dừng tool, lệnh Bui 10:56)'); summary(); lastSig = ''; sameSig = 0; await caycapFallbackWork(runId, '3 vòng không tiến triển ở ' + realm.name); if (!alive(runId)) return; continue; }
 
         // v1.26 (Bui 20:33 ngày 2026-11-26) + v1.42 (Bui 04:22 ngày 2026-11-27): NHIỆM VỤ
         // CHÍNH TRƯỚC mọi việc phụ, đúng thứ tự giai đoạn/mục tiêu game liệt kê. Chỉ khi
@@ -21334,41 +22927,41 @@ function runSchedule(runId) {
         setDoing('Nhiệm vụ chính Giai đoạn ' + (qStageNow != null ? qStageNow : '?') + ' — đang làm: ' + qObjNow, null);
         var qr = await runMainQuest(runId, { chain: true });
         if (!alive(runId)) return;
-        if (qr === 'hp') { summary(); stopTool('Khí Huyết thấp'); return; }
-        // v1.42: bước nhiệm vụ tool chưa tự làm được → ghi nguyên văn + DỪNG chờ Bui,
-        // tuyệt đối không chuyển sang việc phụ thay thế (bản cũ rơi vào farm/Dược Công
-        // nên trông như "nhiệm vụ chính không làm toàn làm cái gì không ấy").
+        if (qr === 'hp') { await waitHpRecover(runId); if (!alive(runId)) return; continue; }
+        // v2.0.21 (Bui lệnh 10:56): bước nhiệm vụ chưa tự làm được thì KHÔNG
+        // dừng chờ nữa (luật v1.42 "dừng chờ Bui" đã được lệnh mới thay) —
+        // ghi nguyên văn mục tiêu, làm việc phụ tích Đạo Hạnh, vòng sau thử
+        // lại nhiệm vụ chính.
         if (qr === 'unknown' || qr === 'stuck' || qr === 'timeout') {
           var qStop = readQuestState();
           var qStopPend = (qStop.objs || []).filter(function (o) { return !o.done; });
-          log('Cày cấp: bước nhiệm vụ chưa tự làm được (' + qr + ') — mục tiêu nguyên văn: "' + (qStopPend.length ? qStopPend[0].text : qObjNow) + '" (' + (qStop.stage || 'giai đoạn ?') + ') — DỪNG chờ Bui, không làm việc phụ thay thế');
-          setDoing('Dừng: bước nhiệm vụ chưa tự làm được — "' + (qStopPend.length ? qStopPend[0].text : qObjNow) + '"', null);
-          summary(); stopTool('bước nhiệm vụ chưa tự làm được (' + qr + ')'); return;
+          log('Cày cấp: bước nhiệm vụ chưa tự làm được (' + qr + ') — mục tiêu nguyên văn: "' + (qStopPend.length ? qStopPend[0].text : qObjNow) + '" (' + (qStop.stage || 'giai đoạn ?') + ') — làm việc phụ rồi vòng sau thử lại (không dừng tool)');
+          setDoing('Bước nhiệm vụ chưa tự làm được — "' + (qStopPend.length ? qStopPend[0].text : qObjNow) + '"', null);
+          lastSig = ''; sameSig = 0;
+          await caycapFallbackWork(runId, 'bước nhiệm vụ chưa tự làm được (' + qr + ')');
+          if (!alive(runId)) return;
+          continue;
         }
         if (qr === 'equip-noitem') {
-          log('Cày cấp: mục tiêu trang bị bị chặn vì chưa có món trong túi ("' + qObjNow + '") — tool không tự kiếm được món này, DỪNG chờ Bui, không làm việc phụ thay thế');
-          setDoing('Dừng: chưa có món cần trang bị — "' + qObjNow + '"', null);
-          summary(); stopTool('chưa có món cần trang bị'); return;
+          log('Cày cấp: mục tiêu trang bị bị chặn vì chưa có món trong túi ("' + qObjNow + '") — làm việc phụ rồi vòng sau thử lại (không dừng tool)');
+          setDoing('Chưa có món cần trang bị — "' + qObjNow + '"', null);
+          lastSig = ''; sameSig = 0;
+          await caycapFallbackWork(runId, 'chưa có món cần trang bị');
+          if (!alive(runId)) return;
+          continue;
         }
         if (qr === 'vantieu' || qr === 'tamma' || qr === 'chienbang') {
-          log('Cày cấp: mục tiêu bị chặn vì hệ thống theo giờ/cảnh giới chưa làm được lúc này (' + qr + ': "' + qObjNow + '") — DỪNG chờ Bui (lịch trình chạy đúng giờ), không làm việc phụ thay thế');
-          setDoing('Dừng: mục tiêu chờ giờ/cảnh giới (' + qr + ') — "' + qObjNow + '"', null);
-          summary(); stopTool('mục tiêu chờ giờ/cảnh giới: ' + qr); return;
+          log('Cày cấp: mục tiêu bị chặn vì hệ thống theo giờ/cảnh giới chưa làm được lúc này (' + qr + ': "' + qObjNow + '") — làm việc phụ trong lúc chờ (không dừng tool)');
+          setDoing('Mục tiêu chờ giờ/cảnh giới (' + qr + ') — "' + qObjNow + '"', null);
+          lastSig = ''; sameSig = 0;
+          await caycapFallbackWork(runId, 'mục tiêu chờ giờ/cảnh giới (' + qr + ')');
+          if (!alive(runId)) return;
+          continue;
         }
         if (qr === 'noquest') {
-          // Không đọc được mục tiêu (bảng nhiệm vụ ẩn/trống): chờ 3s đọc lại 1 lần —
-          // vẫn trống thì dừng báo rõ, không âm thầm chuyển việc phụ như bản cũ.
-          log('Cày cấp: không đọc được mục tiêu nhiệm vụ chính — chờ 3s đọc lại');
-          await sleep(3000);
+          log('Cày cấp: không đọc được mục tiêu nhiệm vụ chính — chờ 10s đọc lại (không dừng tool)');
+          await sleep(10000);
           if (!alive(runId)) return;
-          var qRe = readQuestState();
-          var qRePend = (qRe.objs || []).filter(function (o) { return !o.done; });
-          if (qRe.hidden || !qRePend.length) {
-            log('Cày cấp: vẫn không có mục tiêu nhiệm vụ chính trong bảng (' + (qRe.stage || 'không đọc được giai đoạn') + ') — DỪNG chờ Bui kiểm tra bảng nhiệm vụ, không làm việc phụ thay thế');
-            setDoing('Dừng: không đọc được mục tiêu nhiệm vụ chính', null);
-            summary(); stopTool('không đọc được mục tiêu nhiệm vụ chính'); return;
-          }
-          log('Cày cấp: đọc lại đã có mục tiêu — quay lại nhiệm vụ chính');
           continue;
         }
         // Tới đây qr chỉ còn 'item' hoặc 'equip-locked': mục tiêu bị chặn điều kiện
@@ -21418,7 +23011,7 @@ function runSchedule(runId) {
           setDoing('Mục tiêu bị chặn vì thiếu ' + rule2.itemName + ' → lấy nguyên liệu + luyện đan để gỡ', null);
           var ing = await ensurePillIngredients(runId, rule2.item, needQty, {});
           if (!alive(runId)) return;
-          if (ing.hp) { summary(); stopTool('Khí Huyết thấp'); return; }
+          if (ing.hp) { await waitHpRecover(runId); if (!alive(runId)) return; continue; }
           if (ing.ready) {
             var brewed = false;
             for (var bq = 0; bq < needQty && alive(runId); bq++) {
@@ -21477,9 +23070,11 @@ function runSchedule(runId) {
         var dh2 = breakLine(panel2, 'Đạo Hạnh');
         if (dh2 && dh2.done) continue; // Đạo Hạnh đã đủ → vòng sau nhiệm vụ chính trước, rồi phá quan/đan
         if (!dh2) {
-          log('Cày cấp: không đọc được dòng Đạo Hạnh trong bảng Đột Phá — không rõ cách gỡ chặn (' + qrReason + '), DỪNG chờ Bui thay vì làm việc phụ chung chung');
-          setDoing('Dừng: không đọc được bảng Đột Phá để gỡ chặn — "' + qObjNow + '"', null);
-          summary(); stopTool('không đọc được bảng Đột Phá'); return;
+          log('Cày cấp: không đọc được dòng Đạo Hạnh trong bảng Đột Phá (' + qrReason + ') — chờ 10s thử lại (không dừng tool)');
+          setDoing('Không đọc được bảng Đột Phá — "' + qObjNow + '"', null);
+          await sleep(10000);
+          if (!alive(runId)) return;
+          continue;
         }
         // v1.52 (Bui lệnh 07:38 ngày 2026-11-27): tích Đạo Hạnh có 2 cách — đả tọa ở
         // đài đá làng (Tản Viên 22,18; đài vườn 8,7 nếu đang ở vườn) là cách CHÍNH
@@ -21504,7 +23099,7 @@ function runSchedule(runId) {
           setDoing('Mục tiêu bị chặn vì thiếu Đạo Hạnh → farm khu vắng Thảo Dược Cốc để gỡ (LK7–12)', null);
           dhRes = await farmDaoHanhDuoc(runId);
           if (!alive(runId)) return;
-          if (dhRes === 'hp') { log('Cày cấp: Khí Huyết thấp khi farm khu vắng — dừng'); summary(); stopTool('Khí Huyết thấp'); return; }
+          if (dhRes === 'hp') { log('Cày cấp: Khí Huyết thấp khi farm khu vắng — chờ hồi tại chỗ'); await waitHpRecover(runId); if (!alive(runId)) return; continue; }
           if (dhRes === 'bossdue') { log('Cày cấp: tới giờ xuất phát đi boss — vòng sau nhiệm vụ chính trước rồi tích Đạo Hạnh tiếp'); continue; }
           if (dhRes !== 'full') {
             log('Cày cấp: farm khu vắng xong (' + dhRes + ') mà Đạo Hạnh chưa đầy — chuyển đả tọa ở đài đá dự phòng');
@@ -21518,7 +23113,7 @@ function runSchedule(runId) {
           setDoing('Mục tiêu bị chặn vì thiếu Đạo Hạnh → farm Rừng Trúc để gỡ', null);
           dhRes = await farmDaoHanhRungTruc(runId);
           if (!alive(runId)) return;
-          if (dhRes === 'hp') { log('Cày cấp: Khí Huyết thấp khi farm Rừng Trúc — dừng'); summary(); stopTool('Khí Huyết thấp'); return; }
+          if (dhRes === 'hp') { log('Cày cấp: Khí Huyết thấp khi farm Rừng Trúc — chờ hồi tại chỗ'); await waitHpRecover(runId); if (!alive(runId)) return; continue; }
           if (dhRes !== 'full') {
             log('Cày cấp: farm Rừng Trúc xong (' + dhRes + ') mà Đạo Hạnh chưa đầy — chuyển đả tọa ở đài đá làng');
             setDoing('Mục tiêu bị chặn vì thiếu Đạo Hạnh → đả tọa ở đài đá để gỡ', null);
@@ -21535,7 +23130,7 @@ function runSchedule(runId) {
             setDoing('Mục tiêu bị chặn vì thiếu Đạo Hạnh → farm Rừng Trúc để gỡ', null);
             dhRes = await farmDaoHanhRungTruc(runId);
             if (!alive(runId)) return;
-            if (dhRes === 'hp') { log('Cày cấp: Khí Huyết thấp khi farm Rừng Trúc — dừng'); summary(); stopTool('Khí Huyết thấp'); return; }
+            if (dhRes === 'hp') { log('Cày cấp: Khí Huyết thấp khi farm Rừng Trúc — chờ hồi tại chỗ'); await waitHpRecover(runId); if (!alive(runId)) return; continue; }
           }
         }
         // v1.23: nhặt được đồ mới khi farm → mặc đồ tốt hơn ngay
@@ -21576,7 +23171,7 @@ function runSchedule(runId) {
                 setDoing('Đạo Hạnh đã đầy → bổ sung ' + rule2.itemName + ' rồi phá quan', null);
                 var ingF = await ensurePillIngredients(runId, rule2.item, needQtyF, {});
                 if (!alive(runId)) return;
-                if (ingF.hp) { summary(); stopTool('Khí Huyết thấp'); return; }
+                if (ingF.hp) { await waitHpRecover(runId); if (!alive(runId)) return; continue; }
                 if (ingF.ready) {
                   for (var bqG = 0; bqG < needQtyF && alive(runId); bqG++) {
                     var brwG = await brewPill(runId, rule2.item, rule2.itemName);
@@ -21614,49 +23209,96 @@ function runSchedule(runId) {
   }
 
   // ============ Điều khiển chạy/dừng ============
+  // v2.0.21 (Bui lệnh 10:56 ngày 2026-11-29: "KHÔNG ĐƯỢC ĐỂ TOOL TỰ DỪNG"):
+  // chỉ 2 lý do dừng THẬT — người chơi bấm nút Dừng và CDP (điều khiển kiểm
+  // thử). Mọi lý do khác (Khí Huyết thấp, kẹt, lỗi lặp lại, hoàn thành việc,
+  // lệch map...) là DỪNG MỀM: dọn phiên như cũ rồi TỰ CHẠY LẠI — có hàng đợi
+  // thì chạy chế độ kế, xong việc thì chuyển Lịch trình, Khí Huyết thấp thì
+  // chờ hồi rồi chạy lại đúng chế độ, kẹt/lỗi thì chờ 60s chạy lại đúng chế độ.
+  function isUserStopReason(reason) {
+    var r = String(reason || '');
+    return r === 'người chơi bấm Dừng' || r === 'CDP';
+  }
+  function softStopPlan(reason, mode, hasQueue) {
+    var r = String(reason || '');
+    if (hasQueue) return { kind: 'queue', delayMs: 2000 };
+    if (/^(xong|đã |boss .* không hồi sinh)/.test(r) && !/Khí Huyết|lỗi|kẹt/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
+    // v2.0.23 (Bui lệnh 11:29 + 11:30): kịch trần cá/ngày hoặc chưa đủ cấp/cảnh
+    // giới cho việc vừa chạy thì coi như xong việc — chuyển Lịch trình làm việc
+    // khác ngay, không chạy lại cùng chế độ vô ích.
+    if (/kịch trần|đủ cá|chưa đủ cảnh giới|chưa đủ cấp/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
+    if (/Khí Huyết/.test(r)) return { kind: 'hp', mode: mode, delayMs: 0 };
+    if (/không tiến triển|chưa tự làm được|kẹt|quá số vòng|lỗi lặp lại|không đọc được|mất dữ liệu|chưa vào được|chưa có món|chờ giờ|lệch map|chưa tới giai đoạn/.test(r)) return { kind: 'stuck', mode: mode, delayMs: 60000 };
+    return { kind: 'other', mode: mode, delayMs: 15000 };
+  }
   function stopTool(reason, noLand) {
+    S.restartSeq = (S.restartSeq || 0) + 1; // hủy mọi lượt tự chạy lại đang chờ (kể cả khi bấm Dừng lúc tool đã dừng mềm)
     if (!S.running) { setStatus('Đã dừng'); return; }
+    var stoppedMode = S.mode;
+    var userStop = isUserStopReason(reason);
     S.running = false; S.runId++;
     bgStop(); // v2.0.9: dừng nhịp nền song song cùng phiên
-    // v2.0.9: hàng đợi chế độ — chỉ tự chạy tiếp khi lượt trước XONG SẠCH (lý do
-    // dừng dạng hoàn thành); dừng do người chơi/an toàn/lỗi thì xóa hàng đợi.
-    (function () {
-      if (!S.modeQueue.length) return;
-      var r = String(reason || '');
-      var cleanDone = /^(xong|đã |boss .* không hồi sinh)/.test(r) && !/Khí Huyết|lỗi|kẹt|lệch map|không đọc được|mất dữ liệu|quá số vòng|không tiến triển|người chơi|CDP/.test(r);
-      if (cleanDone) {
-        log('Hàng đợi chế độ: lượt trước xong (' + r + ') — 2s nữa tự chạy chế độ kế: ' + modeLabel(S.modeQueue[0]));
-        setTimeout(queueAdvance, 2000);
-      } else {
-        log('Hàng đợi chế độ: dừng không phải xong sạch (' + r + ') — xóa hàng đợi (' + S.modeQueue.map(modeLabel).join(', ') + '), không tự chạy tiếp');
-        S.modeQueue = [];
-        renderQueueLine();
-      }
-    })();
     stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; // v1.51: dừng canh Auto cùng phiên
     kaStop(); // v1.74: dừng giữ trang sống cùng phiên (tắt âm thanh + nhả khóa màn hình)
     randEventWatchStop(); // v1.99: dừng theo dõi thông báo Thiên Đạo cùng phiên
     if (S.autoWatchCount > 0) log('Canh Auto: phiên này đã tự bật lại Auto ' + S.autoWatchCount + ' lần (game tự tắt giữa chừng)');
     releaseAllInputs(); // nhả toàn bộ phím/joystick/dpad ngay, không để nhân vật tự đi tiếp
-    if (S.mode === 'fishing') stopFishingGame(); // dừng luôn tự động câu của game
-    if (S.mode === 'conbang' || S.mode === 'hotay') { vcRelease(); vcLuongWatchStop(); var thu = $('.vc-thu'); if (thu && !thu.classList.contains('hidden')) pressDom(thu); if (S.vcStats) { vcLogStats('Tổng kết phiên câu'); S.vcStats = null; } } // nhả nút câu + thu cần + tổng kết phiên
-    log('Dừng tool: ' + (reason || ''));
-    setStatus('Đã dừng (' + (reason || '') + ')');
-    setDoing('—', null);
+    if (stoppedMode === 'fishing') stopFishingGame(); // dừng luôn tự động câu của game
+    if (stoppedMode === 'conbang' || stoppedMode === 'hotay') { vcRelease(); vcLuongWatchStop(); var thu = $('.vc-thu'); if (thu && !thu.classList.contains('hidden')) pressDom(thu); if (S.vcStats) { vcLogStats('Tổng kết phiên câu'); S.vcStats = null; } } // nhả nút câu + thu cần + tổng kết phiên
     if (S.autoByTool && S.autoBelief) {
       toggleAutoOnce().then(function () { S.autoBelief = false; S.autoByTool = false; log('Đã tắt Auto'); });
     }
-    // Dừng do tool (HP thấp/kẹt/lỗi/nút Dừng): hạ cánh nếu đang bay.
     // Dừng do chạm tay thật (noLand): KHÔNG tự hạ cánh — người chơi tự lái.
     if (!noLand && S.flyingBelief) {
-      // v1.36: kiểm tra trạng thái thật trước khi nhấn hạ cánh — belief lệch (thật ra
-      // đang TẮT) mà nhấn mù là bật bay lên thay vì hạ cánh
       var fsStop = readFlyState();
       if (fsStop === false) log('Dừng tool: Phi Hành đang TẮT thật — không nhấn hạ cánh');
       else if (pressFly()) log('Đã hạ cánh (dừng tool)');
       S.flyingBelief = false;
-      setStatus(S.status);
     }
+    if (userStop) {
+      if (S.modeQueue.length) { log('Hàng đợi chế độ: người chơi bấm Dừng — xóa hàng đợi (' + S.modeQueue.map(modeLabel).join(', ') + ')'); S.modeQueue = []; renderQueueLine(); }
+      log('Dừng tool: ' + (reason || ''));
+      setStatus('Đã dừng (' + (reason || '') + ')');
+      setDoing('—', null);
+      return;
+    }
+    // Dừng mềm: lên lịch tự chạy lại (token restartSeq — người chơi bấm Dừng
+    // hoặc bấm chạy chế độ khác trong lúc chờ là hủy lượt tự chạy lại này).
+    var seq = S.restartSeq;
+    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0);
+    function restartNow() {
+      if (seq !== S.restartSeq || S.running) return;
+      if (plan.kind === 'queue') { queueAdvance(); return; }
+      startTool(plan.mode);
+    }
+    if (plan.kind === 'queue') {
+      log('Không tự dừng (lệnh Bui 10:56): lượt ' + modeLabel(stoppedMode) + ' kết thúc (' + (reason || '') + ') — 2s nữa chạy chế độ kế trong hàng đợi: ' + modeLabel(S.modeQueue[0]) + '. Chỉ nút Dừng mới dừng tool');
+      setStatus('Tự chạy tiếp chế độ kế sau 2s…');
+      setTimeout(restartNow, plan.delayMs);
+    } else if (plan.kind === 'done') {
+      log('Không tự dừng (lệnh Bui 10:56): đã xong việc (' + (reason || '') + ') — 5s nữa chuyển Lịch trình chạy tiếp. Chỉ nút Dừng mới dừng tool');
+      setStatus('Xong việc — tự chuyển Lịch trình sau 5s…');
+      setTimeout(restartNow, plan.delayMs);
+    } else if (plan.kind === 'hp') {
+      log('Không tự dừng (lệnh Bui 10:56): Khí Huyết thấp (' + (reason || '') + ') — chờ hồi Khí Huyết rồi chạy lại ' + modeLabel(stoppedMode) + '. Chỉ nút Dừng mới dừng tool');
+      setStatus('Chờ hồi Khí Huyết rồi tự chạy lại…');
+      var hpT0 = Date.now();
+      (function hpPoll() {
+        if (seq !== S.restartSeq || S.running) return;
+        var hp = readHpPct();
+        if (isDowned() || (hp != null && hp >= 0.55) || Date.now() - hpT0 > 600000) {
+          log('Không tự dừng: Khí Huyết đã hồi (' + (hp != null ? Math.round(hp * 100) + '%' : 'đang gục — vòng chế độ sẽ hồi sinh tại chỗ') + ') — chạy lại ' + modeLabel(stoppedMode));
+          restartNow();
+          return;
+        }
+        setTimeout(hpPoll, 5000);
+      })();
+    } else {
+      log('Không tự dừng (lệnh Bui 10:56): ' + (reason || '') + ' — ' + Math.round(plan.delayMs / 1000) + 's nữa tự chạy lại ' + modeLabel(stoppedMode) + '. Chỉ nút Dừng mới dừng tool');
+      setStatus('Tự chạy lại sau ' + Math.round(plan.delayMs / 1000) + 's…');
+      setTimeout(restartNow, plan.delayMs);
+    }
+    setDoing('—', null);
   }
   function startTool(mode) {
     if (S.running) {
@@ -21777,6 +23419,10 @@ function runSchedule(runId) {
         bgStop();
         log('Hàng đợi chế độ: ' + modeName + ' tự kết thúc — chạy tiếp chế độ kế trong hàng đợi');
         setTimeout(queueAdvance, 2000);
+      } else if (alive(runId)) {
+        // v2.0.21 (Bui lệnh 10:56): chế độ tự kết thúc mà không còn hàng đợi
+        // cũng không để tool đứng yên — dừng mềm dạng xong việc → Lịch trình.
+        stopTool('xong lượt ' + modeName + ' (tự kết thúc)');
       }
     })
        .catch(function (e) {
@@ -21791,7 +23437,9 @@ function runSchedule(runId) {
            // 5 lần liên tiếp trong thời gian ngắn (chống vòng lặp lỗi vô hạn).
            var quickFail = Date.now() - jobStartedAt < 120000;
            S.recoverCount = quickFail ? (S.recoverCount || 0) + 1 : 0;
-           if (S.recoverCount >= 5) { stopTool('lỗi lặp lại 5 lần liên tiếp: ' + e.message); return; }
+           // v2.0.21 (Bui lệnh 10:56): lỗi lặp lại 5 lần KHÔNG còn dừng hẳn —
+           // reset bộ đếm rồi dừng mềm 60s, tự chạy lại đúng chế độ.
+           if (S.recoverCount >= 5) { S.recoverCount = 0; stopTool('lỗi lặp lại 5 lần liên tiếp: ' + e.message); return; }
            log('Thoại/bảng đã đóng — tool vẫn chạy tiếp việc đang làm (khôi phục lần ' + (S.recoverCount + 1) + '/5, 10s nữa chạy lại chế độ ' + modeName + ')');
            setStatus('Đang tự khôi phục… (10s nữa chạy lại ' + modeName + ')');
            releaseAllInputs();
@@ -21839,12 +23487,16 @@ function runSchedule(runId) {
         return;
       }
       html += '<div style="margin:3px 0">' + e.ten + '<br>';
-      // v2.0.15: boss + Côn Bằng luôn bật theo cảnh giới (evOn tự quyết) — khóa ô chọn, không cho tắt tay
-      // v2.0.18: Lãm Làng luôn bật (Bui lệnh 10:08 ngày 2026-11-29) — khóa ô chọn như Côn Bằng
-      var evLocked = (e.id === 'boss' || e.id === 'conbang' || e.id === 'lamlang');
-      var evLockNote = e.id === 'lamlang' ? ' (luôn bật — v2.0.18)' : ' (luôn bật theo cảnh giới — v2.0.15)';
-      if (e.hasReg) html += '<label style="margin-right:8px"><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="reg"' + (evOn(e.id, 'reg') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> Tự đăng kí</label>';
-      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + (evLocked ? evLockNote : '') + '</label></div>';
+      // v2.0.15/v2.0.18 từng khóa ô boss/Côn Bằng/Lãm Làng (luôn bật, không cho
+      // tắt tay); v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29) MỞ KHÓA cả ba —
+      // mặc định tự bật theo cảnh giới, người dùng tắt tay được và lựa chọn
+      // tắt tay được tôn trọng (evOn đọc lựa chọn lưu trước).
+      // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+      // bật"): riêng ô boss khóa lại BẬT (disabled) — evOn('boss') bỏ qua lựa
+      // chọn tắt đã lưu nên ô chọn phải hiện đúng trạng thái luôn bật.
+      var evLocked = (e.id === 'boss');
+      if (e.hasReg) html += '<label style="margin-right:8px"><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="reg"' + (evOn(e.id, 'reg') ? ' checked' : '') + '> Tự đăng kí</label>';
+      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + (evLocked ? ' (luôn bật)' : '') + '</label></div>';
     });
     html += '</div>';
     box.innerHTML = html;
@@ -21852,7 +23504,16 @@ function runSchedule(runId) {
     for (var i = 0; i < cbs.length; i++) {
       cbs[i].addEventListener('change', function (ev) {
         var el = ev.target;
-        evSet(el.getAttribute('data-ev'), el.getAttribute('data-kind'), el.checked);
+        var evId = el.getAttribute('data-ev'), evKind = el.getAttribute('data-kind');
+        evSet(evId, evKind, el.checked);
+        // v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29): tắt tay phải ghi rõ
+        // trong nhật ký + tôn trọng lựa chọn (không tự bật lại trong phiên).
+        var evMeta = null;
+        WEEK_EVENTS.forEach(function (w) { if (w.id === evId) evMeta = w; });
+        var evName = evMeta ? evMeta.ten : evId;
+        var kindName = evKind === 'reg' ? 'Tự đăng kí' : 'Tự làm/đánh';
+        if (!el.checked) log('Sự kiện ' + evName + ' (' + kindName + '): đã TẮT TAY — tôn trọng lựa chọn, tool không tự bật lại trong phiên (bật lại bằng ô chọn này khi muốn)');
+        else log('Sự kiện ' + evName + ' (' + kindName + '): đã BẬT TAY');
         log('Sự kiện: ' + evToggleText());
       });
     }
@@ -22020,6 +23681,8 @@ function runSchedule(runId) {
         keyUnlocked = true;
         keyRenderStatus('Đã mở khóa hôm nay (mã đã nhớ)');
         log('Mã khóa: mã đã nhớ khớp mã ngày trên server — tool đã mở khóa hôm nay');
+        bossAutoOnAtUnlock(); // v2.0.19: mở khoá xong tự bật săn boss (tôn trọng tắt tay + luật cảnh giới)
+        scheduleAutoOnAtUnlock(); // v2.0.22: mở khoá xong tự bật Lịch trình (lệnh 11:15)
       } else {
         keyUnlocked = false; keyClear();
         keyRenderStatus('Mã đã nhớ không còn khớp mã ngày trên server — nhập mã mới của hôm nay');
@@ -22047,6 +23710,8 @@ function runSchedule(runId) {
         keyUnlocked = true; keySave(entered);
         keyRenderStatus('Đã mở khóa hôm nay');
         log('Mã khóa: mã đúng — tool đã mở khóa hôm nay, bấm chức năng để chạy');
+        bossAutoOnAtUnlock(); // v2.0.19: mở khoá xong tự bật săn boss (tôn trọng tắt tay + luật cảnh giới)
+        scheduleAutoOnAtUnlock(); // v2.0.22: mở khoá xong tự bật Lịch trình (lệnh 11:15)
       } else {
         keyUnlocked = false;
         keyRenderStatus('Mã sai — nhập đúng mã khóa 6 ký tự của hôm nay');
@@ -22135,6 +23800,24 @@ function runSchedule(runId) {
           '<option value="auto">Theo cảnh giới (LK 4 · Sơ/Trung/Hậu Kỳ 2)</option>' +
           '<option value="2">2 người</option><option value="3">3 người</option><option value="4">4 người</option><option value="5">5 người</option><option value="6">6 người</option></select></div>' +
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-yl-hactien"> Yên Lãng Sơn — đánh Hạc Tiên gặp may (mặc định bỏ qua)</label></div></div>' +
+        // v2.0.27 (Bui lệnh 12:45–12:47): cài đặt treo rùa tổ đội — vai đội trưởng/
+        // đội viên/tự động, danh sách tên mời (tối đa 5), khu chọn tay/tự động,
+        // điểm hẹn lập đội ở làng / cổng miếu.
+        '<div id="ttpx-rua-opts" style="margin-top:6px">' +
+          '<div style="display:flex;gap:6px;align-items:center"><span>Treo rùa — vai:</span>' +
+          '<select id="ttpx-rua-role" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
+          '<option value="auto">Tự động (mời người gần + tự chấp nhận)</option>' +
+          '<option value="leader">Đội trưởng (tự mời theo danh sách tên)</option>' +
+          '<option value="member">Chỉ làm đội viên (không mời, chờ được mời)</option></select></div>' +
+          '<div style="margin-top:4px">Tên nhân vật mời vào đội (tối đa 5, cách nhau dấu phẩy):</div>' +
+          '<input id="ttpx-rua-names" placeholder="Ví dụ: TenMot, TenHai" autocomplete="off" style="width:100%;margin-top:2px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
+          '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — khu farm:</span>' +
+          '<select id="ttpx-rua-zone" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
+          '<option value="0">Tự động (khu vắng nhất)</option>' + Array.from({ length: 20 }, function (_, i) { return '<option value="' + (i + 1) + '">Khu ' + (i + 1) + ' (chọn tay)</option>'; }).join('') + '</select></div>' +
+          '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — điểm hẹn lập đội:</span>' +
+          '<select id="ttpx-rua-rally" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
+          '<option value="gate">Cổng miếu (Bãi Đá)</option>' +
+          '<option value="village">Làng (Chân Núi Tản Viên)</option></select></div></div>' +
         '<div style="display:flex;gap:6px;margin-top:6px">' +
           '<button id="ttpx-run" style="background:#4a5a2a;color:#fff;border:0;border-radius:6px;padding:4px 8px">Chạy</button>' +
           '<button id="ttpx-fly" style="background:#2a4a6f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Bay</button>' +
@@ -22162,7 +23845,7 @@ function runSchedule(runId) {
         '<div id="ttpx-bg" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px">' +
           '<b>Tính năng nền — chạy song song với chế độ chính</b>' +
           '<div style="margin:3px 0"><label style="margin-right:8px"><input type="checkbox" id="ttpx-bg-hk"> Việc nhà nền (đeo đồ mạnh hơn + mở rương/túi quà)</label>' +
-          '<label><input type="checkbox" id="ttpx-bg-boss"> Canh giờ boss + chen ngang săn boss</label></div>' +
+          '<label><input type="checkbox" id="ttpx-bg-boss" checked disabled> Canh giờ boss + chen ngang săn boss (luôn bật)</label></div>' +
           '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác khi đang chạy sẽ xếp hàng chạy tiếp.</div>' +
           '<div id="ttpx-queue" style="margin-top:3px">Hàng đợi chế độ: trống</div></div>' +
         '<div id="ttpx-events" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px"></div>' +
@@ -22359,6 +24042,7 @@ function runSchedule(runId) {
       // v1.69: ô chọn mời tổ đội + số người của Huyết Xích / Yên Lãng Sơn
       $('#ttpx-hx-opts').style.display = (mode === 'huyet' || mode === 'schedule') ? '' : 'none';
       $('#ttpx-yl-opts').style.display = (mode === 'yenlang' || mode === 'schedule') ? '' : 'none';
+      $('#ttpx-rua-opts').style.display = (mode === 'rua') ? '' : 'none'; // v2.0.27: cài đặt treo rùa tổ đội
       var btns = document.querySelectorAll('#ttpx-fnbtns button');
       for (var i = 0; i < btns.length; i++) {
         btns[i].style.display = (btns[i].getAttribute('data-mode') === mode) ? '' : 'none';
@@ -22465,6 +24149,40 @@ function runSchedule(runId) {
         log('Huyết Xích: số lượt chạy = ' + (hxRunsSel.value === 'all' ? 'đủ lượt còn lại hôm nay (đọc số lượt trong thoại đăng ký, trần 6 lượt/lần bấm)' : 'tối đa ' + hxRunsSel.value + ' lượt'));
       });
     }
+    // v2.0.27: ô cài đặt treo rùa tổ đội (vai + danh sách tên tối đa 5 + khu + điểm hẹn)
+    var ruaRoleSel = $('#ttpx-rua-role');
+    if (ruaRoleSel) {
+      ruaRoleSel.value = ruaRoleGet();
+      ruaRoleSel.addEventListener('change', function () {
+        ruaRoleSet(ruaRoleSel.value);
+        log('Treo rùa: vai = ' + (ruaRoleSel.value === 'leader' ? 'ĐỘI TRƯỞNG — tới điểm hẹn tự mời các nhân vật trong danh sách tên vào tổ đội' : ruaRoleSel.value === 'member' ? 'CHỈ ĐỘI VIÊN — tới điểm hẹn chờ acc đội trưởng mời, tự chấp nhận, không mời ai' : 'TỰ ĐỘNG — mời người đứng gần + tự chấp nhận như cũ'));
+      });
+    }
+    var ruaNamesInp = $('#ttpx-rua-names');
+    if (ruaNamesInp) {
+      ruaNamesInp.value = ruaNamesGet().join(', ');
+      ruaNamesInp.addEventListener('change', function () {
+        var ns = ruaNamesSet(ruaNamesInp.value);
+        ruaNamesInp.value = ns.join(', ');
+        log('Treo rùa: danh sách tên mời vào đội (' + ns.length + '/' + RUA_NAMES_MAX + '): ' + (ns.length ? ns.join(', ') : 'trống'));
+      });
+    }
+    var ruaZoneSel = $('#ttpx-rua-zone');
+    if (ruaZoneSel) {
+      ruaZoneSel.value = String(ruaZoneGet());
+      ruaZoneSel.addEventListener('change', function () {
+        ruaZoneSet(ruaZoneSel.value);
+        log('Treo rùa: khu farm = ' + (ruaZoneSel.value === '0' ? 'tự động chọn khu vắng nhất' : 'Khu ' + ruaZoneSel.value + ' (chọn tay — cả đội đặt cùng khu này thì chắc chắn cùng khu)'));
+      });
+    }
+    var ruaRallySel = $('#ttpx-rua-rally');
+    if (ruaRallySel) {
+      ruaRallySel.value = ruaRallyGet();
+      ruaRallySel.addEventListener('change', function () {
+        ruaRallySet(ruaRallySel.value);
+        log('Treo rùa: điểm hẹn lập đội = ' + ruaRallyPoint(ruaRallySel.value).label);
+      });
+    }
     $('#ttpx-ht').addEventListener('click', function () { startTool('huthien'); });
     $('#ttpx-ll').addEventListener('click', function () { startTool('lamlang'); });
     $('#ttpx-tl').addEventListener('click', function () { startTool('tamlo'); }); // v2.0.0 mục 4
@@ -22560,6 +24278,17 @@ function runSchedule(runId) {
     hxSizeSet: hxSizeSet,
     hxRunsGet: hxRunsGet,
     hxRunsSet: hxRunsSet,
+    ruaNamesParse: ruaNamesParse,
+    ruaNamesGet: ruaNamesGet,
+    ruaNamesSet: ruaNamesSet,
+    ruaRoleGet: ruaRoleGet,
+    ruaRoleSet: ruaRoleSet,
+    ruaZoneGet: ruaZoneGet,
+    ruaZoneSet: ruaZoneSet,
+    ruaRallyGet: ruaRallyGet,
+    ruaRallySet: ruaRallySet,
+    ruaRallyPoint: ruaRallyPoint,
+    ruaMissingNames: ruaMissingNames,
     hxTimePlan: hxTimePlan,
     dodgeDropHit: dodgeDropHit,
     hxBossFirstPlan: hxBossFirstPlan,
@@ -22754,6 +24483,8 @@ function runSchedule(runId) {
     bossWaitPoint: bossWaitPoint, BOSSES: BOSSES,
     listMissingConditions: listMissingConditions, missingIngredients: missingIngredients,
     plotStatusFromState: plotStatusFromState, gardenSummary: gardenSummary, readyPlotIdsFromState: readyPlotIdsFromState, gardenHarvestAllReady: gardenHarvestAllReady,
+    seedMenuGateChoice: seedMenuGateChoice, turnInNpcForStage: turnInNpcForStage, allObjsDone: allObjsDone, pillUnlocked: pillUnlocked, waterUnlocked: waterUnlocked,
+    scanTagFromFillRect: scanTagFromFillRect, scanTagFromPathFill: scanTagFromPathFill, scanPlotStageFromSheetDraw: scanPlotStageFromSheetDraw, gardenTextTagOf: gardenTextTagOf, gardenWaitDecide: gardenWaitDecide, scanTileFromBlit: scanTileFromBlit, hxScreenPropSeenAt: hxScreenPropSeenAt, waterAllDryPlots: waterAllDryPlots,
     SEED_PACKS_V123: SEED_PACKS_V123, SEED_DEFS_V123: SEED_DEFS_V123, HERB_SEED: HERB_SEED,
     packForSeed: packForSeed, seedExchangeDecision: seedExchangeDecision, ensureSeedsForHerbs: ensureSeedsForHerbs, exchangeSeedPack: exchangeSeedPack,
     PILL_PACK: PILL_PACK, GARDEN: GARDEN, QUEST_ITEM_SOURCES: QUEST_ITEM_SOURCES,

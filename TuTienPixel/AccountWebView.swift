@@ -12,6 +12,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private(set) var webView: WKWebView!
     let slotIndex: Int
     private let storeID: UUID
+    // v6: session riêng của ô cho cầu GM fetch — đi qua proxy của ô (nếu có)
+    // giống webview, để tool (key.txt...) cũng ra cùng IP với game.
+    private var fetchSession: URLSession?
     // Chống nháy (v3): chỉ áp lại viewport khi bề rộng ô thật sự đổi.
     private var lastAppliedWidth: CGFloat = 0
     private var lastAppliedScale: CGFloat = 0
@@ -42,10 +45,28 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    deinit {
+        fetchSession?.invalidateAndCancel()
+    }
+
     private func buildWebView() {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: storeID)
+        let store = WKWebsiteDataStore(forIdentifier: storeID)
+        // v6: proxy riêng của ô — đặt TRƯỚC khi webview tải trang (đổi proxy
+        // giữa chừng làm đứt mạng đang chạy). Không có proxy thì danh sách
+        // rỗng = đi thẳng như cũ.
+        if let proxy = ProxyStore.makeProxyConfiguration(slot: slotIndex) {
+            store.proxyConfigurations = [proxy]
+        } else {
+            store.proxyConfigurations = []
+        }
+        config.websiteDataStore = store
         config.allowsInlineMediaPlayback = true
+
+        // Session fetch của ô theo cùng proxy (dựng lại mỗi lần buildWebView
+        // để khớp cấu hình proxy hiện tại).
+        fetchSession?.invalidateAndCancel()
+        fetchSession = ProxyStore.makeSession(slot: slotIndex)
 
         let ucc = config.userContentController
         ucc.add(self, name: "ttpxNative")
@@ -201,7 +222,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         }
 
-        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
+        (fetchSession ?? URLSession.shared).dataTask(with: req) { [weak self] data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
             let payload: [String: Any] = [

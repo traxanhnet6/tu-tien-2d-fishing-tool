@@ -17,6 +17,7 @@ final class ViewController: UIViewController {
     private let pipButton = UIButton(type: .system)
     private let updateButton = UIButton(type: .system)
     private let reloadButton = UIButton(type: .system)
+    private let proxyButton = UIButton(type: .system)
     private let statusLabel = UILabel()
     private let bubbleButton = UIButton(type: .custom)
 
@@ -42,6 +43,10 @@ final class ViewController: UIViewController {
         }
         ToolManager.shared.startAutoUpdate()
         updateStatus()
+
+        // v6: kiểm tra bản mới của app qua server (có bản mới thì báo +
+        // nút mở link tải; mỗi build chỉ báo 1 lần).
+        AppUpdateManager.shared.checkForUpdate(force: true)
     }
 
     private func setupTopBar() {
@@ -66,6 +71,18 @@ final class ViewController: UIViewController {
         reloadButton.setTitle("Tải lại", for: .normal)
         reloadButton.addTarget(self, action: #selector(reloadAll), for: .touchUpInside)
         topBar.addSubview(reloadButton)
+
+        // v6: chọn proxy cho từng ô.
+        proxyButton.setTitle("Proxy", for: .normal)
+        proxyButton.addTarget(self, action: #selector(openProxySettings), for: .touchUpInside)
+        topBar.addSubview(proxyButton)
+
+        // Hàng nút thứ 2 chữ nhỏ hơn để vừa 5 nút trên màn hẹp.
+        for b in [minimizeButton, pipButton, updateButton, reloadButton, proxyButton] {
+            b.titleLabel?.font = .systemFont(ofSize: 14)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            b.titleLabel?.minimumScaleFactor = 0.8
+        }
 
         statusLabel.textColor = .white
         statusLabel.font = .systemFont(ofSize: 11)
@@ -149,10 +166,20 @@ final class ViewController: UIViewController {
         let w = view.bounds.width
         countControl.frame = CGRect(x: 8, y: 6, width: min(240, w - 16), height: 30)
         statusLabel.frame = CGRect(x: 256, y: 6, width: max(0, w - 264), height: 30)
-        minimizeButton.frame = CGRect(x: 8, y: 42, width: 90, height: 34)
-        pipButton.frame = CGRect(x: 104, y: 42, width: 90, height: 34)
-        updateButton.frame = CGRect(x: 200, y: 42, width: 110, height: 34)
-        reloadButton.frame = CGRect(x: 316, y: 42, width: 66, height: 34)
+        // Hàng nút thứ 2 (5 nút) chia theo tỉ lệ để vừa mọi bề rộng màn.
+        let rowButtons: [(UIButton, CGFloat)] = [
+            (minimizeButton, 72), (pipButton, 80), (updateButton, 100),
+            (reloadButton, 56), (proxyButton, 52)
+        ]
+        let gap: CGFloat = 4
+        let totalWeight = rowButtons.reduce(CGFloat(0)) { $0 + $1.1 }
+        let avail = w - 16 - gap * CGFloat(rowButtons.count - 1)
+        var bx: CGFloat = 8
+        for (btn, weight) in rowButtons {
+            let bw = avail * weight / totalWeight
+            btn.frame = CGRect(x: bx, y: 42, width: bw, height: 34)
+            bx += bw + gap
+        }
 
         let gridY = safe.top + barH
         gridContainer.frame = CGRect(x: 0, y: gridY, width: w, height: view.bounds.height - gridY - safe.bottom)
@@ -234,7 +261,27 @@ final class ViewController: UIViewController {
         cells.forEach { $0.reload() }
     }
 
+    // v6: mở màn hình chọn proxy từng ô; lưu xong dựng lại ô nào đổi proxy
+    // để áp proxy mới (đăng nhập giữ theo data store từng ô).
+    @objc private func openProxySettings() {
+        let vc = ProxySettingsViewController()
+        vc.modalPresentationStyle = .fullScreen
+        vc.onSave = { [weak self] changed in
+            guard let self = self else { return }
+            for cell in self.cells where changed.contains(cell.slotIndex) {
+                cell.rebuildWithCurrentTool()
+            }
+            self.updateStatus()
+        }
+        present(vc, animated: true)
+    }
+
     private func updateStatus() {
-        statusLabel.text = "Tool v\(ToolManager.shared.toolVersion) · \(cellCount) ô"
+        var text = "Tool v\(ToolManager.shared.toolVersion) · \(cellCount) ô"
+        let proxied = ProxyStore.enabledSlots()
+        if !proxied.isEmpty {
+            text += " · Proxy: " + proxied.map { "ô\($0 + 1)" }.joined(separator: ",")
+        }
+        statusLabel.text = text
     }
 }

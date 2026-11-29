@@ -16,6 +16,9 @@
 		AA100007 /* tool-fallback.user.js in Resources */ = {isa = PBXBuildFile; fileRef = AA200007 /* tool-fallback.user.js */; };
 		AA100008 /* PiPManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200010 /* PiPManager.swift */; };
 		AA100009 /* pip-blank.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = AA200011 /* pip-blank.mp4 */; };
+		AA100010 /* ProxySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200012 /* ProxySettings.swift */; };
+		AA100011 /* ProxySettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200013 /* ProxySettingsViewController.swift */; };
+		AA100012 /* AppUpdateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200014 /* AppUpdateManager.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +33,9 @@
 		AA200009 /* TuTienPixel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TuTienPixel.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA200010 /* PiPManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiPManager.swift; sourceTree = "<group>"; };
 		AA200011 /* pip-blank.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "pip-blank.mp4"; sourceTree = "<group>"; };
+		AA200012 /* ProxySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxySettings.swift; sourceTree = "<group>"; };
+		AA200013 /* ProxySettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxySettingsViewController.swift; sourceTree = "<group>"; };
+		AA200014 /* AppUpdateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +70,9 @@
 				AA200008 /* Info.plist */,
 				AA200010 /* PiPManager.swift */,
 				AA200011 /* pip-blank.mp4 */,
+				AA200012 /* ProxySettings.swift */,
+				AA200013 /* ProxySettingsViewController.swift */,
+				AA200014 /* AppUpdateManager.swift */,
 			);
 			path = TuTienPixel;
 			sourceTree = "<group>";
@@ -153,6 +162,9 @@
 				AA100004 /* AccountWebView.swift in Sources */,
 				AA100005 /* ToolManager.swift in Sources */,
 				AA100008 /* PiPManager.swift in Sources */,
+				AA100010 /* ProxySettings.swift in Sources */,
+				AA100011 /* ProxySettingsViewController.swift in Sources */,
+				AA100012 /* AppUpdateManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -208,7 +220,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TuTienPixel/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -216,7 +228,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.traxanhnet.tutienpixel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -230,7 +242,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TuTienPixel/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -238,7 +250,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.traxanhnet.tutienpixel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
