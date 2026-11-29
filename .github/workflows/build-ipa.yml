@@ -34,6 +34,22 @@ jobs:
           ls -l TuTienPixel-unsigned.ipa
           md5 TuTienPixel-unsigned.ipa
 
+      - name: Verify IPA structure (ESign gate)
+        run: |
+          rm -rf verify && mkdir verify && cd verify
+          unzip -q ../TuTienPixel-unsigned.ipa
+          test -d Payload/TuTienPixel.app || { echo "FAIL: no Payload/TuTienPixel.app"; exit 1; }
+          PLIST=Payload/TuTienPixel.app/Info.plist
+          for KEY in CFBundleExecutable CFBundleIdentifier CFBundleShortVersionString CFBundleVersion CFBundleInfoDictionaryVersion CFBundlePackageType; do
+            VAL=$(/usr/libexec/PlistBuddy -c "Print :$KEY" "$PLIST" 2>/dev/null) || { echo "FAIL: Info.plist missing $KEY"; exit 1; }
+            echo "$KEY = $VAL"
+          done
+          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$PLIST")
+          test -f "Payload/TuTienPixel.app/$EXE" || { echo "FAIL: executable $EXE not in .app"; exit 1; }
+          file "Payload/TuTienPixel.app/$EXE"
+          file "Payload/TuTienPixel.app/$EXE" | grep -q "arm64" || { echo "FAIL: binary is not arm64"; exit 1; }
+          echo "IPA structure OK"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -43,6 +59,6 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ios-v1-${{ github.run_number }}
+          tag_name: ios-v2-${{ github.run_number }}
           name: TuTienPixel iOS unsigned IPA (run ${{ github.run_number }})
           files: TuTienPixel-unsigned.ipa
