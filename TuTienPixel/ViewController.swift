@@ -222,9 +222,11 @@ final class ViewController: UIViewController {
 
     @objc private func updateToolNow() {
         statusLabel.text = "Đang kiểm tra tool…"
-        ToolManager.shared.checkForUpdate { [weak self] updated in
+        // v5: bấm tay = force (bỏ qua throttle 60s). Áp bản mới do
+        // onToolUpdated dựng lại mọi ô (đăng nhập giữ theo data store từng
+        // ô) — ở đây chỉ cập nhật dòng trạng thái, không dựng trùng lần 2.
+        ToolManager.shared.checkForUpdate(force: true) { [weak self] _ in
             self?.updateStatus()
-            if updated { self?.cells.forEach { $0.rebuildWithCurrentTool() } }
         }
     }
 
