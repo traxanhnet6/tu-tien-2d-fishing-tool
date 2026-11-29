@@ -1,0 +1,169 @@
+import UIKit
+
+/// Màn hình chính: thanh điều khiển + lưới ô tài khoản (2/3/4/6).
+/// Thu nhỏ lưới: ẩn lưới, hiện nút tròn trong app — các webview vẫn sống
+/// (iOS không cho cửa sổ nổi đè app khác, và app bị treo khi vào nền).
+final class ViewController: UIViewController {
+
+    private var cells: [AccountWebView] = []
+    private var cellCount: Int = UserDefaults.standard.integer(forKey: "ttpx.cellCount")
+    private let gridContainer = UIView()
+    private let topBar = UIView()
+    private let countControl = UISegmentedControl(items: ["2 ô", "3 ô", "4 ô", "6 ô"])
+    private let minimizeButton = UIButton(type: .system)
+    private let updateButton = UIButton(type: .system)
+    private let reloadButton = UIButton(type: .system)
+    private let statusLabel = UILabel()
+    private let bubbleButton = UIButton(type: .custom)
+
+    private let counts = [2, 3, 4, 6]
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        if !counts.contains(cellCount) { cellCount = 4 }
+
+        setupTopBar()
+        setupGrid()
+        setupBubble()
+
+        ToolManager.shared.onToolUpdated = { [weak self] in
+            self?.cells.forEach { $0.rebuildWithCurrentTool() }
+            self?.updateStatus()
+        }
+        ToolManager.shared.startAutoUpdate()
+        updateStatus()
+    }
+
+    private func setupTopBar() {
+        topBar.backgroundColor = UIColor(white: 0.12, alpha: 1)
+        view.addSubview(topBar)
+
+        countControl.selectedSegmentIndex = counts.firstIndex(of: cellCount) ?? 2
+        countControl.addTarget(self, action: #selector(countChanged), for: .valueChanged)
+        topBar.addSubview(countControl)
+
+        minimizeButton.setTitle("Thu nhỏ", for: .normal)
+        minimizeButton.addTarget(self, action: #selector(minimizeGrid), for: .touchUpInside)
+        topBar.addSubview(minimizeButton)
+
+        updateButton.setTitle("Cập nhật tool", for: .normal)
+        updateButton.addTarget(self, action: #selector(updateToolNow), for: .touchUpInside)
+        topBar.addSubview(updateButton)
+
+        reloadButton.setTitle("Tải lại", for: .normal)
+        reloadButton.addTarget(self, action: #selector(reloadAll), for: .touchUpInside)
+        topBar.addSubview(reloadButton)
+
+        statusLabel.textColor = .white
+        statusLabel.font = .systemFont(ofSize: 11)
+        topBar.addSubview(statusLabel)
+    }
+
+    private func setupGrid() {
+        view.addSubview(gridContainer)
+        rebuildCells()
+    }
+
+    private func setupBubble() {
+        bubbleButton.backgroundColor = UIColor.systemGreen
+        bubbleButton.layer.cornerRadius = 28
+        bubbleButton.titleLabel?.font = .systemFont(ofSize: 11, weight: .bold)
+        bubbleButton.setTitleColor(.white, for: .normal)
+        bubbleButton.isHidden = true
+        bubbleButton.addTarget(self, action: #selector(restoreGrid), for: .touchUpInside)
+        view.addSubview(bubbleButton)
+    }
+
+    private func rebuildCells() {
+        cells.forEach { $0.removeFromSuperview() }
+        cells = (0..<cellCount).map { i in
+            let cell = AccountWebView(slotIndex: i)
+            cell.layer.borderWidth = 0.5
+            cell.layer.borderColor = UIColor.darkGray.cgColor
+            gridContainer.addSubview(cell)
+            return cell
+        }
+        view.setNeedsLayout()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let safe = view.safeAreaInsets
+        let barH: CGFloat = 84
+        topBar.frame = CGRect(x: 0, y: safe.top, width: view.bounds.width, height: barH)
+
+        let w = view.bounds.width
+        countControl.frame = CGRect(x: 8, y: 6, width: min(240, w - 16), height: 30)
+        minimizeButton.frame = CGRect(x: 8, y: 42, width: 90, height: 34)
+        updateButton.frame = CGRect(x: 104, y: 42, width: 120, height: 34)
+        reloadButton.frame = CGRect(x: 230, y: 42, width: 80, height: 34)
+        statusLabel.frame = CGRect(x: 316, y: 42, width: max(0, w - 324), height: 34)
+
+        let gridY = safe.top + barH
+        gridContainer.frame = CGRect(x: 0, y: gridY, width: w, height: view.bounds.height - gridY - safe.bottom)
+        layoutCells()
+
+        bubbleButton.frame = CGRect(x: w - 72, y: view.bounds.height - safe.bottom - 72, width: 56, height: 56)
+    }
+
+    private func layoutCells() {
+        guard !cells.isEmpty else { return }
+        let size = gridContainer.bounds.size
+        let landscape = size.width > size.height
+        let cols: Int
+        switch cellCount {
+        case 2: cols = landscape ? 2 : 1
+        case 3: cols = landscape ? 3 : 1
+        case 4: cols = 2
+        case 6: cols = landscape ? 3 : 2
+        default: cols = 2
+        }
+        let rows = Int(ceil(Double(cellCount) / Double(cols)))
+        let cw = size.width / CGFloat(cols)
+        let ch = size.height / CGFloat(rows)
+        for (i, cell) in cells.enumerated() {
+            let r = i / cols, c = i % cols
+            cell.frame = CGRect(x: CGFloat(c) * cw, y: CGFloat(r) * ch, width: cw, height: ch)
+        }
+    }
+
+    // MARK: - Hành động
+
+    @objc private func countChanged() {
+        cellCount = counts[countControl.selectedSegmentIndex]
+        UserDefaults.standard.set(cellCount, forKey: "ttpx.cellCount")
+        rebuildCells()
+        updateStatus()
+    }
+
+    @objc private func minimizeGrid() {
+        gridContainer.isHidden = true
+        topBar.isHidden = true
+        bubbleButton.setTitle("\(cellCount) acc", for: .normal)
+        bubbleButton.isHidden = false
+    }
+
+    @objc private func restoreGrid() {
+        gridContainer.isHidden = false
+        topBar.isHidden = false
+        bubbleButton.isHidden = true
+        view.setNeedsLayout()
+    }
+
+    @objc private func updateToolNow() {
+        statusLabel.text = "Đang kiểm tra tool…"
+        ToolManager.shared.checkForUpdate { [weak self] updated in
+            self?.updateStatus()
+            if updated { self?.cells.forEach { $0.rebuildWithCurrentTool() } }
+        }
+    }
+
+    @objc private func reloadAll() {
+        cells.forEach { $0.reload() }
+    }
+
+    private func updateStatus() {
+        statusLabel.text = "Tool v\(ToolManager.shared.toolVersion) · \(cellCount) ô"
+    }
+}

@@ -1,0 +1,48 @@
+name: Build IPA (unsigned)
+
+on:
+  push:
+    branches: [tutienpixel-ios]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild -project TuTienPixel.xcodeproj \
+            -scheme TuTienPixel \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/TuTienPixel.app Payload/
+          zip -r TuTienPixel-unsigned.ipa Payload
+          ls -l TuTienPixel-unsigned.ipa
+          md5 TuTienPixel-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TuTienPixel-unsigned-ipa
+          path: TuTienPixel-unsigned.ipa
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v1-${{ github.run_number }}
+          name: TuTienPixel iOS unsigned IPA (run ${{ github.run_number }})
+          files: TuTienPixel-unsigned.ipa
