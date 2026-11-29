@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.32
+// @version      2.0.33
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.32';
+    return '2.0.33';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -9444,6 +9444,8 @@ var ITEM_SLOT = {};
           if (!tag && S.hxScreenOn) tag = hxBossLabelTagOf(text);
           // v2.0.20: chữ bay vườn (tưới/hái) cùng cơ chế canvas đệm + blit.
           if (!tag && S.gardenScreenOn) tag = gardenTextTagOf(text);
+          // v2.0.33: nhãn tên vật rơi Linh Kê Can ở Yên Lãng Sơn — cùng cơ chế.
+          if (!tag && S.ylScreenOn) tag = ylLinhKeLabelTagOf(text);
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -9469,6 +9471,7 @@ var ITEM_SLOT = {};
                 if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
                 else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
                 if (tag.hxBoss || tag.hxBossCap) hxScreenBossRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+                else if (tag.ylLoot) ylLootScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else if (tag.gardenWaterSec != null || tag.gardenNoWater || tag.gardenHarvestText) gardenScreenTextRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else vcScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
               } else {
@@ -19223,12 +19226,16 @@ function runSchedule(runId) {
       return { x: Math.max(0, Math.min(39, pt.tx + o[0])), y: Math.max(0, Math.min(70, pt.ty + o[1])) };
     });
   }
-  // Ô rút ra cho bia nguội (hàm thuần): từ bia đi về phía điểm vào (20,61) 7 ô
-  // — ngoài tầm bắn 200px (~6,25 ô) của bia.
-  function ylBiaAwayTile(pt) {
-    var dx = 20 - pt.tx, dy = 61 - pt.ty;
-    var len = Math.max(Math.abs(dx), Math.abs(dy)) || 1;
-    return { x: Math.max(0, Math.min(39, pt.tx + Math.round(dx / len * 7))), y: Math.max(0, Math.min(70, pt.ty + Math.round(dy / len * 7))) };
+  // Ô lượn vòng rộng khi bia nóng (hàm thuần): ô bán kính 3 quanh bia gần
+  // vị trí hiện tại nhất — vẫn đi vòng quanh bia, KHÔNG rút về phía cổng/điểm
+  // vào (lệnh Bui 15:52 ngày 2026-11-29: đánh trụ chỉ di chuyển quanh trụ,
+  // không được về cổng).
+  function ylBiaHotTile(pt, pos) {
+    var tiles = ylCircleTiles(pt, 3);
+    if (!pos) return tiles[0];
+    var best = tiles[0], bd = 1e9;
+    tiles.forEach(function (t) { var d = (t.x - pos.x) * (t.x - pos.x) + (t.y - pos.y) * (t.y - pos.y); if (d < bd) { bd = d; best = t; } });
+    return best;
   }
   function ylPartyMaxHpPct() {
     var ms = partyMembersDetail(), best = null;
@@ -19266,6 +19273,62 @@ function runSchedule(runId) {
     if (amPha) return 'press';
     if (slot.readySince != null && nowMs - slot.readySince >= 20000) return 'press';
     return 'hold';
+  }
+  // ============ v2.0.33 (Bui lệnh 15:53 ngày 2026-11-29: "thấy Linh Kê rơi
+  // phải tự nhặt") ============
+  // Bằng chứng mã client: nguồn vật linh_ke_can ghi "Yên Lãng Sơn: khi Tộc
+  // Trưởng còn khoảng 30–50% máu thì rơi một phần xuống đất, ai nhặt trước
+  // được." Cơ chế Loot: PICK_R=40px, OWNER_SECS=45, EXPIRE_SECS=180,
+  // AUTO_SECS=5; autoPull chỉ áp vật có chủ (vật không chủ như Linh Kê không
+  // tự hút) — phải đứng trong 40px client mới gửi loot.pick. Nhãn tên vật
+  // vẽ qua Pixel.text (canvas đệm + blit) tại (x, y−Ct−4), Ct=16 — cùng cơ
+  // chế nhãn boss Huyết Xích nên vá canvas bắt được vị trí thật.
+  var YL_LINHKE_ID = 'linh_ke_can', YL_LINHKE_TEN = 'Linh Kê Can', YL_LOOT_FRESH_MS = 3000;
+  // Gắn thẻ nhãn Linh Kê (hàm thuần): chữ vẽ bắt đầu bằng tên vật (cho phép
+  // hậu tố " ×N" khi số lượng >1 như mã client).
+  function ylLinhKeLabelTagOf(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (t === YL_LINHKE_TEN || t.indexOf(YL_LINHKE_TEN + ' ×') === 0) return { ylLoot: YL_LINHKE_ID };
+    return null;
+  }
+  // Cửa sổ rơi Linh Kê (hàm thuần): boss còn ≤50% máu là đã vào cửa sổ
+  // 30–50% (rơi 1 lần trong khoảng này theo nguồn vật trong client).
+  function ylLinhKeDropWindow(bossPct) {
+    return bossPct != null && bossPct <= 50;
+  }
+  // Đổi rect blit nhãn vật (px canvas game) thành ô: tâm nhãn theo x = tâm
+  // vật; nhãn vẽ trên vật Ct+4=20px nên điểm đất của vật ≈ đáy nhãn + 20px
+  // game. Trả {x,y} nguyên hoặc null (hàm thuần).
+  function ylLinhKeTileFromBlit(dx, dy, dw, dh, canvasW, canvasH, pxTile, centerTile, mapW, mapH) {
+    if (!(canvasW > 0) || !(canvasH > 0) || !(pxTile > 0) || !centerTile) return null;
+    var cx = dx + (dw || 0) / 2, cy = dy + (dh || 0) + (20 * pxTile / 32);
+    var tx = Math.round(centerTile.x + (cx - canvasW / 2) / pxTile);
+    var ty = Math.round(centerTile.y + (cy - canvasH / 2) / pxTile);
+    if (mapW) tx = Math.max(0, Math.min(mapW - 1, tx));
+    if (mapH) ty = Math.max(0, Math.min(mapH - 1, ty));
+    return { x: tx, y: ty };
+  }
+  function ylLootScreenRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.ylScreenOn || !S.running) return;
+    try {
+      var rect = destCanvas.getBoundingClientRect ? destCanvas.getBoundingClientRect() : null;
+      var pxTile = (S.pxX && rect && rect.width) ? S.pxX * (destCanvas.width / rect.width) : 0;
+      var center = camAnchor || readPos();
+      if (!pxTile || !center) return;
+      var mid = readMapId(), mm = mid && MAPS[mid];
+      var tile = ylLinhKeTileFromBlit(dx, dy, dw, dh, destCanvas.width, destCanvas.height, pxTile, center, mm ? mm.w : 0, mm ? mm.h : 0);
+      if (!tile) return;
+      var now = Date.now();
+      var prev = S.ylLoot;
+      S.ylLoot = { itemId: tag.ylLoot, tile: tile, lastSeen: now };
+      if (!prev || now - prev.lastSeen > YL_LOOT_FRESH_MS) {
+        log('Yên Lãng Sơn: quét màn hình thấy Linh Kê Can rơi tại ô (' + tile.x + ',' + tile.y + ') — tự tới nhặt (ai nhặt trước được)');
+      }
+    } catch (e) {}
+  }
+  function ylLootFresh() {
+    if (!S.ylScreenOn || !S.ylLoot) return null;
+    return (Date.now() - S.ylLoot.lastSeen <= YL_LOOT_FRESH_MS) ? S.ylLoot : null;
   }
   // Vòng xả skill riêng Yên Lãng Sơn (gợi ý 1+2+3): xả theo hồi chiêu khi HUD
   // có mục tiêu; KHÓA xả trong lệnh Tĩnh kể cả pha báo trước (ra đòn trong
@@ -19367,21 +19430,26 @@ function runSchedule(runId) {
   // Đánh Tộc Trưởng kiểu săn boss (gợi ý 7 + lệnh 04:04, chỉ acc Trúc Cơ+):
   // chạy vòng quanh boss bán kính ~2 ô + né vòng đỏ/vòng tím theo tụt Khí
   // Huyết (dodgeDropHit như v2.0.1); dừng vòng trong lệnh Tĩnh (đứng yên).
+  // v2.0.33 (lệnh Bui 15:52 ngày 2026-11-29): vòng quanh mục tiêu áp cho cả
+  // điểm bia + boss, mọi cảnh giới — đánh trụ/boss chỉ di chuyển quanh mục
+  // tiêu, không đứng yên, không lùi về cổng. Đang nhặt Linh Kê (S.ylLootBusy)
+  // thì vòng này tạm nhả phím để vòng chính lái tới ô nhặt.
   function ylBossKiteWatch(runId, pt, activeFn) {
     var stopped = false;
     (async function () {
       var step = 0, dirSign = 1, samples = [], lastDodgeAt = 0, noMoveStreak = 0, useJoy = false, joyFailLogged = false;
-      log('Yên Lãng Sơn: đánh Tộc Trưởng kiểu săn boss — chạy vòng quanh boss bán kính ~2 ô + né vòng đỏ theo tụt Khí Huyết (acc Trúc Cơ lao lên đánh)');
+      log('Yên Lãng Sơn: đánh ' + pt.name + ' — chạy vòng quanh mục tiêu bán kính ~2 ô + né vòng đỏ theo tụt Khí Huyết (lệnh Bui 15:52: chỉ di chuyển quanh, không về cổng)');
       while (!stopped && alive(runId)) {
         if (!activeFn()) { await sleep(700); if (stopped || !alive(runId) || !activeFn()) break; }
         var lenh = ylLenhState();
         if (lenh && lenh.kieu === 'tinh') { releaseAllKeys(); joyRelease(); await sleep(300); continue; }
+        if (S.ylLootBusy) { releaseAllKeys(); joyRelease(); await sleep(300); continue; }
         var hp = readHpPct(), now = Date.now();
         if (hp != null) { samples.push({ t: now, hp: hp }); while (samples.length && now - samples[0].t > 4000) samples.shift(); }
         if (now - lastDodgeAt > 2500 && dodgeDropHit(samples, now)) {
           lastDodgeAt = now;
-          log('Yên Lãng Sơn: Khí Huyết tụt đột ngột khi đánh Tộc Trưởng (vòng đỏ/vòng tím) — lùi ra né rồi quay lại vòng');
-          await bossDodgeBurst(runId, 'yen_lang_son', pt.tx, pt.ty, 'Yên Lãng Sơn Tộc Trưởng', false);
+          log('Yên Lãng Sơn: Khí Huyết tụt đột ngột khi đánh ' + pt.name + ' (vòng đỏ/vòng tím) — lùi ra né rồi quay lại vòng');
+          await bossDodgeBurst(runId, 'yen_lang_son', pt.tx, pt.ty, 'Yên Lãng Sơn ' + pt.name, false);
           if (!alive(runId) || stopped) break;
           samples = [];
           continue;
@@ -19944,141 +20012,11 @@ function runSchedule(runId) {
   // Đánh tại một điểm trong lộ trình: tới điểm, bật trio, đánh tới khi hết
   // giao chiến (Khí Huyết đứng yên 4s sau khi đã tụt) hoặc hết ngân sách;
   // lệnh chuông chen ngang: ĐỨNG YÊN thì tắt Auto đứng yên, CHẠY thì di
-  // chuyển quanh điểm. Trả 'quiet'|'none'|'timeout'|'hp'|'map'|'downed'.
-  // v1.77 (Bui lệnh 22:36 ngày 2026-11-27: "Map yên lãng sơ cách đánh là lao vào
-  // đánh trụ với boss máu xuống thấp 20% lùi ra Toạ hồi máu trên 75% máu mới vào
-  // skill tiếp"): Khí Huyết ≤20% khi đánh trụ (Trấn Sơn Bia)/boss (Hộ Vệ/Tộc
-  // Trưởng) → lùi ra khỏi giao chiến về phía điểm vào (20,61) tới khi Khí Huyết
-  // ngừng tụt, ngồi đả tọa hồi máu, >75% mới đứng dậy bật đủ Bay+Chạy+Auto lao
-  // vào đánh tiếp đúng điểm đó.
-  // Bằng chứng mã client về đả tọa trong bí cảnh: nút thiền #btn-meditate-touch /
-  // phím Q → Input.consumeMeditate() → Player.sit() ngồi NGAY TẠI CHỖ (không cần
-  // đài đá; đài đá chỉ cho thêm Đạo Hạnh); chỉ bị chặn ở Chiến Trường/Tam Lộ/Vết
-  // Nứt + khóa PvP 2s — Yên Lãng Sơn không thuộc các map chặn. tickMeditate hồi
-  // HP thật (hp += HP_PER_SEC×…); ngoài đả tọa KHÔNG có hồi HP tự nhiên theo thời
-  // gian (chỉ SP hồi liên tục) nên đứng yên chờ không hồi máu — bắt buộc ngồi toạ.
-  // Player.sit tự hạ cánh; đang ngồi mà có lệnh di chuyển thì tự đứng dậy → khi toạ
-  // phải tắt Auto + không gửi lệnh lái. Lệnh chuông lúc toạ: ĐỨNG YÊN thì ngồi yên
-  // hợp lệ; CHẠY thì đứng dậy di chuyển quanh chỗ an toàn, hết lệnh ngồi lại.
-  // Trả 'ok' (đã hồi >75%) | 'downed' | 'fail' (hồi không tăng — dừng lượt như luật
-  // cũ) | 'map' (đã ra khỏi bí cảnh).
-  function ylRetreatRecover(runId, ptName) {
-    return (async function () {
-      var hpStart = readHpPct();
-      // v2.0.12 gợi ý 11: ngưỡng vào tiếp theo giờ còn lại — còn dưới 3 phút
-      // thì hồi trên 50% đã vào lại (kịp Tộc Trưởng), còn lại giữ >75% như
-      // luật Bui chốt 22:36 ngày 2026-11-27.
-      var gioLeft = ylHudState().gioSec;
-      var reEnter = (gioLeft != null && gioLeft < 180) ? 0.50 : 0.75;
-      log('Yên Lãng Sơn: Khí Huyết xuống ' + (hpStart != null ? Math.round(hpStart * 100) + '%' : '?') + ' khi đánh điểm ' + ptName + ' — lùi ra khỏi giao chiến, toạ hồi máu trên ' + Math.round(reEnter * 100) + '% mới vào đánh tiếp' + (reEnter < 0.75 ? ' (còn ' + gioLeft + 's — vào sớm cho kịp)' : ''));
-      setStatus('Yên Lãng Sơn: lùi ra toạ hồi máu…');
-      await ensureAuto(runId, false);
-      releaseAllInputs();
-      // ---- Lùi về phía điểm vào (20,61) từng chặng tới khi Khí Huyết ngừng tụt ----
-      var spawn = { tx: 20, ty: 61 };
-      var p0 = readPos();
-      var hops = [];
-      if (p0) {
-        hops.push({ tx: Math.round(p0.x + (spawn.tx - p0.x) * 0.4), ty: Math.round(p0.y + (spawn.ty - p0.y) * 0.4) });
-        hops.push({ tx: Math.round(p0.x + (spawn.tx - p0.x) * 0.7), ty: Math.round(p0.y + (spawn.ty - p0.y) * 0.7) });
-      }
-      hops.push(spawn);
-      var safe = false;
-      // v2.0.12 gợi ý 11: lệnh Tĩnh đang mở thì quái đứng im + bia ngừng bắn —
-      // toạ tại chỗ ngay, không tốn thời gian lùi 3 chặng.
-      if (ylTinhActive()) { safe = true; log('Yên Lãng Sơn: lệnh Tĩnh đang mở (quái đứng im, bia ngừng bắn) — toạ tại chỗ hồi máu, không cần lùi'); }
-      for (var hi = 0; !safe && hi < hops.length && alive(runId); hi++) {
-        if (readMapId() !== 'yen_lang_son') return 'map';
-        if (isDowned()) return 'downed';
-        var hpB = readHpPct();
-        try { await goToPath(runId, hops[hi].tx, hops[hi].ty, 1, 30000, 'lùi ra hồi máu'); }
-        catch (e) { if (!alive(runId)) throw e; log('Yên Lãng Sơn: lùi chưa tới được (' + hops[hi].tx + ',' + hops[hi].ty + '): ' + e.message + ' — thử chặng kế'); }
-        if (!alive(runId)) throw new Error('đã dừng');
-        if (readMapId() !== 'yen_lang_son') return 'map';
-        if (isDowned()) return 'downed';
-        await sleep(2000);
-        var hpA = readHpPct();
-        if (hpB != null && hpA != null && hpB - hpA < 0.01) { safe = true; log('Yên Lãng Sơn: đã lùi tới (' + hops[hi].tx + ',' + hops[hi].ty + ') — Khí Huyết ngừng tụt, thoát giao chiến'); break; }
-        log('Yên Lãng Sơn: lùi tới (' + hops[hi].tx + ',' + hops[hi].ty + ') vẫn còn bị đánh (Khí Huyết ' + (hpA != null ? Math.round(hpA * 100) + '%' : '?') + ') — lùi tiếp');
-      }
-      if (!safe) log('Yên Lãng Sơn: đã lùi về điểm vào mà Khí Huyết vẫn tụt — vẫn ngồi toạ thử hồi tại đây');
-      // ---- Ngồi đả tọa hồi máu tới >75% ----
-      var sitTries = 0, recovered = false, deadline = Date.now() + 4 * 60000;
-      while (alive(runId) && Date.now() < deadline) {
-        if (readMapId() !== 'yen_lang_son') return 'map';
-        if (isDowned()) return 'downed';
-        var hpNow = readHpPct();
-        if (hpNow != null && hpNow > reEnter) { recovered = true; break; }
-        sitTries++;
-        await ensureAuto(runId, false);
-        await ensureFly(runId, false); // hạ cánh: ngồi đả tọa phải đứng trên mặt đất (Player.sit cũng tự hạ cánh)
-        releaseAllInputs();
-        var mb = $('#btn-meditate-touch');
-        if (mb) pressDom(mb); else pressKey('KeyQ', 'q');
-        log('Yên Lãng Sơn: ngồi đả tọa hồi máu (lần ' + sitTries + ', Khí Huyết ' + (hpNow != null ? Math.round(hpNow * 100) + '%' : '?') + ') — hồi trên 75% mới vào đánh tiếp');
-        // Kiểm chứng đã ngồi thật: Khí Huyết phải tăng trong ~12s (tickMeditate hồi HP;
-        // ngoài đả tọa không có hồi HP tự nhiên nên tăng = đã ngồi thật)
-        var hpSit0 = readHpPct(), seated = false, verT0 = Date.now();
-        while (alive(runId) && Date.now() - verT0 < 12000) {
-          await sleep(2000);
-          if (readMapId() !== 'yen_lang_son') return 'map';
-          if (isDowned()) return 'downed';
-          var hpV = readHpPct();
-          if (hpSit0 != null && hpV != null && hpV > hpSit0) { seated = true; break; }
-          // Lệnh chuông CHẠY lúc đang chờ ngồi: đứng dậy di chuyển, hết lệnh ngồi lại
-          if (ylDaoActive()) break;
-        }
-        if (!seated) {
-          if (ylDaoActive()) {
-            log('Yên Lãng Sơn: lệnh chuông "CHẠY" lúc đang toạ — đứng dậy di chuyển quanh chỗ an toàn, hết lệnh ngồi lại');
-            var mbRun = $('#btn-meditate-touch');
-            if (mbRun) pressDom(mbRun); else pressKey('KeyQ', 'q');
-            var pRun = readPos();
-            if (pRun) { try { await goToPath(runId, pRun.x + 3, pRun.y, 1, 10000, 'chạy theo lệnh chuông'); } catch (e2) { if (!alive(runId)) throw e2; } }
-            var wRun = Date.now();
-            while (alive(runId) && readMapId() === 'yen_lang_son' && ylDaoActive() && Date.now() - wRun < 10000) await sleep(400);
-            sitTries--; // lệnh chuông chen ngang không tính là lần ngồi hụt
-            continue;
-          }
-          log('Yên Lãng Sơn: ngồi toạ mà Khí Huyết chưa tăng sau ~12s (lần ' + sitTries + '/2) — thử lại');
-          if (sitTries >= 2) { log('Yên Lãng Sơn: 2 lần ngồi toạ đều không hồi được máu — dừng lượt như luật cũ'); return 'fail'; }
-          continue;
-        }
-        // Đã ngồi thật: canh hồi tới >75%, lệnh CHẠY thì đứng dậy chạy rồi ngồi lại
-        while (alive(runId) && Date.now() < deadline) {
-          await sleep(2000);
-          if (readMapId() !== 'yen_lang_son') return 'map';
-          if (isDowned()) return 'downed';
-          var hpR = readHpPct();
-          if (hpR != null && hpR > reEnter) { recovered = true; break; }
-          if (ylDaoActive()) {
-            log('Yên Lãng Sơn: lệnh chuông "CHẠY" lúc đang toạ (Khí Huyết ' + (hpR != null ? Math.round(hpR * 100) + '%' : '?') + ') — đứng dậy di chuyển, hết lệnh ngồi lại');
-            var mbRun2 = $('#btn-meditate-touch');
-            if (mbRun2) pressDom(mbRun2); else pressKey('KeyQ', 'q');
-            var pRun2 = readPos();
-            if (pRun2) { try { await goToPath(runId, pRun2.x + 3, pRun2.y, 1, 10000, 'chạy theo lệnh chuông'); } catch (e3) { if (!alive(runId)) throw e3; } }
-            var wRun2 = Date.now();
-            while (alive(runId) && readMapId() === 'yen_lang_son' && ylDaoActive() && Date.now() - wRun2 < 10000) await sleep(400);
-            break; // vòng ngoài ngồi lại
-          }
-        }
-        if (recovered) break;
-      }
-      if (!recovered) {
-        var hpEnd = readHpPct();
-        if (hpEnd != null && hpEnd > reEnter) recovered = true;
-        else { log('Yên Lãng Sơn: toạ hồi quá 4 phút chưa qua ' + Math.round(reEnter * 100) + '% (đang ' + (hpEnd != null ? Math.round(hpEnd * 100) + '%' : '?') + ') — dừng lượt như luật cũ'); return 'fail'; }
-      }
-      // Đứng dậy + bật đủ trio, quay lại đánh tiếp
-      var mbUp = $('#btn-meditate-touch');
-      if (mbUp) pressDom(mbUp); else pressKey('KeyQ', 'q');
-      await sleep(800);
-      await ensureCombatTrio(runId, 'Yên Lãng Sơn hồi máu xong');
-      var hpDone = readHpPct();
-      log('Yên Lãng Sơn: đã hồi máu lên ' + (hpDone != null ? Math.round(hpDone * 100) + '%' : '?') + ' (>' + Math.round(reEnter * 100) + '%) — lao vào đánh tiếp điểm ' + ptName);
-      return 'ok';
-    })();
-  }
+  // chuyển quanh điểm. Trả 'quiet'|'none'|'timeout'|'map'|'downed'|'done-hud'|'boss-dead'.
+  // v2.0.33 (Bui lệnh 15:52 ngày 2026-11-29): đánh trụ/boss chỉ di chuyển
+  // vòng quanh mục tiêu — bỏ hẳn lùi về điểm vào (20,61) toạ hồi máu của
+  // v1.77/v2.0.12 (ylRetreatRecover đã xóa); Khí Huyết thấp vẫn vòng quanh
+  // đánh tiếp, gục thì hồi sinh tại chỗ (v2.0.13).
   function ylFightAtPoint(runId, pt, budgetMs, ctx) {
     ctx = ctx || {};
     return (async function () {
@@ -20090,33 +20028,26 @@ function runSchedule(runId) {
       // v2.0.12 gợi ý 1+2: vòng xả skill riêng Yên Lãng (khóa trong Tĩnh, giữ
       // skill mạnh chờ Âm Phá). Gợi ý 7 + lệnh 04:04: acc Trúc Cơ+ đánh boss
       // chạy vòng quanh boss như săn boss thế giới.
+      // v2.0.33 (lệnh Bui 15:52): vòng quanh mục tiêu áp cho cả bia + boss,
+      // mọi cảnh giới — đánh trụ/boss chỉ di chuyển quanh, không về cổng.
       var skillW = ylSkillWatch(runId, function () { return readMapId() === 'yen_lang_son'; });
-      var kiteW = (pt.boss && ctx.trucCo) ? ylBossKiteWatch(runId, pt, function () { return readMapId() === 'yen_lang_son'; }) : null;
+      var kiteW = (pt.boss || pt.bia) ? ylBossKiteWatch(runId, pt, function () { return readMapId() === 'yen_lang_son'; }) : null;
       try {
         var t0 = Date.now(), pausedMs = 0, hpRef = readHpPct(), fought = false, lastDropAt = 0;
-        var hpSamples = [], lastCoolAt = 0;
+        var hpSamples = [], lastCoolAt = 0, lowHpLogged = false;
+        var linhKeBag0 = pt.boss ? countItem(YL_LINHKE_ID) : null, linhKeDone = false, linhKeSwept = false;
         var hud0 = ylHudState(); // mốc HUD lúc tới điểm (gợi ý 6: xong khi số HUD giảm)
         while (alive(runId)) {
           if (readMapId() !== 'yen_lang_son') return 'map';
           if (isDowned()) return 'downed';
           var hp = readHpPct();
           if (hp != null) { var nowS = Date.now(); hpSamples.push({ t: nowS, hp: hp }); while (hpSamples.length && nowS - hpSamples[0].t > 6000) hpSamples.shift(); }
-          // v1.77 (Bui lệnh 22:36): máu xuống 20% thì lùi ra toạ hồi máu, trên 75%
-          // mới vào đánh tiếp đúng điểm này (thời gian lùi/hồi không tính ngân sách điểm)
-          if (hp != null && hp <= 0.20) {
-            var recT0 = Date.now();
-            var rec = await ylRetreatRecover(runId, pt.name);
-            pausedMs += Date.now() - recT0;
-            if (rec === 'map') return 'map';
-            if (rec === 'downed') return 'downed';
-            if (rec === 'fail') return 'hp';
-            // hồi xong: quay lại đúng điểm này đánh tiếp
-            try { await goToPath(runId, pt.tx, pt.ty, pt.boss && ctx.trucCo ? 2 : 1, 60000, pt.name); }
-            catch (eR) { if (!alive(runId)) throw eR; log('Yên Lãng Sơn: hồi máu xong chưa quay lại được điểm ' + pt.name + ': ' + eR.message + ' — đánh tại chỗ hiện tại'); }
-            hpRef = readHpPct();
-            lastDropAt = Date.now();
-            hpSamples = [];
-            continue;
+          // v2.0.33 (Bui lệnh 15:52): Khí Huyết thấp vẫn đi vòng quanh mục
+          // tiêu đánh tiếp — KHÔNG lùi về cổng/toạ hồi máu như v1.77/v2.0.12.
+          // Gục thì hồi sinh tại chỗ rồi đánh tiếp (v2.0.13).
+          if (hp != null && hp <= 0.20 && !lowHpLogged) {
+            lowHpLogged = true;
+            log('Yên Lãng Sơn: Khí Huyết xuống ' + Math.round(hp * 100) + '% tại điểm ' + pt.name + ' — vẫn đi vòng quanh mục tiêu đánh tiếp (lệnh Bui 15:52: không về cổng, không toạ hồi máu)');
           }
           var lenh = ylLenhState();
           // Gợi ý 3+1: lệnh Tĩnh kể cả pha báo trước 2s — tắt Auto + đứng yên
@@ -20146,14 +20077,16 @@ function runSchedule(runId) {
             hpSamples = [];
             continue;
           }
-          // Gợi ý 5: bia đang nóng (Khí Huyết tụt nhanh) — rút ra ngoài tầm
-          // bắn 200px cho bia nguội rồi vào lại; đồng đội khỏe hơn thì rút sớm.
+          // Gợi ý 5: bia đang nóng (Khí Huyết tụt nhanh) — lượn vòng rộng
+          // quanh bia cho nguội rồi vào lại; đồng đội khỏe hơn thì lượn sớm.
+          // v2.0.33: không rút ra ngoài tầm bắn về phía cổng nữa (lệnh Bui
+          // 15:52) — chỉ đi vòng quanh bia ở bán kính 3 ô.
           if (pt.bia && Date.now() - lastCoolAt > 15000 && ylBiaCoolDecide(hpSamples, Date.now(), ylPartyMaxHpPct(), hp != null ? Math.round(hp * 100) : null)) {
             lastCoolAt = Date.now();
             var coolT0 = Date.now();
-            var away = ylBiaAwayTile(pt);
-            log('Yên Lãng Sơn: Trấn Sơn Bia đang nóng (Khí Huyết tụt nhanh) — rút ra (' + away.x + ',' + away.y + ') ngoài tầm bắn 200px cho bia nguội rồi vào lại');
-            try { await goToPath(runId, away.x, away.y, 1, 15000, 'rút ra cho bia nguội'); } catch (e) { if (!alive(runId)) throw e; }
+            var away = ylBiaHotTile(pt, readPos());
+            log('Yên Lãng Sơn: Trấn Sơn Bia đang nóng (Khí Huyết tụt nhanh) — lượn vòng rộng quanh bia tới (' + away.x + ',' + away.y + ') ~3s rồi vào lại (không rút về cổng)');
+            try { await goToPath(runId, away.x, away.y, 1, 15000, 'lượn vòng rộng quanh bia'); } catch (e) { if (!alive(runId)) throw e; }
             await sleep(3000);
             try { await goToPath(runId, pt.tx, pt.ty, 1, 30000, pt.name); } catch (e2) { if (!alive(runId)) throw e2; }
             pausedMs += Date.now() - coolT0;
@@ -20172,6 +20105,58 @@ function runSchedule(runId) {
           if (pt.boss && hudNow.boss === 'dead') { log('Yên Lãng Sơn: Tộc Trưởng đã gục (HUD: ' + hudNow.bossTxt + ')'); return 'boss-dead'; }
           if (pt.bia && hud0.biaLeft != null && hudNow.biaLeft != null && hudNow.biaLeft < hud0.biaLeft) { log('Yên Lãng Sơn: Trấn Sơn Bia đã đổ (HUD: ' + hudNow.biaTxt + ') — sang điểm kế'); return 'done-hud'; }
           if (pt.tuanve && hud0.ve != null && hudNow.ve != null && hudNow.ve < hud0.ve) { log('Yên Lãng Sơn: Tuần Vệ đã hạ (HUD: ' + hudNow.veTxt + ') — sang điểm kế'); return 'done-hud'; }
+          // v2.0.33 (Bui lệnh 15:53): Linh Kê Can rơi khi Tộc Trưởng còn
+          // 30–50% máu — thấy nhãn trên màn hình là tới đúng ô nhặt ngay;
+          // chưa thấy nhãn mà boss đã ≤50% thì quét vòng quanh boss 1 lượt.
+          // Nhặt = đứng trong 40px (client tự gửi loot.pick), kiểm chứng
+          // bằng số Linh Kê Can trong túi tăng.
+          if (pt.boss && !linhKeDone) {
+            var lkBag = countItem(YL_LINHKE_ID);
+            if (lkBag != null && linhKeBag0 != null && lkBag > linhKeBag0) {
+              linhKeDone = true;
+              log('Yên Lãng Sơn: đã nhặt Linh Kê Can (túi ' + linhKeBag0 + ' → ' + lkBag + ')');
+            } else {
+              var lkSeen = ylLootFresh();
+              if (lkSeen) {
+                var lkT0 = Date.now();
+                S.ylLootBusy = true;
+                log('Yên Lãng Sơn: tới ô (' + lkSeen.tile.x + ',' + lkSeen.tile.y + ') nhặt Linh Kê Can');
+                try { await goToPath(runId, lkSeen.tile.x, lkSeen.tile.y, 0, 10000, 'nhặt Linh Kê Can'); } catch (eLk) { if (!alive(runId)) throw eLk; }
+                await sleep(1200);
+                S.ylLootBusy = false;
+                pausedMs += Date.now() - lkT0;
+                var lkBag2 = countItem(YL_LINHKE_ID);
+                if (lkBag2 != null && linhKeBag0 != null && lkBag2 > linhKeBag0) { linhKeDone = true; log('Yên Lãng Sơn: đã nhặt Linh Kê Can (túi ' + linhKeBag0 + ' → ' + lkBag2 + ')'); }
+                else log('Yên Lãng Sơn: tới ô Linh Kê mà túi chưa tăng (người khác nhặt trước hoặc ô lệch) — đánh tiếp, thấy lại sẽ nhặt lại');
+                if (readMapId() !== 'yen_lang_son') return 'map';
+                hpRef = readHpPct();
+                continue;
+              }
+              if (!linhKeSwept && ylLinhKeDropWindow(hudNow.bossPct)) {
+                linhKeSwept = true;
+                var swT0 = Date.now();
+                S.ylLootBusy = true;
+                log('Yên Lãng Sơn: Tộc Trưởng còn ' + hudNow.bossPct + '% máu — vào cửa sổ rơi Linh Kê (30–50%), quét vòng quanh boss nhặt');
+                var swTiles = ylCircleTiles(pt, 1).concat(ylCircleTiles(pt, 2));
+                for (var swi = 0; swi < swTiles.length; swi++) {
+                  if (!alive(runId)) throw new Error('đã dừng');
+                  if (readMapId() !== 'yen_lang_son') { S.ylLootBusy = false; return 'map'; }
+                  if (isDowned()) { S.ylLootBusy = false; return 'downed'; }
+                  var lkSeen2 = ylLootFresh();
+                  var swT = lkSeen2 ? lkSeen2.tile : swTiles[swi];
+                  try { await goToPath(runId, swT.x, swT.y, 0, 6000, 'quét nhặt Linh Kê'); } catch (eSw) { if (!alive(runId)) throw eSw; }
+                  await sleep(600);
+                  var lkBag3 = countItem(YL_LINHKE_ID);
+                  if (lkBag3 != null && linhKeBag0 != null && lkBag3 > linhKeBag0) { linhKeDone = true; log('Yên Lãng Sơn: đã nhặt Linh Kê Can khi quét quanh boss (túi ' + linhKeBag0 + ' → ' + lkBag3 + ')'); break; }
+                }
+                S.ylLootBusy = false;
+                pausedMs += Date.now() - swT0;
+                if (!linhKeDone) log('Yên Lãng Sơn: quét quanh boss chưa nhặt được Linh Kê (chưa rơi/đã có người nhặt) — đánh tiếp, thấy nhãn sẽ tới nhặt');
+                hpRef = readHpPct();
+                continue;
+              }
+            }
+          }
           if (fought && Date.now() - lastDropAt >= 4000) {
             // Điểm bia/Tuần Vệ: hết giao chiến mà HUD chưa giảm thì chưa chắc
             // xong — ở lại tới hết ngân sách (tránh bỏ bia còn đứng sau lưng)
@@ -20184,6 +20169,7 @@ function runSchedule(runId) {
         }
         throw new Error('đã dừng');
       } finally {
+        S.ylLootBusy = false;
         skillW.stop();
         if (kiteW) kiteW.stop();
       }
@@ -20192,37 +20178,25 @@ function runSchedule(runId) {
   // Vòng đánh trong bí cảnh theo lộ trình điểm (Bui lệnh 19:36): đi từng
   // điểm quái/bia/boss từ chân núi lên Tế Đàn, điểm nào xong mới đi điểm
   // kế, hết lộ trình quay lại đầu; lệnh chuông xử lý trong ylFightAtPoint.
-  // Trả 'hp' | 'timeout' | 'map'.
+  // Trả 'timeout' | 'map' | 'done'.
   function ylDungeonLoop(runId, turnNo) {
     return (async function () {
       brightAutoCheck();
       setStatus('Yên Lãng Sơn: đang trong bí cảnh (lượt ' + turnNo + ')');
       var realm = readRealmInfo();
       var trucCo = !!(realm && typeof realm.tier === 'number' && realm.tier >= REALM_ORDER.indexOf('truc_co_1'));
-      log('Yên Lãng Sơn: bắt đầu lộ trình đánh ' + YL_ROUTE.length + ' điểm — chọn mục tiêu theo giai đoạn HUD (Tuần Vệ → Bia → Hộ Vệ → Tộc Trưởng), xả skill theo hồi chiêu' + (trucCo ? '; acc Trúc Cơ: lao lên đánh chủ động, đánh Tộc Trưởng chạy vòng như săn boss' : '; acc Luyện Khí: đánh tại điểm như cũ'));
+      log('Yên Lãng Sơn: bắt đầu lộ trình đánh ' + YL_ROUTE.length + ' điểm — chọn mục tiêu theo giai đoạn HUD (Tuần Vệ → Bia → Hộ Vệ → Tộc Trưởng), xả skill theo hồi chiêu; đánh trụ/boss đi vòng quanh mục tiêu (lệnh Bui 15:52: không về cổng, không toạ hồi máu); Linh Kê Can rơi ở 30–50% máu boss thì tự nhặt (lệnh Bui 15:53)');
       // Bật vá canvas bắt thanh kênh hái linh thảo (cùng cơ chế Huyết Xích v2.0.11)
-      if (!S.hxScreenOn) { var hookOk = false; try { hookOk = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; S.hxThuBar = null; log('Yên Lãng Sơn: ' + (hookOk ? 'đã bật vá canvas bắt thanh kênh hái linh thảo' : 'chưa cài được vá canvas — hái linh thảo quyết định bằng túi đồ + caption')); }
+      // + nhãn Linh Kê Can rơi (v2.0.33).
+      S.ylScreenOn = true; S.ylLoot = null; S.ylLootBusy = false;
+      if (!S.hxScreenOn) { var hookOk = false; try { hookOk = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; S.hxThuBar = null; log('Yên Lãng Sơn: ' + (hookOk ? 'đã bật vá canvas bắt thanh kênh hái linh thảo + nhãn Linh Kê Can' : 'chưa cài được vá canvas — hái linh thảo quyết định bằng túi đồ + caption, Linh Kê quét vòng quanh boss khi boss ≤50% máu')); }
       var tIn = Date.now(), lastStage = '', lastBia = '', lastPhase = '', idx = 0, round = 1;
       var doneIds = {}, timeoutCount = {}, thaoDone = false, hacTienLogged = false;
       try {
         while (alive(runId) && readMapId() === 'yen_lang_son') {
           if (Date.now() - tIn > 13 * 60000) { log('Yên Lãng Sơn: đã ở trong bí cảnh 13 phút (một lượt 12 phút) — kết thúc lượt'); return 'timeout'; }
-          var hp0 = readHpPct();
-          // v1.77 (Bui lệnh 22:36): bỏ điểm dừng cứng HP<35% — máu ≤20% đầu vòng thì
-          // lùi + toạ hồi trên 75% rồi mới tới điểm kế; hồi không được mới dừng lượt.
-          if (hp0 != null && hp0 <= 0.20) {
-            var posYl0 = readPos();
-            snapshotCtx('yenlang', 'yen_lang_son', posYl0 ? posYl0.x : 20, posYl0 ? posYl0.y : 61, true, true, true); // v2.0.13: gục lúc lùi hồi thì hồi tại chỗ, quay lại đúng chỗ trong bí cảnh
-            var rec0 = await ylRetreatRecover(runId, 'đầu vòng lộ trình');
-            if (rec0 === 'map') return 'map';
-            if (rec0 === 'downed') {
-              log('Yên Lãng Sơn: nhân vật gục khi lùi hồi máu — tự hồi sinh rồi đánh tiếp');
-              await handleDeath(runId);
-              if (!alive(runId)) return 'map';
-              continue;
-            }
-            if (rec0 === 'fail') { log('Yên Lãng Sơn: Khí Huyết thấp, toạ hồi không được — dừng lượt'); return 'hp'; }
-          }
+          // v2.0.33 (Bui lệnh 15:52): bỏ lùi + toạ hồi máu đầu vòng — Khí
+          // Huyết thấp vẫn đánh tiếp, gục thì hồi sinh tại chỗ (v2.0.13).
           var hud = ylHudState();
           var stage = hud.stage;
           if (stage && stage !== lastStage) { lastStage = stage; log('Yên Lãng Sơn: giai đoạn "' + stage + '" — ' + (ylHudText('.yl-gio') || '') + (hud.bossTxt ? ' · ' + hud.bossTxt : '')); }
@@ -20286,7 +20260,6 @@ function runSchedule(runId) {
           snapshotCtx('yenlang', 'yen_lang_son', pt.tx, pt.ty, true, true, true); // v2.0.13: gục tại điểm thì hồi sinh tại chỗ, quay lại đúng điểm đánh tiếp
           var fr = await ylFightAtPoint(runId, pt, budget, { trucCo: trucCo });
           if (!alive(runId)) return 'map';
-          if (fr === 'hp') { log('Yên Lãng Sơn: Khí Huyết thấp khi đánh điểm ' + pt.name + ' — dừng lượt'); return 'hp'; }
           if (fr === 'map') { log('Yên Lãng Sơn: đã ra khỏi bí cảnh'); return 'map'; }
           if (fr === 'downed') {
             log('Yên Lãng Sơn: nhân vật gục tại điểm ' + pt.name + ' — tự hồi sinh rồi đánh tiếp điểm này');
@@ -20306,6 +20279,7 @@ function runSchedule(runId) {
         }
         return 'map';
       } finally {
+        S.ylScreenOn = false; S.ylLootBusy = false;
         hxScreenWatchStop();
       }
     })();
@@ -20421,7 +20395,6 @@ function runSchedule(runId) {
         log('Yên Lãng Sơn: đã vào bí cảnh (lượt ' + turnsDone + ') — giai đoạn: ' + (ylHudText('.yl-gd') || '?') + ', ' + (ylHudText('.yl-gio') || ''));
         var loopRes = await ylDungeonLoop(runId, turnsDone);
         if (!alive(runId)) return;
-        if (loopRes === 'hp') return schedStop('Yên Lãng Sơn: Khí Huyết dưới 35% — dừng lượt, anh tự lái tiếp');
         log('Yên Lãng Sơn: xong lượt ' + turnsDone + ' (' + loopRes + ') — kiểm tra lượt còn lại ở Nữ Tu Trông Miếu');
         if (readMapId() === 'yen_lang_son') {
           if (!(await ylLeaveDungeon(runId))) return schedStop('Yên Lãng Sơn: chưa rời được bí cảnh bằng nút Rời — anh bấm Rời tay rồi chạy lại');
@@ -24874,8 +24847,11 @@ function runSchedule(runId) {
     ylNextPoint: ylNextPoint,
     ylParseGioSec: ylParseGioSec,
     ylCircleTiles: ylCircleTiles,
-    ylBiaAwayTile: ylBiaAwayTile,
+    ylBiaHotTile: ylBiaHotTile,
     ylBiaCoolDecide: ylBiaCoolDecide,
+    ylLinhKeLabelTagOf: ylLinhKeLabelTagOf,
+    ylLinhKeDropWindow: ylLinhKeDropWindow,
+    ylLinhKeTileFromBlit: ylLinhKeTileFromBlit,
     ylSkillHoldDecide: ylSkillHoldDecide,
     ylHacTienGet: ylHacTienGet,
     ylHacTienSet: ylHacTienSet,
