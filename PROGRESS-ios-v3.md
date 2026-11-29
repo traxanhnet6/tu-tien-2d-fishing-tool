@@ -17,8 +17,9 @@
 
 ## Tiến độ
 - [x] Chẩn đoán xong
-- [ ] Sửa mã (AccountWebView + ViewController + ToolManager + version + workflow)
-- [ ] Đẩy GitHub nhánh tutienpixel-ios → Actions dựng IPA v3
-- [ ] Tải IPA về kiểm cấu trúc (Info.plist đủ khóa + arm64) + md5
-- [ ] Tải Drive + đối chiếu md5
-- [ ] Ghi FIX-ios-v3.md
+- [x] Sửa mã (AccountWebView + ViewController + ToolManager + version + workflow) — commit 448771d
+- [x] Thêm PiP giữ nền (PiPManager.swift + pip-blank.mp4 + UIBackgroundModes audio + nút PiP) — commit 0ebd59a
+- [x] Đẩy GitHub nhánh tutienpixel-ios → Actions run 8 success (sha 0ebd59a)
+- [x] Tải IPA về kiểm cấu trúc: đủ khóa Info.plist, version 1.2/3, UIBackgroundModes audio, binary arm64, có pip-blank.mp4; md5 d2d8923e831373115e75bc4b19b6ba31
+- [x] Tải Drive (15t4VI6axN437hhZuPS08GkpMNLKVQhpA) + đối chiếu md5 khớp
+- [x] Ghi FIX-ios-v3.md
