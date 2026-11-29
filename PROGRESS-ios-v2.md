@@ -16,8 +16,8 @@
 
 ## Tiến độ
 - [x] Chẩn đoán xong (10:0x)
-- [ ] Sửa Info.plist + version
-- [ ] Sửa workflow + đẩy GitHub
-- [ ] Actions dựng xong, tải IPA về kiểm
-- [ ] Tải Drive + đối chiếu md5
-- [ ] Ghi FIX-ios-v2.md
+- [x] Sửa Info.plist + version (commit 9901a5a)
+- [x] Sửa workflow + đẩy GitHub (nhánh tutienpixel-ios)
+- [x] Actions dựng xong (run 46218961875 success), tải IPA về kiểm: đủ khóa, arm64 iOS, md5 4aeb0d1c4ae10c7b9859fd7df8ea1e88
+- [x] Tải Drive (1Po4xfKueyxrn1dYM5md99coz_k-wWeSk) + đối chiếu md5 khớp
+- [x] Ghi FIX-ios-v2.md
