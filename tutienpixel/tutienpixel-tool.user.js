@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.29
+// @version      2.0.30
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.29';
+    return '2.0.30';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -10955,7 +10955,10 @@ var ITEM_SLOT = {};
   var RUA_RALLY_WAIT_MS = 300000; // số tạm: chờ tập hợp tối đa 5 phút ở điểm hẹn
   var RUA_RALLY_POINTS = {
     gate: { map: 'bai_da_hang_gio', tx: 10, ty: 2, label: 'cổng Miếu Ông Trường Con (Bãi Đá, trước cổng vào miếu)' },
-    village: { map: 'tan_vien', tx: 11, ty: 21, label: 'làng Chân Núi Tản Viên (cạnh NPC Vạn Bảo Phường)' }
+    // v2.0.30 (Bui lệnh 13:08 ngày 2026-11-29: "ở làng cứ vào khu 15 để tổ
+    // đội, chỗ NPC Vạn Bảo Phường"): điểm hẹn làng = Khu 15, ô NPC Vạn Bảo
+    // Phường (tan_vien 12,22 theo npcs.json + mã client).
+    village: { map: 'tan_vien', tx: 12, ty: 22, zone: 15, label: 'làng Chân Núi Tản Viên Khu 15 (chỗ NPC Vạn Bảo Phường)' }
   };
   function ruaNamesParse(str) {
     var out = [], seen = {};
@@ -10996,7 +10999,9 @@ var ITEM_SLOT = {};
     try { localStorage.setItem('ttpx_rua_zone_v1', String((!isNaN(n) && n >= 1 && n <= 20) ? n : 0)); } catch (e) {}
   }
   function ruaRallyGet() {
-    try { return localStorage.getItem('ttpx_rua_rally_v1') === 'village' ? 'village' : 'gate'; } catch (e) { return 'gate'; }
+    // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29: "tổ đội ở làng rồi mới qua
+    // map"): mặc định điểm hẹn là làng; đã chọn cổng miếu trên bảng thì giữ.
+    try { return localStorage.getItem('ttpx_rua_rally_v1') === 'gate' ? 'gate' : 'village'; } catch (e) { return 'village'; }
   }
   function ruaRallySet(v) {
     try { localStorage.setItem('ttpx_rua_rally_v1', v === 'village' ? 'village' : 'gate'); } catch (e) {}
@@ -11024,6 +11029,30 @@ var ITEM_SLOT = {};
   // Tên trong danh sách chưa có mặt trong đội (memberNamesObj: {tên: true}).
   function ruaMissingNames(names, memberNamesObj) {
     return (names || []).filter(function (n) { return !(memberNamesObj && memberNamesObj[n]); });
+  }
+  // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29: "tổ đội phải đủ tên các thành
+  // viên trong danh sách mới qua miếu"): đội đã đủ mọi tên trong danh sách?
+  // Danh sách trống thì không áp luật này (trả false — luồng cũ tự quyết).
+  function ruaPartyFull(names, memberNamesObj) {
+    return !!(names && names.length) && ruaMissingNames(names, memberNamesObj).length === 0;
+  }
+  // v2.0.30: đọc số khu từ tin chát tổ đội của tổ trưởng ("Khu 3", "khu 15",
+  // "Khu3" đều nhận). Trả số khu 1–20 hoặc null.
+  function partyChatParseZone(text) {
+    var m = String(text || '').match(/khu\s*(\d{1,2})/i);
+    if (!m) return null;
+    var n = parseInt(m[1], 10);
+    return (!isNaN(n) && n >= 1 && n <= 20) ? n : null;
+  }
+  // v2.0.30: tách tin xem trước #party-say ("Tên: Khu 3") → {from, zone}.
+  // Không có dấu hai chấm hoặc không có số khu thì trả null.
+  function partySayParse(txt) {
+    var s = String(txt || '').replace(/\s+/g, ' ').trim();
+    var i = s.indexOf(': ');
+    if (i <= 0) return null;
+    var zone = partyChatParseZone(s.slice(i + 2));
+    if (zone == null) return null;
+    return { from: s.slice(0, i).trim(), zone: zone };
   }
   function partyStatus() {
     var hud = $('#party-hud');
@@ -11054,6 +11083,149 @@ var ITEM_SLOT = {};
     pressDom(b);
     log('Tổ đội: đã bấm Chấp nhận lời mời vào đội');
     return true;
+  }
+  // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29: tổ trưởng vào khu rồi chát "Khu
+  // N" lên nhóm tổ đội, thành viên xem chát vào đúng khu đó). Cơ chế chát
+  // theo mã client: gửi qua khung soạn nhanh #quick-chat (nút kênh
+  // #quick-chat-party → WS {op:"chat",channel:"party"}); tin tổ đội lưu ở
+  // mảng kênh party, chỉ hiện DOM khi bảng Thư (#thu) mở tab tổ đội — dòng
+  // .chat-line.party chứa .chat-who (người gửi) + .chat-text; #party-say là
+  // dòng xem trước tin tổ đội mới nhất (không gồm tin của mình).
+  function partyLeaderName() {
+    var ms = partyMembersDetail();
+    for (var i = 0; i < ms.length; i++) if (ms[i].leader && ms[i].name) return ms[i].name;
+    return '';
+  }
+  function partySelfIsLeader() {
+    var ms = partyMembersDetail();
+    for (var i = 0; i < ms.length; i++) if (ms[i].self && ms[i].leader) return true;
+    return false;
+  }
+  function chatPanelState() {
+    var root = $('#thu');
+    var open = false;
+    if (root && !root.classList.contains('hidden')) {
+      var r = root.getBoundingClientRect();
+      open = r.width > 0 && r.height > 0;
+    }
+    var tabBtn = document.querySelector('#thu [data-muc].on') || document.querySelector('[data-muc].on');
+    return { open: open, tab: tabBtn ? (tabBtn.getAttribute('data-muc') || '') : '' };
+  }
+  function openPartyChatTab(runId) {
+    return (async function () {
+      var st = chatPanelState();
+      if (st.open && st.tab === 'party') return true;
+      var btn = $('#party-chat');
+      if (btn) pressDom(btn);
+      else {
+        var opener = $('#btn-chat');
+        if (opener) pressDom(opener);
+        await sleep(600);
+        var tab = document.querySelector('[data-muc="party"]');
+        if (tab) pressDom(tab);
+      }
+      var ok = await waitFor(function () {
+        var s = chatPanelState();
+        return (s.open && s.tab === 'party') ? true : null;
+      }, 4000, 'bảng chát tab tổ đội hiện', 300);
+      return !!ok;
+    })();
+  }
+  function closeChatPanel() {
+    if (!chatPanelState().open) return;
+    var x = $('#thu-close');
+    if (x) pressDom(x);
+  }
+  // Gửi tin vào kênh tổ đội qua khung soạn nhanh (mẫu ylSendWorldChat, đổi
+  // nút kênh sang #quick-chat-party). Kiểm chứng: mở bảng tab tổ đội thấy
+  // dòng của mình (.chat-line.party.mine) chứa đúng tin. Trả true nếu thấy.
+  function partyChatSend(runId, text) {
+    return (async function () {
+      try {
+        if (!partyStatus().inParty) { log('Tổ đội: chưa vào tổ đội — không chát kênh tổ đội được (game sẽ báo "Chưa vào tổ đội nào")'); return false; }
+        var compose = $('#btn-chat-compose');
+        if (compose) pressDom(compose);
+        var inp = await waitFor(function () {
+          var e = $('#quick-chat-input');
+          if (!e) return null;
+          var r = e.getBoundingClientRect();
+          return (r.width > 0 && r.height > 0) ? e : null;
+        }, 5000, 'khung soạn chat hiện', 250);
+        if (!inp) { log('Tổ đội: không mở được khung soạn chat — không chát được "' + text + '" lên nhóm'); return false; }
+        var pBtn = $('#quick-chat-party');
+        if (!pBtn) { log('Tổ đội: không thấy nút kênh tổ đội (#quick-chat-party) — không chát được "' + text + '"'); return false; }
+        pressDom(pBtn); await sleep(300);
+        var setter = null;
+        try { setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; } catch (e) {}
+        if (setter) setter.call(inp, text); else inp.value = text;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        var send = $('#quick-chat-send');
+        if (!send) { log('Tổ đội: không thấy nút gửi chat (#quick-chat-send) — không chát được "' + text + '"'); return false; }
+        pressDom(send);
+        await sleep(1200);
+        if (!alive(runId)) return false;
+        var wasOpen = chatPanelState().open;
+        var seen = false;
+        if (await openPartyChatTab(runId)) {
+          seen = await waitFor(function () {
+            var lines = document.querySelectorAll('.chat-line.party.mine .chat-text');
+            for (var i = lines.length - 1; i >= 0; i--) {
+              if ((lines[i].textContent || '').trim() === text) return true;
+            }
+            return null;
+          }, 4000, 'tin tổ đội của mình hiện', 400);
+          if (!wasOpen) closeChatPanel();
+        }
+        log(seen ? 'Tổ đội: đã chát lên nhóm tổ đội: "' + text + '" (kiểm chứng thấy dòng của mình ở tab tổ đội)' : 'Tổ đội: đã bấm gửi tin tổ đội "' + text + '" nhưng chưa thấy dòng của mình ở tab tổ đội (có thể game lọc/chậm) — thành viên đọc được sẽ vào theo, tool chát lại khi vào lại khu');
+        return !!seen;
+      } catch (e) {
+        if (!alive(runId)) throw e;
+        log('Tổ đội: chát kênh tổ đội lỗi: ' + e.message);
+        return false;
+      }
+    })();
+  }
+  // Tin "Khu N" mới nhất trên dòng xem trước #party-say — chỉ nhận tin của
+  // tổ trưởng (đọc cờ leader trên HUD đội); chưa đọc được tổ trưởng thì
+  // nhận tin của thành viên khác trong đội (không phải của mình).
+  function partyChatLatestZone() {
+    var el = $('#party-say');
+    if (!el) return null;
+    var p = partySayParse(el.textContent || '');
+    if (!p) return null;
+    var leader = partyLeaderName();
+    if (leader) return p.from === leader ? p : null;
+    if (p.from === ownCharName()) return null;
+    var ms = partyMembersDetail();
+    for (var i = 0; i < ms.length; i++) if (ms[i].name === p.from) return p;
+    return null;
+  }
+  // Quét lịch sử chát tổ đội trong bảng Thư (tab tổ đội) tìm tin "Khu N" mới
+  // nhất của tổ trưởng — đường dự phòng khi #party-say đã bị tin khác đè.
+  function partyChatScanZone(runId) {
+    return (async function () {
+      var wasOpen = chatPanelState().open;
+      if (!(await openPartyChatTab(runId))) { log('Tổ đội: không mở được bảng chát tab tổ đội để quét tin Khu'); return null; }
+      await sleep(500);
+      var leader = partyLeaderName(), myName = ownCharName();
+      var memberSet = {};
+      partyMembersDetail().forEach(function (m) { if (m.name) memberSet[m.name] = true; });
+      var lines = document.querySelectorAll('.chat-line.party');
+      var found = null;
+      for (var i = lines.length - 1; i >= 0; i--) {
+        if (lines[i].classList.contains('mine')) continue;
+        var whoEl = lines[i].querySelector('.chat-who');
+        var txtEl = lines[i].querySelector('.chat-text');
+        var who = whoEl ? (whoEl.textContent || '').trim() : '';
+        var zone = partyChatParseZone(txtEl ? txtEl.textContent : '');
+        if (zone == null) continue;
+        if (leader ? who === leader : (who && who !== myName && memberSet[who])) { found = { zone: zone, from: who }; break; }
+      }
+      if (!wasOpen) closeChatPanel();
+      if (found) log('Tổ đội: quét bảng chát thấy tin của ' + found.from + ': Khu ' + found.zone);
+      return found;
+    })();
   }
   // v1.57 (Bui lệnh 18:13 ngày 2026-11-27 "Tự động mời người tổ đội rồi chọn khu"):
   // đọc chi tiết thành viên đội từ HUD đội — mã client renderParty: mỗi thành viên
@@ -11334,6 +11506,9 @@ var ITEM_SLOT = {};
       if (prog0.cur == null) log('Tổ đội farm rùa: chưa đọc được tiến độ nhiệm vụ — game chỉ đếm rùa biến dị khi đang ở giai đoạn 36; tool vẫn farm và đọc lại tiến độ mỗi 10s, đọc được sẽ ghi rõ');
       if (!partyStatus().inParty) log('Tổ đội: chưa có đội — tool tự mời người chơi đứng gần điểm farm vào đội (tầm mời ≤180px) + tự chấp nhận lời mời khi có người mời; nên lập đội ở làng/Bãi Đá rồi vào miếu (trong miếu là đất PK tự do) nhưng tool vẫn thử mời ngay tại điểm farm. Chưa có đội tool vẫn farm một mình');
       var invitedAt = {}, sessionZone = null, lastInviteAt = 0;
+      // v2.0.30: tổ trưởng khu = acc chọn khu rồi chát "Khu N" lên nhóm;
+      // thành viên chờ tin đó rồi vào đúng khu (xem enterTurtleMap).
+      var ruaZoneLeader = true, lastAnnounceAt = 0, lastZoneFollowAt = 0;
       var memberPrevNames = {}, memberDownedPrev = {};
       // v2.0.27: cài đặt treo rùa tổ đội trên bảng tool (vai + danh sách tên +
       // khu chọn tay/tự động + điểm hẹn lập đội)
@@ -11350,8 +11525,12 @@ var ITEM_SLOT = {};
         return s;
       }
       // v2.0.27: pha tập hợp ở điểm hẹn (làng / cổng miếu) — đội trưởng quét mời
-      // theo danh sách tên, đội viên chỉ chờ + tự chấp nhận lời mời. Hết trần chờ
-      // thì vẫn vào miếu farm (luật Bui: không để tool tự dừng).
+      // theo danh sách tên, đội viên chỉ chờ + tự chấp nhận lời mời.
+      // v2.0.30 (Bui lệnh 13:07–13:08 ngày 2026-11-29): điểm hẹn làng vào Khu
+      // 15 chỗ NPC Vạn Bảo Phường trước; có danh sách tên thì PHẢI ĐỦ mọi tên
+      // mới qua miếu — chờ đủ ở làng, không hết giờ bỏ đi (chế độ Lịch trình
+      // hết khung giờ thì trả 'deadline' cho vòng lịch). Không có danh sách
+      // tên giữ trần chờ cũ (hết trần vẫn vào miếu farm).
       async function turtleRally() {
         setStatus('Tổ đội farm rùa: tới điểm hẹn lập đội — ' + ruaRallyPt.label);
         log('Tổ đội farm rùa: tới điểm hẹn lập tổ đội — ' + ruaRallyPt.label + ' (' + (MAPS[ruaRallyPt.map] ? MAPS[ruaRallyPt.map].name : ruaRallyPt.map) + ' ' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
@@ -11359,37 +11538,46 @@ var ITEM_SLOT = {};
         await ensureRun(runId, true);
         await ensureFly(runId, true);
         if (!(await gotoWorkMap(runId, ruaRallyPt.map, 'điểm hẹn lập tổ đội farm rùa'))) { log('Tổ đội farm rùa: không tới được điểm hẹn — vào miếu farm luôn, lập đội trong miếu nếu được'); return; }
+        if (ruaRallyPt.zone) {
+          log('Tổ đội farm rùa: điểm hẹn ở làng — vào Khu ' + ruaRallyPt.zone + ' để tổ đội (chỗ NPC Vạn Bảo Phường)');
+          var zOkRally = await ensureZone(runId, ruaRallyPt.map, ruaRallyPt.zone);
+          if (!alive(runId)) return;
+          log(zOkRally ? 'Tổ đội farm rùa: đã ở Khu ' + ruaRallyPt.zone + ' của làng — tới chỗ NPC Vạn Bảo Phường lập đội' : 'Tổ đội farm rùa: không đổi được Khu ' + ruaRallyPt.zone + ' của làng — lập đội ở khu hiện tại (các acc cùng cài đặt sẽ cùng thử Khu ' + ruaRallyPt.zone + ')');
+        }
         await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 1, 180000, 'điểm hẹn lập đội (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
         if (!alive(runId)) return;
         await ensureAuto(runId, false); // đứng yên ở điểm hẹn, không tự chạy đánh quái
+        var waitFull = ruaNames.length > 0;
+        if (waitFull) log('Tổ đội farm rùa: có danh sách ' + ruaNames.length + ' tên — chờ ĐỦ mọi tên vào đội ở làng rồi mới qua miếu (không hết giờ bỏ đi)');
         var rallyT0 = Date.now(), lastRallyBeat = 0;
         while (alive(runId)) {
+          if (deadlineMs && Date.now() >= deadlineMs) { log('Tổ đội farm rùa: hết khung giờ Lịch trình trong lúc chờ đủ đội ở điểm hẹn — trả về vòng lịch'); return 'deadline'; }
           if (partyInviteVisible() && partyAcceptInvite()) {
             await sleep(1500);
             log('Tổ đội: sau khi chấp nhận ở điểm hẹn — ' + partyStatusText());
           }
           if (!alive(runId)) return;
           if (ruaRole === 'member') {
-            if (partyStatus().inParty && partyStatus().count >= 2) { log('Tổ đội: đã vào đội ở điểm hẹn (' + partyStatusText() + ') — vào miếu farm cùng đội'); return; }
+            if (partyStatus().inParty && partyStatus().count >= 2 && (!waitFull || ruaPartyFull(ruaNames, ruaMemberNameSet()))) { log('Tổ đội: đã vào đội ở điểm hẹn (' + partyStatusText() + (waitFull ? ', đủ cả ' + ruaNames.length + ' tên trong danh sách' : '') + ') — vào miếu farm cùng đội'); return 'ready'; }
           } else {
             var missing = ruaMissingNames(ruaNames, ruaMemberNameSet());
-            if (ruaNames.length && !missing.length) { log('Tổ đội: đủ cả ' + ruaNames.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — vào miếu farm'); return; }
-            if (partyStatus().count >= 6) { log('Tổ đội: đội đã đủ 6/6 ở điểm hẹn — vào miếu farm'); return; }
+            if (ruaNames.length && !missing.length) { log('Tổ đội: đủ cả ' + ruaNames.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — vào miếu farm'); return 'ready'; }
+            if (!waitFull && partyStatus().count >= 6) { log('Tổ đội: đội đã đủ 6/6 ở điểm hẹn — vào miếu farm'); return 'ready'; }
             if (partyStatus().count < 6) {
               await partyInviteNearby(runId, invitedAt, 40000, null, ruaNameFilter);
               lastInviteAt = Date.now();
               if (!alive(runId)) return;
               var missing2 = ruaMissingNames(ruaNames, ruaMemberNameSet());
-              if (ruaNames.length && !missing2.length) { log('Tổ đội: đủ cả ' + ruaNames.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — vào miếu farm'); return; }
+              if (ruaNames.length && !missing2.length) { log('Tổ đội: đủ cả ' + ruaNames.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — vào miếu farm'); return 'ready'; }
             }
           }
-          if (Date.now() - rallyT0 >= RUA_RALLY_WAIT_MS) {
-            log('Tổ đội farm rùa: chờ ở điểm hẹn ' + Math.round(RUA_RALLY_WAIT_MS / 60000) + ' phút vẫn chưa đủ đội (' + partyStatusText() + (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') : '') + ') — vào miếu farm luôn, ai tới sau tool mời/chấp nhận tiếp trong lúc farm');
+          if (!waitFull && Date.now() - rallyT0 >= RUA_RALLY_WAIT_MS) {
+            log('Tổ đội farm rùa: chờ ở điểm hẹn ' + Math.round(RUA_RALLY_WAIT_MS / 60000) + ' phút vẫn chưa đủ đội (' + partyStatusText() + ') — vào miếu farm luôn, ai tới sau tool mời/chấp nhận tiếp trong lúc farm');
             return;
           }
           if (Date.now() - lastRallyBeat >= 30000) {
             lastRallyBeat = Date.now();
-            log('Tổ đội farm rùa: đang chờ ở điểm hẹn ' + ruaRallyPt.label + ' — ' + partyStatusText() + (ruaRole === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời)' : (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') : '')));
+            log('Tổ đội farm rùa: đang chờ ở điểm hẹn ' + ruaRallyPt.label + ' — ' + partyStatusText() + (ruaRole === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời)' : '') + (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') + (waitFull ? ' — chờ đủ mới qua miếu' : '') : '') + (waitFull && partyStatus().count >= 6 ? ' — đội đã 6/6 mà vẫn thiếu tên trong danh sách (có người ngoài danh sách trong đội?)' : ''));
           }
           await sleep(3000);
         }
@@ -11409,33 +11597,95 @@ var ITEM_SLOT = {};
         resetFightTrack();
         return pt;
       }
+      // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29): tổ trưởng vào khu xong chát
+      // "Khu N" lên nhóm tổ đội; thành viên chờ tin đó (đọc #party-say +
+      // quét bảng tab tổ đội, trần chờ 150s) rồi vào đúng khu.
+      async function turtleAnnounceZone() {
+        if (sessionZone == null) return;
+        lastAnnounceAt = Date.now();
+        log('Tổ đội: tổ trưởng chát lên nhóm tổ đội: "Khu ' + sessionZone + '" để thành viên vào đúng khu');
+        await partyChatSend(runId, 'Khu ' + sessionZone);
+      }
+      async function turtleWaitLeaderZone() {
+        var t0 = Date.now(), lastScan = 0;
+        var f0 = await partyChatScanZone(runId); // tổ trưởng có thể đã chát trước khi mình tới map
+        if (f0) return f0.zone;
+        lastScan = Date.now();
+        while (alive(runId) && Date.now() - t0 < 150000) {
+          if (deadlineMs && Date.now() >= deadlineMs) return null;
+          if (partyInviteVisible()) { if (partyAcceptInvite()) await sleep(1500); }
+          if (!alive(runId)) return null;
+          var p = partyChatLatestZone();
+          if (p) { log('Tổ đội: thấy tin của ' + p.from + ' trên dòng chát tổ đội: Khu ' + p.zone + ' — vào đúng khu này'); return p.zone; }
+          if (Date.now() - lastScan >= 20000) {
+            lastScan = Date.now();
+            var f = await partyChatScanZone(runId);
+            if (f) return f.zone;
+          }
+          setStatus('Tổ đội farm rùa: chờ tổ trưởng chát "Khu N" lên nhóm tổ đội…');
+          await sleep(2000);
+        }
+        return null;
+      }
       async function enterTurtleMap(first) {
         await ensureAuto(runId, false); // đi đường tắt Auto như luật cũ
         await ensureRun(runId, true);
         await ensureFly(runId, true);
         if (!(await gotoWorkMap(runId, TURTLE_MAP, 'farm rùa Miếu Ông Trường Con'))) throw new Error('lệch map — không có đường cổng về Miếu Ông Trường Con');
+        // v2.0.30: ai là tổ trưởng khu — vai đội trưởng đã cài, hoặc cờ leader
+        // trên HUD đội; chưa có đội thì tự chọn khu như cũ.
+        var inPartyNow = partyStatus().inParty && partyStatus().count >= 2;
+        ruaZoneLeader = !inPartyNow || ruaRole === 'leader' || partySelfIsLeader();
         if (first) {
-          // v1.57: tới điểm farm → mời người đứng gần vào đội → chọn khu vắng nhất →
-          // qua khu xong bật đủ Auto + Phi Hành + Chạy (kiểm chứng) rồi mới farm (Bui 18:14)
-          await ensureCombatTrio(runId, 'farm rùa Miếu Ông Trường Con');
-          await gotoTurtlePoint();
-          if (!alive(runId)) return;
-          // v2.0.27: đội viên không mời ai; đội trưởng mời theo danh sách tên
-          // (thành viên tới muộn vẫn được mời trong miếu); tự động mời người gần.
-          if (ruaRole === 'member') log('Tổ đội: chế độ đội viên — không mời ai, chỉ chờ được mời + tự chấp nhận');
-          else if (partyStatus().count < 6) {
-            await partyInviteNearby(runId, invitedAt, 40000, null, ruaNameFilter);
-            lastInviteAt = Date.now();
+          if (ruaZoneLeader) {
+            // v1.57: tới điểm farm → mời người đứng gần vào đội → chọn khu vắng nhất →
+            // qua khu xong bật đủ Auto + Phi Hành + Chạy (kiểm chứng) rồi mới farm (Bui 18:14)
+            await ensureCombatTrio(runId, 'farm rùa Miếu Ông Trường Con');
+            await gotoTurtlePoint();
             if (!alive(runId)) return;
-          } else log('Tổ đội: đội đã đủ 6/6 — bỏ qua quét mời');
-          var z = await turtleEnsureZone(runId, ruaWantZone);
-          if (z != null) sessionZone = z;
-          if (!alive(runId)) return;
-          await ensureCombatTrio(runId, 'qua khu xong farm rùa Khu ' + (sessionZone != null ? sessionZone : TURTLE_ZONE));
+            // v2.0.27: đội viên không mời ai; đội trưởng mời theo danh sách tên
+            // (thành viên tới muộn vẫn được mời trong miếu); tự động mời người gần.
+            if (ruaRole === 'member') log('Tổ đội: chế độ đội viên — không mời ai, chỉ chờ được mời + tự chấp nhận');
+            else if (partyStatus().count < 6) {
+              await partyInviteNearby(runId, invitedAt, 40000, null, ruaNameFilter);
+              lastInviteAt = Date.now();
+              if (!alive(runId)) return;
+            } else log('Tổ đội: đội đã đủ 6/6 — bỏ qua quét mời');
+            var z = await turtleEnsureZone(runId, ruaWantZone);
+            if (z != null) sessionZone = z;
+            if (!alive(runId)) return;
+            // v2.0.30: vào khu xong chát "Khu N" lên nhóm để thành viên vào theo
+            if (inPartyNow) {
+              var annZ = sessionZone != null ? sessionZone : readCurrentZone();
+              if (annZ != null) { sessionZone = annZ; await turtleAnnounceZone(); }
+              else log('Tổ đội: không đọc được khu hiện tại để chát lên nhóm — thành viên chờ không thấy tin sẽ tự chọn khu vắng nhất');
+              if (!alive(runId)) return;
+            }
+            await ensureCombatTrio(runId, 'qua khu xong farm rùa Khu ' + (sessionZone != null ? sessionZone : TURTLE_ZONE));
+          } else {
+            // v2.0.30: thành viên — chờ tổ trưởng chát "Khu N" rồi vào đúng khu
+            log('Tổ đội: thành viên — chờ tổ trưởng vào khu rồi chát "Khu N" lên nhóm, vào đúng khu đó');
+            var lz = await turtleWaitLeaderZone();
+            if (!alive(runId)) return;
+            if (lz != null) {
+              sessionZone = lz;
+              var zOk2 = await ensureZone(runId, TURTLE_MAP, lz);
+              log(zOk2 ? 'Tổ đội: đã vào Khu ' + lz + ' theo tin chát của tổ trưởng' : 'Tổ đội: không đổi được Khu ' + lz + ' theo tin chát của tổ trưởng — farm ở khu hiện tại');
+            } else if (!(deadlineMs && Date.now() >= deadlineMs)) {
+              log('Tổ đội: chờ tin Khu của tổ trưởng 150s chưa thấy — tự chọn khu vắng nhất như cũ');
+              var z2 = await turtleEnsureZone(runId, ruaWantZone);
+              if (z2 != null) sessionZone = z2;
+            }
+            if (!alive(runId)) return;
+            await ensureCombatTrio(runId, 'farm rùa Khu ' + (sessionZone != null ? sessionZone : TURTLE_ZONE) + ' (theo tổ trưởng)');
+          }
         } else {
           var wantZ = sessionZone != null ? sessionZone : TURTLE_ZONE;
           var zOk = await ensureZone(runId, TURTLE_MAP, wantZ);
           if (!zOk) log('Tổ đội farm rùa: không đổi được Khu ' + wantZ + ' — farm ở khu hiện tại (ghi rõ theo luật v1.26)');
+          // v2.0.30: vào lại khu sau hồi sinh/tránh PK — tổ trưởng chát lại khu
+          // cho thành viên tới muộn đọc được.
+          if (ruaZoneLeader && partyStatus().inParty && partyStatus().count >= 2) await turtleAnnounceZone();
           await ensureCombatTrio(runId, 'farm rùa Miếu Ông Trường Con Khu ' + wantZ);
         }
         await gotoTurtlePoint();
@@ -11449,11 +11699,14 @@ var ITEM_SLOT = {};
       if (ruaRole !== 'auto') {
         var psRally = partyStatus();
         var missingRally = ruaMissingNames(ruaNames, ruaMemberNameSet());
-        var partyReady = psRally.inParty && psRally.count >= 2 && !(ruaRole === 'leader' && ruaNames.length && missingRally.length);
-        if (partyReady) log('Tổ đội farm rùa: đội đã lập sẵn (' + partyStatusText() + (ruaRole === 'leader' && ruaNames.length ? ', đủ cả ' + ruaNames.length + ' tên trong danh sách' : '') + ') — bỏ qua pha tập hợp ở điểm hẹn, vào miếu farm luôn');
+        // v2.0.30: có danh sách tên thì phải đủ mọi tên mới coi là đội đã lập
+        // sẵn (cả vai đội viên có danh sách cũng chờ đủ ở làng).
+        var partyReady = psRally.inParty && psRally.count >= 2 && !(ruaNames.length && missingRally.length);
+        if (partyReady) log('Tổ đội farm rùa: đội đã lập sẵn (' + partyStatusText() + (ruaNames.length ? ', đủ cả ' + ruaNames.length + ' tên trong danh sách' : '') + ') — bỏ qua pha tập hợp ở điểm hẹn, vào miếu farm luôn');
         else {
-          await turtleRally();
+          var rallyRes = await turtleRally();
           if (!alive(runId)) return;
+          if (rallyRes === 'deadline') return 'deadline';
         }
       }
       await enterTurtleMap(true);
@@ -11555,6 +11808,29 @@ var ITEM_SLOT = {};
           if (!alive(runId)) return;
           try { await gotoTurtlePoint(); } catch (e) { if (!alive(runId)) throw e; }
           continue;
+        }
+        // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29): tổ trưởng chát lại "Khu N"
+        // mỗi 60s khi còn thành viên chưa vào miếu (cờ away trên HUD đội) để
+        // người tới muộn đọc được; thành viên canh tin Khu mới của tổ trưởng
+        // mỗi 15s — khác khu đang farm thì chuyển khu theo.
+        if (ruaZoneLeader) {
+          if (Date.now() - lastAnnounceAt >= 60000 && partyStatus().inParty && partyStatus().count >= 2) {
+            var anyAway = partyMembersDetail().some(function (m) { return m.away && !m.self; });
+            if (anyAway) await turtleAnnounceZone();
+            else lastAnnounceAt = Date.now();
+            if (!alive(runId)) return;
+          }
+        } else if (partyStatus().inParty && Date.now() - lastZoneFollowAt >= 15000) {
+          lastZoneFollowAt = Date.now();
+          var fz = partyChatLatestZone();
+          if (fz && fz.zone !== sessionZone) {
+            log('Tổ đội: tổ trưởng chát Khu ' + fz.zone + ' (đang farm Khu ' + (sessionZone != null ? sessionZone : '?') + ') — chuyển sang Khu ' + fz.zone);
+            sessionZone = fz.zone;
+            await ensureZone(runId, TURTLE_MAP, fz.zone);
+            await ensureCombatTrio(runId, 'chuyển Khu ' + fz.zone + ' theo tổ trưởng');
+            try { await gotoTurtlePoint(); } catch (e) { if (!alive(runId)) throw e; }
+            continue;
+          }
         }
         // v1.58 dồn đánh chung: điểm theo slot giờ chung (turtleSlotIndex) — sang
         // slot mới thì cả đội cùng chuyển điểm; đang giao chiến thì đánh tới chết
@@ -15488,7 +15764,7 @@ var ITEM_SLOT = {};
     { id: 'chienbang', ten: 'Tán Tu Chiến Bảng', lich: 'sau khi làm xong Dược Công là đi làm luôn, không đợi giờ (lượt hồi 22:00) — thắng +50 Linh Thạch', hasReg: false },
     { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false },
     { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — mặc định BẬT trong Lịch trình, tắt tay được (v2.0.19)', hasReg: false },
-    { id: 'todoifarm', ten: 'Tổ đội farm rùa (Lịch trình)', lich: 'khi nhân vật ở giai đoạn 36 còn thiếu Thạch Quy biến dị — khung farm của Lịch trình chuyển sang tổ đội farm rùa ở Miếu Ông Trường Con: vào việc là tự lập tổ đội theo vai đã cài (đội trưởng mời theo danh sách tên tối đa 5 / đội viên chờ được mời / tự động mời người gần), điểm hẹn cổng miếu hoặc làng, cả đội farm cùng một khu theo cài đặt khu (chọn tay Khu 1–20 hoặc tự động khu vắng nhất) — mặc định BẬT, tắt tay được (v2.0.29)', hasReg: false }
+    { id: 'todoifarm', ten: 'Tổ đội farm rùa (Lịch trình)', lich: 'khi nhân vật ở giai đoạn 36 còn thiếu Thạch Quy biến dị — khung farm của Lịch trình chuyển sang tổ đội farm rùa ở Miếu Ông Trường Con: tổ đội ở làng Khu 15 chỗ NPC Vạn Bảo Phường, đủ mọi tên trong danh sách mới qua miếu (đội trưởng mời theo danh sách tên tối đa 5 / đội viên chờ được mời / tự động mời người gần), tổ trưởng vào khu rồi chát "Khu N" lên nhóm tổ đội, thành viên đọc chát vào đúng khu đó (khu tổ trưởng chọn tay Khu 1–20 hoặc tự động khu vắng nhất) — mặc định BẬT, tắt tay được (v2.0.30)', hasReg: false }
   ];
   var EV_KEY = 'ttpx_events_v1';
   function evLoad() {
@@ -23903,7 +24179,7 @@ function runSchedule(runId) {
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — điểm hẹn lập đội:</span>' +
           '<select id="ttpx-rua-rally" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
           '<option value="gate">Cổng miếu (Bãi Đá)</option>' +
-          '<option value="village">Làng (Chân Núi Tản Viên)</option></select></div></div>' +
+          '<option value="village">Làng Khu 15 (chỗ NPC Vạn Bảo Phường)</option></select></div></div>' +
         '<div style="display:flex;gap:6px;margin-top:6px">' +
           '<button id="ttpx-run" style="background:#4a5a2a;color:#fff;border:0;border-radius:6px;padding:4px 8px">Chạy</button>' +
           '<button id="ttpx-fly" style="background:#2a4a6f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Bay</button>' +
@@ -24356,6 +24632,12 @@ function runSchedule(runId) {
     turtleSlotIndex: turtleSlotIndex,
     partyInviteVisible: partyInviteVisible,
     partyAcceptInvite: partyAcceptInvite,
+    partyChatParseZone: partyChatParseZone,
+    partySayParse: partySayParse,
+    partyChatLatestZone: partyChatLatestZone,
+    partyLeaderName: partyLeaderName,
+    partySelfIsLeader: partySelfIsLeader,
+    ruaPartyFull: ruaPartyFull,
     ylWantSizeGet: ylWantSizeGet,
     ylWantSizeSet: ylWantSizeSet,
     hxModeGet: hxModeGet,
