@@ -29,6 +29,10 @@ final class ViewController: UIViewController {
     private let loginButton = UIButton(type: .system)
     private let nameButton = UIButton(type: .system)
     private let keepAliveButton = UIButton(type: .system)
+    private let screenOnButton = UIButton(type: .system)
+    private let locationButton = UIButton(type: .system)
+    private var screenKeepOn = UserDefaults.standard.bool(forKey: "ttpx.screenKeepOn")
+    private var savedBrightness: CGFloat = 0.5
     // v9: trạng thái tính năng mới.
     private var strongSave = UserDefaults.standard.bool(forKey: "ttpx.strongSave")
     private var fullscreenSlot: Int? = nil
@@ -76,6 +80,19 @@ final class ViewController: UIViewController {
         }
         KeepAliveManager.shared.startIfEnabled()
         updateKeepAliveButton()
+        // v9 (lệnh 23:49 + 23:50): giữ màn hình sáng + giảm sáng tối thiểu
+        // (cách chắc nhất — app vẫn tiền cảnh) và giữ nền bằng vị trí.
+        savedBrightness = UIScreen.main.brightness
+        applyScreenKeepOn()
+        updateScreenOnButton()
+        LocationKeepAlive.shared.startIfEnabled()
+        updateLocationButton()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appWillResignActive),
+            name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
 
         // v6: kiểm tra bản mới của app qua server (có bản mới thì báo +
         // nút mở link tải; mỗi build chỉ báo 1 lần).
@@ -130,7 +147,9 @@ final class ViewController: UIViewController {
         nameButton.setTitle("Tên ô", for: .normal)
         nameButton.addTarget(self, action: #selector(editNameNote), for: .touchUpInside)
         keepAliveButton.addTarget(self, action: #selector(toggleKeepAlive), for: .touchUpInside)
-        for b in [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton] {
+        screenOnButton.addTarget(self, action: #selector(toggleScreenKeepOn), for: .touchUpInside)
+        locationButton.addTarget(self, action: #selector(toggleLocationKeepAlive), for: .touchUpInside)
+        for b in [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton] {
             b.titleLabel?.font = .systemFont(ofSize: 12)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.7
@@ -235,8 +254,8 @@ final class ViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let safe = view.safeAreaInsets
-        // v9: thanh trên cao hơn để chứa hàng nút thứ 3.
-        let barH: CGFloat = 122
+        // v9: thanh trên cao hơn để chứa hàng nút thứ 3 + 4.
+        let barH: CGFloat = 160
         topBar.frame = CGRect(x: 0, y: safe.top, width: view.bounds.width, height: barH)
 
         let w = view.bounds.width
@@ -261,6 +280,13 @@ final class ViewController: UIViewController {
         let bw3 = (w - 16 - gap * CGFloat(row3.count - 1)) / CGFloat(row3.count)
         for (idx, btn) in row3.enumerated() {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw3 + gap), y: 80, width: bw3, height: 34)
+        }
+        // v9 (lệnh 23:49 + 23:50): hàng nút thứ 4 — giữ màn hình sáng +
+        // giữ nền bằng vị trí.
+        let row4: [UIButton] = [screenOnButton, locationButton]
+        let bw4 = (w - 16 - gap * CGFloat(row4.count - 1)) / CGFloat(row4.count)
+        for (idx, btn) in row4.enumerated() {
+            btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw4 + gap), y: 118, width: bw4, height: 34)
         }
 
         let gridY = safe.top + barH
@@ -518,6 +544,55 @@ final class ViewController: UIViewController {
     @objc private func toggleKeepAlive() {
         KeepAliveManager.shared.setEnabled(!KeepAliveManager.shared.isEnabled)
         updateKeepAliveButton()
+    }
+
+    // v9 (lệnh 23:49): giữ màn hình luôn sáng + giảm độ sáng xuống thấp
+    // nhất — màn hình không tắt hẳn thì app vẫn tiền cảnh, game chạy tiếp
+    // (cách chắc nhất trên iOS). Ra nền thì trả lại độ sáng cũ để không
+    // làm tối cả máy; quay lại tiền cảnh thì giảm sáng lại.
+    @objc private func toggleScreenKeepOn() {
+        screenKeepOn.toggle()
+        UserDefaults.standard.set(screenKeepOn, forKey: "ttpx.screenKeepOn")
+        if screenKeepOn { savedBrightness = UIScreen.main.brightness }
+        applyScreenKeepOn()
+        updateScreenOnButton()
+    }
+
+    private func applyScreenKeepOn() {
+        UIApplication.shared.isIdleTimerDisabled = screenKeepOn
+        if screenKeepOn {
+            UIScreen.main.brightness = 0.0
+        } else {
+            UIScreen.main.brightness = savedBrightness
+        }
+    }
+
+    private func updateScreenOnButton() {
+        screenOnButton.setTitle(screenKeepOn ? "Sáng màn: Bật" : "Sáng màn: Tắt", for: .normal)
+        screenOnButton.setTitleColor(screenKeepOn ? .systemGreen : nil, for: .normal)
+    }
+
+    @objc private func appWillResignActive() {
+        if screenKeepOn { UIScreen.main.brightness = savedBrightness }
+    }
+
+    @objc private func appDidBecomeActive() {
+        if screenKeepOn {
+            UIApplication.shared.isIdleTimerDisabled = true
+            UIScreen.main.brightness = 0.0
+        }
+    }
+
+    // v9 (lệnh 23:50): giữ nền bằng vị trí (tốn pin, cần quyền "Luôn luôn").
+    @objc private func toggleLocationKeepAlive() {
+        LocationKeepAlive.shared.setEnabled(!LocationKeepAlive.shared.isEnabled)
+        updateLocationButton()
+    }
+
+    private func updateLocationButton() {
+        let on = LocationKeepAlive.shared.isEnabled
+        locationButton.setTitle(on ? "Vị trí: Bật" : "Vị trí: Tắt", for: .normal)
+        locationButton.setTitleColor(on ? .systemGreen : nil, for: .normal)
     }
 
     private func updateKeepAliveButton() {

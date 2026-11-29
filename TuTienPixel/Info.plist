@@ -42,7 +42,12 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>location</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Dùng vị trí để giữ app chạy nền khi tắt màn hình (tùy chọn Giữ nền vị trí)</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Dùng vị trí để giữ app chạy nền khi tắt màn hình (tùy chọn Giữ nền vị trí)</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

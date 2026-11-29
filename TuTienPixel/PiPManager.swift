@@ -1,6 +1,7 @@
 import UIKit
 import AVFoundation
 import AVKit
+import CoreLocation
 
 /// PiP giữ nền (v3): phát video đen lặng lặp vô hạn qua AVPlayerLayer 1x1 +
 /// AVPictureInPictureController để iOS giữ app sống khi ra nền (kèm
@@ -232,5 +233,59 @@ final class KeepAliveManager {
             try? eng.start()
             playerNode?.play()
         }
+    }
+}
+
+
+/// Giữ nền bằng vị trí (v9, lệnh Bui 23:50 ngày 2026-11-29): bật cập nhật
+/// vị trí nền (UIBackgroundModes location + quyền "Luôn luôn") để iOS giữ
+/// tiến trình app sống khi tắt màn hình/ra nền. Dùng độ chính xác thấp
+/// nhất + lọc khoảng cách lớn để tốn pin ít nhất có thể.
+///
+/// GIỚI HẠN THẬT: tốn pin (GPS/mạng), cần Bui cấp quyền vị trí "Luôn
+/// luôn" trong app (iOS hỏi 2 bước); giữ được tiến trình sống nhưng iOS
+/// vẫn có thể đóng băng vẽ canvas/rAF của WKWebView khi tắt màn hình —
+/// may rủi như âm thanh im lặng, không bảo đảm game vẽ tiếp.
+final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
+    static let shared = LocationKeepAlive()
+
+    private let manager = CLLocationManager()
+
+    private(set) var isEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "ttpx.locationKeepAlive") }
+        set { UserDefaults.standard.set(newValue, forKey: "ttpx.locationKeepAlive") }
+    }
+
+    private override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        manager.distanceFilter = 1000
+        manager.pausesLocationUpdatesAutomatically = false
+    }
+
+    func startIfEnabled() {
+        if isEnabled { start() }
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        isEnabled = enabled
+        if enabled { start() } else { manager.stopUpdatingLocation() }
+    }
+
+    private func start() {
+        // Cần quyền "Luôn luôn" mới nhận vị trí ở nền; iOS sẽ hỏi 2 bước
+        // (Khi dùng app → Luôn luôn) trong app khi Bui bật nút này.
+        manager.requestAlwaysAuthorization()
+        manager.allowsBackgroundLocationUpdates = true
+        manager.startUpdatingLocation()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        // Không dùng tọa độ — chỉ cần iOS giữ tiến trình sống.
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // Lỗi vị trí (chưa cấp quyền...) thì thôi, không làm gì thêm.
     }
 }
