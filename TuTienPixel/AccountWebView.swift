@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import UserNotifications
 
 /// Một ô tài khoản: WKWebView riêng (WKWebsiteDataStore riêng từng ô),
 /// nhúng tool Tu Tiên Pixel + cầu GM_xmlhttpRequest qua native,
@@ -25,6 +26,21 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private var appliedRafMs: Int = -1
     // v4: tải trang lệch nhau từng ô để giảm đỉnh tải lúc mở app.
     private var pendingLoadDelay: TimeInterval
+    // v9 (10 tính năng Bui chọn 23:45 ngày 2026-11-29):
+    // - nhãn tên ô (tính năng 2), nhãn đóng băng (tính năng 9)
+    // - watchdog đứng hình tự tải lại (tính năng 4) + cảnh báo đăng xuất (7)
+    // - tự đăng nhập Keychain (tính năng 6), trạng thái ô (tính năng 10)
+    private let nameLabel = UILabel()
+    private let frozenLabel = UILabel()
+    private(set) var isFrozen = false
+    private(set) var statusText = "đang tải"
+    var onStatusChanged: (() -> Void)?
+    private var pageLoaded = false
+    private var lastFrameCount = -1
+    private var stuckChecks = 0
+    private var lastPageState = ""
+    private var autoLoginTried = false
+    private var watchdogTimer: Timer?
 
     init(slotIndex: Int, initialRafMs: Int = 200, loadDelay: TimeInterval = 0) {
         self.slotIndex = slotIndex
@@ -40,13 +56,30 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             self.storeID = uuid
         }
         super.init(frame: .zero)
+        // v9: nhãn tên ô (góc trái trên) + nhãn đóng băng (giữa ô).
+        nameLabel.font = .systemFont(ofSize: 10, weight: .bold)
+        nameLabel.textColor = .white
+        nameLabel.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        nameLabel.text = "Ô \(slotIndex + 1)"
+        frozenLabel.font = .systemFont(ofSize: 13, weight: .bold)
+        frozenLabel.textColor = .white
+        frozenLabel.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        frozenLabel.text = "ĐÃ ĐÓNG BĂNG"
+        frozenLabel.textAlignment = .center
+        frozenLabel.isHidden = true
         buildWebView()
+        // v9: watchdog 30s — đứng hình tự tải lại + cảnh báo đăng xuất +
+        // cập nhật trạng thái ô cho thanh trên.
+        watchdogTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self?.watchdogTick()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit {
         fetchSession?.invalidateAndCancel()
+        watchdogTimer?.invalidate()
     }
 
     private func buildWebView() {
@@ -129,6 +162,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         appliedRafMs = -1
         webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
         addSubview(webView)
+        // v9: nhãn luôn nằm trên webview (kể cả sau khi dựng lại webview).
+        addSubview(nameLabel)
+        addSubview(frozenLabel)
         // v4: tải lệch nhau từng ô (ô sau chậm hơn 400ms) để 4–6 webview
         // không cùng tải game một lúc gây nóng máy ngay khi mở app.
         let delay = pendingLoadDelay
@@ -156,6 +192,10 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     override func layoutSubviews() {
         super.layoutSubviews()
         applyDesktopViewport()
+        // v9: vị trí nhãn tên ô + nhãn đóng băng.
+        let nameW = min(bounds.width - 8, 160)
+        nameLabel.frame = CGRect(x: 4, y: 4, width: nameW, height: 16)
+        frozenLabel.frame = CGRect(x: (bounds.width - 150) / 2, y: (bounds.height - 24) / 2, width: 150, height: 24)
     }
 
     /// Giao diện máy tính: ép viewport width=1280 + initial-scale vừa bề rộng ô.
@@ -227,10 +267,21 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         lastAppliedWidth = 0
         lastAppliedScale = 0
         applyDesktopViewport()
+        // v9: tài liệu mới → đặt lại trạng thái watchdog/tự đăng nhập.
+        pageLoaded = false
+        lastFrameCount = -1
+        stuckChecks = 0
+        autoLoginTried = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loadFailRetries = 0
+        pageLoaded = true
+        // v9: tự đăng nhập (nếu ô có lưu tài khoản/mật khẩu Keychain) —
+        // chờ 1,5s cho form đăng nhập hiện rồi mới điền.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.tryAutoLogin()
+        }
         // v8: native chốt cuối — quên scale đã áp rồi áp lại theo bề rộng ô
         // thật, để scale cuối cùng luôn đúng bất kể script documentStart
         // tính theo innerWidth mặc định (980) lúc trang chưa có meta.
@@ -258,6 +309,160 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak webView] in
             webView?.load(URLRequest(url: Self.gameURL))
         }
+    }
+
+    // MARK: - v9: tên ô / đóng băng / chụp hình / watchdog / tự đăng nhập
+
+    /// Tính năng 2: tên + ghi chú từng ô (lưu ở ViewController/UserDefaults).
+    func setNameNote(name: String, note: String) {
+        let base = name.isEmpty ? "Ô \(slotIndex + 1)" : name
+        nameLabel.text = note.isEmpty ? base : "\(base) · \(note)"
+    }
+
+    /// Tính năng 9: đóng băng ô — dừng vẽ hẳn (rAF <0, shim giữ callback),
+    /// dồn sức cho các ô còn lại khi máy nóng. Watchdog bỏ qua ô đóng băng.
+    func setFrozen(_ frozen: Bool) {
+        isFrozen = frozen
+        frozenLabel.isHidden = !frozen
+        if frozen {
+            setPowerMode(rafMs: -1)
+            statusText = "đã đóng băng"
+            onStatusChanged?()
+        }
+    }
+
+    /// Tính năng 5: chụp màn hình ô (native lưu vào Ảnh ở ViewController).
+    func snapshot(completion: @escaping (UIImage?) -> Void) {
+        let cfg = WKSnapshotConfiguration()
+        webView.takeSnapshot(with: cfg) { img, _ in completion(img) }
+    }
+
+    private static func jsonString(_ s: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [s]),
+              let text = String(data: data, encoding: .utf8) else { return "\"\"" }
+        // text = ["..."] → bỏ ngoặc vuông, giữ chuỗi JSON đã escape.
+        return String(text.dropFirst().dropLast())
+    }
+
+    /// Tính năng 6: tự đăng nhập từng ô. Tài khoản/mật khẩu chỉ nhập trong
+    /// app (màn hình Đăng nhập) và lưu Keychain — không nhận qua chat.
+    /// Điền form bằng JS: ô mật khẩu hiện thì điền ô tài khoản (text/email
+    /// đầu tiên nhìn thấy) + mật khẩu, rồi bấm nút "Đăng nhập"/"Vào game".
+    func tryAutoLogin() {
+        guard pageLoaded, !autoLoginTried else { return }
+        let user = KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slotIndex).user") ?? ""
+        let pass = KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slotIndex).pass") ?? ""
+        guard !user.isEmpty, !pass.isEmpty else { return }
+        let js = """
+        (function(){
+          function vis(el){ if(!el) return false; var r=el.getBoundingClientRect(); return r.width>0 && r.height>0; }
+          function setVal(el, v){
+            try {
+              var desc = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value');
+              if (desc && desc.set) desc.set.call(el, v); else el.value = v;
+            } catch(e){ el.value = v; }
+            el.dispatchEvent(new Event('input', {bubbles:true}));
+            el.dispatchEvent(new Event('change', {bubbles:true}));
+          }
+          var pw = document.querySelector('input[type="password"]');
+          if (!vis(pw)) return 'noform';
+          var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+          var user = null;
+          for (var i=0;i<inputs.length;i++){
+            var el=inputs[i]; if (el===pw || !vis(el)) continue;
+            var t=(el.type||'text').toLowerCase();
+            if (t==='text'||t==='email'||t==='tel') { user=el; break; }
+          }
+          if (user) setVal(user, \(Self.jsonString(user)));
+          setVal(pw, \(Self.jsonString(pass)));
+          var btns = Array.prototype.slice.call(document.querySelectorAll('button, input[type="submit"], a, div, span'));
+          for (var j=0;j<btns.length;j++){
+            var b=btns[j]; var txt=(b.textContent||b.value||'').trim().toLowerCase();
+            if (vis(b) && (txt.indexOf('đăng nhập')>=0 || txt.indexOf('vào game')>=0 || txt==='login')) { b.click(); return 'clicked'; }
+          }
+          return 'filled';
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            let r = result as? String ?? ""
+            if r == "clicked" || r == "filled" { self?.autoLoginTried = true }
+        }
+    }
+
+    /// Tính năng 4 + 7 + 10: mỗi 30s đọc bộ đếm khung hình + trạng thái
+    /// trang. Đứng hình 2 nhịp liên tiếp (60s không khung mới) → tự tải
+    /// lại. Đang trong game mà rơi về form đăng nhập → thông báo cục bộ.
+    private func watchdogTick() {
+        guard pageLoaded, !isFrozen else { return }
+        let js = """
+        (function(){
+          function vis(el){ if(!el) return false; var r=el.getBoundingClientRect(); return r.width>0 && r.height>0; }
+          var pw=document.querySelector('input[type="password"]');
+          var hud=document.querySelector('#hud-map')||document.querySelector('#hud-pos');
+          var mapEl=document.querySelector('#hud-map');
+          var realmEl=document.querySelector('#hud-realm');
+          return { fc: window.__ttpxFrameCount||0,
+                   state: vis(pw) ? 'login' : (hud ? 'game' : 'other'),
+                   map: mapEl ? (mapEl.textContent||'').trim() : '',
+                   realm: realmEl ? (realmEl.textContent||'').trim() : '' };
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self = self, let dict = result as? [String: Any] else { return }
+            let fc = (dict["fc"] as? NSNumber)?.intValue ?? -1
+            let state = dict["state"] as? String ?? "other"
+            let map = dict["map"] as? String ?? ""
+            let realm = dict["realm"] as? String ?? ""
+            // Trạng thái ô cho thanh trên (tính năng 10).
+            if state == "game" {
+                var parts: [String] = []
+                if !map.isEmpty { parts.append(map) }
+                if !realm.isEmpty { parts.append(realm) }
+                self.statusText = parts.isEmpty ? "trong game" : parts.joined(separator: " · ")
+            } else if state == "login" {
+                self.statusText = "chưa đăng nhập"
+                self.tryAutoLogin()
+            } else {
+                self.statusText = "đang tải"
+            }
+            // Cảnh báo đăng xuất/văng game (tính năng 7).
+            if self.lastPageState == "game" && state == "login" {
+                self.notifyLoggedOut()
+            }
+            self.lastPageState = state
+            // Đứng hình → tự tải lại (tính năng 4).
+            if fc >= 0 {
+                if fc == self.lastFrameCount {
+                    self.stuckChecks += 1
+                } else {
+                    self.stuckChecks = 0
+                }
+                self.lastFrameCount = fc
+                if self.stuckChecks >= 2 {
+                    self.stuckChecks = 0
+                    self.pageLoaded = false
+                    self.webView.load(URLRequest(url: Self.gameURL))
+                }
+            }
+            self.onStatusChanged?()
+        }
+    }
+
+    /// v9 (lệnh 23:47): nhịp tim từ KeepAliveManager — chạm vào JS của ô
+    /// mỗi 25s để vòng timer của tool/game không bị WebKit đóng băng hẳn
+    /// khi tắt màn hình (cố gắng tối đa, iOS vẫn có thể đóng băng vẽ/rAF).
+    func heartbeatPoke() {
+        webView.evaluateJavaScript("window.__ttpxHeartbeat = Date.now();", completionHandler: nil)
+    }
+
+    private func notifyLoggedOut() {
+        let content = UNMutableNotificationContent()
+        content.title = "Tu Tiên Pixel"
+        content.body = "Ô \(slotIndex + 1) đã bị đăng xuất / văng game."
+        content.sound = .default
+        let req = UNNotificationRequest(identifier: "ttpx.logout.\(slotIndex).\(Int(Date().timeIntervalSince1970))",
+                                        content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 
     // MARK: - Cầu native: fetch cho GM_xmlhttpRequest (qua CSP của trang game)
@@ -344,6 +549,8 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
           var pending = {}, nextId = 1, scheduled = false;
           function flush(ts){
             scheduled = false;
+            // v9: đếm khung hình đã vẽ để watchdog native phát hiện đứng hình.
+            window.__ttpxFrameCount = (window.__ttpxFrameCount || 0) + 1;
             var cbs = pending; pending = {};
             for (var k in cbs) { try { cbs[k](ts); } catch(e){} }
           }

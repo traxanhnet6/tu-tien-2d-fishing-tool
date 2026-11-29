@@ -120,3 +120,117 @@ final class PiPManager: NSObject, AVPictureInPictureControllerDelegate {
         completionHandler(true)
     }
 }
+
+
+/// Giữ nền bằng âm thanh im lặng (v9, lệnh Bui 23:47 ngày 2026-11-29:
+/// "nghĩ cách dù tắt màn hình vẫn chạy được"). Phát vòng lặp một buffer
+/// toàn số 0 qua AVAudioEngine + AVAudioSession .playback (app đã khai
+/// UIBackgroundModes audio) để iOS giữ tiến trình app sống khi tắt màn
+/// hình/ra nền, kèm nhịp tim 25s chạm vào JS từng ô cho tool.
+///
+/// GIỚI HẠN THẬT (nói rõ, không hứa chạy nền hoàn toàn): giữ được tiến
+/// trình sống không đồng nghĩa game vẽ tiếp — iOS/WebKit vẫn có thể đóng
+/// băng vẽ canvas/requestAnimationFrame của WKWebView khi tắt màn hình,
+/// timer JS bị throttle, và iOS vẫn có thể treo webview ngoài màn hình
+/// tùy phiên bản máy. Đây là cố gắng tối đa trong giới hạn iOS cho phép;
+/// chạy nền thật tới đâu phải kiểm trên iPhone thật của Bui. Âm thanh im
+/// lặng chạy liên tục cũng tốn pin hơn bình thường.
+final class KeepAliveManager {
+    static let shared = KeepAliveManager()
+
+    private var engine: AVAudioEngine?
+    private var playerNode: AVAudioPlayerNode?
+    private var heartbeatTimer: Timer?
+    var onHeartbeat: (() -> Void)?
+
+    /// Mặc định BẬT (chưa từng đặt thì coi như bật) — Bui muốn tắt màn hình
+    /// vẫn chạy; tắt được bằng nút "Giữ nền" trên thanh trên.
+    private(set) var isEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: "ttpx.keepAliveEnabled") == nil { return true }
+            return UserDefaults.standard.bool(forKey: "ttpx.keepAliveEnabled")
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "ttpx.keepAliveEnabled") }
+    }
+
+    private init() {
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(audioInterrupted(_:)),
+            name: AVAudioSession.interruptionNotification, object: nil)
+    }
+
+    func startIfEnabled() {
+        if isEnabled { start() }
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        isEnabled = enabled
+        if enabled { start() } else { stop() }
+    }
+
+    func start() {
+        guard engine == nil else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            return
+        }
+        let eng = AVAudioEngine()
+        let node = AVAudioPlayerNode()
+        eng.attach(node)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
+        eng.connect(node, to: eng.mainMixerNode, format: format)
+        // Buffer 1 giây toàn số 0 (im lặng tuyệt đối), phát lặp vô hạn.
+        let frames = AVAudioFrameCount(44100)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return }
+        buffer.frameLength = frames
+        // Ép toàn bộ mẫu = 0 cho chắc im lặng tuyệt đối.
+        if let channel = buffer.floatChannelData?[0] {
+            channel.initialize(repeating: 0, count: Int(frames))
+        }
+        node.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
+        do {
+            try eng.start()
+            node.play()
+        } catch {
+            return
+        }
+        engine = eng
+        playerNode = node
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 25, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            // Engine bị hệ thống dừng (ngắt quãng...) thì khởi lại.
+            if let eng = self.engine, !eng.isRunning {
+                try? eng.start()
+                self.playerNode?.play()
+            }
+            self.onHeartbeat?()
+        }
+    }
+
+    func stop() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
+        playerNode?.stop()
+        engine?.stop()
+        playerNode = nil
+        engine = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    @objc private func audioInterrupted(_ note: Notification) {
+        guard isEnabled,
+              let info = note.userInfo,
+              let typeRaw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: typeRaw) == .ended else { return }
+        // Hết ngắt quãng (cuộc gọi...) → phát lại để giữ nền tiếp.
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if let eng = engine, !eng.isRunning {
+            try? eng.start()
+            playerNode?.play()
+        }
+    }
+}

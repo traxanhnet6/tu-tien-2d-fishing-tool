@@ -333,3 +333,102 @@ private final class SlotForm {
         }
     }
 }
+
+
+/// v9 tính năng 6: màn hình tự đăng nhập từng ô. Tài khoản/mật khẩu chỉ
+/// nhập tại đây (ô nhập trong app, mật khẩu dạng secure) và lưu Keychain
+/// — không nhận mật khẩu qua chat. Ô nào có lưu thì AccountWebView tự
+/// điền form đăng nhập của game khi trang hiện form.
+final class AutoLoginSettingsViewController: UIViewController {
+    var onSave: (() -> Void)?
+    private var userFields: [UITextField] = []
+    private var passFields: [UITextField] = []
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(white: 0.1, alpha: 1)
+        let scroll = UIScrollView()
+        scroll.frame = view.bounds
+        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(scroll)
+
+        let title = UILabel()
+        title.text = "Tự đăng nhập từng ô (lưu Keychain)"
+        title.textColor = .white
+        title.font = .systemFont(ofSize: 16, weight: .bold)
+        title.frame = CGRect(x: 16, y: 56, width: view.bounds.width - 32, height: 24)
+        scroll.addSubview(title)
+
+        var y: CGFloat = 96
+        for slot in 0..<6 {
+            let label = UILabel()
+            label.text = "Ô \(slot + 1)"
+            label.textColor = .white
+            label.font = .systemFont(ofSize: 14, weight: .semibold)
+            label.frame = CGRect(x: 16, y: y, width: view.bounds.width - 32, height: 20)
+            scroll.addSubview(label)
+            y += 24
+
+            let userField = UITextField()
+            userField.placeholder = "Tài khoản / email"
+            userField.text = KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slot).user") ?? ""
+            userField.autocapitalizationType = .none
+            userField.autocorrectionType = .no
+            userField.backgroundColor = .white
+            userField.borderStyle = .roundedRect
+            userField.frame = CGRect(x: 16, y: y, width: view.bounds.width - 32, height: 36)
+            scroll.addSubview(userField)
+            userFields.append(userField)
+            y += 44
+
+            let passField = UITextField()
+            passField.placeholder = "Mật khẩu"
+            passField.isSecureTextEntry = true
+            passField.text = KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slot).pass") ?? ""
+            passField.autocapitalizationType = .none
+            passField.autocorrectionType = .no
+            passField.backgroundColor = .white
+            passField.borderStyle = .roundedRect
+            passField.frame = CGRect(x: 16, y: y, width: view.bounds.width - 32, height: 36)
+            scroll.addSubview(passField)
+            passFields.append(passField)
+            y += 52
+        }
+
+        let saveButton = UIButton(type: .system)
+        saveButton.setTitle("Lưu", for: .normal)
+        saveButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .bold)
+        saveButton.frame = CGRect(x: 16, y: y, width: 120, height: 44)
+        saveButton.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
+        scroll.addSubview(saveButton)
+
+        let closeButton = UIButton(type: .system)
+        closeButton.setTitle("Đóng", for: .normal)
+        closeButton.titleLabel?.font = .systemFont(ofSize: 17)
+        closeButton.frame = CGRect(x: 152, y: y, width: 120, height: 44)
+        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        scroll.addSubview(closeButton)
+
+        scroll.contentSize = CGSize(width: view.bounds.width, height: y + 80)
+    }
+
+    @objc private func saveTapped() {
+        for slot in 0..<6 {
+            let user = (userFields[slot].text ?? "").trimmingCharacters(in: .whitespaces)
+            let pass = passFields[slot].text ?? ""
+            if user.isEmpty && pass.isEmpty {
+                KeychainStore.delete(service: "ttpx.autologin", account: "slot.\(slot).user")
+                KeychainStore.delete(service: "ttpx.autologin", account: "slot.\(slot).pass")
+            } else {
+                KeychainStore.set(user, service: "ttpx.autologin", account: "slot.\(slot).user")
+                KeychainStore.set(pass, service: "ttpx.autologin", account: "slot.\(slot).pass")
+            }
+        }
+        onSave?()
+        dismiss(animated: true)
+    }
+
+    @objc private func closeTapped() {
+        dismiss(animated: true)
+    }
+}

@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 
 /// Màn hình chính: thanh điều khiển + lưới ô tài khoản (2/3/4/6).
 /// Thu nhỏ lưới: ẩn lưới, hiện nút tròn trong app — các webview vẫn sống
@@ -20,6 +21,22 @@ final class ViewController: UIViewController {
     private let proxyButton = UIButton(type: .system)
     private let statusLabel = UILabel()
     private let bubbleButton = UIButton(type: .custom)
+    // v9: hàng nút thứ 3 (10 tính năng Bui chọn 23:45 ngày 2026-11-29).
+    private let pinButton = UIButton(type: .system)
+    private let shotButton = UIButton(type: .system)
+    private let freezeButton = UIButton(type: .system)
+    private let rotateButton = UIButton(type: .system)
+    private let loginButton = UIButton(type: .system)
+    private let nameButton = UIButton(type: .system)
+    private let keepAliveButton = UIButton(type: .system)
+    // v9: trạng thái tính năng mới.
+    private var strongSave = UserDefaults.standard.bool(forKey: "ttpx.strongSave")
+    private var fullscreenSlot: Int? = nil
+    private var cellOrder: [Int] = (UserDefaults.standard.array(forKey: "ttpx.cellOrder") as? [Int]) ?? []
+    private var frozenSlots: Set<Int> = Set((UserDefaults.standard.array(forKey: "ttpx.frozenSlots") as? [Int]) ?? [])
+    private var orientationMode = UserDefaults.standard.integer(forKey: "ttpx.orientationMode") // 0 tự, 1 dọc, 2 ngang
+    private var statusTimer: Timer?
+    private var dragStartCenter: CGPoint = .zero
 
     private let counts = [2, 3, 4, 6]
 
@@ -43,6 +60,22 @@ final class ViewController: UIViewController {
         }
         ToolManager.shared.startAutoUpdate()
         updateStatus()
+
+        // v9: xin quyền thông báo (cảnh báo ô bị đăng xuất) + áp khóa xoay
+        // đã lưu + nhịp làm mới dòng trạng thái từng ô trên thanh trên.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        applyOrientationLock()
+        updatePinButton()
+        updateRotateButton()
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            self?.updateStatus()
+        }
+        // v9 (lệnh 23:47): giữ nền bằng âm thanh im lặng + nhịp tim cho tool.
+        KeepAliveManager.shared.onHeartbeat = { [weak self] in
+            self?.cells.forEach { $0.heartbeatPoke() }
+        }
+        KeepAliveManager.shared.startIfEnabled()
+        updateKeepAliveButton()
 
         // v6: kiểm tra bản mới của app qua server (có bản mới thì báo +
         // nút mở link tải; mỗi build chỉ báo 1 lần).
@@ -84,8 +117,29 @@ final class ViewController: UIViewController {
             b.titleLabel?.minimumScaleFactor = 0.8
         }
 
+        // v9: hàng nút thứ 3 — pin mạnh / chụp ô / đóng băng / xoay /
+        // đăng nhập tự động / tên ô.
+        pinButton.addTarget(self, action: #selector(toggleStrongSave), for: .touchUpInside)
+        shotButton.setTitle("Chụp ô", for: .normal)
+        shotButton.addTarget(self, action: #selector(screenshotSelected), for: .touchUpInside)
+        freezeButton.setTitle("Đóng băng", for: .normal)
+        freezeButton.addTarget(self, action: #selector(toggleFreeze), for: .touchUpInside)
+        rotateButton.addTarget(self, action: #selector(cycleOrientation), for: .touchUpInside)
+        loginButton.setTitle("Đăng nhập", for: .normal)
+        loginButton.addTarget(self, action: #selector(openLoginSettings), for: .touchUpInside)
+        nameButton.setTitle("Tên ô", for: .normal)
+        nameButton.addTarget(self, action: #selector(editNameNote), for: .touchUpInside)
+        keepAliveButton.addTarget(self, action: #selector(toggleKeepAlive), for: .touchUpInside)
+        for b in [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton] {
+            b.titleLabel?.font = .systemFont(ofSize: 12)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            b.titleLabel?.minimumScaleFactor = 0.7
+            topBar.addSubview(b)
+        }
+
         statusLabel.textColor = .white
-        statusLabel.font = .systemFont(ofSize: 11)
+        statusLabel.font = .systemFont(ofSize: 10)
+        statusLabel.numberOfLines = 2
         topBar.addSubview(statusLabel)
     }
 
@@ -117,7 +171,24 @@ final class ViewController: UIViewController {
             // Chạm ô để chọn ô (không nuốt chạm của game).
             let tap = UITapGestureRecognizer(target: self, action: #selector(cellTapped(_:)))
             tap.cancelsTouchesInView = false
+            // v9 tính năng 1: chạm đúp phóng ô toàn màn / chạm đúp nữa về lưới.
+            let doubleTap = UITapGestureRecognizer(target: self, action: #selector(cellDoubleTapped(_:)))
+            doubleTap.numberOfTapsRequired = 2
+            doubleTap.cancelsTouchesInView = false
+            tap.require(toFail: doubleTap)
             cell.addGestureRecognizer(tap)
+            cell.addGestureRecognizer(doubleTap)
+            // v9 tính năng 8: nhấn giữ kéo thả sắp xếp thứ tự ô.
+            let drag = UILongPressGestureRecognizer(target: self, action: #selector(cellDragged(_:)))
+            drag.minimumPressDuration = 0.5
+            drag.cancelsTouchesInView = false
+            cell.addGestureRecognizer(drag)
+            // v9 tính năng 2 + 9 + 10: tên/ghi chú đã lưu, đóng băng, trạng thái.
+            let savedName = UserDefaults.standard.string(forKey: "ttpx.slot.\(i).name") ?? ""
+            let savedNote = UserDefaults.standard.string(forKey: "ttpx.slot.\(i).note") ?? ""
+            cell.setNameNote(name: savedName, note: savedNote)
+            if frozenSlots.contains(i) { cell.setFrozen(true) }
+            cell.onStatusChanged = { [weak self] in self?.updateStatus() }
             gridContainer.addSubview(cell)
             return cell
         }
@@ -140,12 +211,16 @@ final class ViewController: UIViewController {
     /// acc nền không đứng). Ô đang chọn viền xanh.
     private func applyPowerModes() {
         for cell in cells {
-            if gridMinimized {
+            // v9: ô đóng băng dừng vẽ hẳn; pin mạnh bóp ô chưa chọn ~1fps;
+            // ô toàn màn hình chạy đầy đủ như ô đang chọn.
+            if frozenSlots.contains(cell.slotIndex) {
+                cell.setPowerMode(rafMs: -1)
+            } else if gridMinimized {
                 cell.setPowerMode(rafMs: 1000)
-            } else if cell.slotIndex == selectedIndex {
+            } else if cell.slotIndex == selectedIndex || cell.slotIndex == fullscreenSlot {
                 cell.setPowerMode(rafMs: 0)
             } else {
-                cell.setPowerMode(rafMs: 200)
+                cell.setPowerMode(rafMs: strongSave ? 1000 : 200)
             }
             if !gridMinimized && cell.slotIndex == selectedIndex {
                 cell.layer.borderWidth = 2
@@ -160,7 +235,8 @@ final class ViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let safe = view.safeAreaInsets
-        let barH: CGFloat = 84
+        // v9: thanh trên cao hơn để chứa hàng nút thứ 3.
+        let barH: CGFloat = 122
         topBar.frame = CGRect(x: 0, y: safe.top, width: view.bounds.width, height: barH)
 
         let w = view.bounds.width
@@ -180,6 +256,12 @@ final class ViewController: UIViewController {
             btn.frame = CGRect(x: bx, y: 42, width: bw, height: 34)
             bx += bw + gap
         }
+        // v9: hàng nút thứ 3 (7 nút) chia đều.
+        let row3: [UIButton] = [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton]
+        let bw3 = (w - 16 - gap * CGFloat(row3.count - 1)) / CGFloat(row3.count)
+        for (idx, btn) in row3.enumerated() {
+            btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw3 + gap), y: 80, width: bw3, height: 34)
+        }
 
         let gridY = safe.top + barH
         gridContainer.frame = CGRect(x: 0, y: gridY, width: w, height: view.bounds.height - gridY - safe.bottom)
@@ -188,9 +270,25 @@ final class ViewController: UIViewController {
         bubbleButton.frame = CGRect(x: w - 72, y: view.bounds.height - safe.bottom - 72, width: 56, height: 56)
     }
 
+    /// Thứ tự hiển thị các ô (tính năng 8: kéo thả sắp xếp, lưu bền).
+    /// cellOrder chứa slotIndex theo vị trí hiển thị; thiếu/thừa thì chuẩn hoá.
+    private func displayOrder() -> [Int] {
+        var order = cellOrder.filter { $0 >= 0 && $0 < cellCount }
+        for i in 0..<cellCount where !order.contains(i) { order.append(i) }
+        return order
+    }
+
     private func layoutCells() {
         guard !cells.isEmpty else { return }
         let size = gridContainer.bounds.size
+        // v9 tính năng 1: ô toàn màn hình chiếm trọn lưới, ô khác ẩn
+        // (webview vẫn sống, chỉ không hiện).
+        if let fs = fullscreenSlot, let cell = cells.first(where: { $0.slotIndex == fs }) {
+            for c in cells { c.isHidden = c.slotIndex != fs }
+            cell.frame = CGRect(origin: .zero, size: size)
+            return
+        }
+        for c in cells { c.isHidden = false }
         let landscape = size.width > size.height
         let cols: Int
         switch cellCount {
@@ -203,8 +301,10 @@ final class ViewController: UIViewController {
         let rows = Int(ceil(Double(cellCount) / Double(cols)))
         let cw = size.width / CGFloat(cols)
         let ch = size.height / CGFloat(rows)
-        for (i, cell) in cells.enumerated() {
-            let r = i / cols, c = i % cols
+        let order = displayOrder()
+        for (pos, slot) in order.enumerated() {
+            guard let cell = cells.first(where: { $0.slotIndex == slot }) else { continue }
+            let r = pos / cols, c = pos % cols
             cell.frame = CGRect(x: CGFloat(c) * cw, y: CGFloat(r) * ch, width: cw, height: ch)
         }
     }
@@ -276,11 +376,170 @@ final class ViewController: UIViewController {
         present(vc, animated: true)
     }
 
+    // MARK: - v9: hành động tính năng mới
+
+    @objc private func cellDoubleTapped(_ recognizer: UITapGestureRecognizer) {
+        guard let cell = recognizer.view as? AccountWebView else { return }
+        fullscreenSlot = (fullscreenSlot == cell.slotIndex) ? nil : cell.slotIndex
+        selectedIndex = cell.slotIndex
+        applyPowerModes()
+        view.setNeedsLayout()
+    }
+
+    @objc private func cellDragged(_ recognizer: UILongPressGestureRecognizer) {
+        guard let cell = recognizer.view as? AccountWebView, fullscreenSlot == nil else { return }
+        let loc = recognizer.location(in: gridContainer)
+        switch recognizer.state {
+        case .began:
+            dragStartCenter = cell.center
+            gridContainer.bringSubviewToFront(cell)
+            cell.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
+        case .changed:
+            cell.center = loc
+        case .ended, .cancelled, .failed:
+            cell.transform = .identity
+            // Thả vào ô gần nhất → đổi chỗ trong thứ tự hiển thị, lưu bền.
+            var order = displayOrder()
+            var bestPos: Int? = nil
+            var bestDist = CGFloat.greatestFiniteMagnitude
+            for (pos, slot) in order.enumerated() where slot != cell.slotIndex {
+                guard let other = cells.first(where: { $0.slotIndex == slot }) else { continue }
+                let d = hypot(other.center.x - loc.x, other.center.y - loc.y)
+                if d < bestDist { bestDist = d; bestPos = pos }
+            }
+            if let target = bestPos, let from = order.firstIndex(of: cell.slotIndex), target != from {
+                order.remove(at: from)
+                order.insert(cell.slotIndex, at: target)
+                cellOrder = order
+                UserDefaults.standard.set(order, forKey: "ttpx.cellOrder")
+            }
+            UIView.animate(withDuration: 0.2) { self.layoutCells() }
+        default:
+            break
+        }
+    }
+
+    @objc private func toggleStrongSave() {
+        strongSave.toggle()
+        UserDefaults.standard.set(strongSave, forKey: "ttpx.strongSave")
+        updatePinButton()
+        applyPowerModes()
+    }
+
+    private func updatePinButton() {
+        pinButton.setTitle(strongSave ? "Pin mạnh: Bật" : "Pin mạnh: Tắt", for: .normal)
+        pinButton.setTitleColor(strongSave ? .systemGreen : nil, for: .normal)
+    }
+
+    @objc private func screenshotSelected() {
+        guard let cell = cells.first(where: { $0.slotIndex == selectedIndex }) else { return }
+        cell.snapshot { [weak self] img in
+            guard let self = self, let img = img else {
+                self?.statusLabel.text = "Chụp ô thất bại"
+                return
+            }
+            UIImageWriteToSavedPhotosAlbum(img, self, #selector(self.imageSaved(_:didFinishSavingWithError:contextInfo:)), nil)
+        }
+    }
+
+    @objc private func imageSaved(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer?) {
+        statusLabel.text = error == nil ? "Đã lưu ảnh ô \(selectedIndex + 1) vào Ảnh" : "Lưu ảnh lỗi: \(error!.localizedDescription)"
+    }
+
+    @objc private func toggleFreeze() {
+        if frozenSlots.contains(selectedIndex) {
+            frozenSlots.remove(selectedIndex)
+        } else {
+            frozenSlots.insert(selectedIndex)
+        }
+        UserDefaults.standard.set(Array(frozenSlots), forKey: "ttpx.frozenSlots")
+        cells.first(where: { $0.slotIndex == selectedIndex })?.setFrozen(frozenSlots.contains(selectedIndex))
+        applyPowerModes()
+        updateStatus()
+    }
+
+    @objc private func cycleOrientation() {
+        orientationMode = (orientationMode + 1) % 3
+        UserDefaults.standard.set(orientationMode, forKey: "ttpx.orientationMode")
+        updateRotateButton()
+        applyOrientationLock()
+    }
+
+    private func updateRotateButton() {
+        let names = ["Xoay: Tự", "Xoay: Dọc", "Xoay: Ngang"]
+        rotateButton.setTitle(names[orientationMode], for: .normal)
+    }
+
+    private func applyOrientationLock() {
+        switch orientationMode {
+        case 1: AppDelegate.orientationLock = .portrait
+        case 2: AppDelegate.orientationLock = .landscape
+        default: AppDelegate.orientationLock = .allButUpsideDown
+        }
+        if #available(iOS 16.0, *), let scene = view.window?.windowScene {
+            let mask: UIInterfaceOrientationMask = AppDelegate.orientationLock
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        }
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+    }
+
+    @objc private func openLoginSettings() {
+        let vc = AutoLoginSettingsViewController()
+        vc.modalPresentationStyle = .fullScreen
+        vc.onSave = { [weak self] in
+            self?.cells.forEach { $0.tryAutoLogin() }
+        }
+        present(vc, animated: true)
+    }
+
+    @objc private func editNameNote() {
+        let slot = selectedIndex
+        let alert = UIAlertController(title: "Tên ô \(slot + 1)", message: "Đặt tên + ghi chú cho ô này", preferredStyle: .alert)
+        alert.addTextField { tf in
+            tf.placeholder = "Tên nhân vật / tên ô"
+            tf.text = UserDefaults.standard.string(forKey: "ttpx.slot.\(slot).name") ?? ""
+        }
+        alert.addTextField { tf in
+            tf.placeholder = "Ghi chú"
+            tf.text = UserDefaults.standard.string(forKey: "ttpx.slot.\(slot).note") ?? ""
+        }
+        alert.addAction(UIAlertAction(title: "Hủy", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Lưu", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let name = alert.textFields?[0].text ?? ""
+            let note = alert.textFields?[1].text ?? ""
+            UserDefaults.standard.set(name, forKey: "ttpx.slot.\(slot).name")
+            UserDefaults.standard.set(note, forKey: "ttpx.slot.\(slot).note")
+            self.cells.first(where: { $0.slotIndex == slot })?.setNameNote(name: name, note: note)
+        })
+        present(alert, animated: true)
+    }
+
+    @objc private func toggleKeepAlive() {
+        KeepAliveManager.shared.setEnabled(!KeepAliveManager.shared.isEnabled)
+        updateKeepAliveButton()
+    }
+
+    private func updateKeepAliveButton() {
+        let on = KeepAliveManager.shared.isEnabled
+        keepAliveButton.setTitle(on ? "Giữ nền: Bật" : "Giữ nền: Tắt", for: .normal)
+        keepAliveButton.setTitleColor(on ? .systemGreen : nil, for: .normal)
+    }
+
     private func updateStatus() {
         var text = "Tool v\(ToolManager.shared.toolVersion) · \(cellCount) ô"
         let proxied = ProxyStore.enabledSlots()
         if !proxied.isEmpty {
             text += " · Proxy: " + proxied.map { "ô\($0 + 1)" }.joined(separator: ",")
+        }
+        // v9 tính năng 10: trạng thái từng ô (map · cảnh giới / chưa đăng
+        // nhập / đóng băng) do watchdog của ô cập nhật.
+        if !cells.isEmpty {
+            let perCell = displayOrder().compactMap { slot -> String? in
+                guard let cell = cells.first(where: { $0.slotIndex == slot }) else { return nil }
+                return "ô\(slot + 1): \(cell.statusText)"
+            }
+            text += "\n" + perCell.joined(separator: " | ")
         }
         statusLabel.text = text
     }
