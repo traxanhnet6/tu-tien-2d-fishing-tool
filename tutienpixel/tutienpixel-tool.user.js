@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.25
+// @version      2.0.26
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.25';
+    return '2.0.26';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -3491,7 +3491,8 @@ var ITEM_SLOT = {};
   // gian đi lại nên không đổi khi chỉ nhỉnh hơn chút). Trả số khu mới khi đã đổi,
   // null khi giữ nguyên/không đổi được. Khuôn theo duocEnsureEmptyZone, áp cho
   // mọi map farm có bảng khu (MAPS[mapId].signs).
-  function ensureEmptiestZone(runId, mapId) {
+  function ensureEmptiestZone(runId, mapId, opts) {
+    opts = opts || {};
     return (async function () {
       if (readMapId() !== mapId) return null;
       if (mapId === 'phong_dia') return null; // v2.0.25: Phong Địa theo luật khu nhiều người (phongDiaEnsureFarmZone), không áp khu vắng nhất
@@ -3524,7 +3525,9 @@ var ITEM_SLOT = {};
       if (cur === best.k) { closeKhuPanel(); await sleep(500); return null; }
       var vnHour = Math.floor((Date.now() - vnDayStartMs(Date.now())) / 3600000);
       var night = vnHour >= 23 || vnHour < 5;
-      if (!night) {
+      // v2.0.26: opts.force (thu thập mỏ hụt liên tiếp — mạch khu hiện tại đã bị
+      // thu hết) thì đổi sang khu vắng nhất bất kể giờ, không chờ cổng ban ngày.
+      if (!night && !opts.force) {
         // Ban ngày: chỉ đổi khi khu hiện tại đông/đầy và khu đích vắng hẳn
         var curCrowd = curZ ? curZ.crowd : '?';
         if (!(curCrowd === 'dong' || curCrowd === 'day') || best.crowd !== 'vang') {
@@ -10494,6 +10497,25 @@ var ITEM_SLOT = {};
   var VC_DENIED_CAP_STREAK = 3; // số tạm do tool chọn: 3 lượt quăng bị từ chối liên tiếp qua 3 ô bờ khác nhau
   var VC_CAP_DAY_KEY = 'ttpx_vc_cap_day_v1';
   function vcDeniedStreakNext(streak, resR) { return resR === 'denied' ? (streak || 0) + 1 : 0; }
+  // v2.0.26 (Bui lệnh 12:38 ngày 2026-11-29: "câu cá ở hồ tây xác định vị trí
+  // luồng cá để câu, khi đáp xuống câu mà bị báo có người chỗ đó thì di chuyển
+  // lệch ra các vị trí bên cạnh"): quăng bị từ chối (chat_ben "Chỗ này có người
+  // câu rồi, sang chỗ khác." / khong_ben chưa sát mép nước — client không hiện
+  // chữ lỗi nên tool chỉ thấy denied) thì lệch sang ô bờ KỀ BÊN gần nhất chưa
+  // thử trong chuỗi denied này, thay vì nhảy ô kế trong danh sách 62 ô (xa).
+  // tried = object khóa "x,y" các ô đã thử trong chuỗi denied hiện tại.
+  function vcAdjacentShore(spot, tried) {
+    if (!spot) return null;
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < CONBANG.shore.length; i++) {
+      var s = CONBANG.shore[i];
+      if (s[0] === spot[0] && s[1] === spot[1]) continue;
+      if (tried && tried[s[0] + ',' + s[1]]) continue;
+      var d = Math.abs(s[0] - spot[0]) + Math.abs(s[1] - spot[1]);
+      if (d < bestD) { bestD = d; best = { shoreIdx: i, shore: s, dist: d }; }
+    }
+    return best;
+  }
   function vcCapConclude(streak, baitOk) { return (streak || 0) >= VC_DENIED_CAP_STREAK && baitOk !== false; }
   function vcCapCaptionHit(text) { return /đủ cá|mai quay lại|đã đóng cửa/.test(String(text || '')); }
   function vcCapMarkDay(nowMs) { try { localStorage.setItem(VC_CAP_DAY_KEY, String(vnDayStartMs(nowMs || Date.now(), 0))); } catch (e) {} }
@@ -10574,7 +10596,7 @@ var ITEM_SLOT = {};
       vcLuongWatchStart(); // v1.29: ghi luồng ngay khi thông báo hiện (caption chỉ sống 2,8s)
       setStatus('Đang câu ở Hồ Tây — chờ Côn Bằng ' + fmtTime(win.start));
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu, chờ Côn lúc ' + fmtTime(win.start));
-      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca)
+      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
       log('Câu Côn Bằng: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — tỷ lệ cắn đã lưu: ' + vcRatesText() + ' — vòng câu v3.0.0 (luồng Giao/Yêu → vùng Sâu vào luồng, không thì giữ nút 680ms vùng Sâu như v3; móc Côn tap 60ms)');
       var targetWin = conBangNext(Date.now()); // khung Côn đích của phiên này (cố định)
@@ -10635,6 +10657,7 @@ var ITEM_SLOT = {};
         if (!alive(runId)) return;
         vcNoteResult(res);
         deniedStreak = vcDeniedStreakNext(deniedStreak, res.r); // v2.0.23: đếm quăng bị từ chối liên tiếp để nhận biết kịch trần
+        if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
         if (res.r === 'caught' || res.r === 'con-done') noBiteStreak = 0;
@@ -10671,8 +10694,17 @@ var ITEM_SLOT = {};
             capOnlyCon = true;
             log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp, mồi còn — kết luận kịch trần cá/ngày (du_ca), từ giờ chỉ chờ móc Côn, không quăng cá thường');
           } else {
-            shoreIdx++;
-            log('Quăng bị từ chối ở ô bờ này (chưa sát mép nước? — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — đổi ô bờ (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+            // v2.0.26 (Bui lệnh 12:38): chỗ này bị báo có người câu (chat_ben) /
+            // chưa sát mép nước → lệch sang ô bờ KỀ BÊN gần nhất chưa thử.
+            deniedTried[spot[0] + ',' + spot[1]] = true;
+            var adjC = vcAdjacentShore(spot, deniedTried);
+            if (adjC) {
+              log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') (chỗ có người câu/chưa sát mép nước — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — lệch sang ô bờ bên cạnh (' + adjC.shore[0] + ',' + adjC.shore[1] + '), cách ' + adjC.dist + ' ô');
+              shoreIdx = adjC.shoreIdx;
+            } else {
+              shoreIdx++;
+              log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') — hết ô kề bên chưa thử, đổi ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+            }
             await gotoShore(shoreIdx);
           }
         } else if (res.r === 'timeout') {
@@ -10754,7 +10786,7 @@ var ITEM_SLOT = {};
       vcLuongWatchStart(); // v1.29: ghi luồng ngay khi thông báo hiện (caption chỉ sống 2,8s)
       setStatus('Đang câu cá ở Hồ Tây…');
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu liên tục');
-      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca)
+      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
       log('Câu cá Hồ Tây: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — vùng quăng ' + VC_ZONES[vcZoneGet()].ten + ' — vòng câu v3.0.0 — tỷ lệ cắn đã lưu: ' + vcRatesText());
       while (alive(runId)) {
@@ -10812,6 +10844,7 @@ var ITEM_SLOT = {};
         if (!alive(runId)) return;
         vcNoteResult(res);
         deniedStreak = vcDeniedStreakNext(deniedStreak, res.r); // v2.0.23: đếm quăng bị từ chối liên tiếp để nhận biết kịch trần
+        if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
         if (res.r === 'caught' || res.r === 'con-done') noBiteStreak = 0;
@@ -10842,8 +10875,17 @@ var ITEM_SLOT = {};
           // mà mồi còn → kịch trần du_ca (client không hiện chữ lỗi khi quăng
           // bị từ chối) — dừng câu NGAY, chuyển việc khác.
           if (vcCapConclude(deniedStreak, vcBaitOkForCast())) { vcCapMarkDay(); log('Câu cá Hồ Tây: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca: "Hôm nay câu đủ cá rồi — mai quay lại."), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
-          shoreIdx++;
-          log('Quăng bị từ chối ở ô bờ này (chưa sát mép nước/chỗ có người câu? — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — đổi ô bờ (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+          // v2.0.26 (Bui lệnh 12:38): chỗ này bị báo có người câu (chat_ben) /
+          // chưa sát mép nước → lệch sang ô bờ KỀ BÊN gần nhất chưa thử.
+          deniedTried[spot[0] + ',' + spot[1]] = true;
+          var adjH = vcAdjacentShore(spot, deniedTried);
+          if (adjH) {
+            log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') (chỗ có người câu/chưa sát mép nước — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — lệch sang ô bờ bên cạnh (' + adjH.shore[0] + ',' + adjH.shore[1] + '), cách ' + adjH.dist + ' ô');
+            shoreIdx = adjH.shoreIdx;
+          } else {
+            shoreIdx++;
+            log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') — hết ô kề bên chưa thử, đổi ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+          }
           await gotoShore(shoreIdx);
         } else if (res.r === 'timeout') {
           timeouts++;
@@ -14822,11 +14864,43 @@ var ITEM_SLOT = {};
   // hết vòng chờ 60s rồi quét lại. Không gồm: vườn cá nhân (cơ chế trồng/tưới riêng),
   // điểm nhiệm vụ (măng tre...), điểm Huyết Xích (chức năng riêng).
   var GATHER_MAP_ORDER = ['tan_vien', 'bai_da_hang_gio', 'mo_linh_thach'];
+  // v2.0.26 (Bui lệnh 12:38 ngày 2026-11-29): thu thập tinh thạch ở Mỏ Linh Thạch
+  // tối đa 50 lần/ngày + chuyển khu cho dễ thu. Cơ chế client: prop mạch (herb +
+  // doiCho — máy chủ đặt vị trí/hidden/regrowAt theo khu) thu bằng nút Tương Tác →
+  // client gửi resource.harvest; thành công thì túi tăng đúng loại tinh thạch,
+  // thất bại máy chủ trả retryAfter + why (chữ nổi — tool không đọc được nguyên
+  // văn nên kiểm chứng bằng đếm túi tăng thật). Đếm lượt thu thật ở mỏ theo ngày
+  // VN, lưu localStorage để qua phiên vẫn nhớ; đủ 50 là bỏ qua mỏ cả ngày.
+  var MINE_MAP = 'mo_linh_thach';
+  var MINE_DAY_CAP = 50; // trần lượt thu ở mỏ mỗi ngày (Bui chốt 12:38 ngày 2026-11-29)
+  var MINE_ITEMS = ['han_tinh_thach', 'tu_tinh_thach', 'luc_tinh_thach'];
+  var MINE_HARVEST_KEY = 'ttpx_mine_harvest_v1';
+  function mineHarvestLoad(nowMs) {
+    var day = vnDayStartMs(nowMs || Date.now(), 0);
+    try {
+      var o = JSON.parse(localStorage.getItem(MINE_HARVEST_KEY) || 'null');
+      if (o && Number(o.day) === day) return Math.max(0, Number(o.n) || 0);
+    } catch (e) {}
+    return 0;
+  }
+  function mineHarvestAdd(delta, nowMs) {
+    var day = vnDayStartMs(nowMs || Date.now(), 0);
+    var n = mineHarvestLoad(nowMs) + Math.max(0, delta || 0);
+    try { localStorage.setItem(MINE_HARVEST_KEY, JSON.stringify({ day: day, n: n })); } catch (e) {}
+    return n;
+  }
+  function mineCapHit(nowMs) { return mineHarvestLoad(nowMs) >= MINE_DAY_CAP; }
+  // Tổng tinh thạch mỏ trong túi (null khi không đọc được bản lưu).
+  function mineItemSum() {
+    var s = 0, any = false;
+    MINE_ITEMS.forEach(function (id) { var n = countItem(id); if (n != null) { s += n; any = true; } });
+    return any ? s : null;
+  }
   function runGather(runId) {
     return (async function () {
       var total = 0;
       GATHER_MAP_ORDER.forEach(function (id) { total += (GATHER_POINTS[id] || []).length; });
-      log('Thu thập: ' + total + ' điểm khoáng/thảo trên ' + GATHER_MAP_ORDER.length + ' map (' + GATHER_MAP_ORDER.map(function (id) { return (MAPS[id] ? MAPS[id].name : id) + ' ' + (GATHER_POINTS[id] || []).length + ' điểm'; }).join(', ') + ') — hết vòng chờ 60s quét lại');
+      log('Thu thập: ' + total + ' điểm khoáng/thảo trên ' + GATHER_MAP_ORDER.length + ' map (' + GATHER_MAP_ORDER.map(function (id) { return (MAPS[id] ? MAPS[id].name : id) + ' ' + (GATHER_POINTS[id] || []).length + ' điểm'; }).join(', ') + ') — hết vòng chờ 60s quét lại; Mỏ Linh Thạch tối đa ' + MINE_DAY_CAP + ' lượt thu/ngày (hôm nay đã thu ' + mineHarvestLoad() + ' lượt' + (mineCapHit() ? ' — ĐÃ ĐỦ TRẦN, bỏ qua mỏ hôm nay' : '') + ')');
       await flyCheckAtStart(runId, 'Thu thập', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
@@ -14844,9 +14918,20 @@ var ITEM_SLOT = {};
           var mapId = GATHER_MAP_ORDER[mi];
           var pts = GATHER_POINTS[mapId] || [];
           if (!pts.length) continue;
+          // v2.0.26: mỏ đủ trần 50 lượt/ngày thì bỏ qua mỏ cả ngày (không đi tới mỏ vô ích)
+          if (mapId === MINE_MAP && mineCapHit()) { log('Thu thập: Mỏ Linh Thạch hôm nay đã đủ ' + MINE_DAY_CAP + ' lượt thu — bỏ qua mỏ, thu map khác'); continue; }
           setStatus('Thu thập: tới ' + (MAPS[mapId] ? MAPS[mapId].name : mapId) + '…');
           if (!(await gotoWorkMap(runId, mapId, 'thu thập tại ' + (MAPS[mapId] ? MAPS[mapId].name : mapId)))) { log('Thu thập: không tới được ' + (MAPS[mapId] ? MAPS[mapId].name : mapId) + ' — sang map kế'); continue; }
           if (!alive(runId)) return;
+          // v2.0.26: tới mỏ là chọn khu vắng người nhất cho dễ thu (mạch theo khu —
+          // khu đông nhiều người thu trước nên mạch ẩn hết); ensureEmptiestZone tự
+          // quyết theo mức đông thật đọc từ bảng khu.
+          var mineZoneChecked = false, mineFailStreak = 0;
+          if (mapId === MINE_MAP) {
+            try { await ensureEmptiestZone(runId, MINE_MAP); } catch (eZ) { if (!alive(runId)) throw eZ; }
+            if (!alive(runId)) return;
+            mineZoneChecked = true;
+          }
           for (var pi = 0; pi < pts.length; pi++) {
             if (!alive(runId)) return;
             if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
@@ -14859,16 +14944,52 @@ var ITEM_SLOT = {};
               if (!(await recoverToMap(runId, mapId, 'thu thập tại ' + (MAPS[mapId] ? MAPS[mapId].name : mapId)))) break;
             }
             var pt = pts[pi];
+            // v2.0.26: đủ trần mỏ giữa vòng thì dừng thu mỏ ngay (không cố thu thêm)
+            if (mapId === MINE_MAP && mineCapHit()) { log('Thu thập: Mỏ Linh Thạch đã đủ ' + MINE_DAY_CAP + ' lượt thu hôm nay — dừng thu mỏ, sang việc khác'); break; }
             snapshotCtx('gather', mapId, pt.tx, pt.ty, false, true, true);
             tried++;
             setStatus('Thu thập ' + pt.name + ' (' + pt.tx + ',' + pt.ty + ') — vòng ' + round);
             try { await standNextTo(runId, pt.tx, pt.ty, pt.name); }
             catch (e) { if (!alive(runId)) throw e; log('Chưa tới được điểm ' + pt.name + ': ' + e.message + ' — sang điểm kế'); continue; }
             await ensureFly(runId, false);
+            // v2.0.26: ở mỏ, đếm tinh thạch trong túi TRƯỚC khi bấm để kiểm chứng
+            // lượt thu thật (máy chủ từ chối thì túi không tăng — không tính vào trần).
+            var mineBefore = (mapId === MINE_MAP) ? mineItemSum() : null;
             var pressed = await pressInteractBtn(runId, 4000, pt.name);
-            if (!pressed) { log('Điểm ' + pt.name + ' (' + pt.tx + ',' + pt.ty + '): chưa mọc/không tương tác được — sang điểm kế'); continue; }
+            if (!pressed) {
+              log('Điểm ' + pt.name + ' (' + pt.tx + ',' + pt.ty + '): chưa mọc/không tương tác được — sang điểm kế');
+              // v2.0.26: ở mỏ hụt liên tiếp nhiều điểm (mạch bị người khác thu hết
+              // ở khu này) → đổi sang khu vắng nhất rồi thu tiếp các điểm còn lại.
+              if (mapId === MINE_MAP) {
+                mineFailStreak++;
+                if (mineFailStreak >= 5 && mineZoneChecked) {
+                  mineFailStreak = 0; mineZoneChecked = false;
+                  log('Thu thập: ở mỏ hụt 5 điểm liên tiếp (mạch khu này có thể đã bị thu hết) — đổi sang khu vắng người nhất rồi thu tiếp');
+                  try { await ensureEmptiestZone(runId, MINE_MAP, { force: true }); } catch (eZ2) { if (!alive(runId)) throw eZ2; }
+                  if (!alive(runId)) return;
+                  if (readMapId() !== MINE_MAP) break;
+                }
+              }
+              continue;
+            }
             await sleep(2500);
             var cap = readCaption();
+            if (mapId === MINE_MAP) {
+              var mineAfter = mineItemSum();
+              var mineDelta = (mineBefore != null && mineAfter != null) ? (mineAfter - mineBefore) : null;
+              if (mineDelta != null && mineDelta <= 0) {
+                log('Điểm ' + pt.name + ' (' + pt.tx + ',' + pt.ty + '): bấm được nhưng túi không tăng tinh thạch (mạch đã bị thu/máy chủ từ chối) — không tính lượt, sang điểm kế');
+                mineFailStreak++;
+                await ensureFly(runId, true);
+                continue;
+              }
+              var mineNow = mineHarvestAdd(mineDelta != null ? mineDelta : 1);
+              mineFailStreak = 0;
+              got++;
+              log('Đã thu ' + pt.name + ' (' + pt.tx + ',' + pt.ty + ') — lượt thu mỏ hôm nay: ' + mineNow + '/' + MINE_DAY_CAP + (mineDelta == null ? ' (không đọc được túi — tính theo cú bấm thành công)' : '') + (cap ? ' — caption: "' + cap + '"' : ''));
+              await ensureFly(runId, true);
+              continue;
+            }
             got++;
             log('Đã thu ' + pt.name + ' (' + pt.tx + ',' + pt.ty + ')' + (cap ? ' — caption: "' + cap + '"' : ''));
             await ensureFly(runId, true);
@@ -15834,8 +15955,17 @@ var ITEM_SLOT = {};
       var maxTrips = opts.maxTrips || VANTIEU.luotVan;
       var stones0 = readStones();
       var van0 = vtVanCount();
+      // v2.0.26 (Bui lệnh 12:39 ngày 2026-11-29: "Vận Tiêu max lượt thì làm việc
+      // khác ngay — không cố nhận tiêu nữa"): hôm nay đã đủ số chuyến theo cờ của
+      // game thì kết thúc NGAY, không đi tới Huấn Sư Huynh mở thoại vô ích nữa —
+      // lịch trình chuyển việc khác luôn.
+      if (van0 != null && van0 >= VANTIEU.luotVan) {
+        log('Vận Tiêu: hôm nay đã đủ ' + VANTIEU.luotVan + ' chuyến (cờ vanTieuVan=' + van0 + ') — hết lượt ngày, không nhận tiêu nữa, chuyển việc khác ngay');
+        setDoing('Vận Tiêu: đã hết lượt hôm nay (' + van0 + '/' + VANTIEU.luotVan + ' chuyến)', null);
+        return end('hết lượt Vận Tiêu hôm nay');
+      }
       log('Vận Tiêu: cảnh giới ' + realm.name + ' đủ điều kiện — chạy tối đa ' + maxTrips + ' chuyến (game cho ' + VANTIEU.luotVan + '/ngày, đã ghi ' + (van0 == null ? '?' : van0) + ' chuyến hôm nay; phí ' + VANTIEU.phi + ' Linh Thạch ' + VANTIEU.luotRe + ' chuyến đầu, sau ' + VANTIEU.phiThem + '); tuyến Rừng Trúc → Tản Viên → Bãi Đá → Mỏ Linh Thạch → Thung Lũng → Thành Thăng Long; chuyến đầu hôm nay phải tự kéo, xong game mới mở tự chạy');
-      var done = 0, retries = 0, lastR = '';
+      var done = 0, retries = 0, lastR = '', hetLuot = false;
       for (var trip = 1; trip <= maxTrips; trip++) {
         if (!alive(runId)) return;
         // v2.0.15 (Bui lệnh 09:18–09:21 ngày 2026-11-29: săn boss + Côn Bằng luôn
@@ -15858,7 +15988,7 @@ var ITEM_SLOT = {};
         var r = await vtOneTrip(runId, trip);
         if (!alive(runId)) return;
         if (r === 'hp') return end('hp');
-        if (r === 'hetluot') { log('Vận Tiêu: hôm nay đã hết lượt nhận tiêu — dừng'); break; }
+        if (r === 'hetluot') { hetLuot = true; log('Vận Tiêu: hôm nay đã hết lượt nhận tiêu — dừng, chuyển việc khác ngay'); break; }
         if (r === 'thieuphi') { log('Vận Tiêu: không đủ Linh Thạch đóng phí nhận tiêu — dừng'); break; }
         if (r !== 'done') {
           // v1.88: lỗi tạm thời (bấm chưa ăn/mở thoại hụt/giao chưa thành) thì thử
@@ -15885,7 +16015,9 @@ var ITEM_SLOT = {};
       log('Vận Tiêu: tổng giao ' + done + ' chuyến' + (stones0 != null ? ' — Linh Thạch ' + stones0 + ' → ' + readStones() : ''));
       // Chưa giao chuyến nào vì lỗi tạm thời thì trả chuỗi "chưa thành" để khung
       // lịch trình (dueEventFrame) còn thử lại trong cửa giờ thay vì bỏ suất cả ngày.
-      return end(done > 0 ? 'done' : (/chưa thành|không mở được|không thấy mục/.test(lastR) ? 'nhận tiêu chưa thành: ' + lastR : 'không giao được chuyến nào'));
+      // v2.0.26: hết lượt ngày thì trả chuỗi rõ 'hết lượt…' để lịch trình coi như
+      // xong suất, chuyển việc khác ngay (không thử lại nhận tiêu nữa).
+      return end(done > 0 ? 'done' : (hetLuot ? 'hết lượt Vận Tiêu hôm nay' : (/chưa thành|không mở được|không thấy mục/.test(lastR) ? 'nhận tiêu chưa thành: ' + lastR : 'không giao được chuyến nào')));
     })();
   }
 
@@ -16840,6 +16972,14 @@ function runSchedule(runId) {
           if (/chưa đủ Trúc Cơ|chưa đủ cảnh giới|chưa đủ cấp|chưa đủ Luyện Khí/i.test(String(evRes))) {
             S.evDone[key] = true;
             log('Lịch trình: sự kiện ' + ev.ten + ' — nhân vật chưa đủ cảnh giới/cấp (' + evRes + ') — bỏ qua suất này, không thử lại');
+            return 'ran';
+          }
+          // v2.0.26 (Bui lệnh 12:39 ngày 2026-11-29: Vận Tiêu max lượt thì làm
+          // việc khác ngay): kết quả "hết lượt" là xong suất — không thử lại mỗi
+          // 60s nữa, quay lại vòng farm/boss làm việc khác luôn.
+          if (/hết lượt|đã đủ \d+ chuyến/i.test(String(evRes))) {
+            S.evDone[key] = true;
+            log('Lịch trình: sự kiện ' + ev.ten + ' — hôm nay đã hết lượt (' + evRes + ') — bỏ qua suất này, chuyển việc khác ngay');
             return 'ran';
           }
           if (/chưa|không tới được|không mở được|thất bại|lỗi/i.test(String(evRes)) && Date.now() < ev.closeMs - 30000) {
