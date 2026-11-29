@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Tải + tự cập nhật tool Tu Tiên Pixel từ server tool (raw.githubusercontent.com).
 /// Bản dự phòng nhúng trong app: tool-fallback.user.js.
@@ -52,7 +53,10 @@ final class ToolManager {
     func startAutoUpdate() {
         checkForUpdate()
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+        // v3 tiết kiệm pin: kiểm tra cập nhật mỗi 300s thay vì 60s, và bỏ qua
+        // khi app không ở tiền cảnh (nút "Cập nhật tool" vẫn kiểm ngay).
+        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            guard UIApplication.shared.applicationState == .active else { return }
             self?.checkForUpdate()
         }
     }

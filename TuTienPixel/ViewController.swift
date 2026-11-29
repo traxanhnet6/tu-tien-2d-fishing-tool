@@ -7,6 +7,9 @@ final class ViewController: UIViewController {
 
     private var cells: [AccountWebView] = []
     private var cellCount: Int = UserDefaults.standard.integer(forKey: "ttpx.cellCount")
+    // Tiết kiệm pin (v3): ô đang chọn chạy đầy đủ, ô khác bóp rAF.
+    private var selectedIndex: Int = 0
+    private var gridMinimized = false
     private let gridContainer = UIView()
     private let topBar = UIView()
     private let countControl = UISegmentedControl(items: ["2 ô", "3 ô", "4 ô", "6 ô"])
@@ -81,10 +84,46 @@ final class ViewController: UIViewController {
             let cell = AccountWebView(slotIndex: i)
             cell.layer.borderWidth = 0.5
             cell.layer.borderColor = UIColor.darkGray.cgColor
+            // Chạm ô để chọn ô (không nuốt chạm của game).
+            let tap = UITapGestureRecognizer(target: self, action: #selector(cellTapped(_:)))
+            tap.cancelsTouchesInView = false
+            cell.addGestureRecognizer(tap)
             gridContainer.addSubview(cell)
             return cell
         }
+        if selectedIndex >= cellCount { selectedIndex = 0 }
+        applyPowerModes()
         view.setNeedsLayout()
+    }
+
+    @objc private func cellTapped(_ recognizer: UITapGestureRecognizer) {
+        guard let cell = recognizer.view as? AccountWebView else { return }
+        if selectedIndex != cell.slotIndex {
+            selectedIndex = cell.slotIndex
+            applyPowerModes()
+        }
+    }
+
+    /// Tiết kiệm pin (v3): ô đang chọn chạy đầy đủ (rAF theo vsync), ô chưa
+    /// chọn bóp rAF 100ms (~10fps); lưới thu nhỏ thì mọi ô bóp 250ms (~4fps)
+    /// — vẫn chạy nền trong app nhưng vẽ ít hơn hẳn. Ô đang chọn viền xanh.
+    private func applyPowerModes() {
+        for cell in cells {
+            if gridMinimized {
+                cell.setPowerMode(rafMs: 250)
+            } else if cell.slotIndex == selectedIndex {
+                cell.setPowerMode(rafMs: 0)
+            } else {
+                cell.setPowerMode(rafMs: 100)
+            }
+            if !gridMinimized && cell.slotIndex == selectedIndex {
+                cell.layer.borderWidth = 2
+                cell.layer.borderColor = UIColor.systemGreen.cgColor
+            } else {
+                cell.layer.borderWidth = 0.5
+                cell.layer.borderColor = UIColor.darkGray.cgColor
+            }
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -138,16 +177,20 @@ final class ViewController: UIViewController {
     }
 
     @objc private func minimizeGrid() {
+        gridMinimized = true
         gridContainer.isHidden = true
         topBar.isHidden = true
         bubbleButton.setTitle("\(cellCount) acc", for: .normal)
         bubbleButton.isHidden = false
+        applyPowerModes()
     }
 
     @objc private func restoreGrid() {
+        gridMinimized = false
         gridContainer.isHidden = false
         topBar.isHidden = false
         bubbleButton.isHidden = true
+        applyPowerModes()
         view.setNeedsLayout()
     }
 
