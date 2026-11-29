@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.31
+// @version      2.0.32
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.30';
+    return '2.0.32';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -866,7 +866,8 @@ var ITEM_SLOT = {};
     mapBrightAuto: false, // Map sáng do tool tự bật ở map tối (v1.27) — tắt tay thì không tự tắt nữa
     evDone: {}, evRetryAt: {}, // suất sự kiện lịch tuần đã chạy trong phiên (v1.27); v1.67: suất lỗi còn trong cửa giờ thì thử lại sau 60s
     // v1.99 (Bui lệnh 23:21 ngày 2026-11-28): sự kiện ngẫu nhiên Xổng Chuồng /
-    // Thương Đội — randEv = sự kiện đang chờ xử lý {kind,mapId,zone,t0,raw};
+    // Thương Đội — randEv = sự kiện đang chờ xử lý {kind,mapId,zone,etaSec,
+    // arriveAt,t0,raw} (etaSec/arriveAt từ đếm ngược nguyên văn v2.0.32);
     // randEvSeen chống trùng theo khóa kind+map+zone; watcher quét thông báo
     // Thiên Đạo trên caption/chat như luồng cá (v1.97).
     randEv: null, randEvSeen: {}, randEvObs: null, randEvTimer: null, randEvBusy: false, randEvScanLogAt: 0,
@@ -9600,30 +9601,72 @@ var ITEM_SLOT = {};
   // đọc sẵn cho luồng cá: caption #ritual-caption, chat #thu-log, dòng
   // #world-chat-line. Nhận diện được thì lịch trình chen ngang đi đánh
   // (randEventFrame), xong quay lại việc dở; farmPhase nhường đường ngay.
+  // v2.0.32 (thông tin Bui 13:31 ngày 2026-11-29 kèm ảnh chụp): thông báo
+  // thật của Thiên Đạo cho Thương Đội là nguyên văn "Một Thương Đội sắp đi
+  // qua <Tên Map> - Khu <N> (<S> giây nữa), có Tiêu Sư hộ tống và Kiếp Tặc
+  // rình đường!" (máy chủ gửi qua kênh world_chat, người gửi Thiên Đạo —
+  // client nhận diện bằng authorId "thien_dao"/who "Thiên Đạo", hàm v()).
+  // Từ bản này: Thương Đội khớp ĐÚNG nguyên văn đó (bỏ dấu) + đọc map/khu/
+  // giây đếm ngược, thay khớp từ khóa v1.99; người gửi biết rõ mà không phải
+  // Thiên Đạo thì bỏ (chống báo giả/chuyển tiếp). Xổng Chuồng chưa có nguyên
+  // văn nên giữ khớp từ khóa + đọc đếm ngược "(N giây nữa)" nếu có.
   function stripVN(s) {
     return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
   }
   var RANDEVENT_MAPS = [['thanh_truc_lam', 'rung truc'], ['duoc_vien', 'thao duoc coc'], ['bai_da_hang_gio', 'bai da']];
-  var RANDEVENT_FRESH_MS = 10 * 60000; // quá 10 phút từ lúc báo là bỏ (bầy/đoàn đã đi hoặc đã bị hạ)
+  var RANDEVENT_FRESH_MS = 10 * 60000; // Xổng Chuồng: quá 10 phút từ lúc báo là bỏ (bầy đã đi hoặc đã bị hạ)
   var RANDEVENT_DEDUPE_MS = 8 * 60000; // cùng sự kiện không xử lý 2 lần trong 8 phút
-  // Phân tích 1 dòng chữ (thông báo Thiên Đạo / chat) → {kind,mapId,zone} hoặc
-  // null. Hàm thuần, kiểm offline được. Không có tên bản đồ thì không hành
-  // động mù (trả null) — chỉ khớp từ khóa sự kiện + tên map + (khu N nếu có).
-  function randEventParse(text) {
+  var RANDEVENT_TD_WINDOW_MS = 5 * 60000; // SỐ TẠM: đoàn Thương Đội ở lại "vài phút" sau khi tới (bách khoa) — hạn đuổi = giờ tới + 5 phút
+  var randEvFilterWarned = false; // đã cảnh báo lọc kênh Thế Giới tắt Thiên Đạo chưa (v2.0.32)
+  // Người gửi có phải Thiên Đạo không (khớp cách client nhận diện: who
+  // "Thiên Đạo"). who rỗng/null = nguồn không có người gửi (caption) → coi
+  // như không biết, không chặn.
+  function randEventIsThienDao(who) {
+    if (who == null || String(who).trim() === '') return null;
+    return stripVN(String(who)).trim().toLowerCase() === 'thien dao';
+  }
+  // Phân tích 1 dòng thông báo → {kind,mapId,zone,etaSec} hoặc null. Hàm
+  // thuần, kiểm offline được. who = người gửi nếu nguồn đọc được (chat/
+  // banner), null nếu không (caption).
+  //  - Thương Đội: khớp nguyên văn Thiên Đạo (bỏ dấu): "mot thuong doi sap
+  //    di qua <map> - khu <N> (<S> giay nua), co tieu su ho tong va kiep tac
+  //    rinh duong". Thiếu đuôi hộ tống/rình đường hoặc tên map không thuộc 3
+  //    map sự kiện thì không hành động.
+  //  - Xổng Chuồng: từ khóa "xong chuong" + tên map + (khu N) + (S giây nữa).
+  // Người gửi biết rõ mà không phải Thiên Đạo → null (báo giả/chuyển tiếp).
+  function randEventParse(text, who) {
     if (!text) return null;
+    if (randEventIsThienDao(who) === false) return null;
     var t = ' ' + stripVN(text).toLowerCase().replace(/\s+/g, ' ') + ' ';
-    var kind = null;
-    if (t.indexOf('xong chuong') >= 0) kind = 'xongchuong';
-    else if (t.indexOf('thuong doi') >= 0) kind = 'thuongdoi';
-    else if (t.indexOf('thuong nhan') >= 0 && (t.indexOf('len duong') >= 0 || t.indexOf('di ngang') >= 0 || t.indexOf('kiep tac') >= 0 || t.indexOf('doan') >= 0)) kind = 'thuongdoi';
-    if (!kind) return null;
-    var mapId = null;
-    for (var i = 0; i < RANDEVENT_MAPS.length; i++) {
-      if (t.indexOf(RANDEVENT_MAPS[i][1]) >= 0) { mapId = RANDEVENT_MAPS[i][0]; break; }
+    var em = t.match(/(\d{1,3})\s*giay nua/); // "(20 giây nữa)" nguyên văn Thương Đội; Xổng Chuồng chưa rõ khuôn nên nhận cả không ngoặc
+    var etaSec = em ? +em[1] : null;
+    // Thương Đội — nguyên văn Thiên Đạo (v2.0.32)
+    var td = t.match(/mot thuong doi sap di qua (.+?) - khu (\d{1,2})\b/);
+    if (td && t.indexOf('co tieu su ho tong va kiep tac rinh duong') >= 0) {
+      var mapTxt = td[1].trim();
+      for (var i = 0; i < RANDEVENT_MAPS.length; i++) {
+        if (mapTxt === RANDEVENT_MAPS[i][1] || mapTxt.indexOf(RANDEVENT_MAPS[i][1]) >= 0) {
+          return { kind: 'thuongdoi', mapId: RANDEVENT_MAPS[i][0], zone: +td[2], etaSec: etaSec };
+        }
+      }
+      return null; // đúng khuôn nguyên văn nhưng map lạ — không hành động mù
     }
-    if (!mapId) return null;
-    var zm = t.match(/khu\s*(\d{1,2})\b/);
-    return { kind: kind, mapId: mapId, zone: zm ? +zm[1] : null };
+    // Xổng Chuồng — chưa có nguyên văn, giữ khớp từ khóa v1.99
+    if (t.indexOf('xong chuong') >= 0) {
+      for (var j = 0; j < RANDEVENT_MAPS.length; j++) {
+        if (t.indexOf(RANDEVENT_MAPS[j][1]) >= 0) {
+          var zm = t.match(/khu\s*(\d{1,2})\b/);
+          return { kind: 'xongchuong', mapId: RANDEVENT_MAPS[j][0], zone: zm ? +zm[1] : null, etaSec: etaSec };
+        }
+      }
+    }
+    return null;
+  }
+  // Hạn cuối còn đuổi được sự kiện: Thương Đội có giờ tới (arriveAt từ đếm
+  // ngược) thì arriveAt + cửa sổ tạm; còn lại t0 + 10 phút như cũ.
+  function randEventDeadline(ev) {
+    if (ev && ev.kind === 'thuongdoi' && ev.arriveAt) return ev.arriveAt + RANDEVENT_TD_WINDOW_MS;
+    return (ev ? ev.t0 : 0) + RANDEVENT_FRESH_MS;
   }
   // Điểm đánh của sự kiện trên 1 map (hàm thuần theo MAPS, kiểm offline được):
   //  - Xổng Chuồng: máy chủ thả bầy ở đâu trong khu không có trong client →
@@ -9643,9 +9686,10 @@ var ITEM_SLOT = {};
     return pts;
   }
   function randEventKey(ev) { return ev.kind + ':' + ev.mapId + ':' + (ev.zone || 0); }
-  // Ghi nhận sự kiện từ 1 dòng chữ (nguồn DOM nào cũng được). Trả true nếu mới.
-  function randEventRecord(text, srcName) {
-    var ev = randEventParse(text);
+  // Ghi nhận sự kiện từ 1 dòng chữ (nguồn DOM nào cũng được). who = người
+  // gửi nếu nguồn đọc được. Trả true nếu mới.
+  function randEventRecord(text, srcName, who) {
+    var ev = randEventParse(text, who);
     if (!ev) return false;
     if (!evOn('sukienngau', 'play')) return false;
     var key = randEventKey(ev), now = Date.now();
@@ -9653,44 +9697,77 @@ var ITEM_SLOT = {};
     if (S.randEvBusy) return false;
     S.randEvSeen[key] = now;
     ev.t0 = now;
+    ev.arriveAt = (ev.etaSec != null) ? now + ev.etaSec * 1000 : null; // giờ bầy/đoàn tới theo đếm ngược trong thông báo
     ev.raw = (text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
     S.randEv = ev;
-    log('Sự kiện ngẫu nhiên: nghe báo "' + ev.raw + '" (nguồn: ' + srcName + ') — ' +
+    log('Sự kiện ngẫu nhiên: nghe báo "' + ev.raw + '" (nguồn: ' + srcName + (who ? ', người gửi: ' + who : '') + ') — ' +
       (ev.kind === 'xongchuong' ? 'Yêu Thú Xổng Chuồng' : 'Thương Đội (Thương Nhân + Tiêu Sư + Kiếp Tặc)') +
       ' ở ' + (MAPS[ev.mapId] ? MAPS[ev.mapId].name : ev.mapId) + (ev.zone ? ' khu ' + ev.zone : '') +
+      (ev.etaSec != null ? ' — tới sau ~' + ev.etaSec + 's theo đếm ngược, xuất phát ngay' : '') +
       ' — lịch trình sẽ chen ngang đi đánh, xong quay lại việc dở');
     return true;
   }
+  // Lọc kênh Thế Giới của client (pntt.chat-the-gioi.v1): tắt thienDao thì
+  // client tự bỏ dòng Thiên Đạo trước khi vào DOM — tool không nghe được
+  // thông báo. Cảnh báo 1 lần/phiên để Bui biết mà bật lại.
+  function randEventCheckFilter() {
+    if (randEvFilterWarned) return;
+    try {
+      var raw = window.localStorage.getItem('pntt.chat-the-gioi.v1');
+      if (!raw) return;
+      var f = JSON.parse(raw);
+      if (f && f.thienDao === false) {
+        randEvFilterWarned = true;
+        log('Sự kiện ngẫu nhiên: lọc kênh Thế Giới đang TẮT mục Thiên Đạo — game tự bỏ thông báo Thiên Đạo nên tool không nghe được Xổng Chuồng/Thương Đội. Bật lại lọc Thiên Đạo trong khung Thư/Thế Giới nếu muốn tool tự đi sự kiện ngẫu nhiên');
+      }
+    } catch (e) {}
+  }
   function randEventScan() {
     if (S.randEvBusy) return;
-    var srcs = [];
-    var cap = readCaption(); if (cap) srcs.push({ name: 'caption', text: cap });
+    randEventCheckFilter();
+    var cap = readCaption(); if (cap) randEventRecord(cap, 'caption', null);
+    // Panel chat #thu-log chỉ render kênh đang mở; đọc từng .chat-line để
+    // lấy đúng người gửi (.chat-who) + chữ (.chat-text) — v2.0.32.
     var logEl = $('#thu-log');
-    if (logEl) { var lt = logEl.innerText || logEl.textContent || ''; if (lt) srcs.push({ name: 'chat #thu-log', text: lt.slice(-3000) }); }
+    if (logEl) {
+      var lineEls = logEl.querySelectorAll ? logEl.querySelectorAll('.chat-line') : [];
+      if (lineEls && lineEls.length) {
+        var from = Math.max(0, lineEls.length - 30);
+        for (var i = from; i < lineEls.length; i++) {
+          var le = lineEls[i];
+          var whoEl = le.querySelector ? le.querySelector('.chat-who') : null;
+          var txtEl = le.querySelector ? le.querySelector('.chat-text') : null;
+          randEventRecord(txtEl ? txtEl.textContent : le.textContent, 'chat #thu-log', whoEl ? whoEl.textContent : null);
+        }
+      } else {
+        var lt = logEl.innerText || logEl.textContent || '';
+        var lines = lt.split(/\n+/);
+        for (var j = 0; j < lines.length; j++) randEventRecord(lines[j], 'chat #thu-log', null);
+      }
+    }
+    // Banner thế giới: textContent dạng "Người gửi: nội dung" (hàng đợi từng
+    // dòng) — tách người gửi để kiểm Thiên Đạo.
     var wl = $('#world-chat-line');
-    if (wl && wl.textContent) srcs.push({ name: 'chat thế giới', text: wl.textContent });
-    for (var i = 0; i < srcs.length; i++) {
-      // chat dài nhiều dòng: quét từng dòng để khớp đúng dòng thông báo
-      var lines = srcs[i].text.split(/\n+/);
-      for (var j = 0; j < lines.length; j++) randEventRecord(lines[j], srcs[i].name);
+    if (wl && wl.textContent) {
+      var bt = wl.textContent, ci = bt.indexOf(': ');
+      if (ci > 0 && ci <= 40) randEventRecord(bt.slice(ci + 2), 'chat thế giới', bt.slice(0, ci));
+      else randEventRecord(bt, 'chat thế giới', null);
     }
   }
   function randEventAttachObs() {
     if (S.randEvObs || typeof MutationObserver === 'undefined') return !!S.randEvObs;
     var obs = [];
-    function watch(el, srcName) {
+    function watch(el) {
       if (!el) return;
       var mo = new MutationObserver(function () {
         if (!S.running) return;
-        var txt = el.textContent || '';
-        var lines = txt.split(/\n+/);
-        for (var i = 0; i < lines.length; i++) randEventRecord(lines[i], srcName);
+        randEventScan();
       });
       try { mo.observe(el, { childList: true, characterData: true, subtree: true }); obs.push(mo); } catch (e) {}
     }
-    watch($('#ritual-caption'), 'caption (theo dõi DOM)');
-    watch($('#thu-log'), 'chat #thu-log (theo dõi DOM)');
-    watch($('#world-chat-line'), 'chat thế giới (theo dõi DOM)');
+    watch($('#ritual-caption'));
+    watch($('#thu-log'));
+    watch($('#world-chat-line'));
     if (obs.length) {
       S.randEvObs = obs;
       log('Đã bật theo dõi thông báo Thiên Đạo (sự kiện ngẫu nhiên Xổng Chuồng/Thương Đội) trên ' + obs.length + ' nguồn DOM — báo lúc nào ghi ngay lúc đó');
@@ -9777,7 +9854,7 @@ var ITEM_SLOT = {};
       var tenEv = ev.kind === 'xongchuong' ? 'Yêu Thú Xổng Chuồng' : 'Thương Đội';
       var evNames = ev.kind === 'xongchuong' ? ['Xích Nhãn Ngưu', 'Bạch Hổ Tuyết'] : ['Tiêu Sư', 'Thương Nhân', 'Kiếp Tặc'];
       var capMs = ev.kind === 'thuongdoi' ? 90000 : 45000;
-      log('Sự kiện ngẫu nhiên: xuất phát đi ' + tenEv + ' ở ' + (m ? m.name : ev.mapId) + (ev.zone ? ' khu ' + ev.zone : ' (thông báo không kèm số khu — đánh ở khu hiện tại)') + ' — thông báo gốc: "' + ev.raw + '"');
+      log('Sự kiện ngẫu nhiên: xuất phát đi ' + tenEv + ' ở ' + (m ? m.name : ev.mapId) + (ev.zone ? ' khu ' + ev.zone : ' (thông báo không kèm số khu — đánh ở khu hiện tại)') + (ev.etaSec != null ? ' — đoàn/bầy tới sau ~' + ev.etaSec + 's theo đếm ngược' : '') + ' — thông báo gốc: "' + ev.raw + '"');
       setStatus('Sự kiện ngẫu nhiên: ' + tenEv + ' ở ' + (m ? m.name : ev.mapId));
       await ensureAuto(runId, false); // đi đường tắt Auto, tới điểm mới bật đủ bộ ba
       if (!(await gotoWorkMap(runId, ev.mapId, 'sự kiện ngẫu nhiên ' + tenEv))) {
@@ -9797,7 +9874,7 @@ var ITEM_SLOT = {};
         var foughtRound = 0;
         for (var i = 0; i < pts.length; i++) {
           if (!alive(runId)) return 'fail';
-          if (Date.now() - ev.t0 > RANDEVENT_FRESH_MS) { log('Sự kiện ngẫu nhiên: đã quá 10 phút từ lúc báo — bầy/đoàn coi như đã đi hoặc đã bị hạ, dừng, quay lại việc dở'); return 'done'; }
+          if (!foughtAny && Date.now() > randEventDeadline(ev)) { log('Sự kiện ngẫu nhiên: đã quá hạn đuổi sự kiện (Thương Đội: giờ tới + ' + Math.round(RANDEVENT_TD_WINDOW_MS / 60000) + ' phút tạm; Xổng Chuồng: 10 phút từ lúc báo) — bầy/đoàn coi như đã đi hoặc đã bị hạ, dừng, quay lại việc dở'); return 'done'; }
           if (isDowned()) { log('Sự kiện ngẫu nhiên: nhân vật đã gục — dừng sự kiện, lịch trình xử lý hồi sinh'); return 'fail'; }
           var hp = readHpPct();
           if (hp != null && hp < 0.35) return 'hp';
@@ -9808,6 +9885,13 @@ var ITEM_SLOT = {};
           snapshotCtx('farm', ev.mapId, pt.tx, pt.ty, true, true, true);
           try { await goToPath(runId, pt.tx, pt.ty, 1, 120000, pt.name); }
           catch (e) { if (!alive(runId)) throw e; log('Sự kiện ngẫu nhiên: chưa tới được điểm ' + pt.name + ': ' + e.message + ' — sang điểm kế'); continue; }
+          // v2.0.32: tới điểm trước giờ đoàn/bầy xuất hiện (đếm ngược trong
+          // thông báo) thì đứng chờ tại điểm tới đúng giờ, không bỏ đi sớm.
+          if (ev.arriveAt && Date.now() < ev.arriveAt) {
+            log('Sự kiện ngẫu nhiên: đã tới điểm ' + pt.name + ' trước giờ đoàn/bầy tới — chờ tại điểm ~' + Math.ceil((ev.arriveAt - Date.now()) / 1000) + 's theo đếm ngược');
+            while (alive(runId) && Date.now() < ev.arriveAt) await sleep(500);
+            if (!alive(runId)) return 'fail';
+          }
           var wf = await randFightWait(runId, pt, capMs, evNames);
           if (!alive(runId)) return 'fail';
           if (wf === 'hp') return 'hp';
@@ -15721,7 +15805,7 @@ var ITEM_SLOT = {};
         }
         // v1.99: sự kiện ngẫu nhiên (Xổng Chuồng/Thương Đội) vừa được báo →
         // nhường đường ngay, vòng lịch trình chen ngang đi đánh rồi farm tiếp.
-        if (S.randEv && evOn('sukienngau', 'play') && Date.now() - S.randEv.t0 < RANDEVENT_FRESH_MS) {
+        if (S.randEv && evOn('sukienngau', 'play') && Date.now() < randEventDeadline(S.randEv)) {
           log('Lịch trình: có sự kiện ngẫu nhiên vừa báo (' + (S.randEv.kind === 'xongchuong' ? 'Xổng Chuồng' : 'Thương Đội') + ' ở ' + mapNameOf(S.randEv.mapId) + ') — dừng khung farm để chen ngang đi đánh');
           return 'randevent';
         }
@@ -15835,7 +15919,7 @@ var ITEM_SLOT = {};
     { id: 'chientruong', ten: 'Vạn Hoang Chiến Trường', lich: '21:16 Thứ Hai + Thứ Sáu, ghi danh từ 21:00', hasReg: true },
     { id: 'tongmonchien', ten: 'Tông Môn Chiến', lich: '21:00 Thứ Ba + Thứ Bảy, mở sổ 20:45 — tông tự vào khi đủ ≥3 người online đủ tư cách (không có nút ghi danh), tới lượt đấu tự bấm Vào Sân + tự đánh (Thứ Bảy là ngày bảng 40 phút, ngày thường 30 phút)', hasReg: false },
     { id: 'boss', ten: 'Boss theo giờ hồi', lich: 'theo giờ hồi trong mục Hoạt Động — có mặt tại điểm boss trước giờ ra 5 phút — LUÔN BẬT với acc Trúc Cơ trở lên, không tắt tay được (v2.0.28, lệnh 12:50 ngày 2026-11-29); acc Luyện Khí không săn boss (chốt 09:19)', hasReg: false },
-    { id: 'sukienngau', ten: 'Sự kiện ngẫu nhiên (Xổng Chuồng/Thương Đội)', lich: 'ngẫu nhiên, Thiên Đạo báo trên kênh Thế Giới — Xổng Chuồng: bầy 3 Xích Nhãn Ngưu + 3 Bạch Hổ Tuyết ở Rừng Trúc/Thảo Dược Cốc/Bãi Đá (báo trước 20s, có số khu); Thương Đội: Thương Nhân + 2 Tiêu Sư + 3 Kiếp Tặc đi ngang bản đồ (hạ Tiêu Sư trước) — lịch trình tự chen ngang đi đánh, xong quay lại việc dở (v1.99)', hasReg: false },
+    { id: 'sukienngau', ten: 'Sự kiện ngẫu nhiên (Xổng Chuồng/Thương Đội)', lich: 'ngẫu nhiên, Thiên Đạo báo trên kênh Thế Giới — Xổng Chuồng: bầy 3 Xích Nhãn Ngưu + 3 Bạch Hổ Tuyết ở Rừng Trúc/Thảo Dược Cốc/Bãi Đá (báo trước 20s, có số khu); Thương Đội: khớp nguyên văn "Một Thương Đội sắp đi qua <map> - Khu N (S giây nữa), có Tiêu Sư hộ tống và Kiếp Tặc rình đường!" — đọc map/khu/đếm ngược, tới đúng khu chặn đoàn, hạ Tiêu Sư trước (v2.0.32) — lịch trình tự chen ngang đi đánh, xong quay lại việc dở (v1.99)', hasReg: false },
     { id: 'duoccong', ten: 'Việc Dược Công', lich: 'tối đa 15 lượt/ngày — qua 00:00 làm trước mọi việc khác', hasReg: false },
     { id: 'huyetxich', ten: 'Huyết Xích Cấm Địa', lich: '5 lượt/ngày (Luyện Khí), mỗi lượt 15 phút — lịch trình chạy sau khung Dược Công, số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại hôm nay)', hasReg: false },
     { id: 'cauhotay', ten: 'Câu cá Hồ Tây qua đêm', lich: 'khung đêm 23:00–05:00 trong lịch treo Luyện Khí — câu thay farm (cần Luyện Khí Tầng 7+)', hasReg: false },
@@ -17641,8 +17725,8 @@ function runSchedule(runId) {
         if (!ev) return 'none';
         if (prisonState().jailed) { S.randEv = null; return 'none'; } // v2.0.31: đang tù — hủy sự kiện ngẫu nhiên, không tham gia
         if (!evOn('sukienngau', 'play')) { S.randEv = null; return 'none'; }
-        if (Date.now() - ev.t0 > RANDEVENT_FRESH_MS) {
-          log('Lịch trình: sự kiện ngẫu nhiên ' + (ev.kind === 'xongchuong' ? 'Xổng Chuồng' : 'Thương Đội') + ' ở ' + mapNameOf(ev.mapId) + ' đã quá 10 phút từ lúc báo — bỏ qua (bầy/đoàn đã đi hoặc đã bị hạ)');
+        if (Date.now() > randEventDeadline(ev)) {
+          log('Lịch trình: sự kiện ngẫu nhiên ' + (ev.kind === 'xongchuong' ? 'Xổng Chuồng' : 'Thương Đội') + ' ở ' + mapNameOf(ev.mapId) + ' đã quá hạn đuổi (Thương Đội: giờ tới + ' + Math.round(RANDEVENT_TD_WINDOW_MS / 60000) + ' phút tạm; Xổng Chuồng: 10 phút từ lúc báo) — bỏ qua (bầy/đoàn đã đi hoặc đã bị hạ)');
           S.randEv = null;
           return 'none';
         }
