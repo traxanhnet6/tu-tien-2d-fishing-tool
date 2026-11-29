@@ -1,0 +1,11 @@
+name: Test runner
+
+on:
+  push:
+    branches: [tutienpixel-ios]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "runner ok"
