@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.19
+// @version      2.0.20
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.19';
+    return '2.0.20';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -7251,6 +7251,10 @@ var ITEM_SLOT = {};
           }
         }
         var res;
+        // v2.0.20: quét màn hình xác nhận điểm còn trên màn hình trước khi thu
+        // (điểm đã thu bị ẩn — thấy là chắc chắn chưa thu); không thấy vẫn thu
+        // như cũ (có thể ngoài tầm nhìn), luật v2.0.11 giữ nguyên.
+        if (hxScreenPropSeenAt(pt)) log('Thu hoạch ' + pt.id + ': quét màn hình thấy điểm ' + pt.name + ' còn trên màn hình tại ô (' + pt.tx + ',' + pt.ty + ') — chưa thu, thu hoạch ngay');
         try { res = await hxHarvestPoint(runId, pt); }
         catch (e) { if (!alive(runId)) throw e; log('Thu hoạch ' + pt.id + ' lỗi: ' + e.message); res = 'tried'; }
         if (res === 'downed') {
@@ -7347,6 +7351,17 @@ var ITEM_SLOT = {};
         // sau khi boss gục, thứ tự cố định cũ chạy ngược hàng tốn thời gian.
         remaining = hxSortPointsNear(remaining, readPos());
         if (pass >= 2) log('Rà lại ' + remaining.length + ' điểm còn sót ở ' + MAPS[mapId].name + ' (lượt ' + pass + '/4) — thu đủ mới qua map khác');
+        // v2.0.20 (Bui bổ sung 10:49 ngày 2026-11-29: áp quét màn hình cho
+        // Huyết Xích): đối chiếu điểm chưa thu với điểm linh dược còn thấy
+        // trên màn hình qua quét canvas — thấy trên màn hình = chắc chắn chưa
+        // thu (điểm đã thu bị game ẩn, không còn vẽ). Chỉ ghi nhật ký đối
+        // chiếu, KHÔNG bỏ điểm nào theo màn hình (điểm ngoài tầm nhìn vẫn
+        // phải tới đứng đúng ô kiểm chứng như v2.0.11).
+        var scrProps = hxScreenPropsFresh();
+        if (scrProps.length) {
+          var seenLeft = remaining.filter(function (p) { return hxScreenPropSeenAt(p); });
+          log('Quét màn hình Huyết Xích (lượt ' + pass + '): màn hình đang thấy ' + scrProps.length + ' điểm linh dược chưa thu (' + scrProps.map(function (p) { return (SCAN_PROP_NAMES[p.type] || p.type) + ' (' + p.tile.x + ',' + p.tile.y + ')'; }).join(', ') + ')' + (seenLeft.length ? ' — khớp ' + seenLeft.length + ' điểm còn sót: ' + seenLeft.map(function (p) { return p.id; }).join(', ') : ''));
+        }
         for (var i = 0; i < remaining.length; i++) {
           if (!alive(runId)) throw new Error('đã dừng');
           var mmChanged = await hxMapChanged(runId, mapId); // v1.85: đọc ổn định mới kết luận đổi map
@@ -9031,6 +9046,169 @@ var ITEM_SLOT = {};
     if (!S.hxScreenOn || !S.hxThuBar) return null;
     return (Date.now() - S.hxThuBar.lastSeen <= HX_THU_BAR_FRESH_MS) ? S.hxThuBar : null;
   }
+  // ============ v2.0.20 (Bui báo 10:49 ngày 2026-11-29: nhiệm vụ trồng dược
+  // không tự tưới — căn giờ chín thu hoạch ngay bằng quét màn hình xem ô nào
+  // chín/chưa thu; bổ sung cùng giờ: áp quét màn hình cho Huyết Xích) ============
+  // Bằng chứng mã client: prop thu hoạch Huyết Xích + luống vườn đều vẽ vào
+  // canvas đệm nhỏ (ObjectArt cache ≤64px) rồi blit lên canvas game mỗi khung;
+  // điểm đã thu bị ẩn (hidden=true) nên KHÔNG còn vẽ — thấy prop trên màn hình
+  // = điểm chưa thu. Chữ ký vẽ trong canvas đệm (Pixel.r/dot → fillRect;
+  // ellipse/polygon → fill đường path):
+  //  - truc_co_thao (32×32): fillRect "#581c87" 4×13 + "#9333ea" 2×11.
+  //  - tran_than_thach (36×36): polygon fill "#0284c7"/"#38bdf8".
+  //  - dia_linh_qua (32×34): ellipse fill "#ef4444"/"#f97316".
+  //  - bich_ngoc_chop (42×58): drawItemIcon ảnh "co_bich_moc" vào canvas đệm.
+  //  - herb_plot (32×42): đất fillRect 4×1 "#3f2f19" (đã tưới) / "#6a573a"
+  //    (khô); cây vẽ từ sheet herb_plot_sheet sx=32*(3*art+stage), stage
+  //    0/1/2 = mầm/lớn/chín → sx%96: 0/32/64.
+  // Chữ bay vườn (VFX.spawnText → Pixel.text → canvas đệm + blit như nhãn
+  // luồng cá): "Đã tưới — còn Xs", "Tới Hồ Nước múc nước một lần", "+1 <thảo>".
+  // Quét màn hình chỉ là bằng chứng phụ + nhật ký vị trí — quyết định tưới/hái
+  // vẫn từ trạng thái farm thật (pntt_progress_v1.farm) và luật v2.0.11 cho
+  // Huyết Xích (đứng đúng ô dung sai 0, ghi đúng điểm thật đã thu).
+  var SCAN_PROP_FRESH_MS = 3000, SCAN_PLOT_FRESH_MS = 3000;
+  var _scanCanvasTags = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  function scanTagFromFillRect(style, w, h, canvasW) {
+    if (!(canvasW > 0 && canvasW <= 80)) return null;
+    if (style === '#581c87' && w === 4 && h === 13) return { prop: 'truc_co_thao' };
+    if (style === '#9333ea' && w === 2 && h === 11) return { prop: 'truc_co_thao' };
+    if (style === '#3f2f19' && w === 4 && h === 1) return { plot: 'wet' };
+    if (style === '#6a573a' && w === 4 && h === 1) return { plot: 'dry' };
+    return null;
+  }
+  function scanTagFromPathFill(style, canvasW) {
+    if (!(canvasW > 0 && canvasW <= 80)) return null;
+    if (style === '#0284c7' || style === '#38bdf8') return { prop: 'tran_than_thach' };
+    if (style === '#ef4444' || style === '#f97316') return { prop: 'dia_linh_qua' };
+    return null;
+  }
+  // Giai đoạn cây từ khung sheet herb_plot (sx = 32*(3*art + stage)) — hàm thuần.
+  function scanPlotStageFromSheetDraw(sx, sw, sh) {
+    if (sw !== 32 || sh !== 32 || !(sx >= 0)) return null;
+    var r = sx % 96;
+    return r === 0 ? 0 : (r === 32 ? 1 : (r === 64 ? 2 : null));
+  }
+  function gardenTextTagOf(text) {
+    var t = String(text == null ? '' : text).trim();
+    var m = t.match(/^Đã tưới — còn (\d+)s$/);
+    if (m) return { gardenWaterSec: +m[1] };
+    if (t === 'Tới Hồ Nước múc nước một lần') return { gardenNoWater: true };
+    if (/^\+1 /.test(t)) return { gardenHarvestText: t };
+    return null;
+  }
+  // Quyết định chờ tại vườn khi nhiệm vụ trồng dược chưa đủ (hàm thuần):
+  // 'wait' = ở lại vườn quét chờ chín (luống chín kế trong ngưỡng chờ),
+  // 'leave' = chín còn lâu, ghi giờ chín dự kiến rồi trả về, 'none' = không
+  // có cây đang lớn nào (không chờ).
+  function gardenWaitDecide(nextReadySec, capSec) {
+    if (nextReadySec == null) return 'none';
+    return nextReadySec <= capSec ? 'wait' : 'leave';
+  }
+  function scanCanvasTagSet(canvas, tag) {
+    if (!_scanCanvasTags || !canvas || !tag) return;
+    try {
+      var old = _scanCanvasTags.get(canvas) || {};
+      Object.keys(tag).forEach(function (k) { old[k] = tag[k]; });
+      _scanCanvasTags.set(canvas, old);
+    } catch (e) {}
+  }
+  // Đổi hộp blit (px canvas game) thành ô map (hàm thuần): tâm hộp + lệch
+  // dọc anchorDyPx (px canvas) rồi chia pxTile quanh ô tâm canvas.
+  function scanTileFromBlit(blit, cvW, cvH, pxTile, centerTile, mapW, mapH, anchorDyPx) {
+    if (!blit || !(cvW > 0) || !(cvH > 0) || !(pxTile > 0) || !centerTile) return null;
+    var cx = blit.dx + blit.w / 2;
+    var cy = blit.dy + blit.h / 2 + (anchorDyPx || 0);
+    var tx = Math.round(centerTile.x + (cx - cvW / 2) / pxTile);
+    var ty = Math.round(centerTile.y + (cy - cvH / 2) / pxTile);
+    if (mapW) tx = Math.max(0, Math.min(mapW - 1, tx));
+    if (mapH) ty = Math.max(0, Math.min(mapH - 1, ty));
+    return { x: tx, y: ty };
+  }
+  function scanBlitTile(img, dx, dy, dw, dh, destCanvas, anchorDyPx) {
+    var gc = vcGameCanvasCached();
+    if (!gc || destCanvas !== gc) return null;
+    var r = gc.getBoundingClientRect();
+    if (!(r.width > 0)) return null;
+    var pxTile = (S.pxX || 32) * (gc.width / r.width);
+    var center = camAnchor || readPos();
+    var mid = readMapId(), mm = mid && MAPS[mid];
+    return scanTileFromBlit({ dx: dx, dy: dy, w: dw || img.width || 0, h: dh || img.height || 0 }, gc.width, gc.height, pxTile, center, mm ? mm.w : 0, mm ? mm.h : 0, anchorDyPx);
+  }
+  var SCAN_PROP_NAMES = { truc_co_thao: 'Trúc Cơ Thảo', tran_than_thach: 'Trấn Thần Thạch', dia_linh_qua: 'Địa Linh Hóa Quả', bich_ngoc_chop: 'Cổ Bích Mộc' };
+  function hxScreenPropRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.hxScreenOn || !S.running || !tag || !tag.prop) return;
+    var tile = scanBlitTile(img, dx, dy, dw, dh, destCanvas, (dh || img.height || 0) / 2 - 6);
+    if (!tile) return;
+    var now = Date.now();
+    var list = S.hxScreenProps || (S.hxScreenProps = []);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].type === tag.prop && Math.abs(list[i].tile.x - tile.x) <= 1 && Math.abs(list[i].tile.y - tile.y) <= 1) {
+        list[i].tile = tile; list[i].lastSeen = now; return;
+      }
+    }
+    list.push({ type: tag.prop, tile: tile, lastSeen: now });
+    if (list.length > 40) list.splice(0, list.length - 40);
+    log('Quét màn hình Huyết Xích: thấy điểm ' + (SCAN_PROP_NAMES[tag.prop] || tag.prop) + ' chưa thu tại ô (' + tile.x + ',' + tile.y + ') trên màn hình');
+  }
+  function hxScreenPropsFresh() {
+    var now = Date.now();
+    S.hxScreenProps = (S.hxScreenProps || []).filter(function (p) { return now - p.lastSeen <= SCAN_PROP_FRESH_MS; });
+    return S.hxScreenProps;
+  }
+  // Điểm thu hoạch Huyết Xích còn thấy trên màn hình (khớp theo loại + ô ±1) —
+  // bằng chứng phụ: thấy = chắc chắn chưa thu; không thấy có thể ngoài tầm
+  // nhìn nên KHÔNG dùng để bỏ điểm (vẫn đứng đúng ô kiểm chứng như v2.0.11).
+  function hxScreenPropSeenAt(pt) {
+    if (!S.hxScreenOn || !pt) return false;
+    return hxScreenPropsFresh().some(function (p) {
+      return Math.abs(p.tile.x - pt.tx) <= 1 && Math.abs(p.tile.y - pt.ty) <= 1;
+    });
+  }
+  function gardenScreenPlotRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.running || !tag || (!tag.plot && tag.stage == null)) return;
+    if (readMapId() !== 'vuon_ca_nhan') return;
+    var tile = scanBlitTile(img, dx, dy, dw, dh, destCanvas, (dh || img.height || 0) / 2 - 6);
+    if (!tile) return;
+    var now = Date.now();
+    var list = S.gardenScreenPlots || (S.gardenScreenPlots = []);
+    for (var i = 0; i < list.length; i++) {
+      if (Math.abs(list[i].tile.x - tile.x) <= 1 && Math.abs(list[i].tile.y - tile.y) <= 1) {
+        list[i].tile = tile; list[i].lastSeen = now;
+        if (tag.plot) list[i].wet = tag.plot === 'wet';
+        if (tag.stage != null) list[i].stage = tag.stage;
+        return;
+      }
+    }
+    list.push({ tile: tile, wet: tag.plot === 'wet', stage: tag.stage != null ? tag.stage : null, lastSeen: now });
+    if (list.length > 20) list.splice(0, list.length - 20);
+  }
+  function gardenScreenPlotsFresh() {
+    var now = Date.now();
+    S.gardenScreenPlots = (S.gardenScreenPlots || []).filter(function (p) { return now - p.lastSeen <= SCAN_PLOT_FRESH_MS; });
+    return S.gardenScreenPlots;
+  }
+  function gardenScreenTextRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.running || !tag) return;
+    if (readMapId() !== 'vuon_ca_nhan') return;
+    var tile = scanBlitTile(img, dx, dy, dw, dh, destCanvas, 0);
+    var now = Date.now();
+    if (tag.gardenWaterSec != null) {
+      S.gardenScreenWater = { sec: tag.gardenWaterSec, tile: tile, t: now };
+      log('Quét màn hình vườn: thấy chữ "Đã tưới — còn ' + tag.gardenWaterSec + 's"' + (tile ? ' tại ô (' + tile.x + ',' + tile.y + ')' : '') + ' — tưới đã ăn trên màn hình');
+    } else if (tag.gardenNoWater) {
+      S.gardenScreenNoWater = { t: now };
+      log('Quét màn hình vườn: thấy chữ "Tới Hồ Nước múc nước một lần" — chưa có nguồn nước nên cú tưới vừa rồi KHÔNG ăn');
+    } else if (tag.gardenHarvestText) {
+      S.gardenScreenHarvest = { text: tag.gardenHarvestText, tile: tile, t: now };
+      log('Quét màn hình vườn: thấy chữ "' + tag.gardenHarvestText + '"' + (tile ? ' tại ô (' + tile.x + ',' + tile.y + ')' : '') + ' — vừa thu hoạch trên màn hình');
+    }
+  }
+  function gardenScreenWatchStart() {
+    var ok = installVcScreenHook();
+    S.gardenScreenOn = true; S.gardenScreenPlots = [];
+    log('Quét màn hình vườn: ' + (ok ? 'ĐÃ BẬT (bắt luống khô/đã tưới + giai đoạn cây + chữ bay tưới/hái qua tầng vẽ canvas)' : 'chưa cài được vá canvas — quét vườn bằng trạng thái farm như cũ'));
+    return ok;
+  }
   // v2.0.11: điểm thu hoạch GẦN ô đứng nhất (hàm thuần) — game chọn prop gần
   // nhất theo px (Targeting.refresh), nên điểm thật được thu là điểm gần chỗ
   // đứng lúc bấm nhất, không nhất thiết là điểm tool đang nhắm. Ghi đúng điểm
@@ -9103,8 +9281,8 @@ var ITEM_SLOT = {};
   }
   function hxScreenWatchStart() {
     var ok = installVcScreenHook();
-    S.hxScreenOn = true; S.hxScreenBars = []; S.hxScreenBoss = null; S.hxThuBar = null;
-    log('Quét màn hình Huyết Xích: ' + (ok ? 'ĐÃ BẬT (bắt thanh máu quái + nhãn tên boss qua tầng vẽ canvas) — bằng chứng quái/boss còn sống bổ sung HUD + vòng quét' : 'chưa cài được vá canvas trên trình duyệt này — giữ cơ chế HUD + vòng quét như cũ'));
+    S.hxScreenOn = true; S.hxScreenBars = []; S.hxScreenBoss = null; S.hxThuBar = null; S.hxScreenProps = [];
+    log('Quét màn hình Huyết Xích: ' + (ok ? 'ĐÃ BẬT (bắt thanh máu quái + nhãn tên boss + điểm linh dược chưa thu qua tầng vẽ canvas) — bằng chứng quái/boss/điểm thu còn trên màn hình bổ sung HUD + vòng quét' : 'chưa cài được vá canvas trên trình duyệt này — giữ cơ chế HUD + vòng quét như cũ'));
     return ok;
   }
   function hxScreenWatchStop() { S.hxScreenOn = false; }
@@ -9121,6 +9299,8 @@ var ITEM_SLOT = {};
           // v2.0.8: nhãn tên boss Huyết Xích cũng vẽ qua Pixel.text (canvas đệm
           // + blit như nhãn luồng cá) — gắn thẻ khi pha Huyết Xích đang quét.
           if (!tag && S.hxScreenOn) tag = hxBossLabelTagOf(text);
+          // v2.0.20: chữ bay vườn (tưới/hái) cùng cơ chế canvas đệm + blit.
+          if (!tag && S.gardenScreenOn) tag = gardenTextTagOf(text);
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -9128,6 +9308,16 @@ var ITEM_SLOT = {};
       if (typeof origStrokeText === 'function') Ctx.prototype.strokeText = function (text) { tagCanvas(this, text); return origStrokeText.apply(this, arguments); };
       Ctx.prototype.drawImage = function (img) {
         try {
+          // v2.0.20: gắn thẻ canvas đệm nhỏ theo ảnh nguồn — sheet luống vườn
+          // (khung sx cho giai đoạn cây) + icon Cổ Bích Mộc (prop Huyết Xích).
+          if (this.canvas && this.canvas.width > 0 && this.canvas.width <= 80 && img && img.tagName === 'IMG' && img.src) {
+            if (img.src.indexOf('herb_plot_sheet') >= 0 && arguments.length === 9) {
+              var stg = scanPlotStageFromSheetDraw(arguments[1] || 0, arguments[3] || 0, arguments[4] || 0);
+              if (stg != null) scanCanvasTagSet(this.canvas, { stage: stg });
+            } else if (img.src.indexOf('co_bich_moc') >= 0) {
+              scanCanvasTagSet(this.canvas, { prop: 'bich_ngoc_chop' });
+            }
+          }
           if (img && img.tagName === 'CANVAS' && this.canvas) {
             var tag = _vcLabelCanvases.get(img);
             if (tag) {
@@ -9136,10 +9326,21 @@ var ITEM_SLOT = {};
                 if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
                 else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
                 if (tag.hxBoss || tag.hxBossCap) hxScreenBossRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+                else if (tag.gardenWaterSec != null || tag.gardenNoWater || tag.gardenHarvestText) gardenScreenTextRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else vcScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
               } else {
                 _vcLabelCanvases.set(this.canvas, tag); // truyền dấu qua canvas hợp nhất (viền chữ)
               }
+            }
+            // v2.0.20: canvas đệm prop/luống đã gắn thẻ chữ ký vẽ → blit lên
+            // canvas game là ghi nhận điểm chưa thu / luống trên màn hình.
+            var stag = _scanCanvasTags ? _scanCanvasTags.get(img) : null;
+            if (stag && this.canvas === vcGameCanvasCached()) {
+              var dw2 = img.width, dh2 = img.height;
+              if (arguments.length === 5) { dw2 = arguments[3]; dh2 = arguments[4]; }
+              else if (arguments.length === 9) { dw2 = arguments[7]; dh2 = arguments[8]; }
+              if (stag.prop) hxScreenPropRecord(stag, img, arguments[1] || 0, arguments[2] || 0, dw2, dh2, this.canvas);
+              else if (stag.plot || stag.stage != null) gardenScreenPlotRecord(stag, img, arguments[1] || 0, arguments[2] || 0, dw2, dh2, this.canvas);
             }
           }
         } catch (e) {}
@@ -9155,8 +9356,27 @@ var ITEM_SLOT = {};
             if (this.fillStyle === '#5a1c16') hxScreenBarRecord(this, x, y, w, h);
             else if (this.fillStyle === '#3a1414' && w === 34 && h === 5) hxThuBarRecord(this, x, y, w, h); // v2.0.11: thanh tiến độ kênh thu hoạch (drawThu)
           }
+          // v2.0.20: chữ ký vẽ trong canvas đệm nhỏ (prop Huyết Xích + đất
+          // luống vườn khô/đã tưới) — gắn thẻ canvas để blit sau ghi nhận.
+          if ((S.hxScreenOn || S.gardenScreenOn) && this.canvas && this.canvas.width <= 80) {
+            var ft = scanTagFromFillRect(this.fillStyle, w, h, this.canvas.width);
+            if (ft) scanCanvasTagSet(this.canvas, ft);
+          }
         } catch (e) {}
         return origFillRect.apply(this, arguments);
+      };
+      // v2.0.20: prop Trấn Thần Thạch/Địa Linh Hóa Quả vẽ bằng polygon/ellipse
+      // (fill đường path, không qua fillRect) — vá fill() bắt chữ ký màu trong
+      // canvas đệm nhỏ. Kiểm canvas nhỏ + màu trước nên không chậm fill khác.
+      var origFill = Ctx.prototype.fill;
+      if (typeof origFill === 'function') Ctx.prototype.fill = function () {
+        try {
+          if ((S.hxScreenOn || S.gardenScreenOn) && this.canvas && this.canvas.width <= 80) {
+            var pt2 = scanTagFromPathFill(this.fillStyle, this.canvas.width);
+            if (pt2) scanCanvasTagSet(this.canvas, pt2);
+          }
+        } catch (e) {}
+        return origFill.apply(this, arguments);
       };
       S.vcScreenHookInstalled = true;
       return true;
@@ -11432,10 +11652,56 @@ var ITEM_SLOT = {};
         }
         var gr = await gardenRound(runId, wantSeedsQ);
         if (!alive(runId)) return;
-        var stG = readQuestState();
-        var stillG = null;
-        for (var gj = 0; gj < stG.objs.length; gj++) if (stG.objs[gj].text === obj.text) { stillG = stG.objs[gj]; break; }
-        if (!stillG || stillG.done || (stillG.max != null && stillG.cur != null && stillG.cur >= stillG.max)) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong sau vòng vườn'); return; }
+        function questGardenDone() {
+          var stG = readQuestState();
+          var stillG = null;
+          for (var gj = 0; gj < stG.objs.length; gj++) if (stG.objs[gj].text === obj.text) { stillG = stG.objs[gj]; break; }
+          return !stillG || stillG.done || (stillG.max != null && stillG.cur != null && stillG.cur >= stillG.max);
+        }
+        if (questGardenDone()) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong sau vòng vườn'); return; }
+        // v2.0.20 (Bui báo 10:49 ngày 2026-11-29: "căn giờ dược được thu hoạch
+        // ngay lập tức bằng cách quét màn xem đã chín chưa"): cây chưa đủ số
+        // thì CĂN GIỜ CHÍN ngay tại vườn — luống chín kế trong ngưỡng chờ
+        // (GARDEN_WAIT_CAP_SEC, số tạm) thì ở lại vườn quét từng ô mỗi 2s,
+        // chín là thu hoạch ngay, luống khô phát sinh thì tưới luôn; chín còn
+        // lâu hơn ngưỡng thì ghi giờ chín dự kiến rồi trả về như cũ.
+        var GARDEN_WAIT_CAP_SEC = 540;
+        var sumW = gardenSummary(Date.now());
+        var waitDec = gardenWaitDecide(sumW.nextReadySec, GARDEN_WAIT_CAP_SEC);
+        if (waitDec === 'wait') {
+          log('Nhiệm vụ: vòng vườn xong (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ; luống chín kế sau ~' + sumW.nextReadySec + 's → ở lại vườn căn giờ chín, quét màn hình từng ô, chín là thu hoạch ngay');
+          var waitDeadline = Date.now() + (sumW.nextReadySec + 30) * 1000;
+          var lastScanLog = 0;
+          while (alive(runId) && Date.now() < waitDeadline) {
+            if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; }
+            if (readMapId() !== 'vuon_ca_nhan') { log('Nhiệm vụ: đã rời vườn trong lúc chờ chín — dừng chờ, vòng sau quay lại'); return; }
+            var sumNow = gardenSummary(Date.now());
+            if (sumNow.ready > 0) {
+              var hh = await gardenHarvestAllReady(runId, 'chín trong lúc chờ — thu hoạch ngay');
+              gr.harvested += hh.harvested;
+              if (questGardenDone()) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong — thu hoạch ngay khi chín trong lúc căn giờ tại vườn'); return; }
+              sumNow = gardenSummary(Date.now());
+              if (sumNow.nextReadySec == null) break;
+              waitDeadline = Date.now() + (sumNow.nextReadySec + 30) * 1000;
+              if (gardenWaitDecide(sumNow.nextReadySec, GARDEN_WAIT_CAP_SEC) !== 'wait') break;
+            }
+            if (sumNow.dry > 0) gr.watered += await waterAllDryPlots(runId, 'trong lúc chờ chín');
+            if (Date.now() - lastScanLog > 30000) {
+              lastScanLog = Date.now();
+              var scrNow = gardenScreenPlotsFresh();
+              log('Nhiệm vụ: đang căn giờ chín tại vườn — còn ' + (sumNow.growing + sumNow.dry) + ' ô đang lớn (khô ' + sumNow.dry + '), chín kế sau ~' + (sumNow.nextReadySec != null ? sumNow.nextReadySec : '?') + 's' + (scrNow.length ? '; màn hình thấy ' + scrNow.length + ' luống (' + scrNow.filter(function (p) { return p.stage === 2; }).length + ' chín, ' + scrNow.filter(function (p) { return p.wet === false; }).length + ' khô)' : ''));
+            }
+            await sleep(2000);
+          }
+          if (questGardenDone()) { log('Nhiệm vụ: bước "' + obj.text + '" đã xong sau khi căn giờ chín tại vườn'); return; }
+          log('Nhiệm vụ: hết lượt căn giờ chín tại vườn (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ, vòng sau quay lại khi cây chín');
+          return;
+        }
+        if (waitDec === 'leave') {
+          var ripeAt = new Date(Date.now() + sumW.nextReadySec * 1000);
+          log('Nhiệm vụ: vòng vườn xong (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ; luống chín kế sau ~' + sumW.nextReadySec + 's (khoảng ' + ripeAt.getHours() + ':' + String(ripeAt.getMinutes()).padStart(2, '0') + ') quá ngưỡng chờ tại vườn — vòng sau quay lại thu hoạch khi chín');
+          return;
+        }
         log('Nhiệm vụ: vòng vườn xong (hái ' + gr.harvested + ', gieo ' + gr.sown + ', tưới ' + gr.watered + ') — bước "' + obj.text + '" chưa đủ, vòng sau quay lại khi cây chín');
         return;
       }
@@ -20556,6 +20822,15 @@ function runSchedule(runId) {
       var total = 0;
       await ensureAuto(runId, false);
       await ensureFly(runId, false);
+      // v2.0.20 (Bui báo 10:49 ngày 2026-11-29): quét từng ô trước khi hái —
+      // ghi rõ vị trí ô đã chín/chưa thu (trạng thái farm + luống giai đoạn
+      // chín thấy trên màn hình qua quét canvas) để hái đúng ô, không sót.
+      var scanState = readFarmState();
+      var readyPlots = GARDEN.plots.filter(function (pl) { return plotStatusFromState(scanState, pl.id, Date.now()).status === 'ready'; });
+      var scrRipe = gardenScreenPlotsFresh().filter(function (p) { return p.stage === 2; });
+      if (readyPlots.length || scrRipe.length) {
+        log('Vườn: quét thấy ' + readyPlots.length + ' ô đã chín chưa thu' + (readyPlots.length ? ' tại ' + readyPlots.map(function (pl) { return 'luống ' + pl.id.replace('plot_', '') + ' (' + pl.tx + ',' + pl.ty + ')'; }).join(', ') : '') + (scrRipe.length ? ' — màn hình cũng thấy ' + scrRipe.length + ' luống chín tại ô ' + scrRipe.map(function (p) { return '(' + p.tile.x + ',' + p.tile.y + ')'; }).join(' ') : '') + ' — thu hoạch ngay' + (ctxLabel ? ' [' + ctxLabel + ']' : ''));
+      }
       for (var pass = 1; pass <= 3 && alive(runId); pass++) {
         var readyIds = readyPlotIdsFromState(readFarmState(), Date.now());
         if (!readyIds.length) break;
@@ -20582,17 +20857,61 @@ function runSchedule(runId) {
   // tưới) sang 'growing' (wet=true trong dữ liệu farm) mới tính là đã tưới. Dùng cho
   // cả luống khô sẵn lẫn luống VỪA GIEO trong cùng vòng vườn (trước đây ô vừa gieo
   // phải chờ vòng vườn sau mới được tưới). Trả true nếu đã tưới (wet).
+  // v2.0.20 (Bui báo 10:49 ngày 2026-11-29 "nhiệm vụ trồng dược không tự tưới"):
+  // nguyên nhân gốc — (1) ô vừa gieo được tưới NGAY khi thoại gieo còn mở (cú
+  // bấm Tương Tác lúc thoại mở chỉ đóng thoại theo mã client, không tưới);
+  // (2) chỉ bấm 1 lần + đọc wet sau 800ms đúng 1 lần nên hụt là bỏ. Nay: đóng
+  // thoại trước khi bấm, thử tối đa 3 lần, mỗi lần poll trạng thái wet tới ~3s
+  // (Farm.save qua Quest.save có thể chậm hơn 800ms), kèm bằng chứng chữ bay
+  // "Đã tưới — còn Xs" từ quét màn hình. Thấy chữ "Tới Hồ Nước múc nước một
+  // lần" (chưa có nguồn nước) thì dừng thử ngay và ghi rõ.
   function waterPlotNow(runId, pl, pi) {
     return (async function () {
       await standNextTo(runId, pl.tx, pl.ty, 'Luống Thuốc ' + (pi + 1));
       if (!alive(runId)) return false;
-      if (!(await pressInteractBtn(runId, 5000, 'tưới luống ' + (pi + 1)))) return false;
-      await sleep(800);
-      var stW = plotStatusFromState(readFarmState(), pl.id, Date.now());
-      var wetOk = stW.status === 'growing' || stW.status === 'ready';
-      if (wetOk) log('Vườn: đã tưới luống ' + (pi + 1) + ' (wet — còn ~' + stW.remainSec + 's nữa chín theo thời gian tưới)');
-      else log('Vườn: tưới luống ' + (pi + 1) + ' chưa thấy đổi trạng thái wet (caption: ' + readCaption() + ') — vòng sau tưới tiếp');
-      return wetOk;
+      for (var wt = 1; wt <= 3; wt++) {
+        if (!alive(runId)) return false;
+        if (dialogOpen()) { closeDialogIfOpen(); await sleep(400); }
+        var noWaterBefore = S.gardenScreenNoWater ? S.gardenScreenNoWater.t : 0;
+        if (!(await pressInteractBtn(runId, 5000, 'tưới luống ' + (pi + 1)))) return false;
+        var w0 = Date.now(), wetOk = false, stW = null;
+        while (alive(runId) && Date.now() - w0 < 3000) {
+          stW = plotStatusFromState(readFarmState(), pl.id, Date.now());
+          if (stW.status === 'growing' || stW.status === 'ready') { wetOk = true; break; }
+          if (S.gardenScreenNoWater && S.gardenScreenNoWater.t > noWaterBefore) break; // chưa có nguồn nước — bấm nữa cũng không ăn
+          await sleep(300);
+        }
+        if (wetOk) { log('Vườn: đã tưới luống ' + (pi + 1) + ' (wet — còn ~' + stW.remainSec + 's nữa chín theo thời gian tưới' + (wt > 1 ? ', lần bấm ' + wt + '/3' : '') + ')'); return true; }
+        if (S.gardenScreenNoWater && S.gardenScreenNoWater.t > noWaterBefore) {
+          log('Vườn: tưới luống ' + (pi + 1) + ' không ăn — màn hình báo chưa có nguồn nước ("Tới Hồ Nước múc nước một lần"), cần múc nước ở Ao Bích Thuỷ trước');
+          return false;
+        }
+        log('Vườn: tưới luống ' + (pi + 1) + ' lần ' + wt + '/3 chưa thấy đổi trạng thái wet (caption: ' + readCaption() + ')' + (wt < 3 ? ' — bấm lại' : ' — vòng sau tưới tiếp'));
+        await sleep(400);
+      }
+      return false;
+    })();
+  }
+  // v2.0.20: quét-tưới mọi luống khô còn sót trong vườn (quét từng ô từ trạng
+  // thái farm + đối chiếu luống khô thấy trên màn hình) — tưới từng ô + kiểm
+  // chứng wet. Trả số ô đã tưới được. Dùng cuối vòng vườn và trong lúc chờ chín.
+  function waterAllDryPlots(runId, ctxLabel) {
+    return (async function () {
+      var watered = 0;
+      var state = readFarmState();
+      var dryIdx = [];
+      GARDEN.plots.forEach(function (pl, i) {
+        if (plotStatusFromState(state, pl.id, Date.now()).status === 'dry') dryIdx.push(i);
+      });
+      var scrDry = gardenScreenPlotsFresh().filter(function (p) { return p.wet === false; });
+      if (dryIdx.length) log('Vườn: quét thấy ' + dryIdx.length + ' luống khô chưa tưới (luống ' + dryIdx.map(function (i) { return i + 1; }).join(', ') + ')' + (scrDry.length ? ' — màn hình cũng thấy ' + scrDry.length + ' luống khô tại ô ' + scrDry.map(function (p) { return '(' + p.tile.x + ',' + p.tile.y + ')'; }).join(' ') : '') + ' — tưới từng ô' + (ctxLabel ? ' [' + ctxLabel + ']' : ''));
+      for (var k = 0; k < dryIdx.length; k++) {
+        if (!alive(runId)) return watered;
+        if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return watered; }
+        await fightBackCheck(runId, 'tưới vườn');
+        if (await waterPlotNow(runId, GARDEN.plots[dryIdx[k]], dryIdx[k])) watered++;
+      }
+      return watered;
     })();
   }
   // Một vòng vườn trọn vẹn: múc nước (nếu chưa mở nguồn) → hái luống chín → gieo hạt cần →
@@ -20603,6 +20922,7 @@ function runSchedule(runId) {
       var stage = questStageNum(readQuestState().stage);
       await travelTo(runId, GARDEN.map);
       if (!alive(runId)) return res;
+      gardenScreenWatchStart(); // v2.0.20: quét màn hình vườn suốt vòng vườn
       await ensureAuto(runId, false);
       await ensureFly(runId, false);
       // Mở nguồn nước vĩnh viễn lần đầu (cần giai đoạn ≥8 theo mã)
@@ -20671,6 +20991,11 @@ function runSchedule(runId) {
                   log('Vườn: đã gieo ' + itemNameV123(seedId) + ' ở luống ' + (pi + 1) + ' (khô ' + Math.round(SEED_DEFS_V123[seedId].grow / 60) + ' phút / tưới ' + Math.round(SEED_DEFS_V123[seedId].wet / 60) + ' phút)');
                   // v1.90 (Bui bổ sung 20:01 ngày 2026-11-28): trồng xong tự nhấp
                   // tưới nước luôn cho ô vừa gieo + kiểm chứng wet, rồi mới sang ô kế.
+                  // v2.0.20: đóng thoại gieo TRƯỚC khi tưới — bấm Tương Tác lúc
+                  // thoại còn mở chỉ đóng thoại, không tưới (nguyên nhân gốc
+                  // "nhiệm vụ trồng dược không tự tưới" Bui báo 10:49).
+                  closeDialogIfOpen();
+                  await sleep(300);
                   if (await waterPlotNow(runId, pl, pi)) res.watered++;
                 }
                 else log('Vườn: bấm gieo ' + itemNameV123(seedId) + ' mà luống ' + (pi + 1) + ' chưa ghi hạt — kiểm lại vòng sau');
@@ -20680,6 +21005,9 @@ function runSchedule(runId) {
           }
         }
       }
+      // v2.0.20: quét-tưới mọi luống khô còn sót trước khi rời vườn (ô vừa gieo
+      // tưới hụt ở lượt trên được tưới lại ở đây, có kiểm chứng wet từng ô).
+      if (alive(runId)) res.watered += await waterAllDryPlots(runId, 'cuối vòng vườn');
       // v1.50: cuối vòng quét lại — cây vừa chín trong lúc gieo/tưới hoặc hái hụt ở
       // lượt đầu đều được thu nốt trước khi rời vườn.
       var hLast = await gardenHarvestAllReady(runId, 'cuối vòng vườn');
@@ -22816,6 +23144,7 @@ function runSchedule(runId) {
     bossWaitPoint: bossWaitPoint, BOSSES: BOSSES,
     listMissingConditions: listMissingConditions, missingIngredients: missingIngredients,
     plotStatusFromState: plotStatusFromState, gardenSummary: gardenSummary, readyPlotIdsFromState: readyPlotIdsFromState, gardenHarvestAllReady: gardenHarvestAllReady,
+    scanTagFromFillRect: scanTagFromFillRect, scanTagFromPathFill: scanTagFromPathFill, scanPlotStageFromSheetDraw: scanPlotStageFromSheetDraw, gardenTextTagOf: gardenTextTagOf, gardenWaitDecide: gardenWaitDecide, scanTileFromBlit: scanTileFromBlit, hxScreenPropSeenAt: hxScreenPropSeenAt, waterAllDryPlots: waterAllDryPlots,
     SEED_PACKS_V123: SEED_PACKS_V123, SEED_DEFS_V123: SEED_DEFS_V123, HERB_SEED: HERB_SEED,
     packForSeed: packForSeed, seedExchangeDecision: seedExchangeDecision, ensureSeedsForHerbs: ensureSeedsForHerbs, exchangeSeedPack: exchangeSeedPack,
     PILL_PACK: PILL_PACK, GARDEN: GARDEN, QUEST_ITEM_SOURCES: QUEST_ITEM_SOURCES,
