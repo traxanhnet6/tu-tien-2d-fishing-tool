@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.17
+// @version      2.0.18
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.17';
+    return '2.0.18';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4554,6 +4554,7 @@ var ITEM_SLOT = {};
         // v2.0.9: canh giờ boss nền — tới giờ xuất phát thì chen ngang săn một
         // lượt rồi quay lại điểm farm (vòng dưới tự quay về map/điểm farm).
         if (await maybeBossInterrupt(runId, 'farm')) { if (!alive(runId)) return; continue; }
+        if (await maybeLamLangInterrupt(runId, 'farm')) { if (!alive(runId)) return; continue; }
         // v2.0.0 mục 25+90: kiểm khu farm 10 phút/lần — khu đông người thì đổi
         // sang khu vắng (đêm luôn chọn khu vắng nhất), xong quay lại điểm farm.
         if (!noAuto) {
@@ -5611,6 +5612,7 @@ var ITEM_SLOT = {};
         // v2.0.9: chen ngang boss tới giờ giữa các lượt việc (việc đang nhận dở
         // vẫn giữ nguyên, săn xong quay lại nhận/làm/trả tiếp như cũ).
         if (await maybeBossInterrupt(runId, 'Dược Công')) { if (!alive(runId)) break; }
+        if (await maybeLamLangInterrupt(runId, 'Dược Công')) { if (!alive(runId)) break; }
         var hp = readHpPct();
         if (hp != null && hp < 0.5) { log('Khí Huyết dưới 50% — dừng nhận việc'); break; }
         var daily0 = readSeedDaily();
@@ -12034,6 +12036,7 @@ var ITEM_SLOT = {};
         // v2.0.9: tính năng nền song song — chen ngang boss tới giờ + việc nhà
         // (đeo đồ/mở rương/luyện đan khi đủ nguyên liệu) ở ranh giới vòng nhiệm vụ.
         if (await maybeBossInterrupt(runId, 'nhiệm vụ chính')) { if (!alive(runId)) return; continue; }
+        if (await maybeLamLangInterrupt(runId, 'nhiệm vụ chính')) { if (!alive(runId)) return; continue; }
         try { await housekeepingFrame(runId, { farm: true }); } catch (eHK) { if (!alive(runId)) throw eHK; }
         if (!alive(runId)) return;
         var st = readQuestState();
@@ -13852,10 +13855,58 @@ var ITEM_SLOT = {};
       return true;
     })();
   }
+  // v2.0.18 (Bui bổ sung 10:09 ngày 2026-11-29: "acc KHÔNG phải Tông Chủ — khi
+  // có thông báo mời vào Lãm Làng thì tự chấp nhận vào"): thẻ mời nổi của game
+  // #invite-hud (ẩn bằng class hidden), tiêu đề #invite-title = "Bí Cảnh Lãm
+  // Làng" (B.lamlang trong mã client), nút #invite-accept. Nhịp nền quét mỗi
+  // 5s: thấy thẻ mời Lãm Làng → bấm Chấp nhận ngay (Tập Hợp chỉ 1 phút, lời mời
+  // có hạn) trừ khi đang trong bí cảnh/đài trận khác (NO_BREW_MAPS, trừ chính
+  // lam_lang); đặt S.llInviteAt để vòng chính chen vào llDungeonLoop khi đã vào
+  // map. Trả true nếu vừa bấm chấp nhận.
+  function llInviteWatch() {
+    var hud = document.querySelector('#invite-hud');
+    if (!hud || hud.classList.contains('hidden')) return false;
+    var titleEl = document.querySelector('#invite-title');
+    var title = titleEl ? (titleEl.textContent || '') : '';
+    if (!/Lãm Làng/.test(title)) return false;
+    var mapId = readMapId();
+    if (mapId && mapId !== 'lam_lang' && NO_BREW_MAPS[mapId]) {
+      if (!S.llInviteSkipLogged) { S.llInviteSkipLogged = true; log('Lãm Làng: có lời mời vào bí cảnh nhưng đang trong ' + mapId + ' (bí cảnh/đài khác) — không chấp nhận'); }
+      return false;
+    }
+    var acc = document.querySelector('#invite-accept');
+    if (!acc) return false;
+    var txtEl = document.querySelector('#invite-text');
+    log('Lãm Làng: có thông báo mời vào Bí Cảnh Lãm Làng' + (txtEl && txtEl.textContent ? ' ("' + txtEl.textContent.replace(/\s+/g, ' ').trim().slice(0, 120) + '")' : '') + ' — tự bấm Chấp nhận vào (Bui bổ sung 10:09 ngày 2026-11-29)');
+    pressDom(acc);
+    S.llInviteAt = Date.now();
+    S.llInviteSkipLogged = false;
+    return true;
+  }
+  // Chen ngang đánh Lãm Làng ở ranh giới an toàn của vòng chính (chế độ đơn lẻ):
+  // đã bấm chấp nhận lời mời + nhân vật đã vào map lam_lang → chạy vòng đánh
+  // theo giai đoạn, xong quay lại việc đang làm. Trả true nếu đã đánh.
+  function maybeLamLangInterrupt(runId, label) {
+    return (async function () {
+      if (!S.llInviteAt) return false;
+      if (S.mode === 'lamlang' || S.mode === 'schedule') return false; // hai chế độ này tự quản
+      if (readMapId() !== 'lam_lang') return false;
+      S.llInviteAt = null;
+      log('Chen ngang Lãm Làng: đã vào bí cảnh theo lời mời — tạm dừng ' + label + ', đánh theo giai đoạn (Tập Hợp → Song Tuyến → Quyết Chiến), xong quay lại');
+      await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng (lời mời)');
+      var r = await llDungeonLoop(runId);
+      if (!alive(runId)) return true;
+      log('Chen ngang Lãm Làng: xong lượt (' + r + ') — quay lại ' + label);
+      return true;
+    })();
+  }
   // Nhịp nền 5s suốt phiên chạy: thống kê + việc nhà nền + canh giờ boss nền.
   function bgTick() {
     if (!S.running) return;
     try { updateStatsLine(); } catch (e) {}
+    // v2.0.18: quét lời mời Lãm Làng mỗi nhịp (trước chốt bgBusy — lời mời có
+    // hạn ngắn, không chờ việc nhà nền xong mới bấm Chấp nhận).
+    try { llInviteWatch(); } catch (e) {}
     if (S.bgBusy) return;
     var runId = S.runId;
     (async function () {
@@ -13888,7 +13939,7 @@ var ITEM_SLOT = {};
   }
   function bgStop() {
     if (S.bgTimer) { clearInterval(S.bgTimer); S.bgTimer = null; }
-    S.bgBusy = false; S.bossNext = null; S.bgBossLogKey = '';
+    S.bgBusy = false; S.bossNext = null; S.bgBossLogKey = ''; S.llInviteAt = null; S.llInviteSkipLogged = false;
   }
   // Hàng đợi chế độ chính (nhóm loại trừ nhau): tên hiển thị + dòng trạng thái trên bảng.
   function modeLabel(mode) {
@@ -13963,6 +14014,7 @@ var ITEM_SLOT = {};
         round++;
         // v2.0.9: tính năng nền song song — chen ngang boss tới giờ + việc nhà ở đầu vòng quét.
         if (await maybeBossInterrupt(runId, 'thu thập')) { if (!alive(runId)) return; }
+        if (await maybeLamLangInterrupt(runId, 'thu thập')) { if (!alive(runId)) return; }
         try { await housekeepingFrame(runId, { farm: true }); } catch (eHK) { if (!alive(runId)) throw eHK; }
         if (!alive(runId)) return;
         var got = 0, tried = 0;
@@ -14270,7 +14322,8 @@ var ITEM_SLOT = {};
     { id: 'tranhbia', ten: 'Tranh Bia Phong Địa', lich: '21:00–21:30 Thứ Năm — tool chưa có chế độ tự làm', noteOnly: true },
     { id: 'vantieu', ten: 'Vận Tiêu', lich: 'khung cố định 12:00 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng đủ 6 chuyến; thêm suất vét 18:00 chạy nốt chuyến còn lại (v2.0.0); chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
     { id: 'chienbang', ten: 'Tán Tu Chiến Bảng', lich: 'sau khi làm xong Dược Công là đi làm luôn, không đợi giờ (lượt hồi 22:00) — thắng +50 Linh Thạch', hasReg: false },
-    { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false }
+    { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false },
+    { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — LUÔN BẬT trong Lịch trình, không tắt được (v2.0.18)', hasReg: false }
   ];
   var EV_KEY = 'ttpx_events_v1';
   function evLoad() {
@@ -14290,6 +14343,11 @@ var ITEM_SLOT = {};
     // từ HUD/localStorage của nhân vật (Trúc Cơ trở lên luôn bật, dưới Trúc Cơ
     // không săn boss). Chưa đọc được cảnh giới thì theo lựa chọn lưu như cũ.
     if (id === 'conbang') return true;
+    // v2.0.18 (Bui lệnh 10:08 ngày 2026-11-29: "Chức năng lãm làng trong tools
+    // luôn bật"): Lãm Làng luôn bật như Côn Bằng — không theo ô chọn lưu, bấm
+    // "Bỏ hết" cũng không tắt được; lịch trình tự chạy khung Lãm Làng mỗi ngày
+    // (Tông Chủ/Trưởng Lão tự mở, acc thường tự chấp nhận lời mời).
+    if (id === 'lamlang') return true;
     if (id === 'boss') {
       var riEv = readRealmInfo();
       if (riEv) return isTrucCoUpRealm(riEv);
@@ -15536,6 +15594,7 @@ function runSchedule(runId) {
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
       var lastCbCycle = null; // v1.82: chu kỳ lượt Chiến Bảng (hồi 22:00 VN) đã làm trong phiên
+      var lastLlDay = null; // v2.0.18: ngày đã chạy khung Lãm Làng trong Lịch trình (1 lượt/ngày cả tông)
       var lastHtDay = null, lastLnDay = null; // v1.79: khung câu Hồ Tây 10:50 + khung câu Linh Ngư ở Dược của lịch Trúc Cơ (1 lần/ngày)
       var lastHtLkDay = null, htLkOff = false, lastBreakCheckMs = 0; // v1.80: khung câu Hồ Tây tới đủ cá + khung vườn/phá quan của lịch Luyện Khí
       var lkBossLogDone = false; // v2.0.15: ghi nhật ký 1 lần/phiên khi acc dưới Trúc Cơ không săn boss
@@ -15593,6 +15652,49 @@ function runSchedule(runId) {
         if (cbRes === 'hp') return 'hp';
         if (/không mở được bảng/.test(String(cbRes))) return 'retry'; // lỗi tạm — chưa đánh dấu xong, vòng sau thử lại
         lastCbCycle = cycle;
+        return 'ran';
+      }
+      // v2.0.18 (Bui lệnh 10:08 + bổ sung 10:09 ngày 2026-11-29): Lãm Làng LUÔN
+      // BẬT trong Lịch trình — 1 lượt/ngày cả tông (15 phút/lượt, mã client
+      // LamLang: TONG_MS=9e5, TOI_THIEU=3, TOI_DA=15, cần Luyện Khí tầng 7+).
+      // Acc Tông Chủ/Trưởng Lão: runLamLang tự đến Tông Môn Quản Sự (NPC
+      // tong_mon_quan_su, bat_quai_thach_phan 13,18 — "Chấp Sự" theo lời Bui)
+      // mở bí cảnh qua thoại. Acc thường: tông chưa mở thì đánh dấu đã thử hôm
+      // nay (không lặp tới Quản Sự) và chờ lời mời — nhịp nền tự bấm Chấp nhận
+      // (llInviteWatch), llInviteFrame chen vào đánh khi đã vào map. Sắp tới giờ
+      // sự kiện (<20 phút) thì hoãn như Dược Công/Huyết Xích.
+      async function llFrame(reason) {
+        var today = vnDayStartMs(Date.now(), 0);
+        if (lastLlDay === today) return 'done-day';
+        var hpLl = readHpPct();
+        if (hpLl != null && hpLl < 0.35) { log('Lịch trình: Khí Huyết dưới 35% (' + Math.round(hpLl * 100) + '%) — không vào Lãm Làng'); return 'hp'; }
+        var leadLl = evNextLeadMs(Date.now());
+        if (leadLl != null && leadLl - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadLl) + ') — hoãn khung Lãm Làng (' + reason + ') để không lỡ suất, làm sau sự kiện'); return 'defer'; }
+        setStatus('Lịch trình: khung Lãm Làng (luôn bật)');
+        setDoing('Bí Cảnh Lãm Làng (luôn bật — Tông Chủ tự mở tại Tông Môn Quản Sự, acc thường chờ lời mời)', scheduleNextText());
+        log('Lịch trình: vào khung Lãm Làng (' + reason + ') — Lãm Làng luôn bật (v2.0.18): Tông Chủ/Trưởng Lão tự đến Tông Môn Quản Sự mở bí cảnh, acc thường tông chưa mở thì chờ thông báo mời rồi tự vào');
+        var llRes = await runLamLang(runId, { schedule: true });
+        if (!alive(runId)) return 'none';
+        log('Lịch trình: xong khung Lãm Làng (' + llRes + ') — chuyển sang vòng farm/sự kiện/boss');
+        if (/không mở được thoại/.test(String(llRes))) return 'retry'; // lỗi tạm — chưa đánh dấu xong, vòng sau thử lại
+        lastLlDay = today;
+        return 'ran';
+      }
+      // v2.0.18: đã bấm Chấp nhận lời mời Lãm Làng (llInviteWatch ở nhịp nền) và
+      // nhân vật đã vào map lam_lang → chen vào vòng đánh theo giai đoạn ngay,
+      // xong quay lại việc dở của Lịch trình.
+      async function llInviteFrame() {
+        if (!S.llInviteAt) return 'none';
+        if (readMapId() !== 'lam_lang') return 'none';
+        S.llInviteAt = null;
+        lastLlDay = vnDayStartMs(Date.now(), 0); // lượt hôm nay đã vào — khung ngày không chạy lại
+        setStatus('Lịch trình: vào Lãm Làng theo lời mời');
+        setDoing('Bí Cảnh Lãm Làng (vào theo lời mời — đánh theo giai đoạn)', scheduleNextText());
+        log('Lịch trình: đã vào Lãm Làng theo lời mời của tông — chen ngang đánh theo giai đoạn (Tập Hợp → Song Tuyến Trục Ma → Quyết Chiến Tà Soái), xong quay lại việc đang làm');
+        await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng (lời mời)');
+        var r = await llDungeonLoop(runId);
+        if (!alive(runId)) return 'none';
+        log('Lịch trình: xong lượt Lãm Làng theo lời mời (' + r + ') — quay lại việc đang làm');
         return 'ran';
       }
       async function hxFrame() {
@@ -16083,6 +16185,11 @@ function runSchedule(runId) {
         if (!alive(runId)) return;
         if (deRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm sự kiện — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
         if (deRes === 'ran') continue;
+        // v2.0.18: đã chấp nhận lời mời Lãm Làng + đã vào map → chen vào đánh
+        // ngay (Tập Hợp chỉ 1 phút), trước mọi khung còn chờ khác.
+        var llInvR = await llInviteFrame();
+        if (!alive(runId)) return;
+        if (llInvR === 'ran') continue;
         // v1.82: Chiến Bảng còn chờ (bị hoãn vì sự kiện sắp tới giờ, hoặc lỗi mở
         // bảng lần trước, hoặc vừa sang chu kỳ lượt mới 22:00) thì làm ngay khi
         // vòng rảnh — vẫn là "sau Dược Công" (chỉ chạy khi khung Dược Công hôm
@@ -16092,6 +16199,16 @@ function runSchedule(runId) {
           if (!alive(runId)) return;
           if (cbR === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi vào Chiến Bảng — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
           if (cbR === 'ran') continue;
+        }
+        // v2.0.18: khung Lãm Làng luôn bật — sau Dược Công như Chiến Bảng, 1
+        // lượt/ngày: Tông Chủ/Trưởng Lão tự mở tại Tông Môn Quản Sự; acc thường
+        // tông chưa mở thì llFrame đánh dấu đã thử hôm nay và chờ lời mời
+        // (llInviteFrame ở trên chen vào khi tông mở + mời tới).
+        if (lastLlDay !== vnDayStartMs(Date.now(), 0) && (lastDcDay === vnDayStartMs(Date.now(), 0) || !evOn('duoccong', 'play'))) {
+          var llR = await llFrame('vòng lịch — Lãm Làng luôn bật sau Dược Công');
+          if (!alive(runId)) return;
+          if (llR === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi vào Lãm Làng — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
+          if (llR === 'ran') continue;
         }
         // Boss sắp ra: khung boss dùng chung (v1.87 — căn giờ boss song song lịch
         // trình: đọc mục Hoạt Động cả 4 boss, chọn boss ra sớm nhất, tới giờ xuất
@@ -18782,21 +18899,42 @@ function runSchedule(runId) {
       return false;
     })();
   }
-  // Chọn Thệ Nguyện Hồi Xuân (hồi 3% Khí Huyết/3s — đỡ gục, gục mất 5 Tông Mệnh):
-  // thoại Thệ Nguyện tự mở trong Tập Hợp/Song Tuyến; chưa chọn thì game mặc định
-  // Liệt Kiếm (+15% sát thương lên tà vật). Chỉ chọn 1 lần/lượt.
+  // v2.0.18 (Bui chốt 10:10 ngày 2026-11-29: "Trúc Cơ Sơ Kỳ + Trúc Cơ Trung Kỳ
+  // chọn Ấn Hồi Huyết; acc Trúc Cơ Hậu Kỳ chọn tăng 15%"): Thệ theo cảnh giới
+  // đọc từ HUD — Hậu Kỳ trở lên (truc_co_3/gia_dan/ket_dan...) chọn Liệt Kiếm
+  // Thệ (+15% sát thương lên tà vật, THE.kiem.satThuong=.15 theo mã client);
+  // Sơ Kỳ/Trung Kỳ + dưới Trúc Cơ chọn Hồi Xuân Thệ (hồi 3% Khí Huyết mỗi 3s,
+  // THE.xuan.hoiMau=.03 — "Ấn Hồi Huyết" theo lời Bui). Không đọc được cảnh
+  // giới → Hồi Xuân (an toàn, đỡ gục mất 5 Tông Mệnh). Hàm thuần, kiểm offline.
+  function llTheForRealm(ri) {
+    if (!ri) return { ten: 'Hồi Xuân Thệ', lyDo: 'không đọc được cảnh giới — chọn Hồi Xuân cho an toàn (đỡ gục)' };
+    var id = String(ri.realmId || '');
+    var hauKyUp = id === 'truc_co_3' || id === 'gia_dan' || id.indexOf('ket_dan') === 0 ||
+      (typeof ri.tier === 'number' && ri.tier >= REALM_ORDER.indexOf('truc_co_3'));
+    if (hauKyUp) return { ten: 'Liệt Kiếm Thệ', lyDo: 'cảnh giới ' + (ri.name || id) + ' (Hậu Kỳ trở lên) — chọn tăng 15% sát thương lên tà vật' };
+    return { ten: 'Hồi Xuân Thệ', lyDo: 'cảnh giới ' + (ri.name || id || '?') + ' (Sơ/Trung Kỳ hoặc dưới Trúc Cơ) — chọn Ấn Hồi Huyết (hồi 3% Khí Huyết mỗi 3s)' };
+  }
+  // Chọn Thệ Nguyện theo cảnh giới (llTheForRealm): thoại Thệ Nguyện tự mở trong
+  // Tập Hợp/Song Tuyến; chưa chọn thì game mặc định Liệt Kiếm (+15% sát thương
+  // lên tà vật) — acc Hậu Kỳ+ giữ mặc định đó cũng đúng, nhưng thoại mở thì bấm
+  // xác nhận Liệt Kiếm cho chắc. Chỉ chọn 1 lần/lượt.
   function llChooseThe(runId) {
     return (async function () {
+      var want = llTheForRealm(readRealmInfo());
+      var wantRe = want.ten === 'Liệt Kiếm Thệ' ? /Liệt Kiếm/ : /Hồi Xuân/;
+      log('Bí Cảnh Lãm Làng: chọn Thệ Nguyện theo cảnh giới — ' + want.lyDo);
       var t0 = Date.now();
       while (alive(runId) && Date.now() - t0 < 25000) {
         if (readMapId() !== 'lam_lang') return false;
         var theTxt = llHudText('.ll-the');
-        if (/Hồi Xuân/.test(theTxt)) { log('Bí Cảnh Lãm Làng: Thệ Nguyện đã là Hồi Xuân Thệ'); return true; }
+        if (wantRe.test(theTxt)) { log('Bí Cảnh Lãm Làng: Thệ Nguyện đã là ' + want.ten); return true; }
         if (dialogOpen()) {
-          var hasXuan = dialogChoiceBtns().some(function (b) { return /Hồi Xuân Thệ/.test(b.textContent || ''); });
-          if (hasXuan) {
-            if (clickDialogChoice(['Hồi Xuân Thệ'], 'Thệ Nguyện Hồi Xuân')) {
-              log('Bí Cảnh Lãm Làng: đã chọn Thệ Nguyện Hồi Xuân (hồi 3% Khí Huyết mỗi 3s — đỡ gục, gục mất 5 Tông Mệnh)');
+          // v2.0.18: dialogChoiceBtns trả {el,label} (ghi chú v2.0.0 ở runLamLang)
+          // — bản cũ đọc b.textContent luôn rỗng nên không bao giờ thấy mục Thệ.
+          var hasWant = dialogChoiceBtns().some(function (b) { return wantRe.test(b.label || (b.el && b.el.textContent) || ''); });
+          if (hasWant) {
+            if (clickDialogChoice([want.ten], 'Thệ Nguyện ' + want.ten)) {
+              log('Bí Cảnh Lãm Làng: đã chọn Thệ Nguyện ' + want.ten + ' (' + want.lyDo + ')');
               await sleep(800);
               closeDialogIfOpen();
               return true;
@@ -18805,7 +18943,7 @@ function runSchedule(runId) {
         }
         await sleep(1000);
       }
-      log('Bí Cảnh Lãm Làng: không thấy thoại Thệ Nguyện để chọn Hồi Xuân — giữ mặc định của game (Liệt Kiếm Thệ, +15% sát thương lên tà vật)');
+      log('Bí Cảnh Lãm Làng: không thấy thoại Thệ Nguyện để chọn ' + want.ten + ' — giữ mặc định của game (Liệt Kiếm Thệ, +15% sát thương lên tà vật)');
       closeDialogIfOpen();
       return false;
     })();
@@ -18897,7 +19035,14 @@ function runSchedule(runId) {
         var phase = llPhase();
         if (phase && phase !== lastPhase) {
           lastPhase = phase;
-          log('Bí Cảnh Lãm Làng: giai đoạn "' + llHudText('.ll-gd') + '" — ' + llHudText('.ll-gio') + ' · ' + llHudText('.ll-menh') + ' · ' + llHudText('.ll-m1') + ' · ' + llHudText('.ll-m2') + ' · ' + llHudText('.ll-boss'));
+          // v2.0.18 (Bui lệnh 10:08 ngày 2026-11-29: "kiểm tra giai đoạn trong
+          // lãm làng để điều khiển nhân vật"): mục tiêu đổi theo giai đoạn đọc
+          // từ HUD .ll-gd (TEN_GD của client) — ghi rõ mục tiêu của giai đoạn mới.
+          var llMucTieu = phase === 'tap_hop' ? 'mục tiêu: chọn Thệ Nguyện theo cảnh giới + đứng Giếng Làng chờ Song Tuyến'
+            : phase === 'song_tuyen' ? 'mục tiêu: tuyến 1 phá 3 Lồng Phong Ấn theo hạn huyết tế (Bắc 150s → Giữa 240s → Nam 330s), tuyến 2 phá 2 Tà Mạch Trụ — tuyến nào HUD báo xong thì bỏ qua'
+            : phase === 'quyet_chien' ? 'mục tiêu: lao vào Tế Đàn đánh Tà Soái (vòng quanh boss 2 ô, né khi tụt máu mạnh, HUD SUY YẾU thì dồn xả)'
+            : 'mục tiêu: lượt kết thúc';
+          log('Bí Cảnh Lãm Làng: giai đoạn "' + llHudText('.ll-gd') + '" — ' + llHudText('.ll-gio') + ' · ' + llHudText('.ll-menh') + ' · ' + llHudText('.ll-m1') + ' · ' + llHudText('.ll-m2') + ' · ' + llHudText('.ll-boss') + ' — ' + llMucTieu);
         }
         var menh = llHudText('.ll-menh');
         if (menh && menh !== lastMenh) { lastMenh = menh; log('Bí Cảnh Lãm Làng: ' + menh); }
@@ -18922,6 +19067,9 @@ function runSchedule(runId) {
           continue;
         }
         // song_tuyen: phá lồng theo hạn huyết tế (Bắc 150s → Giữa 240s → Nam 330s)
+        // v2.0.18: vào muộn (bỏ lỡ Tập Hợp) vẫn chọn Thệ ở Song Tuyến — Thệ chỉ
+        // chốt khi Tà Soái hiện (theo mã client), thoại Thệ còn mở được ở giai đoạn này.
+        if (!theChosen) { theChosen = true; await llChooseThe(runId); if (!alive(runId)) return 'map'; if (llPhase() === 'quyet_chien') continue; }
         var laoDone = llLaoDone();
         var didWork = false;
         for (var li = 0; li < LL_LAO.length && alive(runId); li++) {
@@ -21127,6 +21275,7 @@ function runSchedule(runId) {
         // Hạnh/đả tọa đã tự nhường theo S.bossDepartAt như cũ, nay săn thật một
         // lượt rồi vòng chuỗi tính lại từ đầu vòng).
         if (await maybeBossInterrupt(runId, 'cày cấp')) { if (!alive(runId)) return; continue; }
+        if (await maybeLamLangInterrupt(runId, 'cày cấp')) { if (!alive(runId)) return; continue; }
         var realm = readRealmInfo() || await readRealmInfoRetry(runId);
         if (!realm) { log('Cày cấp: mất dữ liệu cảnh giới — dữ liệu thô: ' + realmDiag()); summary(); stopTool('mất dữ liệu cảnh giới'); return; }
         logChainScan(questStageNum(readQuestState().stage), realm.tier); // quét chặng: ghi đã qua/đang làm khi giai đoạn đổi
@@ -21691,9 +21840,11 @@ function runSchedule(runId) {
       }
       html += '<div style="margin:3px 0">' + e.ten + '<br>';
       // v2.0.15: boss + Côn Bằng luôn bật theo cảnh giới (evOn tự quyết) — khóa ô chọn, không cho tắt tay
-      var evLocked = (e.id === 'boss' || e.id === 'conbang');
+      // v2.0.18: Lãm Làng luôn bật (Bui lệnh 10:08 ngày 2026-11-29) — khóa ô chọn như Côn Bằng
+      var evLocked = (e.id === 'boss' || e.id === 'conbang' || e.id === 'lamlang');
+      var evLockNote = e.id === 'lamlang' ? ' (luôn bật — v2.0.18)' : ' (luôn bật theo cảnh giới — v2.0.15)';
       if (e.hasReg) html += '<label style="margin-right:8px"><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="reg"' + (evOn(e.id, 'reg') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> Tự đăng kí</label>';
-      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + (evLocked ? ' (luôn bật theo cảnh giới — v2.0.15)' : '') + '</label></div>';
+      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + (evLocked ? evLockNote : '') + '</label></div>';
     });
     html += '</div>';
     box.innerHTML = html;
