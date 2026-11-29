@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.27
+// @version      2.0.28
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.27';
+    return '2.0.28';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -688,8 +688,11 @@
   }
   // v1.94 (Bui lệnh 21:15 ngày 2026-11-28): săn boss chỉ khi boss chuẩn bị hồi
   // sinh trong vòng 5 phút mới di chuyển đến điểm boss — còn lâu thì làm việc
-  // khác theo lịch trình, không đi đứng chờ ở điểm boss. departAt = giờ ra - 5
-  // phút (không trừ hao thời gian di chuyển như trước).
+  // khác theo lịch trình, không đi đứng chờ ở điểm boss.
+  // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "đến chỗ boss thế giới trước 5
+  // phút"): departAt = giờ ra − 5 phút − thời gian di chuyển ước tính → có
+  // mặt tại điểm boss trước giờ ra 5 phút (trước đây chỉ xuất phát khi còn 5
+  // phút, tới nơi muộn hơn tùy quãng đường).
   var BOSS_GO_LEAD_MS = 5 * 60000;
   // v1.94 (Bui lệnh 21:15 ngày 2026-11-28): Song Dực Ma Báo mỗi ngày chỉ xuất
   // hiện 1 lần trong khung giờ — trước khi đi săn PHẢI kiểm tra mục Hoạt Động
@@ -756,11 +759,10 @@
       source = 'Chủ Nhật (giờ ra do server quyết — chỉ đi khi Hoạt Động báo đang/sắp xuất hiện)';
     }
     var travelMs = estimateTravelMs(curMap, boss.map, boss.id); // v2.0.6 mục 9: ưu tiên số đo riêng của boss này
-    // v1.94: chỉ di chuyển khi còn 5 phút tới giờ ra (BOSS_GO_LEAD_MS) — còn lâu
-    // thì làm việc khác theo lịch trình. Mục 2 (travel đo thật) dung hòa: tuyến
-    // nào đo thật lâu hơn 5 phút thì xuất phát sớm hơn đúng bằng phần vượt để
-    // vẫn kịp đánh boss vừa ra (departAt = giờ ra − max(5 phút, travel)).
-    var departAt = spawnAt != null ? spawnAt - Math.max(BOSS_GO_LEAD_MS, travelMs) : nowMs;
+    // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29): có mặt tại điểm boss TRƯỚC giờ
+    // ra 5 phút → xuất phát = giờ ra − 5 phút − thời gian di chuyển ước tính
+    // (thay công thức cũ giờ ra − max(5 phút, travel) của v1.94).
+    var departAt = spawnAt != null ? spawnAt - BOSS_GO_LEAD_MS - travelMs : nowMs;
     // v1.94: boss daily/weekly (Ma Báo/Giao Long) mà Hoạt Động chưa cho tín hiệu
     // chắc chắn (chưa có dữ liệu server) và game chưa báo boss đã xuất hiện →
     // hdUnknown: nơi gọi KHÔNG được đi chờ mò, phải đọc lại Hoạt Động vòng sau.
@@ -8161,7 +8163,7 @@ var ITEM_SLOT = {};
           log('Không đọc được thời gian hồi trong mục Hoạt động — quay về cách ước (thông báo Yêu thú sắp ra + chu kỳ hồi sinh)');
         }
         if (plan.spawnAt != null) {
-          log('Giờ xuất hiện kế tiếp: ' + fmtTime(plan.spawnAt) + ' (' + plan.source + ') — di chuyển ước ' + Math.round(plan.travelMs / 60000) + ' phút, xuất phát ' + fmtTime(plan.departAt) + ' (di chuyển khi còn 5 phút tới giờ ra)');
+          log('Giờ xuất hiện kế tiếp: ' + fmtTime(plan.spawnAt) + ' (' + plan.source + ') — di chuyển ước ' + Math.round(plan.travelMs / 60000) + ' phút, xuất phát ' + fmtTime(plan.departAt) + ' (có mặt tại điểm boss trước giờ ra 5 phút)');
         } else {
           log('Chưa biết giờ xuất hiện của ' + boss.name + ' (không có thông báo game, chưa có mốc chu kỳ) — đi tới vị trí boss ngay và chờ tại chỗ');
         }
@@ -14731,40 +14733,35 @@ var ITEM_SLOT = {};
     try { var m = JSON.parse(localStorage.getItem(BG_KEY) || '{}'); return { hk: m.hk !== false, boss: m.boss !== false }; }
     catch (e) { return { hk: true, boss: true }; }
   }
-  function bgOn(kind) { return !!bgLoad()[kind]; }
+  // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+  // bật"): canh giờ boss nền LUÔN BẬT — bỏ qua lựa chọn tắt đã lưu (như
+  // pkchinhma ở evOn). Việc có săn thật hay không vẫn qua cổng cảnh giới
+  // evOn('boss') (Luyện Khí không săn theo chốt 09:19).
+  function bgOn(kind) { if (kind === 'boss') return true; return !!bgLoad()[kind]; }
   function bgSet(kind, on) {
     var m = bgLoad(); m[kind] = !!on;
     try { localStorage.setItem(BG_KEY, JSON.stringify(m)); } catch (e) {}
   }
   // v2.0.19 (Bui lệnh 10:39 ngày 2026-11-29: "tool đăng nhập mở khoá tự bật
-  // săn boss" + bổ sung 10:40: tắt tay thì tôn trọng, không tự bật lại trong
-  // phiên): mở khoá thành công là tự bật canh giờ boss nền ngay từ đầu phiên
-  // (không chờ tới khung lịch trình mới canh) — TRỪ khi đã tắt tay (sự kiện
-  // "Boss theo giờ hồi" hoặc ô "Canh giờ boss + chen ngang" đang lưu TẮT) thì
-  // tôn trọng lựa chọn; acc dưới Trúc Cơ thì không bật theo chốt 09:19 (Luyện
-  // Khí chỉ auto Côn Bằng căn giờ). Chưa đọc được cảnh giới thì vẫn bật —
-  // bgBossRefresh tự kiểm evOn theo cảnh giới mỗi nhịp nên acc Luyện Khí
-  // không săn thật. Chỉ gọi tại điểm mở khoá thành công (1 lần/phiên trang).
+  // săn boss"): mở khoá thành công là tự bật canh giờ boss nền ngay từ đầu
+  // phiên (không chờ tới khung lịch trình mới canh).
+  // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+  // bật"): bỏ hai kiểm tắt tay của v2.0.19 — canh giờ boss nền luôn bật,
+  // không tắt tay được nữa (bgOn('boss') luôn true, evOn('boss') bỏ qua lựa
+  // chọn tắt đã lưu). Cổng cảnh giới giữ nguyên theo chốt 09:19: acc dưới
+  // Trúc Cơ không săn thật (evOn chặn mỗi nhịp) — chỉ ghi nhật ký cho rõ.
+  // Chỉ gọi tại điểm mở khoá thành công (1 lần/phiên trang).
   function bossAutoOnAtUnlock() {
-    var mEv = evLoad();
-    if (mEv.boss && mEv.boss.play === false) {
-      log('Mở khoá xong: sự kiện "Boss theo giờ hồi" đang TẮT TAY — tôn trọng lựa chọn, không tự bật săn boss (bật lại ở mục Sự kiện nếu muốn)');
-      return;
-    }
-    if (!bgOn('boss')) {
-      log('Mở khoá xong: "Canh giờ boss + chen ngang săn boss" đang TẮT TAY — tôn trọng lựa chọn, không tự bật lại (bật lại ở mục Tính năng nền nếu muốn)');
-      return;
-    }
     var ri = readRealmInfo();
     if (ri && !isTrucCoUpRealm(ri)) {
-      log('Mở khoá xong: nhân vật đang ' + ri.name + ' (dưới Trúc Cơ) — không tự bật săn boss theo chốt 09:19 ngày 2026-11-29, chỉ tự câu Côn Bằng căn giờ (lên Trúc Cơ là tự bật săn boss)');
+      log('Mở khoá xong: nhân vật đang ' + ri.name + ' (dưới Trúc Cơ) — canh giờ boss luôn bật theo lệnh 12:50 nhưng acc dưới Trúc Cơ không săn boss theo chốt 09:19 ngày 2026-11-29, chỉ tự câu Côn Bằng căn giờ (lên Trúc Cơ là tự săn boss)');
       return;
     }
     bgSet('boss', true);
     var bossCb = $('#ttpx-bg-boss');
     if (bossCb) bossCb.checked = true;
     S.bgBossLastAt = 0; // nhịp nền đầu tiên của phiên canh giờ boss ngay, không chờ 60s
-    log('Mở khoá xong — tự bật săn boss (canh giờ boss nền + chen ngang) theo lệnh 10:39 ngày 2026-11-29: vào chế độ là canh giờ boss ngay từ đầu phiên, tới giờ xuất phát tool chen ngang săn một lượt rồi quay lại việc đang làm');
+    log('Mở khoá xong — săn boss LUÔN BẬT theo lệnh 12:50 ngày 2026-11-29 (canh giờ boss nền + chen ngang, có mặt tại điểm boss trước giờ ra 5 phút): vào chế độ là canh giờ boss ngay từ đầu phiên, tới giờ xuất phát tool chen ngang săn một lượt rồi quay lại việc đang làm');
   }
   // v2.0.22 (Bui lệnh 11:15 ngày 2026-11-29: "vào game tool tự động bật Lịch
   // trình"): đăng nhập + mở khoá xong là tự chạy Lịch trình ngay, không cần
@@ -15438,7 +15435,7 @@ var ITEM_SLOT = {};
     { id: 'huthien', ten: 'Hư Thiên', lich: '20:16 Thứ Năm, 4 ải, 30 phút, PK tự do (trùng giờ Sỹ Sách Điện — cùng NPC Thủ Điện, ghi danh trước giờ)', hasReg: false },
     { id: 'chientruong', ten: 'Vạn Hoang Chiến Trường', lich: '21:16 Thứ Hai + Thứ Sáu, ghi danh từ 21:00', hasReg: true },
     { id: 'tongmonchien', ten: 'Tông Môn Chiến', lich: '21:00 Thứ Ba + Thứ Bảy, mở sổ 20:45 — tông tự vào khi đủ ≥3 người online đủ tư cách (không có nút ghi danh), tới lượt đấu tự bấm Vào Sân + tự đánh (Thứ Bảy là ngày bảng 40 phút, ngày thường 30 phút)', hasReg: false },
-    { id: 'boss', ten: 'Boss theo giờ hồi', lich: 'theo giờ hồi trong mục Hoạt Động — có mặt trước giờ ra 5 phút — mặc định BẬT với acc Trúc Cơ trở lên, tắt tay được (v2.0.19); acc Luyện Khí không săn boss (chốt 09:19)', hasReg: false },
+    { id: 'boss', ten: 'Boss theo giờ hồi', lich: 'theo giờ hồi trong mục Hoạt Động — có mặt tại điểm boss trước giờ ra 5 phút — LUÔN BẬT với acc Trúc Cơ trở lên, không tắt tay được (v2.0.28, lệnh 12:50 ngày 2026-11-29); acc Luyện Khí không săn boss (chốt 09:19)', hasReg: false },
     { id: 'sukienngau', ten: 'Sự kiện ngẫu nhiên (Xổng Chuồng/Thương Đội)', lich: 'ngẫu nhiên, Thiên Đạo báo trên kênh Thế Giới — Xổng Chuồng: bầy 3 Xích Nhãn Ngưu + 3 Bạch Hổ Tuyết ở Rừng Trúc/Thảo Dược Cốc/Bãi Đá (báo trước 20s, có số khu); Thương Đội: Thương Nhân + 2 Tiêu Sư + 3 Kiếp Tặc đi ngang bản đồ (hạ Tiêu Sư trước) — lịch trình tự chen ngang đi đánh, xong quay lại việc dở (v1.99)', hasReg: false },
     { id: 'duoccong', ten: 'Việc Dược Công', lich: 'tối đa 15 lượt/ngày — qua 00:00 làm trước mọi việc khác', hasReg: false },
     { id: 'huyetxich', ten: 'Huyết Xích Cấm Địa', lich: '5 lượt/ngày (Luyện Khí), mỗi lượt 15 phút — lịch trình chạy sau khung Dược Công, số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại hôm nay)', hasReg: false },
@@ -15491,13 +15488,19 @@ var ITEM_SLOT = {};
     // pkchinhma LUÔN BẬT, bỏ qua cả lựa chọn tắt đã lưu (ngoại lệ của luật
     // tắt-tay-thắng v2.0.19, chỉ áp mục này theo lệnh trực tiếp của Bui).
     if (id === 'pkchinhma') return true;
-    var mEv = evLoad();
-    var savedEv = (mEv[id] && mEv[id][kind] != null) ? !!mEv[id][kind] : null;
-    if (savedEv === false) return false; // tắt tay luôn thắng — không tự bật lại
+    // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+    // bật"): boss LUÔN BẬT như pkchinhma — bỏ qua lựa chọn tắt đã lưu. Cổng
+    // cảnh giới giữ nguyên theo chốt 09:19 ngày 2026-11-29 (Luyện Khí không
+    // săn boss, chỉ Trúc Cơ trở lên săn; lệnh 12:50 không nhắc cảnh giới nên
+    // không gỡ cổng này). Chưa đọc được cảnh giới thì coi như bật (như cũ).
     if (id === 'boss') {
       var riEv = readRealmInfo();
       if (riEv) return isTrucCoUpRealm(riEv);
+      return true;
     }
+    var mEv = evLoad();
+    var savedEv = (mEv[id] && mEv[id][kind] != null) ? !!mEv[id][kind] : null;
+    if (savedEv === false) return false; // tắt tay luôn thắng — không tự bật lại
     if (savedEv != null) return savedEv;
     return true; // chưa có lựa chọn lưu thì bật hết (mặc định v1.27)
   }
@@ -23488,8 +23491,12 @@ function runSchedule(runId) {
       // tắt tay); v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29) MỞ KHÓA cả ba —
       // mặc định tự bật theo cảnh giới, người dùng tắt tay được và lựa chọn
       // tắt tay được tôn trọng (evOn đọc lựa chọn lưu trước).
+      // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29: "phần căn giờ săn boss luôn
+      // bật"): riêng ô boss khóa lại BẬT (disabled) — evOn('boss') bỏ qua lựa
+      // chọn tắt đã lưu nên ô chọn phải hiện đúng trạng thái luôn bật.
+      var evLocked = (e.id === 'boss');
       if (e.hasReg) html += '<label style="margin-right:8px"><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="reg"' + (evOn(e.id, 'reg') ? ' checked' : '') + '> Tự đăng kí</label>';
-      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + '</label></div>';
+      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + (evLocked ? ' (luôn bật)' : '') + '</label></div>';
     });
     html += '</div>';
     box.innerHTML = html;
@@ -23838,7 +23845,7 @@ function runSchedule(runId) {
         '<div id="ttpx-bg" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px">' +
           '<b>Tính năng nền — chạy song song với chế độ chính</b>' +
           '<div style="margin:3px 0"><label style="margin-right:8px"><input type="checkbox" id="ttpx-bg-hk"> Việc nhà nền (đeo đồ mạnh hơn + mở rương/túi quà)</label>' +
-          '<label><input type="checkbox" id="ttpx-bg-boss"> Canh giờ boss + chen ngang săn boss</label></div>' +
+          '<label><input type="checkbox" id="ttpx-bg-boss" checked disabled> Canh giờ boss + chen ngang săn boss (luôn bật)</label></div>' +
           '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác khi đang chạy sẽ xếp hàng chạy tiếp.</div>' +
           '<div id="ttpx-queue" style="margin-top:3px">Hàng đợi chế độ: trống</div></div>' +
         '<div id="ttpx-events" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px"></div>' +
