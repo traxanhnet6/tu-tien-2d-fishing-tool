@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.40
+// @version      2.0.41
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.40';
+    return '2.0.41';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -16122,7 +16122,7 @@ var ITEM_SLOT = {};
     { id: 'cauhotaylk', ten: 'Câu Hồ Tây tới đủ cá (Luyện Khí)', lich: 'trong lịch Luyện Khí — farm ở Dược max trần Linh Thạch từ quái xong thì sang Hồ Tây câu tới khi game báo đủ cá trong ngày (cần Luyện Khí Tầng 7+)', hasReg: false },
     { id: 'phaquanlk', ten: 'Vườn + Phá quan (Luyện Khí)', lich: 'trong lịch Luyện Khí — tự lấy nguyên liệu đan cửa quan (đổi hạt, gieo/tưới/hái ở Vườn Cá Nhân, farm Dược Linh Thú lấy Linh Thúy) + luyện đan; đủ Đạo Hạnh + đủ đan thì tự phá quan. LK7–12 (v1.86): làm xong Dược Công là đổi hạt Phá Cảnh Đan ngay, thiếu Đạo Hạnh farm quái chọn khu vắng', hasReg: false },
     { id: 'covat', ten: 'Cổ Vật Đáy Hồ', lich: '10:00–22:00 mỗi ngày — câu Hồ Tây từng phiên 45 phút trong khung này săn cổ vật (cả hồ 1 món/ngày, v2.0.0)', hasReg: false },
-    { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư + Chủ Nhật (mở sổ 21:00, chốt sổ 21:16) — tự ghi danh, bấm CHƠI LUÔN, đẩy đường Trung + ăn bãi rừng/Rồng/Baron, đánh trụ vòng quanh ra khỏi bệ đá (v2.0.40)', hasReg: true },
+    { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư + Chủ Nhật (mở sổ 21:00, chốt sổ 21:16) — tự ghi danh, canh nút Chấp Nhận liên tục bấm CHƠI LUÔN ngay khi hiện (cửa 20 giây, v2.0.41), đẩy đường Trung + ăn bãi rừng/Rồng/Baron, đánh trụ vòng quanh ra khỏi bệ đá (v2.0.40)', hasReg: true },
     { id: 'tranhbia', ten: 'Tranh Bia Phong Địa', lich: '21:00–21:30 Thứ Năm — tool chưa có chế độ tự làm', noteOnly: true },
     { id: 'vantieu', ten: 'Vận Tiêu', lich: 'khung cố định 12:00 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng đủ 6 chuyến; thêm suất vét 18:00 chạy nốt chuyến còn lại (v2.0.0); chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
     { id: 'pkchinhma', ten: 'PK Chính Ma 11h–12h (Trúc Cơ)', lich: '11:00–12:00 mỗi ngày (khung giờ game ChinhDao GIO_MO=11/GIO_DONG=12) — LUÔN BẬT với acc Trúc Cơ trở lên (v2.0.23, không tắt tay được): farm Phong Địa với đủ Auto+Chạy+Phi Hành, Auto của game tự đánh trả người phe đối nghịch khi giao chiến (acc đã chọn hệ Chính/Ma mang Kiếm Hạp/Quỷ Phiên); chết trong khung bấm về làng ngay (không hồi sinh tại chỗ); 12:00 làm Vận Tiêu', hasReg: false },
@@ -21346,6 +21346,24 @@ function runSchedule(runId) {
     return team === 0 ? +m[1] : +m[2];
   }
   function tlTowerRangeTiles() { return TAMLO.TOWER_RANGE_PX / TAMLO.TILE_PX; }
+  // v2.0.41 (Bui lệnh 21:03 ngày 2026-11-29: "21h15:01 phải auto nhấn Chấp
+  // Nhận mới có thể vào map" + nút Chấp Nhận chỉ có 20s để nhấn — canh nút
+  // liên tục, bấm ngay khi nút hiện, không để hụt cửa 20 giây). Cơ chế client
+  // (TamLoUI trong js/game.531628916167.js): bảng #tl-cn hiện khi máy chủ báo
+  // trạng thái CHO_CHAP_NHAN (chapNhan.den = hạn chót), nút #tl-cn-ok "CHƠI
+  // LUÔN!" chỉ hiện ở giai đoạn chấp nhận (CHAP_NHAN_MS = 20s) — sang chia đội
+  // (CHIA_DOI_MS = 20s) client ẩn nút + gắn class "chia" lên #tl-cn, kết thúc/
+  // hủy gắn class "ket". Bảng do máy chủ điều khiển nên có thể hiện trước mốc
+  // đồng hồ 21:16 (đủ 10 người ghép sớm — Bui thấy hiện 21:15:01) → tool phải
+  // canh nút liên tục từ lúc ghi danh, không chờ theo giờ. Hàm thuần đọc giai
+  // đoạn từ class của #tl-cn + trạng thái ẩn của nút OK.
+  function tlAcceptPhase(cnHidden, cnClass, okHidden) {
+    if (cnHidden) return 'none';
+    var cls = String(cnClass || '');
+    if (/(^|\s)ket(\s|$)/.test(cls)) return 'ket';
+    if (/(^|\s)chia(\s|$)/.test(cls)) return 'chia';
+    return okHidden ? 'none' : 'accept';
+  }
 
   function runTamLo(runId, opts) {
     opts = opts || {};
@@ -21367,13 +21385,25 @@ function runSchedule(runId) {
         log('Tam Lộ: chỉ Luyện Khí tầng 7–13 hoặc Trúc Cơ mới đủ tư cách — nhân vật đang ' + (realm ? realm.name : 'không đọc được cảnh giới'));
         return schedStop('chưa đủ cảnh giới Tam Lộ');
       }
+      // Đọc giai đoạn bảng "Chấp nhận trận đấu" (#tl-cn) theo cơ chế client.
+      function tlAcceptPhaseNow() {
+        var cn = $('#tl-cn');
+        if (!cn) return 'none';
+        var ok = $('#tl-cn-ok');
+        return tlAcceptPhase(cn.classList.contains('hidden'), cn.className || '', !ok || ok.classList.contains('hidden') || !tlShown(ok));
+      }
       // 1) Ghi danh qua banner #tl-toast (mở sổ 21:00, chốt sổ 21:16; nút
-      //    #tl-toast-act dataset.act = 'ghi_danh' / 'huy').
+      //    #tl-toast-act dataset.act = 'ghi_danh' / 'huy'). v2.0.41: mỗi vòng
+      //    kiểm luôn bảng Chấp Nhận trước — bảng do máy chủ hiện (có thể sớm
+      //    hơn mốc đồng hồ 21:16 khi đủ 10 người ghép sớm) và chỉ có 20s để
+      //    bấm, nên thấy bảng là nhảy thẳng sang bước bấm Chấp Nhận, không
+      //    chờ banner lật 'huy' (v2.0.40 chờ 'huy' nên có thể hụt cửa 20s).
       var registered = false;
       var regDeadline = Date.now() + (opts.regWaitMs || 20 * 60000);
       var lastRegTry = 0;
       while (alive(runId) && Date.now() < regDeadline) {
         if (readMapId() === 'tam_lo') { registered = true; break; }
+        if (tlAcceptPhaseNow() === 'accept') { registered = true; log('Tam Lộ: bảng Chấp Nhận đã hiện — chuyển sang bấm CHƠI LUÔN ngay (cửa 20 giây)'); break; }
         var act = $('#tl-toast-act');
         var actKind = act && act.dataset ? act.dataset.act : '';
         if (actKind === 'huy') { registered = true; break; } // đã ghi danh (nút thành Rút tên)
@@ -21386,31 +21416,54 @@ function runSchedule(runId) {
           lastRegTry = Date.now();
           pressDom(act);
           log('Tam Lộ: bấm Ghi Danh trên banner');
-          await sleep(1500);
+          await sleep(500);
           continue;
         }
         if (actKind === 'ghi_danh' && act && act.disabled && tlText('#tl-toast-act') === 'Chưa đủ tư cách') {
           log('Tam Lộ: nút ghi danh ghi "Chưa đủ tư cách" — dừng');
           return schedStop('chưa đủ tư cách Tam Lộ');
         }
-        await sleep(1500);
+        await sleep(500);
       }
       if (!alive(runId)) return 'đã dừng';
       if (!registered) { log('Tam Lộ: chờ banner ghi danh quá lâu mà không ghi danh được'); return schedStop('không ghi danh được Tam Lộ'); }
-      log('Tam Lộ: đã ghi danh — chờ bảng "Chấp nhận trận đấu" (20 giây để bấm CHƠI LUÔN)');
-      // 2) Chờ nút CHƠI LUÔN (#tl-cn-ok) → vào map tam_lo.
+      log('Tam Lộ: đã ghi danh — canh nút Chấp Nhận liên tục (bảng hiện là bấm CHƠI LUÔN ngay, cửa 20 giây)');
+      // 2) Canh nút CHƠI LUÔN (#tl-cn-ok) poll nhanh 250ms → bấm ngay khi hiện
+      //    → kiểm chứng đã vào map tam_lo. Bấm mà máy chủ từ chối (client reset
+      //    trạng thái chấp nhận, nút hiện lại) thì bấm lại sau ~1,2s; sang chia
+      //    đội (class "chia", nút ẩn) là đã chấp nhận, chờ vào map; class "ket"
+      //    là kỳ này hủy/thiếu người — dừng. (v2.0.40 poll 1,5s + ngủ 2s sau
+      //    khi bấm — chậm, dễ hụt cửa 20s.)
       var entered = false;
       var enterDeadline = Date.now() + (opts.enterWaitMs || 25 * 60000);
+      var lastAcceptClick = 0, acceptClicks = 0, sawAcceptAt = 0, accepted = false;
       while (alive(runId) && Date.now() < enterDeadline) {
         if (readMapId() === 'tam_lo') { entered = true; break; }
-        var okBtn = $('#tl-cn-ok');
-        if (okBtn && tlShown(okBtn)) {
-          pressDom(okBtn);
-          log('Tam Lộ: bấm CHƠI LUÔN');
-          await sleep(2000);
+        var phase = tlAcceptPhaseNow();
+        if (phase === 'ket') {
+          log('Tam Lộ: bảng Chấp Nhận báo kết thúc kỳ này ("' + tlText('#tl-cn-tieude') + ' ' + tlText('#tl-cn-phu') + '") — không vào được trận');
+          return schedStop('kỳ Tam Lộ này đã kết thúc/hủy');
+        }
+        if (phase === 'chia') {
+          if (!accepted) { accepted = true; log('Tam Lộ: đã chấp nhận — đang chia đội, chờ vào map'); }
+          await sleep(500);
           continue;
         }
-        await sleep(1500);
+        if (phase === 'accept') {
+          if (!sawAcceptAt) { sawAcceptAt = Date.now(); log('Tam Lộ: bảng Chấp Nhận hiện lúc ' + fmtTime(sawAcceptAt) + ' — bấm CHƠI LUÔN ngay'); }
+          if (Date.now() - lastAcceptClick >= 1200) {
+            var okBtn = $('#tl-cn-ok');
+            if (okBtn && tlShown(okBtn)) {
+              lastAcceptClick = Date.now();
+              acceptClicks++;
+              pressDom(okBtn);
+              log('Tam Lộ: bấm CHƠI LUÔN (lần ' + acceptClicks + ')');
+            }
+          }
+          await sleep(250);
+          continue;
+        }
+        await sleep(250);
       }
       if (!alive(runId)) return 'đã dừng';
       if (!entered) { log('Tam Lộ: không vào được trận (có thể kỳ này thiếu người — mỗi bảng cần 10 người)'); return schedStop('không vào được trận Tam Lộ'); }
