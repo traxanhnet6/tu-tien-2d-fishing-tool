@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.24
+// @version      2.0.25
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.24';
+    return '2.0.25';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -3204,15 +3204,20 @@ var ITEM_SLOT = {};
   // v1.79 (Bui chốt 23:06 ngày 2026-11-27 "chọn khu trống vừa vừa người"): midCrowd=true
   // thì cùng hạng ưu tiên mức đông/vắng vừa (vang ≤50% trần trước, rồi không rõ mức,
   // rồi dong >50%, cuối cùng day chạm trần) — khu đất trống nhưng không quá đông.
+  // v2.0.25 (Bui lệnh 12:32 ngày 2026-11-29 "farm Phong Địa chọn khu NHIỀU người, các
+  // map khác chọn khu ÍT người"): luật v1.79 bị thay — crowded=true (mặc định khi farm
+  // Phong Địa) thì cùng hạng ưu tiên ĐÔNG nhất (dong >50% trước, rồi không rõ mức, rồi
+  // vang ≤50%, cuối cùng day chạm trần — đầy để cuối vì chạm trần khó vào được).
   // Game chỉ hiện 3 mức qua class ô khu, không hiện số người chính xác (xem readKhuCrowd).
   function pdCrowdRank(crowd) { return crowd === 'vang' ? 0 : crowd === 'dong' ? 2 : crowd === 'day' ? 3 : 1; }
-  function pdPickFarmable(list, midCrowd) {
+  function pdCrowdRankCrowded(crowd) { return crowd === 'dong' ? 0 : crowd === 'vang' ? 2 : crowd === 'day' ? 3 : 1; }
+  function pdPickFarmable(list, crowded) {
     var ok = list.filter(function (z) { return z.farmable; });
     if (!ok.length) return null;
     ok.sort(function (a, b) {
       var d = pdHangOf(b.k).daoHanh - pdHangOf(a.k).daoHanh;
       if (d !== 0) return d;
-      if (midCrowd) { var cd = pdCrowdRank(a.crowd) - pdCrowdRank(b.crowd); if (cd !== 0) return cd; }
+      if (crowded) { var cd = pdCrowdRankCrowded(a.crowd) - pdCrowdRankCrowded(b.crowd); if (cd !== 0) return cd; }
       return a.k - b.k;
     });
     return ok[0];
@@ -3268,9 +3273,12 @@ var ITEM_SLOT = {};
   }
   // Bảo đảm đang ở khu Phong Địa farm được (không phải đất phong). Trả số khu hoặc null.
   // want = khu người dùng chọn (có thể null). Khu đang chọn là đất phong → tự đổi khu khác.
+  // v2.0.25 (Bui lệnh 12:32 ngày 2026-11-29): farm Phong Địa chọn khu NHIỀU người —
+  // crowded mặc định BẬT (opts.crowded === false mới tắt); khu hiện tại farm được nhưng
+  // có khu hạng cao hơn, hoặc cùng hạng đông hơn, thì đổi sang khu đông nhất.
   function phongDiaEnsureFarmZone(runId, want, opts) {
     opts = opts || {};
-    var midCrowd = !!opts.midCrowd; // v1.79: "khu trống vừa vừa người" (lịch Trúc Cơ)
+    var crowded = opts.crowded !== false; // v2.0.25: "khu nhiều người" (thay luật v1.79 "khu trống vừa vừa người")
     return (async function () {
       if (readMapId() !== 'phong_dia') { log('Phong Địa: chưa ở map Phong Địa — bỏ qua kiểm tra khu'); return null; }
       var m = MAPS.phong_dia;
@@ -3307,22 +3315,23 @@ var ITEM_SLOT = {};
         else log('Phong Địa: Khu ' + want + ' anh chọn là ' + pdZoneText(byK[want]) + ' — tự đổi sang khu đất trống');
       }
       if (target == null && cur && byK[cur] && byK[cur].farmable && !want) {
-        if (!midCrowd) target = cur;
+        if (!crowded) target = cur;
         else {
-          // v1.79: khu hiện tại farm được nhưng đông/đầy thì tìm khu cùng hạng vắng hơn
-          var bestMid = pdPickFarmable(zones.list, true);
-          var curBetter = !bestMid || bestMid.k === cur || pdHangOf(bestMid.k).daoHanh < pdHangOf(cur).daoHanh || (pdHangOf(bestMid.k).daoHanh === pdHangOf(cur).daoHanh && pdCrowdRank(bestMid.crowd) >= pdCrowdRank(byK[cur].crowd));
+          // v2.0.25: khu hiện tại farm được nhưng có khu hạng cao hơn, hoặc cùng hạng
+          // đông người hơn, thì đổi sang khu đông nhất (lệnh Bui 12:32)
+          var bestCrowd = pdPickFarmable(zones.list, true);
+          var curBetter = !bestCrowd || bestCrowd.k === cur || pdHangOf(bestCrowd.k).daoHanh < pdHangOf(cur).daoHanh || (pdHangOf(bestCrowd.k).daoHanh === pdHangOf(cur).daoHanh && pdCrowdRankCrowded(bestCrowd.crowd) >= pdCrowdRankCrowded(byK[cur].crowd));
           if (curBetter) target = cur;
-          else log('Phong Địa: Khu ' + cur + ' đang ' + khuCrowdText(byK[cur].crowd) + ' — đổi sang Khu ' + bestMid.k + ' (' + khuCrowdText(bestMid.crowd) + ') cho vừa người');
+          else log('Phong Địa: Khu ' + cur + ' đang ' + khuCrowdText(byK[cur].crowd) + ' — đổi sang Khu ' + bestCrowd.k + ' (' + khuCrowdText(bestCrowd.crowd) + ') cho nhiều người');
         }
       }
       if (target == null) {
-        var best = pdPickFarmable(zones.list, midCrowd);
+        var best = pdPickFarmable(zones.list, crowded);
         if (!best) { log('Phong Địa: cả ' + zones.list.length + ' khu đều là đất phong/không vào được — không có khu farm được'); closeKhuPanel(); await sleep(500); return null; }
         target = best.k;
-        log('Phong Địa: chọn Khu ' + target + ' (' + pdZoneText(best) + ', hạng ' + pdHangOf(target).ten + ' — Đạo Hạnh ×' + String(pdHangOf(target).daoHanh).replace('.', ',') + (midCrowd ? ', ' + khuCrowdText(best.crowd) + ' — khu trống vừa vừa người' : '') + ') để farm');
+        log('Phong Địa: chọn Khu ' + target + ' (' + pdZoneText(best) + ', hạng ' + pdHangOf(target).ten + ' — Đạo Hạnh ×' + String(pdHangOf(target).daoHanh).replace('.', ',') + (crowded ? ', ' + khuCrowdText(best.crowd) + ' — khu nhiều người' : '') + ') để farm');
       }
-      if (cur === target) { log('Phong Địa: đã ở Khu ' + target + ' (' + pdZoneText(byK[target]) + (midCrowd ? ', ' + khuCrowdText(byK[target].crowd) : '') + ') — farm luôn'); closeKhuPanel(); await sleep(500); return target; }
+      if (cur === target) { log('Phong Địa: đã ở Khu ' + target + ' (' + pdZoneText(byK[target]) + (crowded ? ', ' + khuCrowdText(byK[target].crowd) : '') + ') — farm luôn'); closeKhuPanel(); await sleep(500); return target; }
       var btn = document.querySelector('#khu-panel .khu-o[data-khu="' + target + '"]');
       if (!btn) { log('Phong Địa: bảng khu không có Khu ' + target + ' — không đổi được'); closeKhuPanel(); await sleep(500); return null; }
       log('Phong Địa: đang ở Khu ' + (cur == null ? '?' : cur) + (cur && byK[cur] ? ' (' + pdZoneText(byK[cur]) + ')' : '') + ' — bấm đổi sang Khu ' + target);
@@ -3485,6 +3494,7 @@ var ITEM_SLOT = {};
   function ensureEmptiestZone(runId, mapId) {
     return (async function () {
       if (readMapId() !== mapId) return null;
+      if (mapId === 'phong_dia') return null; // v2.0.25: Phong Địa theo luật khu nhiều người (phongDiaEnsureFarmZone), không áp khu vắng nhất
       var m = MAPS[mapId];
       var signs = (m && m.signs) || [];
       if (!signs.length) return null;
@@ -3544,6 +3554,10 @@ var ITEM_SLOT = {};
   }
   // Kiểm khu farm định kỳ trong vòng farm (10 phút/lần): đổi khu xong quay lại
   // điểm farm + bật lại bộ ba. Trả true khi đã đổi khu.
+  // v2.0.25 (Bui lệnh 12:32 ngày 2026-11-29): Phong Địa kiểm lại theo luật khu
+  // NHIỀU người (phongDiaEnsureFarmZone), các map khác giữ luật khu ÍT người
+  // (ensureEmptiestZone) — trước đây kiểm định kỳ áp khu vắng nhất cho cả Phong
+  // Địa, xung đột luật mới.
   function farmZoneCheck(runId, targetMap, d, noAuto) {
     return (async function () {
       var now = Date.now();
@@ -3554,7 +3568,15 @@ var ITEM_SLOT = {};
       var ti = null;
       try { ti = readTargetInfo(); } catch (e) {}
       if (ti && ti.name) return false; // đang đánh — để vòng sau
-      var newZone = await ensureEmptiestZone(runId, targetMap);
+      var newZone = null;
+      if (targetMap === 'phong_dia') {
+        var zoneBefore = readCurrentZone();
+        var pdZ = await phongDiaEnsureFarmZone(runId, null);
+        if (!alive(runId)) return false;
+        if (pdZ != null && zoneBefore != null && pdZ !== zoneBefore) newZone = pdZ;
+      } else {
+        newZone = await ensureEmptiestZone(runId, targetMap);
+      }
       if (!alive(runId) || newZone == null) return false;
       if (!noAuto) await ensureCombatTrio(runId, 'quay lại điểm farm sau đổi khu');
       try { await goToPath(runId, d.tx, d.ty, 1, 120000, d.label); } catch (e) { if (!alive(runId)) throw e; }
@@ -14975,7 +14997,7 @@ var ITEM_SLOT = {};
       var zoneOk = true, pdFarmable = false;
       // v1.30 (Bui 21:53 ngày 2026-11-26): Phong Địa tự kiểm tra khu đất phong như runFarm.
       if (targetMap === 'phong_dia') {
-        var pdZone = await phongDiaEnsureFarmZone(runId, zone, { midCrowd: !!opts.midCrowd }); // v1.79: lịch Trúc Cơ chọn khu trống vừa vừa người
+        var pdZone = await phongDiaEnsureFarmZone(runId, zone); // v2.0.25: farm Phong Địa chọn khu nhiều người (mặc định trong hàm)
         if (pdZone) { zone = pdZone; pdFarmable = true; } else zoneOk = false;
         if (!alive(runId)) return 'deadline';
       } else if (targetMap === DUOC_MAP && opts.emptyZone) {
@@ -16437,7 +16459,7 @@ function runSchedule(runId) {
         // ngay sau Dược Công + kiểm mỗi 10 phút, không chờ max trần Linh Thạch).
         if (isLk712Realm(riSched)) log('Kiểm tra nhân vật: đang ' + riSched.name + ' (Luyện Khí 7–12) — áp luồng LK7–12: làm xong Dược Công → đổi hạt Phá Cảnh Đan → trồng linh thảo/thu hoạch/chế đan → thiếu Đạo Hạnh farm quái chọn khu vắng → đủ Đạo Hạnh + đan tự phá quan');
       } else {
-        log('Lịch trình: cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + (riSched && isTrucCoUpRealm(riSched) ? ' (Trúc Cơ trở lên) — farm mặc định Phong Địa khu trống hạng cao nhất (anh đổi tay trên bảng thì dùng lựa chọn tay); Dược Công dùng tự động của game' : ' — giữ nguyên map/điểm/khu đang chọn trên bảng'));
+        log('Lịch trình: cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + (riSched && isTrucCoUpRealm(riSched) ? ' (Trúc Cơ trở lên) — farm mặc định Phong Địa khu nhiều người hạng cao nhất (anh đổi tay trên bảng thì dùng lựa chọn tay); Dược Công dùng tự động của game' : ' — giữ nguyên map/điểm/khu đang chọn trên bảng'));
         // v1.79 (Bui chốt 23:06 ngày 2026-11-27): lịch ngày cho acc Trúc Cơ — 00:00 rút
         // bí tịch → Dược Công hết → Huyết Xích xong (khoảng 1h15–1h30 sáng) → farm Phong
         // Địa (khu trống vừa vừa người, Auto+Phi Hành+Chạy) tới 10:50 → Hồ Tây Khu 1 câu
@@ -16448,7 +16470,7 @@ function runSchedule(runId) {
         // Trúc Cơ (GIO_KHAI_TRUC_CO=[13,17,20]) nên khung 9h farm Phong Địa tiếp tới
         // 10:50 sang Hồ Tây câu — weekEventsAround/daiHoiSessions đã lọc suất theo
         // cảnh giới (daiHoiSessionForRealm) nên khung farm không còn bị cắt ở 09:00.
-        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu trống vừa vừa người tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → Hồ Tây Khu 1 câu tới đủ cá/ngày (tối đa 11:55; đã chọn hệ Chính/Ma thì 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
+        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → Hồ Tây Khu 1 câu tới đủ cá/ngày (tối đa 11:55; đã chọn hệ Chính/Ma thì 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
@@ -16596,7 +16618,7 @@ function runSchedule(runId) {
         // khi đy huyết xích xong"): Trúc Cơ trở lên đi Huyết Xích xong thì farm
         // Phong Địa (khu trống hạng cao nhất — luật farm theo cảnh giới v1.34
         // trong khung farm phía dưới đã chọn sẵn map Phong Địa cho Trúc Cơ+).
-        log('Lịch trình: xong khung Huyết Xích (' + hxRes + ') — quay lại vòng farm/sự kiện/boss' + (isTrucCoUpRealm(readRealmInfo()) ? ' — acc Trúc Cơ: farm Phong Địa (khu trống hạng cao nhất) sau Huyết Xích' : ''));
+        log('Lịch trình: xong khung Huyết Xích (' + hxRes + ') — quay lại vòng farm/sự kiện/boss' + (isTrucCoUpRealm(readRealmInfo()) ? ' — acc Trúc Cơ: farm Phong Địa (khu nhiều người hạng cao nhất) sau Huyết Xích' : ''));
       }
       // v1.80 (Bui chốt 23:12 ngày 2026-11-27): khung vườn + phá quan của lịch Luyện
       // Khí — tự lấy nguyên liệu đan cửa quan (BREAK_RULES theo tầng; LK7+ là Phá
@@ -17015,7 +17037,7 @@ function runSchedule(runId) {
         dests = destinationsFor('phong_dia');
         dest = dests[0] || null;
         zone = null;
-        log('Lịch trình: cảnh giới ' + riSched.name + ' (Trúc Cơ trở lên) — farm mặc định ở Phong Địa, điểm farm: ' + (dest ? dest.label : 'mặc định') + ', khu do tool tự kiểm tra 40 khu chọn khu trống hạng cao nhất (Thượng ×2, Trung ×1,5, Hạ ×1)');
+        log('Lịch trình: cảnh giới ' + riSched.name + ' (Trúc Cơ trở lên) — farm mặc định ở Phong Địa, điểm farm: ' + (dest ? dest.label : 'mặc định') + ', khu do tool tự kiểm tra 40 khu chọn khu nhiều người hạng cao nhất (Thượng ×2, Trung ×1,5, Hạ ×1 — v2.0.25, lệnh Bui 12:32)');
       }
       var lastVnOffLog = 0;
       while (alive(runId)) {
@@ -17322,7 +17344,7 @@ function runSchedule(runId) {
         var pkDaoNow = pkFarmNow ? readDao() : '';
         log('Lịch trình: vào khung farm tới ' + fmtTime(deadline) + ' (' + why + ')' + (pkFarmNow ? ' — PK Chính Ma (hệ ' + daoName(pkDaoNow) + '): đủ Auto+Chạy+Phi Hành, Auto game tự đánh trả người phe đối nghịch khi giao chiến; chết trong khung sẽ bấm về làng ngay' + (pkDaoNow ? '' : ' — LƯU Ý: chưa đọc được Kiếm Hạp/Quỷ Phiên trong túi (game chỉ cho đánh trả phe đối nghịch khi đã chọn hệ; kiểm tra túi nếu acc đã chọn hệ mà tool vẫn báo chưa)') : ''));
         setDoing((pkFarmNow ? 'PK Chính Ma + Farm ' : 'Farm ') + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + (zone ? ' — Khu ' + zone : '') + ' tới ' + fmtTime(deadline).slice(0,5), scheduleNextText());
-        var fr = await farmPhase(runId, targetMap, dest, zone, deadline, { emptyZone: lkMode && !manualTouched, midCrowd: tcMode, stopWhenStoneCap: lkMode && !(sdFarm && sdFarm.full), bossWatch: true, breakWatch: lkMode && evOn('phaquanlk', 'play') }); // v1.79: Trúc Cơ farm Phong Địa chọn khu trống vừa vừa người; v1.80: Luyện Khí farm tới max trần Linh Thạch từ quái; v2.0.6 mục 1: boss báo đã ra thì cắt khung farm chen ngang đi săn; v2.0.23: đủ Đạo Hạnh + đan thì cắt khung farm phá quan ngay
+        var fr = await farmPhase(runId, targetMap, dest, zone, deadline, { emptyZone: lkMode && !manualTouched, stopWhenStoneCap: lkMode && !(sdFarm && sdFarm.full), bossWatch: true, breakWatch: lkMode && evOn('phaquanlk', 'play') }); // v2.0.25: farm Phong Địa chọn khu nhiều người, map khác khu ít người (lệnh Bui 12:32, thay luật v1.79 "khu trống vừa vừa người"); v1.80: Luyện Khí farm tới max trần Linh Thạch từ quái; v2.0.6 mục 1: boss báo đã ra thì cắt khung farm chen ngang đi săn; v2.0.23: đủ Đạo Hạnh + đan thì cắt khung farm phá quan ngay
         if (!alive(runId)) return;
         if (fr === 'bossdue') { log('Lịch trình: khung farm nhường cho boss (tới giờ xuất phát/boss đã ra) — tính lại vòng để chen ngang săn boss, xong quay lại farm'); continue; }
         // v2.0.23 (Bui báo 11:39 ngày 2026-11-29): farm báo đủ Đạo Hạnh + đan
