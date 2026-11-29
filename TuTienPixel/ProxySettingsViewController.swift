@@ -393,10 +393,18 @@ private final class SlotForm {
 /// nhập tại đây (ô nhập trong app, mật khẩu dạng secure) và lưu Keychain
 /// — không nhận mật khẩu qua chat. Ô nào có lưu thì AccountWebView tự
 /// điền form đăng nhập của game khi trang hiện form.
+/// v11 (lệnh Bui 00:20 ngày 2026-11-30): giao diện nhìn rõ mình đã nhập
+/// gì — ô nhập chữ lớn 17pt cao 48, mật khẩu có nút hiện/ẩn để kiểm tra,
+/// mỗi ô có dòng trạng thái (đã lưu tài khoản nào / chưa nhập trống /
+/// chưa lưu), đầu màn hình có danh sách tóm tắt 6 ô, lưu xong hiện bảng
+/// báo rõ đã lưu ô nào.
 final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelegate {
     var onSave: (() -> Void)?
     private var userFields: [UITextField] = []
     private var passFields: [UITextField] = []
+    private var statusLabels: [UILabel] = []
+    private var eyeButtons: [UIButton] = []
+    private let summaryLabel = UILabel()
     private let scroll = UIScrollView()
     private var activeField: UITextField?
 
@@ -477,16 +485,33 @@ final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelega
         let title = UILabel()
         title.text = "Tài khoản/mật khẩu từng ô — lưu Keychain"
         title.textColor = .white
-        title.font = .systemFont(ofSize: 15, weight: .bold)
+        title.font = .systemFont(ofSize: 16, weight: .bold)
         title.numberOfLines = 0
         stack.addArrangedSubview(title)
+
+        // v11: danh sách tóm tắt đầu màn hình — ô nào đã lưu tài khoản
+        // nào, ô nào còn trống, nhìn một lượt là rõ.
+        summaryLabel.textColor = UIColor(white: 0.85, alpha: 1)
+        summaryLabel.font = .systemFont(ofSize: 15)
+        summaryLabel.numberOfLines = 0
+        summaryLabel.backgroundColor = UIColor(white: 0.18, alpha: 1)
+        summaryLabel.layer.cornerRadius = 8
+        summaryLabel.clipsToBounds = true
+        stack.addArrangedSubview(summaryLabel)
 
         for slot in 0..<6 {
             let label = UILabel()
             label.text = "Ô \(slot + 1)"
             label.textColor = .white
-            label.font = .systemFont(ofSize: 14, weight: .semibold)
+            label.font = .systemFont(ofSize: 16, weight: .semibold)
             stack.addArrangedSubview(label)
+
+            // v11: dòng trạng thái từng ô, cập nhật ngay khi gõ.
+            let status = UILabel()
+            status.font = .systemFont(ofSize: 14)
+            status.numberOfLines = 0
+            stack.addArrangedSubview(status)
+            statusLabels.append(status)
 
             let userField = UITextField()
             userField.placeholder = "Tài khoản / email"
@@ -494,10 +519,14 @@ final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelega
             userField.autocapitalizationType = .none
             userField.autocorrectionType = .no
             userField.backgroundColor = .white
+            userField.textColor = .black
+            userField.font = .systemFont(ofSize: 17)
             userField.borderStyle = .roundedRect
             userField.delegate = self
             userField.returnKeyType = .next
-            userField.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            userField.heightAnchor.constraint(equalToConstant: 48).isActive = true
+            userField.tag = slot
+            userField.addTarget(self, action: #selector(fieldChanged(_:)), for: .editingChanged)
             stack.addArrangedSubview(userField)
             userFields.append(userField)
 
@@ -508,13 +537,29 @@ final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelega
             passField.autocapitalizationType = .none
             passField.autocorrectionType = .no
             passField.backgroundColor = .white
+            passField.textColor = .black
+            passField.font = .systemFont(ofSize: 17)
             passField.borderStyle = .roundedRect
             passField.delegate = self
             passField.returnKeyType = .done
-            passField.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            passField.heightAnchor.constraint(equalToConstant: 48).isActive = true
+            passField.tag = slot
+            passField.addTarget(self, action: #selector(fieldChanged(_:)), for: .editingChanged)
+            // v11: nút hiện/ẩn mật khẩu để kiểm tra mình đã nhập gì.
+            let eye = UIButton(type: .system)
+            eye.setTitle("Hiện", for: .normal)
+            eye.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            eye.frame = CGRect(x: 0, y: 0, width: 56, height: 48)
+            eye.tag = slot
+            eye.addTarget(self, action: #selector(togglePasswordVisible(_:)), for: .touchUpInside)
+            passField.rightView = eye
+            passField.rightViewMode = .always
             stack.addArrangedSubview(passField)
             passFields.append(passField)
+            eyeButtons.append(eye)
         }
+
+        refreshAllStatus()
 
         // Bàn phím hiện: đẩy nội dung cuộn lên để ô đang nhập không bị che.
         NotificationCenter.default.addObserver(
@@ -523,6 +568,74 @@ final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelega
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardWillHide(_:)),
             name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    // MARK: - v11: trạng thái rõ ràng từng ô
+
+    private func savedUser(_ slot: Int) -> String {
+        KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slot).user") ?? ""
+    }
+
+    private func savedPass(_ slot: Int) -> String {
+        KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slot).pass") ?? ""
+    }
+
+    private func refreshAllStatus() {
+        for slot in 0..<6 { refreshStatus(slot) }
+        refreshSummary()
+    }
+
+    private func refreshStatus(_ slot: Int) {
+        let typedUser = (userFields[slot].text ?? "").trimmingCharacters(in: .whitespaces)
+        let typedPass = passFields[slot].text ?? ""
+        let savedU = savedUser(slot)
+        let savedP = savedPass(slot)
+        let status = statusLabels[slot]
+        if typedUser.isEmpty && typedPass.isEmpty {
+            if savedU.isEmpty && savedP.isEmpty {
+                status.text = "Chưa nhập (trống)"
+                status.textColor = UIColor(white: 0.6, alpha: 1)
+            } else {
+                status.text = "Đã lưu: \(savedU.isEmpty ? "(không có tài khoản)" : savedU) — xoá trắng rồi Lưu là xoá khỏi máy"
+                status.textColor = .systemOrange
+            }
+        } else if typedUser == savedU && typedPass == savedP {
+            status.text = "Đã lưu: \(typedUser.isEmpty ? "(không có tài khoản)" : typedUser) · mật khẩu \(typedPass.isEmpty ? "trống" : "đã nhập")"
+            status.textColor = .systemGreen
+        } else {
+            status.text = "Chưa lưu: \(typedUser.isEmpty ? "(không có tài khoản)" : typedUser) · mật khẩu \(typedPass.isEmpty ? "trống" : "đã nhập") — bấm Lưu để ghi"
+            status.textColor = .systemOrange
+        }
+    }
+
+    private func refreshSummary() {
+        var lines = ["Đã lưu trong máy:"]
+        for slot in 0..<6 {
+            let u = savedUser(slot)
+            let p = savedPass(slot)
+            if u.isEmpty && p.isEmpty {
+                lines.append("Ô \(slot + 1): trống")
+            } else {
+                lines.append("Ô \(slot + 1): \(u.isEmpty ? "(không có tài khoản)" : u)")
+            }
+        }
+        summaryLabel.text = lines.joined(separator: "\n")
+    }
+
+    @objc private func fieldChanged(_ field: UITextField) {
+        refreshStatus(field.tag)
+    }
+
+    @objc private func togglePasswordVisible(_ button: UIButton) {
+        let slot = button.tag
+        passFields[slot].isSecureTextEntry.toggle()
+        button.setTitle(passFields[slot].isSecureTextEntry ? "Hiện" : "Ẩn", for: .normal)
+        // Ép vẽ lại để chữ hiện/ẩn ngay.
+        if passFields[slot].isFirstResponder {
+            let text = passFields[slot].text
+            passFields[slot].text = nil
+            passFields[slot].text = text
+        }
     }
 
     @objc private func dismissKeyboard() {
@@ -551,6 +664,7 @@ final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelega
 
     func textFieldDidEndEditing(_ textField: UITextField) {
         if activeField === textField { activeField = nil }
+        refreshStatus(textField.tag)
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -565,19 +679,38 @@ final class AutoLoginSettingsViewController: UIViewController, UITextFieldDelega
 
     @objc private func saveTapped() {
         view.endEditing(true)
+        var savedLines: [String] = []
+        var emptyLines: [String] = []
         for slot in 0..<6 {
             let user = (userFields[slot].text ?? "").trimmingCharacters(in: .whitespaces)
             let pass = passFields[slot].text ?? ""
             if user.isEmpty && pass.isEmpty {
                 KeychainStore.delete(service: "ttpx.autologin", account: "slot.\(slot).user")
                 KeychainStore.delete(service: "ttpx.autologin", account: "slot.\(slot).pass")
+                emptyLines.append("Ô \(slot + 1)")
             } else {
                 KeychainStore.set(user, service: "ttpx.autologin", account: "slot.\(slot).user")
                 KeychainStore.set(pass, service: "ttpx.autologin", account: "slot.\(slot).pass")
+                savedLines.append("Ô \(slot + 1): \(user.isEmpty ? "(không có tài khoản)" : user)")
             }
         }
+        refreshAllStatus()
         onSave?()
-        dismiss(animated: true)
+        // v11: lưu xong báo rõ đã lưu ô nào, ô nào trống, rồi mới đóng.
+        var message = ""
+        if savedLines.isEmpty {
+            message = "Chưa lưu ô nào (cả 6 ô đều trống)."
+        } else {
+            message = "Đã lưu:\n" + savedLines.joined(separator: "\n")
+        }
+        if !emptyLines.isEmpty {
+            message += "\n\nÔ trống: " + emptyLines.joined(separator: ", ")
+        }
+        let alert = UIAlertController(title: "Lưu tài khoản xong", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
+        present(alert, animated: true)
     }
 
     @objc private func closeTapped() {
