@@ -21,9 +21,9 @@
 
 ## Tiến độ
 - [x] Chẩn đoán xong (10:39)
-- [ ] Sửa ToolManager.swift + ViewController.swift
-- [ ] Nâng version + workflow tag + tool dự phòng 2.0.18
-- [ ] Đẩy GitHub nhánh tutienpixel-ios + Actions dựng
-- [ ] Tải IPA về kiểm cấu trúc
-- [ ] Tải Drive + đối chiếu md5
-- [ ] Ghi FIX-ios-v5.md
+- [x] Sửa ToolManager.swift + ViewController.swift
+- [x] Nâng version 1.4 (5) + workflow tag ios-v5 + tool dự phòng 2.0.18
+- [x] Đẩy GitHub (commit 644fd33) + Actions dựng xong (run 10 success)
+- [x] Tải IPA về kiểm cấu trúc: đủ khóa, version 1.4/5, arm64, md5 a1da09c10679773957c332e3b48ea93e
+- [x] Tải Drive (1LMfnRu0M7Eauo3dk8BsGNFuYWAj_jyYA) + đối chiếu md5 khớp
+- [x] Ghi FIX-ios-v5.md
