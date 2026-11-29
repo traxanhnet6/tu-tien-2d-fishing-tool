@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.28
+// @version      2.0.29
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.28';
+    return '2.0.29';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -11004,6 +11004,23 @@ var ITEM_SLOT = {};
   function ruaRallyPoint(key) {
     return RUA_RALLY_POINTS[key === 'village' ? 'village' : 'gate'];
   }
+  // v2.0.29 (Bui lệnh 12:57–12:58 ngày 2026-11-29: gộp tổ đội farm vào Lịch
+  // trình + tự động tổ đội khi vào Yên Lãng Sơn/Huyết Xích): kế hoạch tổ đội
+  // DÙNG CHUNG cho mọi hoạt động tổ đội — đọc cài đặt treo rùa trên bảng (vai
+  // đội trưởng/đội viên/tự động + danh sách tên tối đa 5 + khu chọn tay/tự
+  // động + điểm hẹn). nameFilter chỉ áp khi vai đội trưởng + có danh sách tên
+  // (mời đúng người đã nhập); vai đội viên thì không mời ai, chỉ chờ được mời
+  // + tự chấp nhận; vai tự động giữ hành vi cũ của từng hoạt động.
+  function ruaPartyPlan() {
+    var role = ruaRoleGet(), names = ruaNamesGet();
+    return {
+      role: role,
+      names: names,
+      nameFilter: (role === 'leader' && names.length) ? names : null,
+      zone: ruaZoneGet(),
+      rallyPt: ruaRallyPoint(ruaRallyGet())
+    };
+  }
   // Tên trong danh sách chưa có mặt trong đội (memberNamesObj: {tên: true}).
   function ruaMissingNames(names, memberNamesObj) {
     return (names || []).filter(function (n) { return !(memberNamesObj && memberNamesObj[n]); });
@@ -11299,14 +11316,21 @@ var ITEM_SLOT = {};
       return { cur: null, max: TURTLE_NEED, src: 'không đọc được', stage: qs.stage };
     } catch (e) { return { cur: null, max: TURTLE_NEED, src: 'lỗi đọc', stage: '' }; }
   }
-  function runTurtleFarm(runId) {
+  function runTurtleFarm(runId, opts) {
+    opts = opts || {};
+    // v2.0.29 (Bui lệnh 12:57 ngày 2026-11-29: gộp tổ đội farm vào Lịch
+    // trình): opts.schedule → trả chuỗi kết quả thay vì dừng tool ('done' đủ
+    // 100 rùa / 'hp' Khí Huyết thấp / 'deadline' hết khung giờ của Lịch trình
+    // để vòng lịch chen ngang boss/sự kiện); opts.deadlineMs = mốc hết khung.
+    var sched = !!opts.schedule, deadlineMs = opts.deadlineMs || 0;
+    function turtleEnd(r) { if (sched) return r; stopTool(r === 'done' ? 'đã đủ 100 rùa biến dị' : 'Khí Huyết thấp'); return r; }
     return (async function () {
       log('Tổ đội farm rùa: farm Thạch Quy ở Miếu Ông Trường Con Khu ' + TURTLE_ZONE + ' tới khi đủ ' + TURTLE_NEED + ' Thạch Quy biến dị (nhiệm vụ chính giai đoạn 36)');
       await flyCheckAtStart(runId, 'Tổ đội farm rùa', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       log('Tổ đội: trạng thái lúc bắt đầu — ' + partyStatusText());
       var prog0 = turtleQuestProgress();
       log('Tổ đội farm rùa: tiến độ Thạch Quy biến dị lúc bắt đầu: ' + (prog0.cur == null ? 'không đọc được (' + prog0.src + ')' : prog0.cur + '/' + prog0.max + ' (nguồn: ' + prog0.src + ')') + (prog0.stage ? ' — ' + prog0.stage : ''));
-      if (prog0.cur != null && prog0.cur >= TURTLE_NEED) { log('Tổ đội farm rùa: đã đủ ' + TURTLE_NEED + ' Thạch Quy biến dị — không cần farm nữa'); stopTool('đã đủ 100 rùa biến dị'); return; }
+      if (prog0.cur != null && prog0.cur >= TURTLE_NEED) { log('Tổ đội farm rùa: đã đủ ' + TURTLE_NEED + ' Thạch Quy biến dị — không cần farm nữa'); return turtleEnd('done'); }
       if (prog0.cur == null) log('Tổ đội farm rùa: chưa đọc được tiến độ nhiệm vụ — game chỉ đếm rùa biến dị khi đang ở giai đoạn 36; tool vẫn farm và đọc lại tiến độ mỗi 10s, đọc được sẽ ghi rõ');
       if (!partyStatus().inParty) log('Tổ đội: chưa có đội — tool tự mời người chơi đứng gần điểm farm vào đội (tầm mời ≤180px) + tự chấp nhận lời mời khi có người mời; nên lập đội ở làng/Bãi Đá rồi vào miếu (trong miếu là đất PK tự do) nhưng tool vẫn thử mời ngay tại điểm farm. Chưa có đội tool vẫn farm một mình');
       var invitedAt = {}, sessionZone = null, lastInviteAt = 0;
@@ -11418,9 +11442,19 @@ var ITEM_SLOT = {};
       }
       // v2.0.27: vai đội trưởng/đội viên thì tập hợp lập đội ở điểm hẹn trước
       // (làng / cổng miếu) rồi mới vào miếu; vai tự động giữ luồng cũ.
+      // v2.0.29: vào việc tổ đội farm là TỰ LẬP TỔ ĐỘI (tập hợp + mời theo vai)
+      // — nhưng đội đã lập sẵn (đủ người + không thiếu tên trong danh sách) thì
+      // bỏ qua pha tập hợp, vào miếu farm luôn (khung Lịch trình 30 phút không
+      // tốn thời gian chạy về điểm hẹn mỗi vòng).
       if (ruaRole !== 'auto') {
-        await turtleRally();
-        if (!alive(runId)) return;
+        var psRally = partyStatus();
+        var missingRally = ruaMissingNames(ruaNames, ruaMemberNameSet());
+        var partyReady = psRally.inParty && psRally.count >= 2 && !(ruaRole === 'leader' && ruaNames.length && missingRally.length);
+        if (partyReady) log('Tổ đội farm rùa: đội đã lập sẵn (' + partyStatusText() + (ruaRole === 'leader' && ruaNames.length ? ', đủ cả ' + ruaNames.length + ' tên trong danh sách' : '') + ') — bỏ qua pha tập hợp ở điểm hẹn, vào miếu farm luôn');
+        else {
+          await turtleRally();
+          if (!alive(runId)) return;
+        }
       }
       await enterTurtleMap(true);
       if (!alive(runId)) return;
@@ -11430,6 +11464,9 @@ var ITEM_SLOT = {};
       while (alive(runId)) {
         await sleep(1500);
         if (!alive(runId)) return;
+        // v2.0.29: trong Lịch trình, hết khung giờ thì trả về cho vòng lịch
+        // tính lại (chen ngang boss/sự kiện, xong quay lại farm tiếp khung sau)
+        if (deadlineMs && Date.now() >= deadlineMs) { log('Tổ đội farm rùa: hết khung giờ của Lịch trình (' + fmtTime(deadlineMs) + ') — trả về vòng lịch, khung sau farm tiếp'); return 'deadline'; }
         // Tự chấp nhận lời mời tổ đội (kể cả khi đang farm)
         if (partyInviteVisible()) {
           if (partyAcceptInvite()) {
@@ -11454,7 +11491,7 @@ var ITEM_SLOT = {};
           continue;
         }
         var hp = readHpPct();
-        if (hp != null && hp < 0.35) { log('Tổ đội farm rùa: Khí Huyết dưới 35% (' + Math.round(hp * 100) + '%) — tắt Auto, dừng'); await ensureAuto(runId, false); if (S.flyingBelief) await ensureFly(runId, false); stopTool('Khí Huyết thấp'); return; }
+        if (hp != null && hp < 0.35) { log('Tổ đội farm rùa: Khí Huyết dưới 35% (' + Math.round(hp * 100) + '%) — tắt Auto, dừng'); await ensureAuto(runId, false); if (S.flyingBelief) await ensureFly(runId, false); return turtleEnd('hp'); }
         // v1.58: theo dõi giao chiến tại điểm hiện tại qua Khí Huyết tụt ≥2% (mẫu
         // hxWaitFightDone v1.53) — dùng để đánh tới chết mới chuyển điểm + nghi
         // biến dị. Biến dị không có dấu hiệu DOM/caption trong mã client (chữ
@@ -11506,8 +11543,7 @@ var ITEM_SLOT = {};
           if (prog.cur != null && prog.cur >= TURTLE_NEED) {
             log('Tổ đội farm rùa: ĐÃ ĐỦ ' + TURTLE_NEED + ' Thạch Quy biến dị (' + prog.cur + '/' + prog.max + ') — dừng farm. Tổng thời gian phiên: ' + Math.round((Date.now() - t0) / 60000) + ' phút');
             await ensureAuto(runId, false);
-            stopTool('đã đủ 100 rùa biến dị');
-            return;
+            return turtleEnd('done');
           }
         }
         // v1.57: đội chưa đủ 6 thì mỗi 60s quét mời người đứng gần điểm farm vào đội
@@ -15451,7 +15487,8 @@ var ITEM_SLOT = {};
     { id: 'pkchinhma', ten: 'PK Chính Ma 11h–12h (Trúc Cơ)', lich: '11:00–12:00 mỗi ngày (khung giờ game ChinhDao GIO_MO=11/GIO_DONG=12) — LUÔN BẬT với acc Trúc Cơ trở lên (v2.0.23, không tắt tay được): farm Phong Địa với đủ Auto+Chạy+Phi Hành, Auto của game tự đánh trả người phe đối nghịch khi giao chiến (acc đã chọn hệ Chính/Ma mang Kiếm Hạp/Quỷ Phiên); chết trong khung bấm về làng ngay (không hồi sinh tại chỗ); 12:00 làm Vận Tiêu', hasReg: false },
     { id: 'chienbang', ten: 'Tán Tu Chiến Bảng', lich: 'sau khi làm xong Dược Công là đi làm luôn, không đợi giờ (lượt hồi 22:00) — thắng +50 Linh Thạch', hasReg: false },
     { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false },
-    { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — mặc định BẬT trong Lịch trình, tắt tay được (v2.0.19)', hasReg: false }
+    { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — mặc định BẬT trong Lịch trình, tắt tay được (v2.0.19)', hasReg: false },
+    { id: 'todoifarm', ten: 'Tổ đội farm rùa (Lịch trình)', lich: 'khi nhân vật ở giai đoạn 36 còn thiếu Thạch Quy biến dị — khung farm của Lịch trình chuyển sang tổ đội farm rùa ở Miếu Ông Trường Con: vào việc là tự lập tổ đội theo vai đã cài (đội trưởng mời theo danh sách tên tối đa 5 / đội viên chờ được mời / tự động mời người gần), điểm hẹn cổng miếu hoặc làng, cả đội farm cùng một khu theo cài đặt khu (chọn tay Khu 1–20 hoặc tự động khu vắng nhất) — mặc định BẬT, tắt tay được (v2.0.29)', hasReg: false }
   ];
   var EV_KEY = 'ttpx_events_v1';
   function evLoad() {
@@ -17639,6 +17676,33 @@ function runSchedule(runId) {
         // nghịch; chết trong khung handleDeath bấm về làng ngay.
         var pkFarmNow = pkChinhMaActive(now);
         var pkDaoNow = pkFarmNow ? readDao() : '';
+        // v2.0.29 (Bui lệnh 12:57 ngày 2026-11-29: "gộp tính năng tổ đội farm"
+        // vào Lịch trình + "tổ đội farm cùng khu theo Lịch trình" + "tự động
+        // mời tổ đội khi vào việc tổ đội farm theo Lịch trình"): nhân vật đang
+        // ở giai đoạn 36 còn thiếu Thạch Quy biến dị (game chỉ đếm rùa biến dị
+        // ở giai đoạn này — turtleQuestProgress đọc được tiến độ) thì khung
+        // farm chạy TỔ ĐỘI FARM RÙA thay farm thường: vào việc là tự lập tổ đội
+        // theo vai/điểm hẹn đã cài trên bảng (đội trưởng mời theo danh sách tên,
+        // đội viên chờ được mời + tự chấp nhận, tự động mời người gần), cả đội
+        // farm cùng một khu theo cài đặt khu (tay 1–20 hoặc tự động vắng nhất —
+        // mọi acc cùng cài đặt khu tay sẽ cùng khu; tự động thì cùng đọc bảng
+        // khu chọn khu vắng nhất đầu danh sách). Khung giờ vẫn chặn ở deadline
+        // như farm thường (boss/sự kiện chen ngang, khung sau farm tiếp). Khung
+        // PK Chính Ma 11h–12h giữ nguyên farm Phong Địa (không chen tổ đội farm).
+        if (!pkFarmNow && evOn('todoifarm', 'play')) {
+          var tpSched = turtleQuestProgress();
+          if (tpSched.cur != null && tpSched.cur < TURTLE_NEED) {
+            var ruaPlanSched = ruaPartyPlan();
+            log('Lịch trình: nhân vật đang ở giai đoạn 36, Thạch Quy biến dị ' + tpSched.cur + '/' + tpSched.max + ' — khung farm chuyển sang TỔ ĐỘI FARM RÙA tới ' + fmtTime(deadline) + ' (' + why + '); vai ' + (ruaPlanSched.role === 'leader' ? 'đội trưởng (mời theo danh sách tên)' : ruaPlanSched.role === 'member' ? 'đội viên (chờ được mời)' : 'tự động (mời người gần)') + ', khu ' + (ruaPlanSched.zone > 0 ? 'Khu ' + ruaPlanSched.zone + ' chọn tay — cả đội cùng khu này' : 'tự động khu vắng nhất — cả đội cùng đọc bảng khu chọn một khu') + ', điểm hẹn ' + ruaPlanSched.rallyPt.label);
+            setDoing('Tổ đội farm rùa (Lịch trình) tới ' + fmtTime(deadline).slice(0, 5), scheduleNextText());
+            var tfRes = await runTurtleFarm(runId, { schedule: true, deadlineMs: deadline });
+            if (!alive(runId)) return;
+            if (tfRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi tổ đội farm rùa — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
+            if (tfRes === 'done') log('Lịch trình: tổ đội farm rùa đã đủ ' + TURTLE_NEED + ' Thạch Quy biến dị — từ khung sau farm thường');
+            else log('Lịch trình: hết khung tổ đội farm rùa (' + tfRes + ') — tính lại vòng');
+            continue;
+          }
+        }
         log('Lịch trình: vào khung farm tới ' + fmtTime(deadline) + ' (' + why + ')' + (pkFarmNow ? ' — PK Chính Ma (hệ ' + daoName(pkDaoNow) + '): đủ Auto+Chạy+Phi Hành, Auto game tự đánh trả người phe đối nghịch khi giao chiến; chết trong khung sẽ bấm về làng ngay' + (pkDaoNow ? '' : ' — LƯU Ý: chưa đọc được Kiếm Hạp/Quỷ Phiên trong túi (game chỉ cho đánh trả phe đối nghịch khi đã chọn hệ; kiểm tra túi nếu acc đã chọn hệ mà tool vẫn báo chưa)') : ''));
         setDoing((pkFarmNow ? 'PK Chính Ma + Farm ' : 'Farm ') + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + (zone ? ' — Khu ' + zone : '') + ' tới ' + fmtTime(deadline).slice(0,5), scheduleNextText());
         var fr = await farmPhase(runId, targetMap, dest, zone, deadline, { emptyZone: lkMode && !manualTouched, stopWhenStoneCap: lkMode && !(sdFarm && sdFarm.full), bossWatch: true, breakWatch: lkMode && evOn('phaquanlk', 'play') }); // v2.0.25: farm Phong Địa chọn khu nhiều người, map khác khu ít người (lệnh Bui 12:32, thay luật v1.79 "khu trống vừa vừa người"); v1.80: Luyện Khí farm tới max trần Linh Thạch từ quái; v2.0.6 mục 1: boss báo đã ra thì cắt khung farm chen ngang đi săn; v2.0.23: đủ Đạo Hạnh + đan thì cắt khung farm phá quan ngay
@@ -19299,6 +19363,11 @@ function runSchedule(runId) {
   // trưởng mời đủ + đăng ký đưa cả đội vào. Trả 'ready' | 'entered' | 'timeout'.
   function hxInvitePhase(runId, want) {
     return (async function () {
+      // v2.0.29 (Bui lệnh 12:58 ngày 2026-11-29: "tự động tổ đội đi Huyết
+      // Xích"): pha lập đội dùng cài đặt tổ đội chung trên bảng (ruaPartyPlan)
+      // — vai đội viên: không mời ai, chỉ chờ acc đội trưởng mời + tự chấp
+      // nhận; vai đội trưởng + danh sách tên: chỉ mời đúng người đã nhập.
+      var ruaHx = ruaPartyPlan();
       var ps0 = partyStatus();
       log('Huyết Xích: kiểm tra số thành viên đội — hiện có ' + ps0.count + '/' + ps0.max + ' người, yêu cầu đã tích: đủ ' + want + ' người mới đăng ký');
       if (ps0.inParty && ps0.count >= want) {
@@ -19317,7 +19386,17 @@ function runSchedule(runId) {
         }
         return hxInDungeon(readMapId()) ? 'entered' : 'timeout';
       }
-      log('Huyết Xích: ' + (ps0.inParty ? 'là đội trưởng, đội đang ' + ps0.count + '/' + ps0.max : 'chưa có đội') + ' — mở thoại Nữ Tu đăng tin mời tổ đội, cần đủ ' + want + ' người mới đăng ký');
+      if (ruaHx.role === 'member' && !ps0.inParty) {
+        log('Huyết Xích: vai ĐỘI VIÊN (cài đặt tổ đội) — không mời ai, chờ acc đội trưởng mời + tự chấp nhận (cần đủ ' + want + ' người, đội trưởng đăng ký đưa cả đội vào)');
+        var tW = Date.now();
+        while (alive(runId) && Date.now() - tW < 10 * 60000) {
+          if (hxInDungeon(readMapId())) return 'entered';
+          if (await hxWaitPartySize(runId, want, 30000)) { log('Huyết Xích: đã vào đội đủ ' + want + ' người — chờ đội trưởng đăng ký'); return 'ready'; }
+          if (!alive(runId)) return 'timeout';
+        }
+        return hxInDungeon(readMapId()) ? 'entered' : 'timeout';
+      }
+      log('Huyết Xích: ' + (ps0.inParty ? 'là đội trưởng, đội đang ' + ps0.count + '/' + ps0.max : 'chưa có đội') + ' — mở thoại Nữ Tu đăng tin mời tổ đội, cần đủ ' + want + ' người mới đăng ký' + (ruaHx.nameFilter ? ' (vai đội trưởng: chỉ mời người trong danh sách tên: ' + ruaHx.names.join(', ') + ')' : ''));
       if (!(await openNpcDialog(runId, HUYET.npc.tx, HUYET.npc.ty, HUYET.npc.name))) {
         log('Huyết Xích: không mở được thoại Nữ Tu để đăng tin mời — không đăng ký theo yêu cầu đã tích');
         return 'timeout';
@@ -19331,7 +19410,7 @@ function runSchedule(runId) {
         if (await hxWaitPartySize(runId, want, 30000)) { enough = true; break; }
         if (!alive(runId)) return 'timeout';
         if (partyStatus().count >= want) { enough = true; break; }
-        await partyInviteNearby(runId, invitedAt, 30000, null);
+        await partyInviteNearby(runId, invitedAt, 30000, null, ruaHx.nameFilter);
         if (!alive(runId)) return 'timeout';
         if (partyStatus().count >= want) { enough = true; break; }
         if (Date.now() - lastPost > 120000) {
@@ -19782,6 +19861,12 @@ function runSchedule(runId) {
       var manualSize = ylWantSizeGet();
       var want = manualSize || defSize.n;
       var ylInvite = ylInviteGet(); // v1.69: ô tích "Mời tổ đội" trên bảng (mặc định bật)
+      // v2.0.29 (Bui lệnh 12:58 ngày 2026-11-29: "tự động tổ đội đi Yên Lãng
+      // Sơn"): pha lập đội dùng cài đặt tổ đội chung trên bảng (ruaPartyPlan)
+      // — vai đội viên: không đăng tin/mời ai, chỉ chờ acc đội trưởng mời + tự
+      // chấp nhận; vai đội trưởng + danh sách tên: chỉ mời đúng người đã nhập.
+      var ruaYl = ruaPartyPlan();
+      var ylMemberWaitOnly = (ruaYl.role === 'member');
       var group = ylRealmGroup(realm);
       log('Yên Lãng Sơn: nhân vật ' + realm.name + ' — cần đội ' + want + ' người (' + (manualSize ? 'chọn tay trên bảng' : defSize.src) + '); ô chọn mời tổ đội: ' + (ylInvite ? 'BẬT (đăng tin mời, đủ số mới đăng ký)' : 'TẮT (chỉ chờ đội hiện có đủ số rồi đăng ký)') + '; đội hiện có ' + partyStatus().count + '/' + partyStatus().max + ' người; lộ trình: ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' → Miếu Hoang → Nữ Tu Trông Miếu (12,6) → đăng ký → vào bí cảnh');
       await ensureAuto(runId, false);
@@ -19800,9 +19885,9 @@ function runSchedule(runId) {
               if (readMapId() === 'yen_lang_son') { /* đã được đưa vào — xuống vòng đánh */ }
               else if (!waitMember) return schedStop('Yên Lãng Sơn: chờ 5 phút đội vẫn chưa đủ ' + want + ' người (đang ' + partyStatus().count + ') — đội trưởng chưa mời đủ');
             } else {
-              log('Yên Lãng Sơn: ' + (ps.inParty ? 'là đội trưởng, đội đang ' + ps.count + '/' + ps.max : 'chưa có đội') + (ylInvite ? ' — về Miếu Hoang đăng tin mời kênh thế giới, cần đủ ' + want + ' người mới vào' : ' — ô chọn mời tổ đội đang TẮT, không đăng tin mời; chờ đội hiện có đủ ' + want + ' người rồi đăng ký'));
+              log('Yên Lãng Sơn: ' + (ps.inParty ? 'là đội trưởng, đội đang ' + ps.count + '/' + ps.max : 'chưa có đội') + (ylMemberWaitOnly ? ' — vai ĐỘI VIÊN (cài đặt tổ đội): không đăng tin/mời ai, chờ acc đội trưởng mời + tự chấp nhận' : ylInvite ? ' — về Miếu Hoang đăng tin mời kênh thế giới, cần đủ ' + want + ' người mới vào' + (ruaYl.nameFilter ? ' (vai đội trưởng: chỉ mời người trong danh sách tên: ' + ruaYl.names.join(', ') + ')' : '') : ' — ô chọn mời tổ đội đang TẮT, không đăng tin mời; chờ đội hiện có đủ ' + want + ' người rồi đăng ký'));
               var tParty = Date.now(), lastPost = Date.now(), enough = false;
-              if (ylInvite) {
+              if (ylInvite && !ylMemberWaitOnly) {
                 if (!(await ylOpenNuTuDialog(runId))) return schedStop('không tới được Nữ Tu Trông Miếu');
                 if (!alive(runId)) return;
                 var posted = ylPostTuyen(runId);
@@ -19817,9 +19902,10 @@ function runSchedule(runId) {
                 if (await ylWaitPartySize(runId, want, 30000)) { enough = true; break; }
                 if (!alive(runId)) return;
                 if (partyStatus().count >= want) { enough = true; break; }
-                if (ylInvite) {
-                  // Mời thêm người đứng gần Nữ Tu (mời tất cả, ghi cảnh giới vào nhật ký)
-                  await partyInviteNearby(runId, invitedAt, 30000, group);
+                if (ylInvite && !ylMemberWaitOnly) {
+                  // Mời thêm người đứng gần Nữ Tu (mời tất cả, ghi cảnh giới vào nhật ký;
+                  // v2.0.29: vai đội trưởng + danh sách tên thì chỉ mời đúng người đã nhập)
+                  await partyInviteNearby(runId, invitedAt, 30000, group, ruaYl.nameFilter);
                   if (!alive(runId)) return;
                   if (partyStatus().count >= want) { enough = true; break; }
                   if (Date.now() - lastPost > 60000) {
