@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.38
+// @version      2.0.39
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.38';
+    return '2.0.39';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -3396,9 +3396,10 @@ var ITEM_SLOT = {};
         return await pdFallbackTryZones(runId, want);
       }
       var phong = zones.list.filter(function (z) { return z.chu && !z.minh; });
+      var minhZ = zones.list.filter(function (z) { return z.minh; });
       var trong = zones.list.filter(function (z) { return z.farmable; });
       var cam = zones.list.filter(function (z) { return z.cam; });
-      log('Phong Địa: bảng khu có ' + zones.list.length + ' khu — đất phong (có tông giữ): ' + (phong.length ? phong.map(function (z) { return z.k + (z.tag ? ' (' + z.tag + ')' : ''); }).join(', ') : 'không có') + ' · đất trống farm được: ' + (trong.length ? trong.map(function (z) { return z.k; }).join(', ') : 'không có') + (cam.length ? ' · không vào được: ' + cam.map(function (z) { return z.k; }).join(', ') : ''));
+      log('Phong Địa: bảng khu có ' + zones.list.length + ' khu — của tông mình (★ viền ngôi sao): ' + (minhZ.length ? minhZ.map(function (z) { return z.k; }).join(', ') : 'không có') + ' · đất phong (tông khác giữ): ' + (phong.length ? phong.map(function (z) { return z.k + (z.tag ? ' (' + z.tag + ')' : ''); }).join(', ') : 'không có') + ' · đất trống farm được: ' + (trong.length ? trong.map(function (z) { return z.k; }).join(', ') : 'không có') + (cam.length ? ' · không vào được: ' + cam.map(function (z) { return z.k; }).join(', ') : ''));
       var cur = readCurrentZone();
       var byK = {};
       zones.list.forEach(function (z) { byK[z.k] = z; });
@@ -3406,6 +3407,23 @@ var ITEM_SLOT = {};
       if (want && byK[want]) {
         if (byK[want].farmable) target = want;
         else log('Phong Địa: Khu ' + want + ' anh chọn là ' + pdZoneText(byK[want]) + ' — tự đổi sang khu đất trống');
+      }
+      // v2.0.39 (Bui lệnh 20:15 ngày 2026-11-29: "Trúc Cơ farm ở Phong Địa qua
+      // khu của tông được phong có viền ngôi sao"): tông mình giữ khu nào thì
+      // farm ở khu đó — thay luật v2.0.25 "khu nhiều người". Dấu nhận diện từ
+      // mã client (KhuUI.u): ô khu của tông mình có class pd-minh + sao ★
+      // (.khu-sao) khi không đang tranh; readPhongDiaZones đã đọc z.minh.
+      // Đang ở khu của tông thì ở yên; tông giữ nhiều khu thì lấy hạng Đạo
+      // Hạnh cao nhất (pdPickFarmable trên tập khu của tông, không xét đông
+      // vắng). Tông chưa giữ khu nào → rơi xuống luật cũ bên dưới (khu nhiều
+      // người v2.0.25) và ghi rõ trong nhật ký chọn khu.
+      if (target == null && !want) {
+        var minhFarm = zones.list.filter(function (z) { return z.minh && z.farmable; });
+        if (minhFarm.length) {
+          var minhPick = (cur && byK[cur] && byK[cur].minh && byK[cur].farmable) ? byK[cur] : pdPickFarmable(minhFarm, false);
+          target = minhPick.k;
+          log('Phong Địa: tông mình giữ Khu ' + minhFarm.map(function (z) { return z.k; }).join(', ') + ' (ô khu ★ viền ngôi sao) — farm ở Khu ' + target + ' của tông theo lệnh 20:15 ngày 2026-11-29, thay luật khu nhiều người');
+        }
       }
       if (target == null && cur && byK[cur] && byK[cur].farmable && !want) {
         if (!crowded) target = cur;
@@ -4725,7 +4743,7 @@ var ITEM_SLOT = {};
     return (async function () {
       log('Auto Farm: farm theo cảnh giới — Luyện Khí ở Thảo Dược Cốc, Trúc Cơ trở lên ở Phong Địa; đọc lại cảnh giới mỗi khung 10 phút, phá quan giữa phiên tự chuyển điểm farm');
       await flyCheckAtStart(runId, 'Auto Farm', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
-      var lastTarget = null, lastRealmName = null, realmMissLogged = false, lastRi = null;
+      var lastTarget = null, lastRealmName = null, realmMissLogged = false, lastRi = null, lastVtTryAt = 0; // v2.0.39: lastVtTryAt = mốc lần gần nhất Auto Farm tự Vận Tiêu (chống thử lại liên tục)
       while (alive(runId)) {
         // v2.0.31: đang ngồi tù thì dừng mọi việc — chờ hết tù rồi farm tiếp.
         if (await prisonWait(runId, 'Auto Farm')) { if (!alive(runId)) return; continue; }
@@ -4748,15 +4766,37 @@ var ITEM_SLOT = {};
         if (ri) realmMissLogged = false;
         if (targetMap !== lastTarget) {
           if (lastTarget) log('Auto Farm: cảnh giới đổi thành ' + (ri ? ri.name : '?') + ' — tự chuyển điểm farm: ' + (MAPS[lastTarget] ? MAPS[lastTarget].name : lastTarget) + ' → ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
-          else log('Auto Farm: cảnh giới ' + (ri ? ri.name + ' (nguồn: ' + (ri.source || '?') + ')' : 'chưa đọc được') + ' — farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (tc ? ' (khu nhiều người hạng cao nhất)' : ' (khu ít người nhất)'));
+          else log('Auto Farm: cảnh giới ' + (ri ? ri.name + ' (nguồn: ' + (ri.source || '?') + ')' : 'chưa đọc được') + ' — farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (tc ? ' (khu của tông ★, chưa có khu tông thì khu nhiều người hạng cao nhất)' : ' (khu ít người nhất)'));
           lastTarget = targetMap;
         } else if (ri && ri.name !== lastRealmName) {
           log('Auto Farm: cảnh giới hiện tại ' + ri.name + ' — vẫn farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
         }
         lastRealmName = ri ? ri.name : lastRealmName;
+        // v2.0.39 (Bui lệnh 20:16 ngày 2026-11-29: "ở Phong Địa của tông có thể
+        // farm 11h đến 12 giờ tự Vận Tiêu"): đang farm Phong Địa mà tới 12:00
+        // thì tự Vận Tiêu các chuyến còn lại (nhường Côn Bằng 12:30/săn boss
+        // như khung Lịch trình — runVanTieu opts.schedule), xong quay lại farm.
+        // Diễn giải (ghi trong FIX chờ Bui xác nhận): khung 11–12h trong Auto
+        // Farm vẫn farm Phong Địa khu tông, không áp khung PK Chính Ma 11–12h
+        // của Lịch trình; Lịch trình giữ nguyên luật cũ (PK 11–12h, Vận Tiêu
+        // 12:00). Chỉ thử Vận Tiêu tối đa 1 lần/10 phút để không quay vòng khi
+        // Vận Tiêu nhường Côn Bằng trả về ngay.
+        if (targetMap === 'phong_dia' && vtVnHour() >= 12 && vtVnHour() < VANTIEU.gioDong && Date.now() - lastVtTryAt > 10 * 60000) {
+          var vtDone = vtVanCount();
+          if (vtDone != null && vtDone < VANTIEU.luotVan) {
+            lastVtTryAt = Date.now();
+            log('Auto Farm: tới 12 giờ — tự Vận Tiêu các chuyến còn lại (đã giao ' + vtDone + '/' + VANTIEU.luotVan + ' chuyến hôm nay) theo lệnh 20:16 ngày 2026-11-29, xong quay lại farm Phong Địa');
+            await runVanTieu(runId, { schedule: true });
+            if (!alive(runId)) return;
+            continue;
+          }
+        }
         var dests = destinationsFor(targetMap);
         var dest = dests[0] || null;
         var deadline = Date.now() + (ri ? 10 * 60000 : 60000); // v2.0.35: chưa đọc được cảnh giới → khung ngắn 60s để đọc lại sớm
+        // v2.0.39: khung farm Phong Địa trước 12:00 thì cắt đúng 12:00 để
+        // chuyển Vận Tiêu đúng giờ (farmPhase trả 'deadline' tại mốc này).
+        if (targetMap === 'phong_dia') { var noonMs = msAtVN(vnDayStartMs(Date.now(), 0), 12, 0); if (Date.now() < noonMs) deadline = Math.min(deadline, noonMs); }
         setDoing('Auto Farm — ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + ' (cảnh giới ' + (ri ? ri.name : '?') + ') tới ' + fmtTime(deadline).slice(0, 5));
         var fr = await farmPhase(runId, targetMap, dest, null, deadline, { emptyZone: !tc });
         if (!alive(runId)) return;
@@ -10702,7 +10742,7 @@ var ITEM_SLOT = {};
       var cho = await vcWaitPhase(runId, ['cho', 'can', 'conRanh'], 5000);
       if (!cho || cho === 'stopped') {
         if (cho !== 'stopped') log('Câu: thả xong 5s mà pha vẫn "' + vcPhase() + '" — game không nhận quăng (handler thả không tới game, lệnh quăng bị server từ chối, hoặc chưa sát mép nước)');
-        return { r: cho === 'stopped' ? 'stopped' : 'denied', cast: false };
+        return { r: cho === 'stopped' ? 'stopped' : 'denied', cast: false, pressOk: (hRead > 0 || phaLuc === 'luc') }; // v2.0.39: pressOk = nhấn giữ đã tới game (thanh lực >0% hoặc pha "luc" lúc thả)
       }
       if (cho === 'conRanh') return { r: 'con-next', cast: true }; // Côn trồi giữa lúc chờ — vòng sau móc Côn
       // Chờ phao chìm hẳn ("Giật!" / pha can) tối đa 60s như v3 — phao rung là cá rỉa
@@ -10792,8 +10832,20 @@ var ITEM_SLOT = {};
   //      trong caption thì chốt cờ S.vcCapAt — phòng khi máy chủ có đẩy chữ
   //      (caption chỉ sống 2,8s, đọc điểm như cũ dễ hụt).
   var VC_DENIED_CAP_STREAK = 3; // số tạm do tool chọn: 3 lượt quăng bị từ chối liên tiếp qua 3 ô bờ khác nhau
-  var VC_CAP_DAY_KEY = 'ttpx_vc_cap_day_v1';
-  function vcDeniedStreakNext(streak, resR) { return resR === 'denied' ? (streak || 0) + 1 : 0; }
+  // v2.0.39 (Bui báo 20:13 ngày 2026-11-29: "đang có lịch trình nhưng tôi dừng
+  // muốn đi câu cá hồ tây không được" — lần hỏng thứ 3): khóa cờ kịch trần cũ
+  // 'ttpx_vc_cap_day_v1' dùng CHUNG cho mọi tài khoản trên cùng origin (đổi
+  // tài khoản trong cùng trình duyệt/WebView thì cờ của tài khoản trước khóa
+  // luôn tài khoản sau) — đổi sang khóa theo TÊN NHÂN VẬT như giftStateKey.
+  // Khóa cũ bỏ hẳn (cờ reset về chưa kịch trần; vòng câu vẫn tự phát hiện
+  // kịch trần thật qua caption/quăng bị từ chối nên không câu lố trần).
+  function vcCapDayKey() { var n = ownCharName(); return 'ttpx_vc_cap_day_v2_' + (n || 'khong-ten'); }
+  // v2.0.39: chỉ đếm lượt denied khi thao tác nhấn giữ ĐÃ tới game (pressOk:
+  // thanh lực >0% hoặc pha vào "luc" lúc thả — vcFishOnce trả kèm). Denied mà
+  // nhấn không ăn (handler giữ không chạy với sự kiện tool gửi) là lỗi đường
+  // nhấn, không phải bằng chứng kịch trần — không đếm, tránh kết luận oan rồi
+  // khóa câu cả ngày.
+  function vcDeniedStreakNext(streak, resR, pressOk) { if (resR !== 'denied') return 0; return pressOk === false ? (streak || 0) : (streak || 0) + 1; }
   // v2.0.26 (Bui lệnh 12:38 ngày 2026-11-29: "câu cá ở hồ tây xác định vị trí
   // luồng cá để câu, khi đáp xuống câu mà bị báo có người chỗ đó thì di chuyển
   // lệch ra các vị trí bên cạnh"): quăng bị từ chối (chat_ben "Chỗ này có người
@@ -10815,10 +10867,10 @@ var ITEM_SLOT = {};
   }
   function vcCapConclude(streak, baitOk) { return (streak || 0) >= VC_DENIED_CAP_STREAK && baitOk !== false; }
   function vcCapCaptionHit(text) { return /đủ cá|mai quay lại|đã đóng cửa/.test(String(text || '')); }
-  function vcCapMarkDay(nowMs) { try { localStorage.setItem(VC_CAP_DAY_KEY, String(vnDayStartMs(nowMs || Date.now(), 0))); } catch (e) {} }
+  function vcCapMarkDay(nowMs) { try { localStorage.setItem(vcCapDayKey(), String(vnDayStartMs(nowMs || Date.now(), 0))); } catch (e) {} }
   function vcCapHitToday(nowMs) {
     try {
-      var v = localStorage.getItem(VC_CAP_DAY_KEY);
+      var v = localStorage.getItem(vcCapDayKey());
       return v != null && Number(v) === vnDayStartMs(nowMs || Date.now(), 0);
     } catch (e) { return false; }
   }
@@ -10953,7 +11005,7 @@ var ITEM_SLOT = {};
         vcNoteShore(spot, res);
         if (!alive(runId)) return;
         vcNoteResult(res);
-        deniedStreak = vcDeniedStreakNext(deniedStreak, res.r); // v2.0.23: đếm quăng bị từ chối liên tiếp để nhận biết kịch trần
+        deniedStreak = vcDeniedStreakNext(deniedStreak, res.r, res.pressOk); // v2.0.23 + v2.0.39: đếm quăng bị từ chối liên tiếp (chỉ lượt nhấn đã tới game) để nhận biết kịch trần
         if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
@@ -11036,7 +11088,19 @@ var ITEM_SLOT = {};
       if (ri && ri.tier < 7) { log('Hồ Tây cần Luyện Khí Tầng 7+ (CANH_TOI_THIEU) — nhân vật đang ' + ri.name + ' — dừng'); return htEnd('chưa đủ cảnh giới câu Hồ Tây'); }
       // v2.0.23 (Bui lệnh 11:29): hôm nay đã kịch trần cá/ngày thì không vào hồ
       // câu nữa — chuyển việc khác ngay (không đi tới hồ vô ích).
-      if (vcCapHitToday()) { log('Câu cá Hồ Tây: hôm nay đã kịch trần cá/ngày (du_ca: "Hôm nay câu đủ cá rồi — mai quay lại.") — không câu tiếp, chuyển việc khác ngay'); return htEnd('hôm nay câu đủ cá'); }
+      // v2.0.39 (Bui báo 20:13 ngày 2026-11-29, lần hỏng thứ 3): cổng kịch trần
+      // này chỉ áp cho khung Lịch trình. Anh bấm tay Câu cá Hồ Tây thì VẪN ĐI HỒ
+      // kiểm chứng thật — cờ kịch trần có thể kết luận oan (3 lượt quăng bị từ
+      // chối vì nhấn không tới game/chỗ có người) hoặc rò từ tài khoản khác
+      // (khóa cũ dùng chung origin; khóa mới theo tên nhân vật ở vcCapDayKey).
+      // Trước v2.0.39, bấm tay Hồ Tây khi cờ bật → phiên kết thúc ngay tại cổng
+      // này → kế hoạch dừng mềm 'done' kéo Lịch trình chạy lại sau 5s — đúng
+      // triệu chứng "dừng Lịch trình muốn đi câu cá Hồ Tây không được" (v2.0.37
+      // chuyển chế độ ngay + v2.0.38 gắn phiên cho stopTool đều sửa đường
+      // chuyển phiên, không chạm cổng này nên đều hụt). Nếu kịch trần THẬT,
+      // vòng câu tự phát hiện qua caption/quăng bị từ chối rồi dừng chuyển việc.
+      if (vcCapHitToday() && opts.schedule) { log('Câu cá Hồ Tây: hôm nay đã kịch trần cá/ngày (du_ca: "Hôm nay câu đủ cá rồi — mai quay lại.") — khung lịch trình bỏ qua, chuyển việc khác ngay'); return htEnd('hôm nay câu đủ cá'); }
+      if (vcCapHitToday()) log('Câu cá Hồ Tây: cờ kịch trần cá/ngày đang bật (kết luận từ lượt câu trước) — anh bấm tay nên vẫn đi hồ kiểm chứng thật; nếu máy chủ từ chối quăng/caption báo đủ cá thì vòng câu tự dừng chuyển việc');
       S.vcCapAt = null; S.vcCapText = '';
       log('Câu cá Hồ Tây: hồ mở cả ngày — câu liên tục tới khi anh bấm Dừng (trần phiên 4 giờ); vòng câu v3.0.0 (mồi theo mục tiêu, quăng giữ cố định theo vùng); Côn Bằng trồi (12:30/19:30) thì tool vẫn móc Côn');
       await flyCheckAtStart(runId, 'Câu cá Hồ Tây', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
@@ -11140,7 +11204,7 @@ var ITEM_SLOT = {};
         vcNoteShore(spot, res);
         if (!alive(runId)) return;
         vcNoteResult(res);
-        deniedStreak = vcDeniedStreakNext(deniedStreak, res.r); // v2.0.23: đếm quăng bị từ chối liên tiếp để nhận biết kịch trần
+        deniedStreak = vcDeniedStreakNext(deniedStreak, res.r, res.pressOk); // v2.0.23 + v2.0.39: đếm quăng bị từ chối liên tiếp (chỉ lượt nhấn đã tới game) để nhận biết kịch trần
         if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
@@ -24924,6 +24988,13 @@ function runSchedule(runId) {
       if (el) el.addEventListener('change', function () { try { localStorage.setItem('ttpx_farm_manual_v1', '1'); } catch (e) {} });
     });
     $('#ttpx-farm').addEventListener('click', function () { startTool('farm'); });
+    // v2.0.39 (Bui báo 20:14 ngày 2026-11-29: "Auto Farm vẫn không hoạt động khi
+    // nhấp vào Auto Farm" — lần hỏng thứ 4): nút #ttpx-autofarm có trong HTML từ
+    // v2.0.34 nhưng CHƯA TỪNG được gắn addEventListener (kiểm toàn tệp: id này chỉ
+    // xuất hiện đúng 1 lần ở dòng HTML) — bấm vào không gọi startTool('autofarm')
+    // nên runAutoFarm chưa từng chạy qua đường nút bảng; 3 lần sửa đọc cảnh giới
+    // trước (v2.0.34/35/36) đều sửa trong runAutoFarm mà nút không gọi tới.
+    $('#ttpx-autofarm').addEventListener('click', function () { startTool('autofarm'); });
     $('#ttpx-dc').addEventListener('click', function () { startTool('dc'); });
     $('#ttpx-fish').addEventListener('click', function () { startTool('fishing'); });
     $('#ttpx-conbang').addEventListener('click', function () { startTool('conbang'); });
@@ -25102,6 +25173,7 @@ function runSchedule(runId) {
   // Móc cho kiểm thử qua CDP (không dùng trong chơi thường)
   var __ttpxApi = { // v1.95: móc kiểm thử hiện ở cả window trang game lẫn sandbox
     startFarm: function () { startTool('farm'); },
+    startAutoFarm: function () { startTool('autofarm'); },
     startDC: function () { startTool('dc'); },
     startFish: function () { startTool('fishing'); },
     startConBang: function () { startTool('conbang'); },
