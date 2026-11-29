@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.14
+// @version      2.0.15
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.13';
+    return '2.0.15';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -14096,13 +14096,13 @@ var ITEM_SLOT = {};
   //  - Boss: theo giờ hồi đọc mục Hoạt Động; Dược Công: tối đa 15 lượt/ngày.
   var WEEK_EVENTS = [
     { id: 'daihoi', ten: 'Đại Hội Tu Tiên', lich: '09:16/13:16/17:16/20:16 mỗi ngày (20:16 nghỉ Thứ Ba/Năm/Bảy), ghi danh trước 16 phút — bảng Trúc Cơ chỉ mở 13:16/20:16 mỗi ngày + 17:16 Thứ Bảy/Chủ Nhật, KHÔNG có suất 09:16 (mã client GIO_KHAI_TRUC_CO, v2.0.14)', hasReg: true },
-    { id: 'conbang', ten: 'Côn Bằng Hồ Tây', lich: '12:30 + 19:30 mỗi ngày, 6 phút/lần', hasReg: false },
+    { id: 'conbang', ten: 'Côn Bằng Hồ Tây', lich: '12:30 + 19:30 mỗi ngày, 6 phút/lần — LUÔN BẬT trong Lịch trình mọi cảnh giới, không tắt được (v2.0.15)', hasReg: false },
     { id: 'vetnut', ten: 'Vết Nứt Không Gian', lich: '22:00 mỗi tối, cửa vào 10 phút', hasReg: false },
     { id: 'sysach', ten: 'Sỹ Sách Điện', lich: '20:16 Thứ Năm (20:00 chốt danh sách, đóng nhận 20:36)', hasReg: false },
     { id: 'huthien', ten: 'Hư Thiên', lich: '20:16 Thứ Năm, 4 ải, 30 phút, PK tự do (trùng giờ Sỹ Sách Điện — cùng NPC Thủ Điện, ghi danh trước giờ)', hasReg: false },
     { id: 'chientruong', ten: 'Vạn Hoang Chiến Trường', lich: '21:16 Thứ Hai + Thứ Sáu, ghi danh từ 21:00', hasReg: true },
     { id: 'tongmonchien', ten: 'Tông Môn Chiến', lich: '21:00 Thứ Ba + Thứ Bảy, mở sổ 20:45 — tông tự vào khi đủ ≥3 người online đủ tư cách (không có nút ghi danh), tới lượt đấu tự bấm Vào Sân + tự đánh (Thứ Bảy là ngày bảng 40 phút, ngày thường 30 phút)', hasReg: false },
-    { id: 'boss', ten: 'Boss theo giờ hồi', lich: 'theo giờ hồi trong mục Hoạt Động — có mặt trước giờ ra 5 phút', hasReg: false },
+    { id: 'boss', ten: 'Boss theo giờ hồi', lich: 'theo giờ hồi trong mục Hoạt Động — có mặt trước giờ ra 5 phút — chỉ acc Trúc Cơ trở lên và LUÔN BẬT; acc Luyện Khí không săn boss (v2.0.15)', hasReg: false },
     { id: 'sukienngau', ten: 'Sự kiện ngẫu nhiên (Xổng Chuồng/Thương Đội)', lich: 'ngẫu nhiên, Thiên Đạo báo trên kênh Thế Giới — Xổng Chuồng: bầy 3 Xích Nhãn Ngưu + 3 Bạch Hổ Tuyết ở Rừng Trúc/Thảo Dược Cốc/Bãi Đá (báo trước 20s, có số khu); Thương Đội: Thương Nhân + 2 Tiêu Sư + 3 Kiếp Tặc đi ngang bản đồ (hạ Tiêu Sư trước) — lịch trình tự chen ngang đi đánh, xong quay lại việc dở (v1.99)', hasReg: false },
     { id: 'duoccong', ten: 'Việc Dược Công', lich: 'tối đa 15 lượt/ngày — qua 00:00 làm trước mọi việc khác', hasReg: false },
     { id: 'huyetxich', ten: 'Huyết Xích Cấm Địa', lich: '5 lượt/ngày (Luyện Khí), mỗi lượt 15 phút — lịch trình chạy sau khung Dược Công, số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại hôm nay)', hasReg: false },
@@ -14128,6 +14128,18 @@ var ITEM_SLOT = {};
   }
   function evSave(map) { try { localStorage.setItem(EV_KEY, JSON.stringify(map)); } catch (e) {} }
   function evOn(id, kind) {
+    // v2.0.15 (Bui lệnh 09:18 + chốt 09:19 + bổ sung 09:21 ngày 2026-11-29:
+    // "Luôn tích hợp săn boss + câu côn bằng bật" + "Luyện Khí không săn boss,
+    // chỉ auto Côn Bằng căn giờ; Trúc Cơ săn boss + Côn Bằng luôn bật" + "lịch
+    // trình tự cài theo cấp độ/cảnh giới"): hai mục này KHÔNG còn theo ô chọn
+    // lưu nữa — Côn Bằng luôn bật mọi cảnh giới; boss theo cảnh giới đọc thật
+    // từ HUD/localStorage của nhân vật (Trúc Cơ trở lên luôn bật, dưới Trúc Cơ
+    // không săn boss). Chưa đọc được cảnh giới thì theo lựa chọn lưu như cũ.
+    if (id === 'conbang') return true;
+    if (id === 'boss') {
+      var riEv = readRealmInfo();
+      if (riEv) return isTrucCoUpRealm(riEv);
+    }
     var m = evLoad();
     if (m[id] && m[id][kind] != null) return !!m[id][kind];
     return true; // chưa có lựa chọn lưu thì bật hết (mặc định v1.27)
@@ -14738,6 +14750,22 @@ var ITEM_SLOT = {};
       var done = 0, retries = 0, lastR = '';
       for (var trip = 1; trip <= maxTrips; trip++) {
         if (!alive(runId)) return;
+        // v2.0.15 (Bui lệnh 09:18–09:21 ngày 2026-11-29: săn boss + Côn Bằng luôn
+        // bật trong Lịch trình): trong lịch trình, tới cửa dẫn Côn Bằng (khung
+        // 12:30/19:30 trừ 15 phút xuất phát) hoặc tới giờ xuất phát đi boss thì
+        // nhường ngay — trả 'chưa xong…' để khung lịch thử lại Vận Tiêu sau
+        // Côn Bằng/boss trong cửa giờ, không nuốt suất Côn Bằng/boss.
+        if (opts.schedule) {
+          var winVt = conBangNext(Date.now());
+          if (Date.now() >= winVt.start - 15 * 60000 && Date.now() < winVt.end) {
+            log('Vận Tiêu: tới giờ Côn Bằng ' + fmtTime(winVt.start) + ' — nhường chuyến còn lại, câu Côn Bằng xong quay lại Vận Tiêu trong cửa giờ');
+            return end('chưa xong Vận Tiêu (đã giao ' + done + ' chuyến) — nhường Côn Bằng ' + fmtTime(winVt.start));
+          }
+          if (S.bossDepartAt && Date.now() >= S.bossDepartAt) {
+            log('Vận Tiêu: tới giờ xuất phát đi boss — nhường chuyến còn lại, săn boss xong quay lại Vận Tiêu trong cửa giờ');
+            return end('chưa xong Vận Tiêu (đã giao ' + done + ' chuyến) — nhường săn boss');
+          }
+        }
         setDoing('Vận Tiêu chuyến ' + trip + '/' + maxTrips, null);
         var r = await vtOneTrip(runId, trip);
         if (!alive(runId)) return;
@@ -15311,7 +15339,7 @@ var ITEM_SLOT = {};
   }
 function runSchedule(runId) {
     return (async function () {
-      log('Lịch trình tuần (Thứ 2→Chủ Nhật): Dược Công → farm (map/điểm đang chọn) → boss sắp ra (có mặt trước 5 phút) → tới giờ sự kiện nào tự ghi danh/làm sự kiện đó (trùng giờ ưu tiên cửa vào sắp đóng trước). Căn giờ boss chạy SONG SONG với lịch trình (v1.87, Bui lệnh 07:54 ngày 2026-11-28): đang làm việc khác mà tới giờ xuất phát đi boss thì chen ngang săn boss (đứng chờ lệch điểm boss 3 ô, trận bàn đặt ở chỗ boss), săn xong quay lại việc đang làm. Bấm Dừng để dừng bất cứ lúc nào.');
+      log('Lịch trình tuần (Thứ 2→Chủ Nhật): Dược Công → farm (map/điểm đang chọn) → boss sắp ra (có mặt trước 5 phút) → tới giờ sự kiện nào tự ghi danh/làm sự kiện đó (trùng giờ ưu tiên cửa vào sắp đóng trước). Căn giờ boss chạy SONG SONG với lịch trình (v1.87, Bui lệnh 07:54 ngày 2026-11-28): đang làm việc khác mà tới giờ xuất phát đi boss thì chen ngang săn boss (đứng chờ lệch điểm boss 3 ô, trận bàn đặt ở chỗ boss), săn xong quay lại việc đang làm. Lịch trình tự cài theo cảnh giới đọc từ HUD (v2.0.15, Bui chốt 09:19 + bổ sung 09:21 ngày 2026-11-29): Luyện Khí không săn boss, chỉ auto Côn Bằng 12:30/19:30 + 4 suất Đại Hội; Trúc Cơ trở lên săn boss + Côn Bằng luôn bật + suất Đại Hội Trúc Cơ — không cần chọn tay. Bấm Dừng để dừng bất cứ lúc nào.');
       await moveGuard(runId, 'Lịch trình'); // v1.67 (Bui báo 19:55: ấn Lịch trình không tự phi hành với chạy): bắt đầu Lịch trình là kiểm tra trạng thái thật + bật đủ Phi Hành + Chạy có kiểm chứng
       log('Nút Sự kiện hiện tại — ' + evToggleText() + (Object.keys(evLoad()).length ? ' (đã lưu lựa chọn)' : ' (chưa có lựa chọn lưu — mặc định bật hết)'));
       log('Sự kiện còn lại hôm nay: ' + weekEventsTodayText(Date.now()));
@@ -15356,6 +15384,7 @@ function runSchedule(runId) {
       var lastCbCycle = null; // v1.82: chu kỳ lượt Chiến Bảng (hồi 22:00 VN) đã làm trong phiên
       var lastHtDay = null, lastLnDay = null; // v1.79: khung câu Hồ Tây 10:50 + khung câu Linh Ngư ở Dược của lịch Trúc Cơ (1 lần/ngày)
       var lastHtLkDay = null, htLkOff = false, lastBreakCheckMs = 0; // v1.80: khung câu Hồ Tây tới đủ cá + khung vườn/phá quan của lịch Luyện Khí
+      var lkBossLogDone = false; // v2.0.15: ghi nhật ký 1 lần/phiên khi acc dưới Trúc Cơ không săn boss
       // v1.42 (Bui 04:23 ngày 2026-11-27): qua 00:00 rút bí tịch MIỄN PHÍ TRƯỚC Dược Công
       // (lượt miễn phí reset 00:00 VN theo Gacha.freeToday/ngayVN) — chỉ lượt miễn phí,
       // không rút lượt tốn Linh Thạch. Mỗi ngày chạy 1 lần trong lịch trình.
@@ -15372,6 +15401,11 @@ function runSchedule(runId) {
       }
       async function dcFrame(reason) {
         if (!evOn('duoccong', 'play')) { log('Lịch trình: sự kiện Việc Dược Công đang TẮT — bỏ qua khung Dược Công (' + reason + ')'); return; }
+        // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
+        // 19:15) thì hoãn khung Dược Công để không chạy xuyên suất Côn Bằng —
+        // chưa đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
+        var leadDc = evNextLeadMs(Date.now());
+        if (leadDc != null && leadDc - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadDc) + ') — hoãn khung Dược Công (' + reason + ') để không lỡ suất, làm sau sự kiện'); return; }
         setStatus('Lịch trình: khung Dược Công');
         setDoing('Dược Công (' + reason + ')', scheduleNextText());
         log('Lịch trình: vào khung Dược Công (' + reason + ')');
@@ -15411,6 +15445,11 @@ function runSchedule(runId) {
         if (!evOn('huyetxich', 'play')) return;
         var today = vnDayStartMs(Date.now(), 0);
         if (lastHxDay === today) return;
+        // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
+        // 19:15) thì hoãn Huyết Xích để không chạy xuyên suất Côn Bằng — chưa
+        // đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
+        var leadHx = evNextLeadMs(Date.now());
+        if (leadHx != null && leadHx - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadHx) + ') — hoãn khung Huyết Xích để không lỡ suất, làm sau sự kiện'); return; }
         lastHxDay = today;
         setStatus('Lịch trình: khung Huyết Xích');
         var hxWant = hxRunsGet(); // v1.92 mục 7: số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại)
@@ -15647,7 +15686,17 @@ function runSchedule(runId) {
       // (<15 phút) thì hoãn boss như luật cũ để không lỡ ghi danh.
       async function bossFrame() {
         nextBoss = null; nextPlan = null;
-        if (!evOn('boss', 'play')) { S.bossDepartAt = null; return 'none'; }
+        if (!evOn('boss', 'play')) {
+          S.bossDepartAt = null;
+          // v2.0.15 (Bui chốt 09:19 ngày 2026-11-29): acc dưới Trúc Cơ không săn
+          // boss — ghi nhật ký 1 lần/phiên cho rõ, chỉ auto Côn Bằng căn giờ.
+          var riNoBoss = readRealmInfo();
+          if (riNoBoss && !isTrucCoUpRealm(riNoBoss) && !lkBossLogDone) {
+            lkBossLogDone = true;
+            log('Lịch trình: nhân vật đang ' + riNoBoss.name + ' (dưới Trúc Cơ) — không săn boss theo chốt 09:19 ngày 2026-11-29, chỉ tự câu Côn Bằng căn giờ 12:30 + 19:30 (lên Trúc Cơ là tự bật săn boss)');
+          }
+          return 'none';
+        }
         var hdAll = await readHoatDongAllBosses(runId);
         if (!alive(runId)) return 'none';
         var now0 = Date.now();
@@ -15816,6 +15865,23 @@ function runSchedule(runId) {
       var lastVnOffLog = 0;
       while (alive(runId)) {
         await dismissLoneLuiBuoc(runId, 'lịch trình'); // v1.48: thoại chỉ có Lui Bước thì đóng ngay, không ngắt phiên lịch trình
+        // v2.0.15 (Bui bổ sung 09:21 ngày 2026-11-29: lịch trình tự cài theo cấp
+        // độ/cảnh giới, không cần chọn tay): đọc lại cảnh giới mỗi vòng — nhân
+        // vật đổi lớp cảnh giới giữa phiên (phá quan lên Trúc Cơ, hoặc đầu phiên
+        // chưa đọc được cảnh giới) thì tự chuyển lịch đúng cấp ngay: lkMode/
+        // tcMode + đích farm mặc định (anh đã đổi tay thì giữ lựa chọn tay).
+        var riNow = readRealmInfo();
+        if (riNow) {
+          var lkNow3 = isLuyenKhiRealm(riNow), tcNow3 = isTrucCoUpRealm(riNow);
+          if (lkNow3 !== lkMode || tcNow3 !== tcMode) {
+            log('Lịch trình: cảnh giới hiện tại ' + riNow.name + ' — tự chuyển lịch theo cảnh giới: ' + (tcNow3 ? 'lịch Trúc Cơ (săn boss + Côn Bằng luôn bật, suất Đại Hội Trúc Cơ)' : lkNow3 ? 'lịch Luyện Khí (không săn boss, Côn Bằng căn giờ + 4 suất Đại Hội)' : 'giữ lựa chọn farm trên bảng'));
+            riSched = riNow; lkMode = lkNow3; tcMode = tcNow3;
+            if (!manualTouched) {
+              if (lkMode) { targetMap = DUOC_MAP; dests = destinationsFor(DUOC_MAP); dest = dests[0] || null; zone = null; }
+              else if (tcMode) { targetMap = 'phong_dia'; dests = destinationsFor('phong_dia'); dest = dests[0] || null; zone = null; }
+            }
+          }
+        }
         // v1.34: qua 00:00 (sang ngày mới) → làm Dược Công TRƯỚC mọi việc khác
         // v1.42 (Bui 04:23): rút bí tịch miễn phí còn TRƯỚC cả Dược Công (reset 00:00 VN)
         if (lastDcDay !== null && vnDayStartMs(Date.now(), 0) !== lastDcDay) {
@@ -15880,6 +15946,19 @@ function runSchedule(runId) {
         if (!alive(runId)) return;
         if (bRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi đánh boss — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
         if (bRes === 'ran') continue;
+        // v2.0.15: khung Dược Công/Huyết Xích bị hoãn ở đầu phiên vì sắp tới giờ
+        // sự kiện (chốt nhường trong dcFrame/hxFrame) thì làm ngay khi vòng rảnh
+        // — vẫn sau sự kiện + boss, không bỏ sót việc ngày.
+        if (evOn('duoccong', 'play') && lastDcDay !== vnDayStartMs(Date.now(), 0)) {
+          await dcFrame('vòng lịch — Dược Công còn chờ (bị hoãn vì sự kiện)');
+          if (!alive(runId)) return;
+          if (lastDcDay === vnDayStartMs(Date.now(), 0)) continue;
+        }
+        if (evOn('huyetxich', 'play') && lastHxDay !== vnDayStartMs(Date.now(), 0)) {
+          await hxFrame();
+          if (!alive(runId)) return;
+          if (lastHxDay === vnDayStartMs(Date.now(), 0)) continue;
+        }
         // v1.99: sự kiện ngẫu nhiên Xổng Chuồng/Thương Đội vừa được Thiên Đạo
         // báo → chen ngang đi đánh (sau khung boss vì giờ boss chính xác hơn;
         // sự kiện ngẫu nhiên còn tươi 10 phút), xong quay lại việc dở.
@@ -15947,7 +16026,7 @@ function runSchedule(runId) {
           var lkR = await lk712Frame('vòng lịch — kiểm LK7–12 mỗi 10 phút');
           if (!alive(runId)) return;
           if (lkR === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm khung LK7–12 — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
-          if (lkR === 'truc-co') { lkMode = false; log('Lịch trình: đã lên Trúc Cơ — khung Luyện Khí dừng; lịch Trúc Cơ (v1.79) áp từ phiên sau, phiên này farm tiếp theo lựa chọn hiện tại'); continue; }
+          if (lkR === 'truc-co') { lkMode = false; log('Lịch trình: đã lên Trúc Cơ — khung Luyện Khí dừng, tự chuyển sang lịch Trúc Cơ ngay trong phiên này (v2.0.15)'); continue; }
           if (lkR === 'ascended' || lkR === 'brewed' || lkR === 'full' || lkR === 'growing') continue;
           // 'not712'/'defer'/'quest'/'none'/'nogain'/'event-soon': rơi xuống khung dưới
         }
@@ -15983,7 +16062,7 @@ function runSchedule(runId) {
             var bkRes = await lkBreakFrame();
             if (!alive(runId)) return;
             if (bkRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm vườn/phá quan — dừng lịch trình'); await ensureAuto(runId, false); stopTool('Khí Huyết thấp'); return; }
-            if (bkRes === 'truc-co') { lkMode = false; log('Lịch trình: đã lên Trúc Cơ — khung Luyện Khí dừng; lịch Trúc Cơ (v1.79) áp từ phiên sau, phiên này farm tiếp theo lựa chọn hiện tại'); continue; }
+            if (bkRes === 'truc-co') { lkMode = false; log('Lịch trình: đã lên Trúc Cơ — khung Luyện Khí dừng, tự chuyển sang lịch Trúc Cơ ngay trong phiên này (v2.0.15)'); continue; }
             if (bkRes === 'ascended' || bkRes === 'brewed' || bkRes === 'full' || bkRes === 'growing') continue;
             // 'quest'/'none'/'nogain'/'event-soon': rơi xuống khung farm ở dưới
           }
@@ -21448,8 +21527,10 @@ function runSchedule(runId) {
         return;
       }
       html += '<div style="margin:3px 0">' + e.ten + '<br>';
-      if (e.hasReg) html += '<label style="margin-right:8px"><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="reg"' + (evOn(e.id, 'reg') ? ' checked' : '') + '> Tự đăng kí</label>';
-      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + '</label></div>';
+      // v2.0.15: boss + Côn Bằng luôn bật theo cảnh giới (evOn tự quyết) — khóa ô chọn, không cho tắt tay
+      var evLocked = (e.id === 'boss' || e.id === 'conbang');
+      if (e.hasReg) html += '<label style="margin-right:8px"><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="reg"' + (evOn(e.id, 'reg') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> Tự đăng kí</label>';
+      html += '<label><input type="checkbox" class="ttpx-ev-cb" data-ev="' + e.id + '" data-kind="play"' + (evOn(e.id, 'play') ? ' checked' : '') + (evLocked ? ' disabled' : '') + '> ' + (e.hasReg ? 'Tự làm/đánh' : 'Tự làm') + (evLocked ? ' (luôn bật theo cảnh giới — v2.0.15)' : '') + '</label></div>';
     });
     html += '</div>';
     box.innerHTML = html;
