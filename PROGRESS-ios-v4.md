@@ -13,9 +13,9 @@
 
 ## Tiến độ
 - [x] Chẩn đoán xong (10:33)
-- [ ] Sửa AccountWebView.swift + ViewController.swift
-- [ ] Nâng version + workflow tag
-- [ ] Đẩy GitHub + Actions dựng
-- [ ] Tải IPA về kiểm cấu trúc
-- [ ] Tải Drive + đối chiếu md5
-- [ ] Ghi FIX-ios-v4.md
+- [x] Sửa AccountWebView.swift + ViewController.swift
+- [x] Nâng version + workflow tag
+- [x] Đẩy GitHub (commit eeeee2a) + Actions dựng xong (run 9 success)
+- [x] Tải IPA về kiểm cấu trúc: đủ khóa, version 1.3/4, arm64, md5 c2916aec85155014073900a7ac905530
+- [x] Tải Drive (16RvwICQrHnYPsH53bl5rlnxPCnJAC8N3) + đối chiếu md5 khớp
+- [x] Ghi FIX-ios-v4.md
