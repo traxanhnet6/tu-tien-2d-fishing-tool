@@ -97,7 +97,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                                        in: .page))
         // v4: ép viewport máy tính ngay documentStart (trước khi game chốt cỡ
         // canvas) — scale tính từ innerWidth lúc chưa có meta (= bề rộng ô).
-        // v7: script tự giữ meta (MutationObserver) vì trang game có meta
+        // v7/v8: script khẳng định lại meta vì trang game có meta
         // viewport riêng (width=device-width) chèn sau có thể đè meta của ta.
         ucc.addUserScript(WKUserScript(source: Self.viewportScriptJS,
                                        injectionTime: .atDocumentStart,
@@ -113,6 +113,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         }
 
         webView = WKWebView(frame: bounds, configuration: config)
+        // v8: nền đen khớp app — lúc đang tải không lóe trắng, ô trống nhìn
+        // rõ là đang tải chứ không phải hình trắng.
+        webView.backgroundColor = .black
         webView.navigationDelegate = self
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.scrollView.bounces = false
@@ -227,11 +230,34 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loadFailRetries = 0
+        // v8: native chốt cuối — quên scale đã áp rồi áp lại theo bề rộng ô
+        // thật, để scale cuối cùng luôn đúng bất kể script documentStart
+        // tính theo innerWidth mặc định (980) lúc trang chưa có meta.
+        lastAppliedWidth = 0
+        lastAppliedScale = 0
         applyDesktopViewport()
         // Trang tải lại → shim rAF về nhịp nhúng sẵn lúc dựng webview; áp lại
         // nhịp mong muốn hiện tại (có thể đã đổi do chọn ô/thu nhỏ).
         appliedRafMs = -1
         setPowerMode(rafMs: desiredRafMs)
+    }
+
+    // v8: tải trang lỗi (mạng chập chờn/proxy) → tự tải lại sau 2s, tối đa
+    // 3 lần liên tiếp, thay vì để ô trắng/đen trống không hồi phục.
+    private var loadFailRetries = 0
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        scheduleLoadRetry(webView)
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        scheduleLoadRetry(webView)
+    }
+    private func scheduleLoadRetry(_ webView: WKWebView) {
+        guard loadFailRetries < 3 else { return }
+        loadFailRetries += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak webView] in
+            webView?.load(URLRequest(url: Self.gameURL))
+        }
     }
 
     // MARK: - Cầu native: fetch cho GM_xmlhttpRequest (qua CSP của trang game)
@@ -345,8 +371,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     /// luôn báo pointer coarse + màn hình 390pt nên dù đã ép viewport 1280
     /// + UA Mac, game vẫn chạy chế độ điện thoại. Script này chạy
     /// documentStart, trước mọi mã game: bọc matchMedia (pointer fine /
-    /// hover hover), maxTouchPoints = 0, screen = 1280x720. Cố ý KHÔNG
-    /// đụng 'ontouchstart' để Input.mode vẫn là "touch" — các nút cảm ứng
+    /// hover hover) + maxTouchPoints = 0 (v8 bỏ giả lập screen của v7 —
+    /// matchMedia đã đủ tắt Quality.phone). Cố ý KHÔNG đụng 'ontouchstart'
+    /// để Input.mode vẫn là "touch" — các nút cảm ứng
     /// (Auto/Phi Hành/Chạy/Tương Tác) mà tool bấm vẫn hiện như cũ.
     static let desktopSpoofJS = """
     (function(){
@@ -368,13 +395,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         };
       } catch(e){}
       try { Object.defineProperty(navigator, 'maxTouchPoints', { get: function(){ return 0; }, configurable: true }); } catch(e){}
-      try {
-        var scr = window.screen;
-        Object.defineProperty(scr, 'width', { get: function(){ return 1280; }, configurable: true });
-        Object.defineProperty(scr, 'height', { get: function(){ return 720; }, configurable: true });
-        Object.defineProperty(scr, 'availWidth', { get: function(){ return 1280; }, configurable: true });
-        Object.defineProperty(scr, 'availHeight', { get: function(){ return 720; }, configurable: true });
-      } catch(e){}
+      // v8: BỎ giả lập screen 1280x720 của v7 — thừa (matchMedia pointer
+      // coarse = false đã đủ làm Quality.phone = false) và là bề mặt lỗi
+      // không cần thiết khi game dùng screen để tính cỡ canvas/DPR.
     })();
     """
 
@@ -386,9 +409,10 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     /// WebKit kẹp scale ở ~0,25 → trang không vừa ô. Native vẫn áp lại theo
     /// bề rộng ô thật ở layout/didFinish (chốt cuối cùng).
     /// v7: trang game tự có meta viewport (width=device-width) được parser
-    /// chèn SAU script này và có thể đè meta của ta → script tự giữ meta:
-    /// MutationObserver theo dõi head, meta lạ xuất hiện hoặc meta của ta bị
-    /// sửa/xóa là khẳng định lại + xóa meta thừa, giữ đúng một meta 1280.
+    /// chèn SAU script này và có thể đè meta của ta → script khẳng định lại
+    /// meta + xóa meta thừa, giữ đúng một meta 1280. v8: bỏ MutationObserver
+    /// toàn cây của v7 (tranh chấp viewport lúc tải → không lên hình), chỉ
+    /// khẳng định ở các mốc có giới hạn rồi dừng.
     static let viewportScriptJS = """
     (function(){
       if (window.__ttpxViewportKeep) return; window.__ttpxViewportKeep = true;
@@ -413,10 +437,16 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         } catch(e){}
       }
       assertMeta();
+      // v8: BỎ MutationObserver toàn cây DOM của v7. Observer chạy mỗi khi
+      // game/tool đổi DOM (liên tục) và mỗi lần lại đặt meta theo innerWidth
+      // tại thời điểm đó — lúc trang đang tải innerWidth dao động (980 mặc
+      // định → 1280 sau meta → device-width khi meta của game thắng) nên
+      // viewport bị đặt qua đặt lại đúng lúc game chốt cỡ canvas, canvas bị
+      // resize/xóa liên tục → mở lên không thấy hình. Thay bằng khẳng định
+      // meta có giới hạn: lúc đầu + DOMContentLoaded + 300ms + 1200ms rồi
+      // dừng hẳn; native chốt cuối ở didFinish.
       try {
-        var mo = new MutationObserver(function(){ assertMeta(); });
-        mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
-        document.addEventListener('DOMContentLoaded', function(){ assertMeta(); setTimeout(assertMeta, 300); });
+        document.addEventListener('DOMContentLoaded', function(){ assertMeta(); setTimeout(assertMeta, 300); setTimeout(assertMeta, 1200); });
       } catch(e){}
     })();
     """
