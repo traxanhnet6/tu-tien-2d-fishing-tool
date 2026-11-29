@@ -11,13 +11,15 @@ Lệnh Bui 12:53 ngày 2026-11-29: (1) bản iOS IPA tích hợp chọn proxy ch
 - Tool dự phòng hiện 2.0.18 → cập nhật lên bản tool mới nhất trên đĩa lúc dựng.
 
 ## Việc còn lại
-- [ ] Viết ProxySettings.swift (model + lưu + Keychain + tạo ProxyConfiguration/URLSession)
-- [ ] Viết ProxySettingsViewController.swift (màn hình chọn proxy từng ô + nút Thử)
-- [ ] Viết AppUpdateManager.swift (kiểm tra bản mới qua server)
-- [ ] Sửa AccountWebView.swift: áp proxy vào data store + session riêng cho fetch bridge
-- [ ] Sửa ViewController.swift: nút Proxy + kiểm tra bản mới khi mở app
-- [ ] Thêm tệp mới vào project.pbxproj; nâng version 1.5 (6); tag workflow ios-v6
-- [ ] Cập nhật tool-fallback.user.js
-- [ ] Push nhánh tutienpixel-ios → GitHub Actions dựng IPA → tải artifact → kiểm cấu trúc
-- [ ] Tải Drive + ghi ios-app.json lên server tool
-- [ ] Viết FIX-ios-v6.md
+- [x] Viết ProxySettings.swift (model + lưu + Keychain + tạo ProxyConfiguration/URLSession)
+- [x] Viết ProxySettingsViewController.swift (màn hình chọn proxy từng ô + nút Thử)
+- [x] Viết AppUpdateManager.swift (kiểm tra bản mới qua server)
+- [x] Sửa AccountWebView.swift: áp proxy vào data store + session riêng cho fetch bridge
+- [x] Sửa ViewController.swift: nút Proxy + kiểm tra bản mới khi mở app
+- [x] Thêm tệp mới vào project.pbxproj; nâng version 1.5 (6); tag workflow ios-v6
+- [x] Cập nhật tool-fallback.user.js (2.0.28)
+- [x] Push nhánh tutienpixel-ios (commit 6605970) → GitHub Actions run 11 dựng thành công → tải IPA → kiểm cấu trúc đạt
+- [x] Tải Drive (598.263 byte, md5 a7ab8a391ec5e361919310c95d743cce khớp) + ghi ios-app.json lên server tool (commit 6b44f64)
+- [x] Viết FIX-ios-v6.md
+
+Xong v6 — chờ Bui cài thử trên iPhone thật.
