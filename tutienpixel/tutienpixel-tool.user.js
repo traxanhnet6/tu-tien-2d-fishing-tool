@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.35
+// @version      2.0.36
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.35';
+    return '2.0.36';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -1035,6 +1035,16 @@ var ITEM_SLOT = {};
   function readLocal() {
     try {
       var raw = localStorage.getItem('pntt_progress_v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  // v2.0.36 (Bui báo 16:42 ngày 2026-11-29: Auto Farm vẫn chưa tự xem cấp độ
+  // để farm đúng map — lần hỏng thứ 2): cfg nhân vật pntt_character_v1 có
+  // realmId (client gán e.cfg.realmId=n.id khi áp cảnh giới cho player) —
+  // thêm làm nguồn đối chiếu cảnh giới bên cạnh pntt_progress_v1 + HUD.
+  function readCharCfg() {
+    try {
+      var raw = localStorage.getItem('pntt_character_v1');
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
   }
@@ -4700,6 +4710,11 @@ var ITEM_SLOT = {};
   // đa 120s; chữ giữ chỗ "Phàm Nhân" của HUD chưa gắn bị từ chối trong
   // readRealmFromHud) — bấm Auto Farm là tự nhận cảnh giới rồi tự tìm đến
   // khu farm đúng cảnh giới; chưa đọc được thì khung ngắn 60s đọc lại ngay.
+  // v2.0.36 (Bui báo 16:42 ngày 2026-11-29: vẫn chưa tự xem cấp độ — lần hỏng
+  // thứ 2): đọc cảnh giới đối chiếu nhiều nguồn theo cơ chế client
+  // (realmResolve: HUD per-instance + cfg.realmId + progress.realm; "pham_nhan"
+  // mâu thuẫn giai đoạn ≥5/nguồn khác cao hơn thì không tin) + Phàm Nhân phải
+  // ổn định ≥2s mới chốt trong readRealmInfoWait. Chi tiết cơ chế ở realmResolve.
   // Hàm thuần chọn điểm farm theo cảnh giới (kiểm offline được): Trúc Cơ+ →
   // Phong Địa; còn lại (Luyện Khí, Phàm Nhân, chưa đọc được cảnh giới) → Thảo
   // Dược Cốc (điểm an toàn của Luyện Khí; khung sau đọc lại cảnh giới).
@@ -4733,7 +4748,7 @@ var ITEM_SLOT = {};
         if (ri) realmMissLogged = false;
         if (targetMap !== lastTarget) {
           if (lastTarget) log('Auto Farm: cảnh giới đổi thành ' + (ri ? ri.name : '?') + ' — tự chuyển điểm farm: ' + (MAPS[lastTarget] ? MAPS[lastTarget].name : lastTarget) + ' → ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
-          else log('Auto Farm: cảnh giới ' + (ri ? ri.name : 'chưa đọc được') + ' — farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (tc ? ' (khu nhiều người hạng cao nhất)' : ' (khu ít người nhất)'));
+          else log('Auto Farm: cảnh giới ' + (ri ? ri.name + ' (nguồn: ' + (ri.source || '?') + ')' : 'chưa đọc được') + ' — farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (tc ? ' (khu nhiều người hạng cao nhất)' : ' (khu ít người nhất)'));
           lastTarget = targetMap;
         } else if (ri && ri.name !== lastRealmName) {
           log('Auto Farm: cảnh giới hiện tại ' + ri.name + ' — vẫn farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
@@ -21617,23 +21632,81 @@ function runSchedule(runId) {
     if (!found && /Phàm Nhân/.test(txt)) found = { realmId: 'pham_nhan', name: txt, tier: 0, exp: null, source: 'hud' };
     if (!found && /Trúc Cơ|Giả Đan|Kết Đan/.test(txt)) found = { realmId: 'truc_co_1', name: txt, tier: REALM_ORDER.indexOf('truc_co_1'), exp: null, source: 'hud' };
     if (!found) return null;
-    // v2.0.35: Phàm Nhân đọc từ HUD mà HUD chưa gắn dữ liệu thật (chữ giữ
-    // chỗ trong HTML) thì không tin — trả null để chờ đọc lại.
-    if (found.realmId === 'pham_nhan') {
-      var stageEl = $('#quest-stage-full') || $('#quest-stage');
-      var stageNum = questStageNum(stageEl ? (stageEl.textContent || '') : '');
-      var posEl = $('#hud-pos');
-      if (realmHudPlaceholder(stageNum, posEl ? (posEl.textContent || '') : '')) return null;
-    }
+    // v2.0.36: trả cảnh giới HUD thô (chưa lọc chữ giữ chỗ) — việc không tin
+    // "Phàm Nhân" khi có bằng chứng mâu thuẫn do realmResolve quyết định
+    // (bản v2.0.35 lọc ngay tại đây bằng giai đoạn/vị trí đọc từ DOM nên có
+    // đua: #hud-pos cập nhật theo khung hình trước khi #hud-realm gắn dữ
+    // liệu → chữ giữ chỗ lọt qua chốt).
     return found;
+  }
+  // v2.0.36 (Bui báo 16:42 ngày 2026-11-29: Auto Farm vẫn chưa tự xem cấp độ
+  // để farm đúng map — lần hỏng thứ 2; bổ sung 16:42 "từ Trúc Cơ ấn Auto Farm
+  // phải qua Phong Địa" + 16:43 "Luyện Khí farm ở Dược khu vắng người"):
+  // CƠ CHẾ cảnh giới theo mã client (js/game.531628916167.js):
+  // - Progress.realmId là nguồn sự thật trong bộ nhớ, khởi tạo "pham_nhan".
+  // - Quest.load() khi vào thế giới: Progress.realmId = t.realm || "pham_nhan"
+  //   từ localStorage pntt_progress_v1 (trống → giữ "pham_nhan").
+  // - Dữ liệu máy chủ về bất đồng bộ sau đăng nhập: ghi đè localStorage bằng
+  //   bản lưu máy chủ rồi Quest.load() lại.
+  // - Quest.save() (69 chỗ gọi) ghi realm: Progress.realmId xuống localStorage
+  //   — chạy trong cửa sổ khởi động trước khi dữ liệu máy chủ về là lưu
+  //   "pham_nhan" tạm thời xuống localStorage.
+  // - HUD #hud-realm: HTML ghi sẵn "Phàm Nhân", refreshRealm() gán tên cảnh
+  //   giới của player (cfg.realmId) — HUD là nguồn theo từng khung WebView,
+  //   còn localStorage trong app nhiều khung có thể là bản lưu của tài khoản
+  //   khác (cùng origin dùng chung).
+  // - Giai đoạn nhiệm vụ chính ≥5 ⇒ đã xong giai đoạn 4 "Tẩy Uế Thể Xác"
+  //   (nghi thức Tẩy Tuỷ Phạt Mao) ⇒ cảnh giới tối thiểu Luyện Khí Tầng 1
+  //   (BREAKTHROUGH pham_nhan bị chặn tới khi xong nghi thức).
+  // Vì sao v2.0.35 vẫn hụt: chốt từ chối chữ giữ chỗ chỉ gắn ở đường HUD,
+  // còn đường chính localStorage p.realm được tin vô điều kiện và
+  // readRealmInfoWait trả về ngay ở lần đọc non-null đầu tiên → "pham_nhan"
+  // tạm thời trong localStorage được chấp nhận → farm Dược nguyên khung.
+  // realmResolve (hàm thuần): đối chiếu HUD + cfg.realmId + progress.realm;
+  // HUD đã gắn (khác "Phàm Nhân") thì tin HUD; "pham_nhan" mà có bằng chứng
+  // mâu thuẫn (giai đoạn ≥5 hoặc nguồn khác nói cảnh giới cao hơn) → null
+  // để chờ đọc lại, không farm sai map.
+  function realmResolve(src) {
+    src = src || {};
+    var stageMax = null;
+    [src.hudStage, src.progStage].forEach(function (s) {
+      if (typeof s === 'number') stageMax = stageMax == null ? s : Math.max(stageMax, s);
+    });
+    var notPham = stageMax != null && stageMax >= 5;
+    function mk(id, source) {
+      return { realmId: id, name: REALM_NAMES[id] || id, tier: realmTierOf(id), exp: null, source: source };
+    }
+    if (src.hudId && src.hudId !== 'pham_nhan') return mk(src.hudId, 'hud');
+    if (src.hudId === 'pham_nhan') {
+      if (notPham) return null;
+      if (realmHudPlaceholder(src.hudStage, src.posText)) return null;
+      if ((src.cfgId && src.cfgId !== 'pham_nhan') || (src.progId && src.progId !== 'pham_nhan')) return null;
+      return mk('pham_nhan', 'hud');
+    }
+    if (src.cfgId && src.cfgId !== 'pham_nhan') return mk(src.cfgId, 'cfg');
+    if (src.progId && src.progId !== 'pham_nhan') return mk(src.progId, 'localStorage');
+    if (src.cfgId === 'pham_nhan' || src.progId === 'pham_nhan') {
+      if (notPham) return null;
+      return mk('pham_nhan', src.cfgId === 'pham_nhan' ? 'cfg' : 'localStorage');
+    }
+    return null;
   }
   function readRealmInfo() {
     var p = readLocal();
-    var rawId = p ? (p.realm || p.realmId) : null;
-    if (rawId) {
-      return { realmId: rawId, name: REALM_NAMES[rawId] || rawId, tier: realmTierOf(rawId), exp: (p && typeof p.exp === 'number') ? p.exp : null, source: 'localStorage' };
-    }
-    return readRealmFromHud();
+    var cfg = readCharCfg();
+    var hud = readRealmFromHud();
+    var stageEl = $('#quest-stage-full') || $('#quest-stage');
+    var posEl = $('#hud-pos');
+    var r = realmResolve({
+      hudId: hud ? hud.realmId : null,
+      hudStage: questStageNum(stageEl ? (stageEl.textContent || '') : ''),
+      posText: posEl ? (posEl.textContent || '') : '',
+      cfgId: cfg ? (cfg.realmId || null) : null,
+      progId: p ? (p.realm || p.realmId || null) : null,
+      progStage: p && typeof p.stage === 'number' ? p.stage : null
+    });
+    if (r && p && typeof p.exp === 'number') r.exp = p.exp;
+    return r;
   }
   // Dữ liệu thô để ghi nhật ký khi không đọc được cảnh giới (v1.22: không dừng im lặng nữa).
   function realmDiag() {
@@ -21650,7 +21723,15 @@ function runSchedule(runId) {
     }
     var hud = $('#hud-realm');
     var hudTxt = hud ? (hud.textContent || '').replace(/\s+/g, ' ').trim() : '(không có phần tử)';
-    return 'pntt_progress_v1 ' + (raw ? 'có dữ liệu' : 'TRỐNG') + ' | khóa: ' + keys + ' | realm thô: ' + realmRaw + ' | realmId thô: ' + realmIdRaw + ' | exp thô: ' + expRaw + ' | #hud-realm: "' + hudTxt + '"';
+    // v2.0.36: thêm cfg.realmId + giai đoạn HUD để chẩn đoán đối chiếu nguồn.
+    var cfgRaw = '—';
+    try {
+      var cfg = readCharCfg();
+      cfgRaw = cfg ? String(cfg.realmId != null ? cfg.realmId : '(không có)') : '(trống)';
+    } catch (e) { cfgRaw = '(lỗi)'; }
+    var stageEl = $('#quest-stage-full') || $('#quest-stage');
+    var hudStage = questStageNum(stageEl ? (stageEl.textContent || '') : '');
+    return 'pntt_progress_v1 ' + (raw ? 'có dữ liệu' : 'TRỐNG') + ' | khóa: ' + keys + ' | realm thô: ' + realmRaw + ' | realmId thô: ' + realmIdRaw + ' | exp thô: ' + expRaw + ' | cfg.realmId: ' + cfgRaw + ' | #hud-realm: "' + hudTxt + '" | giai đoạn HUD: ' + (hudStage == null ? '?' : hudStage);
   }
   // Thử đọc cảnh giới vài lần (bản lưu có thể ghi chậm ngay sau đăng nhập) — dùng ở đầu chuỗi + trong vòng.
   // v2.0.23 (Bui lệnh 11:30 ngày 2026-11-29: lịch trình việc phải theo cấp độ
@@ -21679,11 +21760,20 @@ function runSchedule(runId) {
   // đang chờ chứ không đứng yên im lặng.
   function readRealmInfoWait(runId, maxMs) {
     return (async function () {
-      var t0 = Date.now(), logged = false;
+      var t0 = Date.now(), logged = false, phamSince = 0, lastR = null;
       while (alive(runId)) {
         var r = readRealmInfo();
-        if (r) return r;
-        if (Date.now() - t0 >= (maxMs || 120000)) return null;
+        lastR = r || lastR;
+        if (r && r.realmId !== 'pham_nhan') return r;
+        // v2.0.36: "Phàm Nhân" có thể là trạng thái khởi động tạm thời (chữ
+        // giữ chỗ HUD / bản lưu ghi trước khi dữ liệu máy chủ về) — chỉ chốt
+        // khi ổn định ≥2 giây (2 lần đọc giống nhau, không mâu thuẫn) mới
+        // tin; cảnh giới cao hơn đọc được là trả ngay.
+        if (r && r.realmId === 'pham_nhan') {
+          if (!phamSince) phamSince = Date.now();
+          else if (Date.now() - phamSince >= 2000) return r;
+        } else phamSince = 0;
+        if (Date.now() - t0 >= (maxMs || 120000)) return lastR;
         if (!logged && Date.now() - t0 >= 5000) { logged = true; log('Đang chờ đọc cảnh giới (bản lưu/HUD chưa sẵn sàng: ' + realmDiag() + ') — chờ tới khi đọc được cảnh giới thật'); }
         await sleep(1000);
       }
