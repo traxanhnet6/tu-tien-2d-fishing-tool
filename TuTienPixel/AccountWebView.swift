@@ -82,8 +82,23 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true,
                                        in: .page))
+        // v7: giả lập môi trường máy tính NGAY documentStart (trước mọi mã
+        // game): game quyết định "điện thoại" qua matchMedia("(pointer:
+        // coarse)") + min(screen.width, screen.height) <= 500 (Quality.phone
+        // trong client — khóa 30fps + hạ đồ họa), và xếp loại nền tảng qua
+        // maxTouchPoints. WKWebView iPhone luôn báo pointer coarse + màn
+        // 390pt nên dù viewport 1280 game vẫn chạy chế độ điện thoại.
+        // Giả lập: pointer fine / hover hover / maxTouchPoints 0 / screen
+        // 1280x720. KHÔNG đụng 'ontouchstart' — Input.mode vẫn "touch" để
+        // các nút cảm ứng (Auto/Phi Hành/Chạy) mà tool bấm vẫn còn nguyên.
+        ucc.addUserScript(WKUserScript(source: Self.desktopSpoofJS,
+                                       injectionTime: .atDocumentStart,
+                                       forMainFrameOnly: true,
+                                       in: .page))
         // v4: ép viewport máy tính ngay documentStart (trước khi game chốt cỡ
         // canvas) — scale tính từ innerWidth lúc chưa có meta (= bề rộng ô).
+        // v7: script tự giữ meta (MutationObserver) vì trang game có meta
+        // viewport riêng (width=device-width) chèn sau có thể đè meta của ta.
         ucc.addUserScript(WKUserScript(source: Self.viewportScriptJS,
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true,
@@ -172,9 +187,14 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             self.lastAppliedScale = scale
             let js = """
             (function(){
-              var m = document.querySelector('meta[name="viewport"]');
-              if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
-              m.content = 'width=1280, initial-scale=\(scale), minimum-scale=\(scale), maximum-scale=\(scale), user-scalable=no, viewport-fit=cover';
+              var content = 'width=1280, initial-scale=\(scale), minimum-scale=\(scale), maximum-scale=\(scale), user-scalable=no, viewport-fit=cover';
+              var metas = document.querySelectorAll('meta[name="viewport"]');
+              var m = metas.length ? metas[0] : null;
+              if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
+              if (m.content !== content) m.content = content;
+              // v7: xóa meta viewport thừa (trang game có meta riêng
+              // width=device-width) để WebKit chỉ còn một meta 1280 duy nhất.
+              for (var i = 1; i < metas.length; i++) { try { metas[i].remove(); } catch(e){} }
               try { window.dispatchEvent(new Event('resize')); } catch(e){}
             })();
             """
@@ -195,6 +215,16 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     }
 
     // MARK: - WKNavigationDelegate
+
+    // v7: tài liệu mới (tải lại/chuyển trang) → quên scale đã áp của tài
+    // liệu cũ. Thiếu bước này, applyDesktopViewport thấy bề rộng ô không
+    // đổi nên bỏ qua, meta 1280 không được áp lại cho tài liệu mới — trang
+    // rơi về meta width=device-width của game (giao diện điện thoại vỡ/cắt).
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        lastAppliedWidth = 0
+        lastAppliedScale = 0
+        applyDesktopViewport()
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         applyDesktopViewport()
@@ -306,22 +336,87 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         """
     }
 
-    // MARK: - Viewport máy tính ngay documentStart (v4)
+    // MARK: - Giả lập môi trường máy tính (v7)
+
+    /// Game nhận diện điện thoại qua matchMedia("(pointer: coarse)") +
+    /// min(screen.width, screen.height) <= 500 (Quality.phone — khóa 30fps
+    /// + tự hạ đồ họa) và xếp loại nền tảng qua navigator.maxTouchPoints
+    /// (Macintosh + maxTouchPoints>1 bị xếp iPad). WKWebView trên iPhone
+    /// luôn báo pointer coarse + màn hình 390pt nên dù đã ép viewport 1280
+    /// + UA Mac, game vẫn chạy chế độ điện thoại. Script này chạy
+    /// documentStart, trước mọi mã game: bọc matchMedia (pointer fine /
+    /// hover hover), maxTouchPoints = 0, screen = 1280x720. Cố ý KHÔNG
+    /// đụng 'ontouchstart' để Input.mode vẫn là "touch" — các nút cảm ứng
+    /// (Auto/Phi Hành/Chạy/Tương Tác) mà tool bấm vẫn hiện như cũ.
+    static let desktopSpoofJS = """
+    (function(){
+      if (window.__ttpxDesktopSpoof) return; window.__ttpxDesktopSpoof = true;
+      try {
+        var origMM = window.matchMedia.bind(window);
+        window.matchMedia = function(q){
+          var m = origMM(q);
+          try {
+            var s = String(q || '').toLowerCase();
+            var want = null;
+            if (s.indexOf('pointer: coarse') >= 0) want = false;
+            else if (s.indexOf('pointer: fine') >= 0) want = true;
+            else if (s.indexOf('hover: none') >= 0) want = false;
+            else if (s.indexOf('hover: hover') >= 0) want = true;
+            if (want !== null) Object.defineProperty(m, 'matches', { value: want, configurable: true });
+          } catch(e){}
+          return m;
+        };
+      } catch(e){}
+      try { Object.defineProperty(navigator, 'maxTouchPoints', { get: function(){ return 0; }, configurable: true }); } catch(e){}
+      try {
+        var scr = window.screen;
+        Object.defineProperty(scr, 'width', { get: function(){ return 1280; }, configurable: true });
+        Object.defineProperty(scr, 'height', { get: function(){ return 720; }, configurable: true });
+        Object.defineProperty(scr, 'availWidth', { get: function(){ return 1280; }, configurable: true });
+        Object.defineProperty(scr, 'availHeight', { get: function(){ return 720; }, configurable: true });
+      } catch(e){}
+    })();
+    """
+
+    // MARK: - Viewport máy tính ngay documentStart (v4, giữ meta ở v7)
 
     /// Ép viewport width=1280 + scale = innerWidth/1280 ngay khi tài liệu mới
     /// bắt đầu (lúc chưa có meta, innerWidth = bề rộng ô theo điểm) để game
     /// chốt cỡ canvas đúng ngay từ đầu. Ghim cả minimum-scale vì thiếu nó
     /// WebKit kẹp scale ở ~0,25 → trang không vừa ô. Native vẫn áp lại theo
     /// bề rộng ô thật ở layout/didFinish (chốt cuối cùng).
+    /// v7: trang game tự có meta viewport (width=device-width) được parser
+    /// chèn SAU script này và có thể đè meta của ta → script tự giữ meta:
+    /// MutationObserver theo dõi head, meta lạ xuất hiện hoặc meta của ta bị
+    /// sửa/xóa là khẳng định lại + xóa meta thừa, giữ đúng một meta 1280.
     static let viewportScriptJS = """
     (function(){
-      try {
+      if (window.__ttpxViewportKeep) return; window.__ttpxViewportKeep = true;
+      function desired(){
         var w = window.innerWidth || document.documentElement.clientWidth || 0;
-        if (!(w > 10) || w >= 1280) return;
+        if (!(w > 10) || w >= 1280) return null;
         var s = w / 1280;
-        var m = document.querySelector('meta[name="viewport"]');
-        if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
-        m.content = 'width=1280, initial-scale=' + s + ', minimum-scale=' + s + ', maximum-scale=' + s + ', user-scalable=no, viewport-fit=cover';
+        return 'width=1280, initial-scale=' + s + ', minimum-scale=' + s + ', maximum-scale=' + s + ', user-scalable=no, viewport-fit=cover';
+      }
+      function assertMeta(){
+        try {
+          var content = desired();
+          if (!content) return;
+          var metas = document.querySelectorAll('meta[name="viewport"]');
+          var m = metas.length ? metas[0] : null;
+          if (!m) {
+            m = document.createElement('meta'); m.name = 'viewport';
+            (document.head || document.documentElement).appendChild(m);
+          }
+          if (m.content !== content) m.content = content;
+          for (var i = 1; i < metas.length; i++) { try { metas[i].remove(); } catch(e){} }
+        } catch(e){}
+      }
+      assertMeta();
+      try {
+        var mo = new MutationObserver(function(){ assertMeta(); });
+        mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+        document.addEventListener('DOMContentLoaded', function(){ assertMeta(); setTimeout(assertMeta, 300); });
       } catch(e){}
     })();
     """
