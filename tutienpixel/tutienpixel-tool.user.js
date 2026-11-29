@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.15
+// @version      2.0.16
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.15';
+    return '2.0.16';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -630,9 +630,10 @@
     return est;
   }
   function nextDailyWindowStart(boss, nowMs) {
-    var d = new Date(nowMs);
-    var start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), boss.winStart, 0, 0, 0).getTime();
-    var end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), boss.winEnd, 0, 0, 0).getTime();
+    // v2.0.16: khung giờ boss daily tính theo ngày VN (khớp F() UTC+7 của client)
+    var dayStart = vnDayStartMs(nowMs, 0);
+    var start = msAtVN(dayStart, boss.winStart, 0);
+    var end = msAtVN(dayStart, boss.winEnd, 0);
     if (nowMs < start) return start;
     if (nowMs < end) return nowMs; // đang trong khung giờ — đi ngay
     return start + 86400000;
@@ -654,9 +655,9 @@
     var left = plan.spawnAt - nowMs;
     if (left <= 15 * 60000 && left > -30 * 60000) return 25000;
     if ((boss.kind === 'daily' || boss.kind === 'weekly') && plan.hdUnknown) {
-      var d = new Date(nowMs);
-      if (boss.kind === 'daily' && d.getHours() >= boss.winStart && d.getHours() < boss.winEnd) return 25000;
-      if (boss.kind === 'weekly' && d.getDay() === boss.dow) return 25000;
+      var d = new Date(nowMs + 7 * 3600000); // v2.0.16: giờ VN (UTC+7) như client
+      if (boss.kind === 'daily' && d.getUTCHours() >= boss.winStart && d.getUTCHours() < boss.winEnd) return 25000;
+      if (boss.kind === 'weekly' && d.getUTCDay() === boss.dow) return 25000;
     }
     return 60000;
   }
@@ -721,13 +722,16 @@
       spawnAt = nowMs;
       source = 'mục Hoạt động của game (boss đang/sắp xuất hiện)';
     } else if (hd && hd.parsed && hd.parsed.kind === 'atTime') {
-      var dAt = new Date(nowMs);
-      var atMs = new Date(dAt.getFullYear(), dAt.getMonth(), dAt.getDate(), hd.parsed.hh, hd.parsed.mm, 0, 0).getTime();
+      // v2.0.16 (Bui lệnh 09:46 + bổ sung 09:47 ngày 2026-11-29: giờ săn Song Dực
+      // Ma Báo ghi rõ ở mục Hoạt Động — đọc giờ đó căn giờ săn): giờ "Hôm nay ra
+      // lúc HH:MM" của client F() là UTC+7 cố định (VN_OFFSET_MS), nên tính mốc
+      // theo ngày VN (vnDayStartMs/msAtVN) thay vì giờ máy — máy ngoài VN vẫn
+      // xuất phát đúng giờ ghi.
+      var atMs = msAtVN(vnDayStartMs(nowMs, 0), hd.parsed.hh, hd.parsed.mm);
       spawnAt = atMs > nowMs ? atMs : nowMs;
       source = 'mục Hoạt động của game (hôm nay ra lúc ' + fmtTime(atMs) + ')';
     } else if (hd && hd.parsed && hd.parsed.kind === 'done' && boss.kind === 'daily') {
-      var dDone = new Date(nowMs);
-      spawnAt = new Date(dDone.getFullYear(), dDone.getMonth(), dDone.getDate() + 1, boss.winStart, 0, 0, 0).getTime();
+      spawnAt = msAtVN(vnDayStartMs(nowMs, 1), boss.winStart, 0); // v2.0.16: mốc ngày mai theo giờ VN như trên
       source = 'mục Hoạt động của game (hôm nay đã bị hạ/bỏ đi — canh khung ngày mai)';
     } else if (hd && hd.parsed && hd.parsed.kind === 'done' && boss.kind === 'weekly') {
       // v1.94 (gợi ý mục 9): Giao Long "Tuần này đã bị hạ" → canh Chủ Nhật tuần sau
@@ -8121,6 +8125,12 @@ var ITEM_SLOT = {};
       while (alive(runId)) {
         await sleep(5000);
         if (opts.deadlineMs && Date.now() >= opts.deadlineMs) { log('Câu cá: hết khung giờ lịch trình — dừng câu'); stopFishingGame(); return schedEnd('deadline'); }
+        // v2.0.16 (Bui lệnh 09:46 + bổ sung 09:47 ngày 2026-11-29: căn giờ săn
+        // Song Dực Ma Báo theo giờ ghi trong Hoạt Động): giữa khung câu mà tới
+        // giờ xuất phát đi boss (S.bossDepartAt — nhịp nền cập nhật khi server
+        // vừa chốt giờ Ma Báo) thì dừng câu trả 'deadline' để vòng lịch chen
+        // ngang săn boss đúng giờ ghi, săn xong quay lại câu tiếp.
+        if (opts.schedule && S.bossDepartAt && Date.now() >= S.bossDepartAt) { log('Câu cá: tới giờ xuất phát đi boss — dừng câu chen ngang săn boss (xong quay lại câu tiếp)'); stopFishingGame(); return schedEnd('deadline'); }
         if (opts.linhNguIdleMs) {
           var lnNow = countItem('linh_ngu');
           if (lnNow != null) {
@@ -10281,6 +10291,12 @@ var ITEM_SLOT = {};
       log('Câu cá Hồ Tây: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — vùng quăng ' + VC_ZONES[vcZoneGet()].ten + ' — vòng câu v3.0.0 — tỷ lệ cắn đã lưu: ' + vcRatesText());
       while (alive(runId)) {
         if (opts.deadlineMs && Date.now() >= opts.deadlineMs) { log('Câu cá Hồ Tây: hết khung giờ lịch trình — quay lại vòng lịch'); vcRelease(); return htEnd('deadline'); }
+        // v2.0.16 (Bui lệnh 09:46 + bổ sung 09:47 ngày 2026-11-29: căn giờ săn
+        // Song Dực Ma Báo theo giờ ghi trong Hoạt Động): giữa khung câu mà tới
+        // giờ xuất phát đi boss (S.bossDepartAt — nhịp nền cập nhật khi server
+        // vừa chốt giờ Ma Báo) thì dừng câu trả 'deadline' để vòng lịch chen
+        // ngang săn boss đúng giờ ghi, săn xong quay lại câu tiếp.
+        if (opts.schedule && S.bossDepartAt && Date.now() >= S.bossDepartAt) { log('Câu cá Hồ Tây: tới giờ xuất phát đi boss — dừng câu chen ngang săn boss (xong quay lại câu tiếp)'); vcRelease(); return htEnd('deadline'); }
         if (Date.now() - t0 > 4 * 3600000) { log('Câu cá Hồ Tây: đã câu đủ trần phiên 4 giờ — dừng'); vcRelease(); return htEnd('đủ trần phiên câu 4 giờ'); }
         if (isDowned()) {
           await handleDeath(runId);
@@ -13649,10 +13665,16 @@ var ITEM_SLOT = {};
   // bossRespawnToday + chưa đọc được thì không đi chờ mò + Giao Long cần Trúc Cơ+).
   // Chỉ tính giờ xuất phát (S.bossDepartAt + S.bossNext); việc chen ngang do các
   // vòng chính gọi maybeBossInterrupt ở ranh giới an toàn của chúng.
+  // v2.0.16 (Bui lệnh 09:46 + bổ sung 09:47 ngày 2026-11-29: giờ săn Song Dực Ma
+  // Báo ghi rõ ở mục Hoạt Động — đọc giờ đó căn giờ săn): nhịp nền này chạy cả ở
+  // chế độ Lịch trình để giờ Ma Báo server vừa chốt (moc) được bắt trong ~60s
+  // ngay giữa khung dài (câu cá/farm), thay vì chờ bossFrame ở ranh giới vòng
+  // mới biết — khung dài nhường đúng giờ xuất phát, bossFrame vẫn là nơi quyết
+  // săn thật (đọc lại + luật nhường sự kiện như cũ).
   function bgBossRefresh(runId) {
     return (async function () {
       if (!bgOn('boss') || !evOn('boss', 'play')) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; return; }
-      if (S.mode === 'boss' || S.mode === 'schedule') return; // hai chế độ này tự quản giờ boss
+      if (S.mode === 'boss') return; // chế độ Căn giờ Boss tự quản giờ boss (v2.0.16: Lịch trình thì nhịp nền cập nhật S.bossDepartAt giữa khung)
       var mapId0 = readMapId();
       if (mapId0 && NO_BREW_MAPS[mapId0]) return; // đang trong bí cảnh/đài — không đọc, không chen
       var hdAll = await readHoatDongAllBosses(runId);
@@ -13667,9 +13689,21 @@ var ITEM_SLOT = {};
         cands.push({ boss: b, plan: plan, at: Math.max(plan.spawnAt, now0) });
       });
       var picked = pickBossByValue(cands);
-      if (!picked) { S.bossNext = null; S.bossDepartAt = null; return; }
+      if (!picked) { S.bossNext = null; if (S.mode !== 'schedule') S.bossDepartAt = null; return; } // v2.0.16: Lịch trình thì bossFrame sở hữu S.bossDepartAt (kể cả mốc nhường sự kiện) — nhịp nền không xóa
       S.bossNext = picked;
-      S.bossDepartAt = picked.plan.departAt;
+      var depBg = picked.plan.departAt;
+      if (S.mode === 'schedule') {
+        // v2.0.16: cùng luật nhường sự kiện như bossFrame (sắp tới giờ sự kiện
+        // <15 phút thì mốc nhường là giờ sự kiện, tránh vòng lặp nhường liên
+        // tục); chỉ dời S.bossDepartAt SỚM HƠN (hoặc đặt khi đang trống) để
+        // khung dài nhường đúng giờ boss mới chốt — không bao giờ dời muộn hơn
+        // mốc bossFrame đã đặt.
+        var evSoonBg = evNextLeadMs(now0);
+        if (now0 >= depBg && evSoonBg != null && evSoonBg > now0 && evSoonBg - now0 < 15 * 60000) depBg = evSoonBg;
+        if (S.bossDepartAt == null || depBg < S.bossDepartAt) S.bossDepartAt = depBg;
+      } else {
+        S.bossDepartAt = depBg;
+      }
       var key = picked.boss.id + '|' + picked.plan.spawnAt + '|' + picked.plan.departAt;
       if (key !== S.bgBossLogKey) {
         S.bgBossLogKey = key;
