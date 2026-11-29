@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.34
+// @version      2.0.35
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.34';
+    return '2.0.35';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4695,6 +4695,11 @@ var ITEM_SLOT = {};
   // đủ luật đứng: đi tắt Auto chỉ Phi Hành + Chạy, tới điểm bật đủ 3 có kiểm
   // chứng; Phong Địa chọn khu nhiều người, Thảo Dược Cốc chọn khu ít người) —
   // hết mỗi khung đọc lại cảnh giới, phá quan giữa phiên là tự chuyển điểm farm.
+  // v2.0.35 (Bui báo 16:30 ngày 2026-11-29: Auto Farm không tự nhận biết cấp
+  // độ): chờ/đọc lại cảnh giới tới khi đọc được thật (readRealmInfoWait, tối
+  // đa 120s; chữ giữ chỗ "Phàm Nhân" của HUD chưa gắn bị từ chối trong
+  // readRealmFromHud) — bấm Auto Farm là tự nhận cảnh giới rồi tự tìm đến
+  // khu farm đúng cảnh giới; chưa đọc được thì khung ngắn 60s đọc lại ngay.
   // Hàm thuần chọn điểm farm theo cảnh giới (kiểm offline được): Trúc Cơ+ →
   // Phong Địa; còn lại (Luyện Khí, Phàm Nhân, chưa đọc được cảnh giới) → Thảo
   // Dược Cốc (điểm an toàn của Luyện Khí; khung sau đọc lại cảnh giới).
@@ -4705,17 +4710,25 @@ var ITEM_SLOT = {};
     return (async function () {
       log('Auto Farm: farm theo cảnh giới — Luyện Khí ở Thảo Dược Cốc, Trúc Cơ trở lên ở Phong Địa; đọc lại cảnh giới mỗi khung 10 phút, phá quan giữa phiên tự chuyển điểm farm');
       await flyCheckAtStart(runId, 'Auto Farm', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
-      var lastTarget = null, lastRealmName = null, realmMissLogged = false;
+      var lastTarget = null, lastRealmName = null, realmMissLogged = false, lastRi = null;
       while (alive(runId)) {
         // v2.0.31: đang ngồi tù thì dừng mọi việc — chờ hết tù rồi farm tiếp.
         if (await prisonWait(runId, 'Auto Farm')) { if (!alive(runId)) return; continue; }
-        var ri = await readRealmInfoRetry(runId);
+        // v2.0.35 (Bui báo 16:30 ngày 2026-11-29): chờ/đọc lại cảnh giới tới
+        // khi đọc được thật (tối đa 120s) thay vì bỏ cuộc sau 5s rồi mặc định
+        // sai điểm farm nguyên khung 10 phút. Khung này đọc hụt thoáng qua thì
+        // dùng cảnh giới đã đọc được trong phiên; chưa từng đọc được thì farm
+        // khung ngắn 60s ở điểm an toàn (Thảo Dược Cốc) rồi đọc lại ngay —
+        // không đứng yên, không farm sai map lâu.
+        var ri = await readRealmInfoWait(runId, 120000);
         if (!alive(runId)) return;
+        if (ri) lastRi = ri;
+        else if (lastRi) { ri = lastRi; log('Auto Farm: khung này chưa đọc lại được cảnh giới — dùng cảnh giới đã đọc trong phiên (' + ri.name + ')'); }
         var targetMap = autoFarmTargetOf(ri);
         var tc = targetMap === 'phong_dia';
         if (!ri && !realmMissLogged) {
           realmMissLogged = true;
-          log('Auto Farm: chưa đọc được cảnh giới (' + realmDiag() + ') — mặc định farm Thảo Dược Cốc (điểm Luyện Khí), đọc lại cảnh giới mỗi khung');
+          log('Auto Farm: chưa đọc được cảnh giới (' + realmDiag() + ') — farm khung ngắn 60s ở Thảo Dược Cốc (điểm an toàn) rồi đọc lại cảnh giới ngay, đọc được là tự chuyển đúng điểm farm');
         }
         if (ri) realmMissLogged = false;
         if (targetMap !== lastTarget) {
@@ -4728,7 +4741,7 @@ var ITEM_SLOT = {};
         lastRealmName = ri ? ri.name : lastRealmName;
         var dests = destinationsFor(targetMap);
         var dest = dests[0] || null;
-        var deadline = Date.now() + 10 * 60000;
+        var deadline = Date.now() + (ri ? 10 * 60000 : 60000); // v2.0.35: chưa đọc được cảnh giới → khung ngắn 60s để đọc lại sớm
         setDoing('Auto Farm — ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + ' (cảnh giới ' + (ri ? ri.name : '?') + ') tới ' + fmtTime(deadline).slice(0, 5));
         var fr = await farmPhase(runId, targetMap, dest, null, deadline, { emptyZone: !tc });
         if (!alive(runId)) return;
@@ -5090,6 +5103,50 @@ var ITEM_SLOT = {};
       used[id] = n; total15 += n;
     });
     return { used: used, total15: total15, left15: 15 - total15, today: today };
+  }
+  // v2.0.35 (Bui lệnh 16:31 ngày 2026-11-29): quét việc ngày đã làm hôm nay
+  // từ trạng thái thật trong game — việc đã xong thì Lịch trình bỏ qua,
+  // không chạy lại từ đầu (không đi tới NPC mở thoại mới biết hết lượt).
+  // Nguồn trạng thái theo mã client: Dược Công seedQuest.daily (readSeedDaily)
+  // + seedQuest.active (readSeedState); Huyết Xích flags.huyetSacDay/
+  // huyetSacCount (HuyetSac: LUOT_NGAY=5, LUOT_NGAY_TRUC_CO=4, day = ngày ISO
+  // giờ VN); Vận Tiêu flags.vanTieuVan/vanTieuDay (vtVanCount, trần
+  // VANTIEU.luotVan); rút bí tịch flags.gacha_mien_phi (gachaFreeUsedToday)
+  // + tủ max skill (gachaPoolMaxed); câu cá cờ kịch trần của tool
+  // (vcCapHitToday); mỏ bộ đếm của tool (mineHarvestLoad/MINE_DAY_CAP).
+  // Nguồn nào không đọc được → done=false (không bỏ qua oan, khung chạy như cũ).
+  function hxLuotNgayOf(ri) { return isTrucCoUpRealm(ri) ? 4 : 5; }
+  function hxDailyLeft(ri) {
+    var p = readLocal();
+    var f = p && p.flags;
+    if (!f) return null;
+    var day = new Date(Date.now() + 252e5).toISOString().slice(0, 10);
+    var used = (f.huyetSacDay === day) ? (0 | f.huyetSacCount) : 0;
+    return Math.max(0, hxLuotNgayOf(ri) - used);
+  }
+  function scanDailyDone(ri) {
+    var dcD = readSeedDaily();
+    var dcSt = readSeedState();
+    var dcActive = !!(dcSt && dcSt.active);
+    var hxLeft = hxDailyLeft(ri);
+    var vtN = vtVanCount();
+    var gachaLeft = GACHA_FREE_POOLS.filter(function (p) { return !gachaFreeUsedToday(p.id) && !gachaPoolMaxed(p.id).maxed; }).length;
+    return {
+      dc: { left: dcD.left15, active: dcActive, done: dcD.left15 <= 0 && !dcActive },
+      hx: { left: hxLeft, done: hxLeft != null && hxLeft <= 0 },
+      vt: { count: vtN, done: vtN != null && vtN >= VANTIEU.luotVan },
+      gacha: { leftPools: gachaLeft, done: gachaLeft <= 0 },
+      fish: { capped: vcCapHitToday() },
+      mine: { count: mineHarvestLoad(), capped: mineCapHit() }
+    };
+  }
+  function scanDailyLogText(sc) {
+    return 'Dược Công ' + (sc.dc.done ? 'đã xong (15/15)' : 'còn ' + sc.dc.left + '/15 lượt' + (sc.dc.active ? ' (đang giữ việc)' : '')) +
+      ' · Huyết Xích ' + (sc.hx.left == null ? 'không đọc được lượt' : sc.hx.done ? 'đã hết lượt' : 'còn ' + sc.hx.left + ' lượt') +
+      ' · Vận Tiêu ' + (sc.vt.count == null ? 'không đọc được' : sc.vt.count + '/' + VANTIEU.luotVan + ' chuyến' + (sc.vt.done ? ' (đã xong)' : '')) +
+      ' · rút bí tịch ' + (sc.gacha.done ? 'đã xong (hết lượt miễn phí/max tủ)' : 'còn ' + sc.gacha.leftPools + ' tủ') +
+      ' · câu cá ' + (sc.fish.capped ? 'đã kịch trần hôm nay' : 'chưa kịch trần') +
+      ' · mỏ tinh thạch ' + sc.mine.count + '/' + MINE_DAY_CAP + (sc.mine.capped ? ' (đã đủ trần)' : '');
   }
   function dialogChoiceByLabel(labels) {
     var btns = dialogChoiceBtns();
@@ -17271,7 +17328,7 @@ function runSchedule(runId) {
       // cảnh giới Luyện Khí (dưới Trúc Cơ) farm mặc định ở khu dược Thảo Dược Cốc,
       // tự chọn khu vắng người nhất; Trúc Cơ trở lên giữ nguyên lựa chọn trên bảng.
       // Qua 00:00 mỗi ngày làm Dược Công TRƯỚC mọi việc khác (15 lượt/ngày reset 00:00).
-      var riSched = await readRealmInfoRetry(runId);
+      var riSched = await readRealmInfoWait(runId, 60000); // v2.0.35: chờ đọc cảnh giới thật (HUD giữ chỗ "Phàm Nhân"/bản lưu ghi chậm không còn làm sai lịch đầu phiên)
       var lkMode = isLuyenKhiRealm(riSched);
       if (lkMode) {
         log('Lịch trình treo 1 ngày cho Luyện Khí: cảnh giới ' + riSched.name + ' (dưới Trúc Cơ) — farm mặc định ở khu dược Thảo Dược Cốc, tự chọn khu vắng người nhất (kiểm lại mỗi 10 phút); qua 00:00 rút bí tịch miễn phí trước rồi Dược Công (tool tự làm vòng tay); khung đêm 23:00–05:00 câu cá Hồ Tây thay farm');
@@ -17311,12 +17368,28 @@ function runSchedule(runId) {
       var lastHtLkDay = null, htLkOff = false, lastBreakCheckMs = 0; // v1.80: khung câu Hồ Tây tới đủ cá + khung vườn/phá quan của lịch Luyện Khí
       var lkBossLogDone = false; // v2.0.15: ghi nhật ký 1 lần/phiên khi acc dưới Trúc Cơ không săn boss
       var llOffLogDone = false; // v2.0.19: ghi nhật ký 1 lần/phiên khi Lãm Làng bị tắt tay
+      // v2.0.35 (Bui lệnh 16:31 ngày 2026-11-29): quét việc đã làm hôm nay từ
+      // trạng thái thật trong game — việc đã xong đánh dấu xong ngày ngay,
+      // khung tương ứng bỏ qua, không chạy lại từ đầu (không đi tới NPC mở
+      // thoại mới biết hết lượt). Khung Dược Công/Huyết Xích/rút bí tịch còn
+      // tự kiểm lại ở cửa khung (scanDailyDone) phòng việc xong giữa phiên.
+      var scan0 = scanDailyDone(riSched);
+      log('Lịch trình: quét việc hôm nay — ' + scanDailyLogText(scan0));
+      var today0 = vnDayStartMs(Date.now(), 0);
+      if (scan0.dc.done) { lastDcDay = today0; log('Lịch trình: Dược Công hôm nay đã làm hết 15 lượt — bỏ qua khung Dược Công'); }
+      if (scan0.hx.done) { lastHxDay = today0; log('Lịch trình: Huyết Xích hôm nay đã hết lượt — bỏ qua khung Huyết Xích'); }
+      if (scan0.gacha.done) { lastGachaDay = today0; log('Lịch trình: rút bí tịch miễn phí hôm nay đã xong — bỏ qua khung rút bí tịch'); }
+      if (scan0.fish.capped) { lastHtDay = today0; lastLnDay = today0; lastHtLkDay = today0; log('Lịch trình: câu cá hôm nay đã kịch trần — bỏ qua các khung câu hôm nay'); }
       // v1.42 (Bui 04:23 ngày 2026-11-27): qua 00:00 rút bí tịch MIỄN PHÍ TRƯỚC Dược Công
       // (lượt miễn phí reset 00:00 VN theo Gacha.freeToday/ngayVN) — chỉ lượt miễn phí,
       // không rút lượt tốn Linh Thạch. Mỗi ngày chạy 1 lần trong lịch trình.
       async function gachaFrame(reason) {
         var today = vnDayStartMs(Date.now(), 0);
         if (lastGachaDay === today) return;
+        // v2.0.35 (Bui lệnh 16:31): quét trạng thái thật — cả 2 tủ miễn phí đã
+        // hết lượt hôm nay/max skill thì bỏ qua, không đi Tàng Kinh Lão Nhân nữa.
+        var gachaLeft0 = GACHA_FREE_POOLS.filter(function (p) { return !gachaFreeUsedToday(p.id) && !gachaPoolMaxed(p.id).maxed; }).length;
+        if (gachaLeft0 <= 0) { log('Lịch trình: rút bí tịch miễn phí hôm nay đã xong (quét trạng thái thật: hết lượt miễn phí/max tủ) — bỏ qua khung rút bí tịch'); lastGachaDay = today; return; }
         lastGachaDay = today;
         setStatus('Lịch trình: rút bí tịch miễn phí');
         setDoing('Rút bí tịch miễn phí (' + reason + ')', scheduleNextText());
@@ -17327,6 +17400,11 @@ function runSchedule(runId) {
       }
       async function dcFrame(reason) {
         if (!evOn('duoccong', 'play')) { log('Lịch trình: sự kiện Việc Dược Công đang TẮT — bỏ qua khung Dược Công (' + reason + ')'); return; }
+        // v2.0.35 (Bui lệnh 16:31): quét trạng thái thật — hôm nay đã đủ 15
+        // lượt Dược Công (seedQuest.daily) và không giữ việc nào thì bỏ qua,
+        // không đi tới Đại Phu mở thoại mới biết hết lượt.
+        var dcDaily0 = readSeedDaily(), dcState0 = readSeedState();
+        if (dcDaily0.left15 <= 0 && !(dcState0 && dcState0.active)) { log('Lịch trình: Dược Công hôm nay đã làm hết 15 lượt (quét trạng thái thật seedQuest.daily) — bỏ qua khung Dược Công (' + reason + ')'); lastDcDay = vnDayStartMs(Date.now(), 0); return; }
         // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
         // 19:15) thì hoãn khung Dược Công để không chạy xuyên suất Côn Bằng —
         // chưa đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
@@ -17433,6 +17511,11 @@ function runSchedule(runId) {
         if (!evOn('huyetxich', 'play')) return;
         var today = vnDayStartMs(Date.now(), 0);
         if (lastHxDay === today) return;
+        // v2.0.35 (Bui lệnh 16:31): quét trạng thái thật — cờ huyetSacCount đủ
+        // trần lượt ngày (5, Trúc Cơ 4) thì bỏ qua, không đi Miếu Hoang mở
+        // thoại đăng ký mới biết hết lượt.
+        var hxLeft0 = hxDailyLeft(readRealmInfo());
+        if (hxLeft0 != null && hxLeft0 <= 0) { log('Lịch trình: Huyết Xích hôm nay đã hết lượt (quét trạng thái thật cờ huyetSacCount) — bỏ qua khung Huyết Xích'); lastHxDay = today; return; }
         // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
         // 19:15) thì hoãn Huyết Xích để không chạy xuyên suất Côn Bằng — chưa
         // đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
@@ -21503,17 +21586,46 @@ function runSchedule(runId) {
     if (/^(truc_co|gia_dan|ket_dan)/.test(id)) return true;
     return REALM_ORDER.indexOf(id) > 0;
   }
+  // v2.0.35 (Bui báo 16:30 ngày 2026-11-29: Auto Farm không tự nhận biết cấp
+  // độ để tìm đến khu farm): HTML của game ghi sẵn chữ giữ chỗ "Phàm Nhân"
+  // vào #hud-realm (cùng "( 0 , 0 )" ở #hud-pos, "Giai đoạn 1" ở
+  // #quest-stage-full) TRƯỚC khi client gắn dữ liệu nhân vật thật. Đọc HUD
+  // trong lúc chưa gắn (bấm Auto Farm ngay khi vừa vào game/mở khoá, bản lưu
+  // pntt_progress_v1 chưa ghi) sẽ ra pham_nhan HỢP LỆ → Auto Farm tưởng
+  // nhân vật dưới Trúc Cơ, farm Thảo Dược Cốc cả với acc Trúc Cơ. Nhận biết
+  // chữ giữ chỗ: giai đoạn nhiệm vụ chính ≥5 (giai đoạn 4 xong là vào Luyện
+  // Khí Tầng 1 — không thể còn Phàm Nhân) hoặc #hud-pos còn "( 0 , 0 )" →
+  // HUD chưa gắn, cảnh giới Phàm Nhân đọc được là chữ giữ chỗ, trả null để
+  // chờ đọc lại. Hàm thuần, kiểm offline được.
+  function realmHudPlaceholder(stageNum, posText) {
+    if (typeof stageNum === 'number' && stageNum >= 5) return true;
+    var m = String(posText || '').match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
+    if (m && +m[1] === 0 && +m[2] === 0) return true;
+    return false;
+  }
   function readRealmFromHud() {
     var el = $('#hud-realm');
     var txt = el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '';
     if (!txt) return null;
-    if (REALM_NAMES[txt]) return { realmId: txt, name: REALM_NAMES[txt], tier: realmTierOf(txt), exp: null, source: 'hud' };
-    for (var id in REALM_NAMES) if (REALM_NAMES[id] === txt) return { realmId: id, name: txt, tier: realmTierOf(id), exp: null, source: 'hud' };
-    var m = txt.match(/Luyện Khí Tầng\s*(\d+)/);
-    if (m) { var lid = 'luyen_khi_' + m[1]; return { realmId: lid, name: txt, tier: +m[1], exp: null, source: 'hud' }; }
-    if (/Phàm Nhân/.test(txt)) return { realmId: 'pham_nhan', name: txt, tier: 0, exp: null, source: 'hud' };
-    if (/Trúc Cơ|Giả Đan|Kết Đan/.test(txt)) return { realmId: 'truc_co_1', name: txt, tier: REALM_ORDER.indexOf('truc_co_1'), exp: null, source: 'hud' };
-    return null;
+    var found = null;
+    if (REALM_NAMES[txt]) found = { realmId: txt, name: REALM_NAMES[txt], tier: realmTierOf(txt), exp: null, source: 'hud' };
+    if (!found) for (var id in REALM_NAMES) if (REALM_NAMES[id] === txt) { found = { realmId: id, name: txt, tier: realmTierOf(id), exp: null, source: 'hud' }; break; }
+    if (!found) {
+      var m = txt.match(/Luyện Khí Tầng\s*(\d+)/);
+      if (m) { var lid = 'luyen_khi_' + m[1]; found = { realmId: lid, name: txt, tier: +m[1], exp: null, source: 'hud' }; }
+    }
+    if (!found && /Phàm Nhân/.test(txt)) found = { realmId: 'pham_nhan', name: txt, tier: 0, exp: null, source: 'hud' };
+    if (!found && /Trúc Cơ|Giả Đan|Kết Đan/.test(txt)) found = { realmId: 'truc_co_1', name: txt, tier: REALM_ORDER.indexOf('truc_co_1'), exp: null, source: 'hud' };
+    if (!found) return null;
+    // v2.0.35: Phàm Nhân đọc từ HUD mà HUD chưa gắn dữ liệu thật (chữ giữ
+    // chỗ trong HTML) thì không tin — trả null để chờ đọc lại.
+    if (found.realmId === 'pham_nhan') {
+      var stageEl = $('#quest-stage-full') || $('#quest-stage');
+      var stageNum = questStageNum(stageEl ? (stageEl.textContent || '') : '');
+      var posEl = $('#hud-pos');
+      if (realmHudPlaceholder(stageNum, posEl ? (posEl.textContent || '') : '')) return null;
+    }
+    return found;
   }
   function readRealmInfo() {
     var p = readLocal();
@@ -21555,6 +21667,25 @@ function runSchedule(runId) {
         var r = readRealmInfo();
         if (r) return r;
         if (i < 4) await sleep(1000);
+      }
+      return null;
+    })();
+  }
+  // v2.0.35 (Bui báo 16:30 ngày 2026-11-29): chờ/đọc lại cảnh giới tới khi
+  // đọc được thật (bản lưu pntt_progress_v1 ghi chậm sau đăng nhập, HUD gắn
+  // dữ liệu chậm trên máy yếu/app nhiều khung) — bản cũ bỏ cuộc sau 5 giây
+  // rồi Auto Farm/Lịch trình mặc định sai điểm farm nguyên khung dài. Chờ
+  // tối đa maxMs (mặc định 120s), ghi nhật ký 1 lần sau 5s để anh thấy tool
+  // đang chờ chứ không đứng yên im lặng.
+  function readRealmInfoWait(runId, maxMs) {
+    return (async function () {
+      var t0 = Date.now(), logged = false;
+      while (alive(runId)) {
+        var r = readRealmInfo();
+        if (r) return r;
+        if (Date.now() - t0 >= (maxMs || 120000)) return null;
+        if (!logged && Date.now() - t0 >= 5000) { logged = true; log('Đang chờ đọc cảnh giới (bản lưu/HUD chưa sẵn sàng: ' + realmDiag() + ') — chờ tới khi đọc được cảnh giới thật'); }
+        await sleep(1000);
       }
       return null;
     })();
