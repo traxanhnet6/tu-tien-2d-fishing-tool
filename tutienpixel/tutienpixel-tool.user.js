@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.45
+// @version      2.0.46
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.45';
+    return '2.0.46';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -10297,6 +10297,70 @@ var ITEM_SLOT = {};
       why: 'luồng ' + luong.bacTen + ' tại ô (' + luong.tile.x + ',' + luong.tile.y + ') (quét màn hình — ô thật) → đứng ô bờ (' + best.shore[0] + ',' + best.shore[1] + '), thả lực ' + Math.round(best.luc * 100) + '% (giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' : 'ngoài 58px — ô bờ gần nhất có thể, phao vẫn gần dấu nhất') + '; điểm rơi cuối server quyết)'
     };
   }
+  // ============ v2.0.46 (Bui lệnh 10:08 ngày 2026-11-30: "thêm phần câu cá
+  // bay ra giữa hồ để xem các luồng cá rồi chọn vị trí phù hợp tính toán câu
+  // được") ============
+  // Trước v2.0.46 tool đứng ở bờ mới quét luồng — nhãn "Luồng <Bậc>" trên màn
+  // hình chỉ thấy trong tầm nhìn quanh chỗ đứng, luồng ở phía xa hồ không thấy
+  // được. Nay: bay (Phi Hành) ra ô nước sâu nhất giữa hồ, treo quan sát để vá
+  // canvas ghi nhận nhãn luồng kèm ô thật trên mặt hồ, rồi vcPlanCast chọn ô
+  // bờ + lực quăng theo thuật toán điểm rơi của game (v2.0.10) vào luồng tốt
+  // nhất (ưu tiên Giao > Yêu > Linh > Phàm của vcBestLuong).
+  var VC_SCOUT_HOVER_MS = 3000; // số tạm: treo giữa hồ quan sát luồng
+  var VC_SCOUT_MIN_GAP_MS = 150000; // số tạm: cách nhau tối thiểu giữa 2 chuyến bay quan sát khi không thấy luồng tươi
+  var _vcLakeCenter = null;
+  // Ô nước sâu nhất của hồ (doSau lớn nhất trên lưới ground van_can) = điểm
+  // giữa hồ; kiểm thêm lưới bay không chặn ô đó.
+  function vcLakeCenterTile() {
+    if (_vcLakeCenter) return _vcLakeCenter;
+    var best = null, bestD = -1;
+    for (var y = 0; y < VC_HO_H; y++) for (var x = 0; x < VC_HO_W; x++) {
+      if (!vcHoWater(x, y)) continue;
+      var d = vcHoDepth(x, y);
+      if (d > bestD) { bestD = d; best = { x: x, y: y, depth: d }; }
+    }
+    if (best) {
+      try {
+        var fg = gridFor(CONBANG.map, true);
+        if (fg && gridBlocked(fg, best.x, best.y)) {
+          // ô sâu nhất bị lưới bay chặn (hiếm) → lấy ô nước bay được sâu nhất kế tiếp
+          var alt = null, altD = -1;
+          for (var y2 = 0; y2 < VC_HO_H; y2++) for (var x2 = 0; x2 < VC_HO_W; x2++) {
+            if (!vcHoWater(x2, y2) || gridBlocked(fg, x2, y2)) continue;
+            var d2 = vcHoDepth(x2, y2);
+            if (d2 > altD) { altD = d2; alt = { x: x2, y: y2, depth: d2 }; }
+          }
+          if (alt) best = alt;
+        }
+      } catch (e) {}
+    }
+    _vcLakeCenter = best;
+    return best;
+  }
+  // Bay ra giữa hồ quan sát luồng cá rồi trả luồng tốt nhất còn tươi (hoặc
+  // null). Chỉ quan sát — chọn ô bờ + lực quăng vẫn do vcPlanCast tính.
+  function vcScoutLake(runId, why) {
+    return (async function () {
+      var c = vcLakeCenterTile();
+      if (!c) { log('Bay quan sát luồng cá: không tính được điểm giữa hồ trên lưới ground van_can — bỏ qua, câu theo cách cũ'); return null; }
+      log('Bay ra giữa hồ quan sát luồng cá (' + why + '): tới ô nước sâu nhất (' + c.x + ',' + c.y + ') treo ' + Math.round(VC_SCOUT_HOVER_MS / 1000) + 's quét nhãn luồng trên mặt hồ…');
+      setStatus('Bay ra giữa hồ xem luồng cá…');
+      await ensureAuto(runId, false);
+      await ensureRun(runId, true);
+      await ensureFly(runId, true);
+      await goToPath(runId, c.x, c.y, 1, 120000, 'giữa hồ Hồ Tây quan sát luồng cá');
+      if (!alive(runId)) return null;
+      vcScanLuong();
+      await sleep(VC_SCOUT_HOVER_MS);
+      if (!alive(runId)) return null;
+      var best = vcScanLuong();
+      var scr = (typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh() : [];
+      if (scr.length) log('Quan sát giữa hồ: thấy ' + scr.length + ' luồng trên mặt hồ — ' + scr.map(function (l) { return l.bacTen + ' ô (' + l.tile.x + ',' + l.tile.y + ')'; }).join('; '));
+      if (best) log('Quan sát giữa hồ: chọn luồng ' + best.bacTen + (best.tile ? ' tại ô (' + best.tile.x + ',' + best.tile.y + ')' : ' ' + best.dirText) + ' (ưu tiên Giao > Yêu > Linh > Phàm) — tính ô bờ + lực quăng theo điểm rơi của game');
+      else log('Quan sát giữa hồ: chưa thấy luồng nào còn tươi trên mặt hồ — quay lại bờ câu theo vùng/luồng suy từ cắn như cũ');
+      return best;
+    })();
+  }
   // v1.28 (Bui 21:17): LUÔN quăng vùng Sâu nhất (VUNG sau = lực ≥0.68 theo mã client;
   // không có luồng bậc cao thì thả lực 0,85 — tâm vùng Sâu theo cách v3.1, v1.37).
   var VC_LUC_SAU_MIN = 0.68;
@@ -11174,7 +11238,7 @@ var ITEM_SLOT = {};
         pressDom(vao);
         await waitFor(function () { return vcHudOn() ? true : null; }, 6000, 'HUD câu cá hiện');
       }
-      var shoreIdx = 0, spot = CONBANG.shore[0];
+      var shoreIdx = 0, spot = CONBANG.shore[0], lastScoutAt = 0;
       async function gotoShore(idx) {
         var s = CONBANG.shore[idx % CONBANG.shore.length];
         spot = s;
@@ -11185,7 +11249,19 @@ var ITEM_SLOT = {};
         await ensureAuto(runId, false);
         return s;
       }
-      await gotoShore(0);
+      // v2.0.46 (Bui lệnh 10:08 ngày 2026-11-30): bay ra giữa hồ quan sát các
+      // luồng cá trên mặt hồ TRƯỚC, chọn vị trí câu theo luồng thật rồi mới
+      // tới bờ (lực quăng tính theo thuật toán điểm rơi của game ở vcPlanCast).
+      vcLuongWatchStart(); // bật quét màn hình sớm để chuyến bay quan sát ghi được nhãn luồng
+      var scout0 = await vcScoutLake(runId, 'đầu phiên câu');
+      lastScoutAt = Date.now();
+      if (!alive(runId)) return;
+      var plan0 = scout0 ? vcPlanCast(spot) : null;
+      if (plan0 && plan0.shore && plan0.shoreIdx >= 0) {
+        shoreIdx = plan0.shoreIdx;
+        log('Câu: theo luồng quan sát giữa hồ — tới ô bờ (' + plan0.shore[0] + ',' + plan0.shore[1] + ') vì ' + plan0.why);
+      }
+      await gotoShore(shoreIdx);
       if (!vcHudOn()) {
         log('Chưa thấy HUD câu cá — chờ thêm 10s (phiên hồ mở cả ngày, cần đúng Khu 1)…');
         await waitFor(function () { return vcHudOn() ? true : null; }, 10000, 'HUD câu cá hiện');
@@ -11249,6 +11325,14 @@ var ITEM_SLOT = {};
         }
         // v1.38: bỏ luật "không quăng mới 60s trước giờ Côn" của v1.37 (v3.1) — tệp
         // v3.0.0 không có luật này; Côn trồi giữa phiên thì vcFishOnce tự móc Côn.
+        // v2.0.46: không còn luồng tươi nào thấy được từ bờ + đã lâu chưa bay
+        // quan sát → bay ra giữa hồ xem lại các luồng cá rồi mới tính kế hoạch
+        // quăng (chọn vị trí + lực theo luồng thật).
+        if (!vcBestLuong() && Date.now() - lastScoutAt >= VC_SCOUT_MIN_GAP_MS) {
+          await vcScoutLake(runId, 'không thấy luồng tươi từ bờ');
+          lastScoutAt = Date.now();
+          if (!alive(runId)) return;
+        }
         var plan = vcPlanCast(spot);
         vcNotePlanBac(plan);
         if (plan && plan.shore && (plan.shore[0] !== spot[0] || plan.shore[1] !== spot[1])) {
@@ -11271,16 +11355,34 @@ var ITEM_SLOT = {};
           var luongCao = vcBestLuong();
           if (noBiteStreak >= 2 && !(luongCao && (luongCao.bac === 'yeu' || luongCao.bac === 'giao'))) {
             noBiteStreak = 0;
-            var pickShore = vcPickShoreBySession(spot);
-            if (pickShore && pickShore.shoreIdx >= 0) {
-              log('Câu: 2 lần liên tiếp không cắn ở ô (' + spot[0] + ',' + spot[1] + '), không có luồng Giao/Yêu — luồng suy từ cắn: chuyển sang ' + pickShore.why);
-              shoreIdx = pickShore.shoreIdx;
-            } else {
-              shoreIdx++;
-              log('Câu: 2 lần liên tiếp không cắn ở ô (' + spot[0] + ',' + spot[1] + '), không có luồng Giao/Yêu — luồng suy từ cắn: chuyển ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ') trong ' + CONBANG.shore.length + ' điểm câu');
-            }
-            await gotoShore(shoreIdx);
+            // v2.0.46: bay ra giữa hồ xem luồng thật trước khi đổi ô bờ mù —
+            // thấy luồng thì chọn ô bờ + lực theo luồng đó, không thấy mới
+            // quay lại luật luồng suy từ cắn bên dưới.
+            var scoutNb = await vcScoutLake(runId, '2 lần liên tiếp không cắn ở ô bờ hiện tại');
+            lastScoutAt = Date.now();
             if (!alive(runId)) return;
+            var planNb = scoutNb ? vcPlanCast(spot) : null;
+            if (planNb && planNb.shore && planNb.shoreIdx >= 0) {
+              if (planNb.shore[0] !== spot[0] || planNb.shore[1] !== spot[1]) {
+                log('Câu: theo luồng quan sát giữa hồ — chuyển ô bờ tới (' + planNb.shore[0] + ',' + planNb.shore[1] + ') vì ' + planNb.why);
+                shoreIdx = planNb.shoreIdx;
+              } else {
+                log('Câu: luồng quan sát giữa hồ vẫn câu tốt nhất từ ô bờ hiện tại (' + spot[0] + ',' + spot[1] + ') — quay lại ô này, quăng theo kế hoạch luồng');
+              }
+              await gotoShore(shoreIdx);
+              if (!alive(runId)) return;
+            } else {
+              var pickShore = vcPickShoreBySession(spot);
+              if (pickShore && pickShore.shoreIdx >= 0) {
+                log('Câu: 2 lần liên tiếp không cắn ở ô (' + spot[0] + ',' + spot[1] + '), không có luồng Giao/Yêu — luồng suy từ cắn: chuyển sang ' + pickShore.why);
+                shoreIdx = pickShore.shoreIdx;
+              } else {
+                shoreIdx++;
+                log('Câu: 2 lần liên tiếp không cắn ở ô (' + spot[0] + ',' + spot[1] + '), không có luồng Giao/Yêu — luồng suy từ cắn: chuyển ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ') trong ' + CONBANG.shore.length + ' điểm câu');
+              }
+              await gotoShore(shoreIdx);
+              if (!alive(runId)) return;
+            }
           }
         }
         if (res.r === 'caught' || res.r === 'con-done') {
@@ -25854,6 +25956,8 @@ function runSchedule(runId) {
     conBangNext: conBangNext,
     conBangWindows: conBangWindows,
     vcPhase: vcPhase,
+    vcScoutLake: vcScoutLake,
+    vcLakeCenterTile: vcLakeCenterTile,
     vcFishOnce: vcFishOnce,
     vcReel: vcReel,
     vcDistance: vcDistance,
