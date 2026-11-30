@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.54
+// @version      2.0.55
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.54';
+    return '2.0.55';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4688,6 +4688,16 @@ var ITEM_SLOT = {};
   var FARM_ZONE_KEY = 'ttpx_farm_zone_v1';
   function farmZoneOn() { try { return localStorage.getItem(FARM_ZONE_KEY) !== 'off'; } catch (e) { return true; } }
   function farmZoneSet(v) { try { localStorage.setItem(FARM_ZONE_KEY, v ? 'on' : 'off'); } catch (e) {} }
+  // v2.0.55 (Bui lệnh 00:44 ngày 2026-12-01: "Đầu tiên khi bật là chọn khu theo
+  // cảnh giới"): chữ mô tả luật chọn khu theo cảnh giới cho dòng nhật ký
+  // "Chọn khu theo cảnh giới: <cảnh giới> → <map> khu <...>" (hàm thuần, kiểm
+  // offline được). Trúc Cơ+ (tc) → Phong Địa khu của tông ★; Luyện Khí →
+  // Thảo Dược Cốc khu vắng người nhất; ô "Farm theo khu" không tích → khu
+  // hiện tại như mặc định.
+  function autoFarmZoneRuleText(tc, zoneOn) {
+    if (!zoneOn) return 'hiện tại (ô "Farm theo khu" không tích — farm như mặc định)';
+    return tc ? 'của tông ★ (chưa có khu tông thì khu nhiều người hạng cao nhất)' : 'vắng người nhất';
+  }
   function runAutoFarm(runId) {
     return (async function () {
       log('Auto Farm: farm theo cảnh giới — Luyện Khí ở Thảo Dược Cốc, Trúc Cơ trở lên ở Phong Địa; đọc lại cảnh giới mỗi khung 10 phút, phá quan giữa phiên tự chuyển điểm farm; ô "Farm theo khu" đang ' + (farmZoneOn() ? 'TÍCH (chọn khu theo luật: Phong Địa khu tông ★/khu nhiều người, map khác khu ít người)' : 'KHÔNG TÍCH (farm như mặc định — không chọn khu, farm ngay khu hiện tại)'));
@@ -4723,6 +4733,14 @@ var ITEM_SLOT = {};
           log('Auto Farm: cảnh giới hiện tại ' + ri.name + ' — vẫn farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
         }
         lastRealmName = ri ? ri.name : lastRealmName;
+        // v2.0.55 (Bui lệnh 00:44 ngày 2026-12-01: "Đầu tiên khi bật là chọn khu
+        // theo cảnh giới"): vừa đọc xong cảnh giới thật là chốt ngay map + luật
+        // khu theo cảnh giới và ghi nhật ký TRƯỚC khi di chuyển/farm — Trúc Cơ+
+        // → Phong Địa khu của tông ★, Luyện Khí → Thảo Dược Cốc khu vắng nhất;
+        // ô "Farm theo khu" không tích → farm khu hiện tại như mặc định (vẫn
+        // ghi cảnh giới đọc được). Số khu cụ thể đọc từ bảng khu khi tới map
+        // (bước chọn khu ngay trước farmPhase bên dưới ghi dòng "khu <N>").
+        log('Chọn khu theo cảnh giới: ' + (ri ? ri.name : 'chưa đọc được cảnh giới') + ' → ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' khu ' + autoFarmZoneRuleText(tc, farmZoneOn()));
         // v2.0.39 (Bui lệnh 20:16 ngày 2026-11-29: "ở Phong Địa của tông có thể
         // farm 11h đến 12 giờ tự Vận Tiêu"): đang farm Phong Địa mà tới 12:00
         // thì tự Vận Tiêu các chuyến còn lại (nhường Côn Bằng 12:30/săn boss
@@ -4749,7 +4767,31 @@ var ITEM_SLOT = {};
         // chuyển Vận Tiêu đúng giờ (farmPhase trả 'deadline' tại mốc này).
         if (targetMap === 'phong_dia') { var noonMs = msAtVN(vnDayStartMs(Date.now(), 0), 12, 0); if (Date.now() < noonMs) deadline = Math.min(deadline, noonMs); }
         setDoing('Auto Farm — ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + ' (cảnh giới ' + (ri ? ri.name : '?') + ') tới ' + fmtTime(deadline).slice(0, 5));
-        var fr = await farmPhase(runId, targetMap, dest, null, deadline, { emptyZone: !tc && farmZoneOn(), noZoneSelect: !farmZoneOn() }); // v2.0.54: ô "Farm theo khu" không tích → farmPhase bỏ chọn khu, farm khu hiện tại
+        // v2.0.55 (Bui lệnh 00:44 ngày 2026-12-01): ô "Farm theo khu" TÍCH thì
+        // chọn khu NGAY ở đầu khung, trước khi farm — tới map farm, đọc bảng
+        // khu, chọn khu đúng cảnh giới (Phong Địa khu của tông ★ qua
+        // phongDiaEnsureFarmZone / Thảo Dược Cốc khu vắng nhất qua
+        // duocEnsureEmptyZone), ghi nhật ký "Chọn khu theo cảnh giới: <cảnh
+        // giới> → <map> khu <N>" rồi mới vào farmPhase với khu đã chọn
+        // (opts.zonePicked — farmPhase không mở bảng khu chọn lại). Chưa tới
+        // được map hoặc chưa chọn được khu thì để farmPhase xử lý như cũ.
+        // Không tích thì giữ nguyên v2.0.54 (noZoneSelect, farm khu hiện tại).
+        var preZone = null;
+        if (farmZoneOn()) {
+          await ensureAuto(runId, false);
+          await ensureRun(runId, true);
+          await ensureFly(runId, true);
+          if (await gotoWorkMap(runId, targetMap, 'chọn khu theo cảnh giới')) {
+            preZone = tc ? await phongDiaEnsureFarmZone(runId, null) : await duocEnsureEmptyZone(runId);
+            if (!alive(runId)) return;
+            if (preZone) log('Chọn khu theo cảnh giới: ' + (ri ? ri.name : 'chưa đọc được cảnh giới') + ' → ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' khu ' + preZone);
+            else log('Chọn khu theo cảnh giới: chưa chọn được khu ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — vào khung farm xử lý như cũ (kiểm lại khu trong farmPhase)');
+          } else {
+            log('Chọn khu theo cảnh giới: chưa tới được ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — vào khung farm xử lý như cũ');
+          }
+          if (!alive(runId)) return;
+        }
+        var fr = await farmPhase(runId, targetMap, dest, preZone, deadline, { emptyZone: !tc && farmZoneOn(), noZoneSelect: !farmZoneOn(), zonePicked: !!preZone }); // v2.0.54: ô "Farm theo khu" không tích → farmPhase bỏ chọn khu, farm khu hiện tại; v2.0.55: khu đã chọn theo cảnh giới ở đầu khung → farmPhase dùng luôn
         if (!alive(runId)) return;
         if (fr === 'hp') { log('Auto Farm: Khí Huyết dưới 35% khi farm — dừng'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
         if (fr === 'jailed') { log('Auto Farm: nhân vật bị bắt ngồi tù giữa khung farm — chờ hết tù rồi farm tiếp'); continue; }
@@ -16419,6 +16461,14 @@ var ITEM_SLOT = {};
       if (opts.noZoneSelect) {
         pdFarmable = true;
         log('Farm theo khu đang TẮT (ô tích trên bảng Auto Farm) — không chọn khu, farm ngay khu hiện tại của ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
+      // v2.0.55 (Bui lệnh 00:44 ngày 2026-12-01: "Đầu tiên khi bật là chọn khu
+      // theo cảnh giới"): Auto Farm đã chọn khu theo cảnh giới ở đầu khung
+      // (opts.zonePicked + zone, khu đã kiểm chứng farm được khi chọn) → dùng
+      // luôn khu đó, không mở bảng khu chọn lại. Kiểm lại khu dược mỗi 10
+      // phút trong vòng farm (opts.emptyZone) giữ nguyên.
+      } else if (opts.zonePicked && zone) {
+        pdFarmable = true; zoneOk = true;
+        log('Khu ' + zone + ' đã chọn theo cảnh giới ở đầu khung Auto Farm — farm luôn tại khu này, không chọn lại');
       // v1.30 (Bui 21:53 ngày 2026-11-26): Phong Địa tự kiểm tra khu đất phong như runFarm.
       } else if (targetMap === 'phong_dia') {
         var pdZone = await phongDiaEnsureFarmZone(runId, zone); // v2.0.25: farm Phong Địa chọn khu nhiều người (mặc định trong hàm)
@@ -26384,6 +26434,7 @@ function runSchedule(runId) {
     KN_POLL_MS: KN_POLL_MS,
     KN_RELOG_MS: KN_RELOG_MS,
     farmZoneOn: farmZoneOn, // v2.0.54: ô tích Farm theo khu của Auto Farm
+    autoFarmZoneRuleText: autoFarmZoneRuleText, // v2.0.55: luật chọn khu theo cảnh giới (hàm thuần)
     farmZoneSet: farmZoneSet,
     FARM_ZONE_KEY: FARM_ZONE_KEY,
     ylRetreatTile: ylRetreatTile,
