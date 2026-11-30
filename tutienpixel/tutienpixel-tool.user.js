@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.47
+// @version      2.0.48
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.47';
+    return '2.0.48';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -14449,6 +14449,27 @@ var ITEM_SLOT = {};
     var w = pkChinhMaWindowMs(nowMs);
     return nowMs >= w.start && nowMs < w.end && pkChinhMaEligible();
   }
+  // v2.0.48 (Bui lệnh 11:24 ngày 2026-11-30: "Phần lịch trình từ 10h50 đến 12h
+  // qua phong địa bằng farm chưa được cập nhật"): khung 10:50–12:00 của lịch
+  // Trúc Cơ nay là khung FARM Phong Địa — farm bằng farmPhase như các khung
+  // farm khác của Lịch trình, thay khung câu Hồ Tây 10:50 cũ (v1.79, bị chặn
+  // ở 11:00 từ v2.0.22). Phần 11:00–12:00 giữ nguyên luật PK Chính Ma trong
+  // farmPhase (pkChinhMaActive đọc theo giờ thật: đủ trio, không dừng ở Khí
+  // Huyết <35%, chết bấm về làng), 12:00 vòng quay lại làm Vận Tiêu như cũ.
+  // Hàm thuần để kiểm offline: cửa sổ giờ + quyết định việc trong khung.
+  function tcFarmWindowMs(nowMs) {
+    var day = vnDayStartMs(nowMs, 0);
+    return { start: msAtVN(day, 10, 50), pkStart: msAtVN(day, 11, 0), end: msAtVN(day, 12, 0) };
+  }
+  function tcFarmWindowDecision(o) {
+    o = o || {};
+    if (!o.tcMode) return 'none'; // chỉ áp lịch Trúc Cơ — dưới Trúc Cơ giữ lịch cũ
+    var nowMs = o.nowMs || 0;
+    var w = tcFarmWindowMs(nowMs);
+    if (nowMs < w.start) return 'before';
+    if (nowMs >= w.end) return 'after';
+    return nowMs >= w.pkStart ? 'farm-pk' : 'farm';
+  }
 
   // ---- 6b. Đánh trả quái khi bị đánh (v1.24, lệnh Bui 20:09 ngày 2026-11-26) ----
   // Nhận diện: Khí Huyết tụt ≥3% trong ≤4s khi Auto đang TẮT (đi đường/thu hoạch/gieo trồng/
@@ -16521,7 +16542,7 @@ var ITEM_SLOT = {};
     { id: 'duoccong', ten: 'Việc Dược Công', lich: 'tối đa 15 lượt/ngày — qua 00:00 làm trước mọi việc khác', hasReg: false },
     { id: 'huyetxich', ten: 'Huyết Xích Cấm Địa', lich: '5 lượt/ngày (Luyện Khí), mỗi lượt 15 phút — lịch trình chạy sau khung Dược Công, số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại hôm nay)', hasReg: false },
     { id: 'cauhotay', ten: 'Câu cá Hồ Tây qua đêm', lich: 'khung đêm 23:00–05:00 trong lịch treo Luyện Khí — câu thay farm (cần Luyện Khí Tầng 7+)', hasReg: false },
-    { id: 'cauhotayngay', ten: 'Câu Hồ Tây 10:50 (Trúc Cơ)', lich: '10:50 mỗi ngày trong lịch Trúc Cơ (sau khung farm Phong Địa) — câu ở Khu 1 tới khi game báo đủ cá trong ngày hoặc 11:55 (kịp Vận Tiêu 12:00); khung câu dừng ở 11:00 nhường khung PK Chính Ma 11h–12h (v2.0.22, v2.0.23 áp mọi acc Trúc Cơ)', hasReg: false },
+    { id: 'cauhotayngay', ten: 'Farm Phong Địa 10:50–12:00 (Trúc Cơ)', lich: '10:50–12:00 mỗi ngày trong lịch Trúc Cơ — qua Phong Địa farm bằng farmPhase như các khung farm khác (v2.0.48, Bui lệnh 11:24 ngày 2026-11-30; thay khung câu Hồ Tây 10:50 của v1.79); 11:00–12:00 giữ luật PK Chính Ma (đủ Auto+Chạy+Phi Hành, chết bấm về làng), 12:00 làm Vận Tiêu. Câu Hồ Tây vẫn dùng nút tay Câu cá Hồ Tây trên bảng', hasReg: false },
     { id: 'cauduoc', ten: 'Câu Linh Ngư ở Dược (Trúc Cơ)', lich: 'sau Đại Hội 13:16 trong lịch Trúc Cơ — câu ở Thảo Dược Cốc, 5 phút không ra Linh Ngư thì về Phong Địa farm (game không có trần Linh Ngư/ngày: tỷ lệ 5%/lượt câu)', hasReg: false },
     { id: 'cauhotaylk', ten: 'Câu Hồ Tây tới đủ cá (Luyện Khí)', lich: 'trong lịch Luyện Khí — farm ở Dược max trần Linh Thạch từ quái xong thì sang Hồ Tây câu tới khi game báo đủ cá trong ngày (cần Luyện Khí Tầng 7+)', hasReg: false },
     { id: 'phaquanlk', ten: 'Vườn + Phá quan (Luyện Khí)', lich: 'trong lịch Luyện Khí — tự lấy nguyên liệu đan cửa quan (đổi hạt, gieo/tưới/hái ở Vườn Cá Nhân, farm Dược Linh Thú lấy Linh Thúy) + luyện đan; đủ Đạo Hạnh + đủ đan thì tự phá quan. LK7–12 (v1.86): làm xong Dược Công là đổi hạt Phá Cảnh Đan ngay, thiếu Đạo Hạnh farm quái chọn khu vắng', hasReg: false },
@@ -17843,21 +17864,21 @@ function runSchedule(runId) {
         log('Lịch trình: cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + (riSched && isTrucCoUpRealm(riSched) ? ' (Trúc Cơ trở lên) — farm mặc định Phong Địa khu nhiều người hạng cao nhất (anh đổi tay trên bảng thì dùng lựa chọn tay); Dược Công dùng tự động của game' : ' — giữ nguyên map/điểm/khu đang chọn trên bảng'));
         // v1.79 (Bui chốt 23:06 ngày 2026-11-27): lịch ngày cho acc Trúc Cơ — 00:00 rút
         // bí tịch → Dược Công hết → Huyết Xích xong (khoảng 1h15–1h30 sáng) → farm Phong
-        // Địa (khu trống vừa vừa người, Auto+Phi Hành+Chạy) tới 10:50 → Hồ Tây Khu 1 câu
-        // tới khi game báo đủ cá trong ngày (tối đa 11:55) → 12:00 Vận Tiêu → 12:30 Côn
+        // Địa (khu trống vừa vừa người, Auto+Phi Hành+Chạy) tới 10:50 → 10:50–12:00
+        // qua Phong Địa farm tiếp (v2.0.48, thay khung câu Hồ Tây 10:50 cũ) → 12:00 Vận Tiêu → 12:30 Côn
         // Bằng → 13:00 ghi danh Đại Hội, 13:16 đấu (thua bấm Về Làng) → câu Linh Ngư ở
         // Dược (5 phút không ra Linh Ngư thì về Phong Địa farm) → tối tự đăng ký sự kiện.
         // v2.0.14 (Bui lệnh 09:13 ngày 2026-11-29): suất Đại Hội 09:16 không có bảng
         // Trúc Cơ (GIO_KHAI_TRUC_CO=[13,17,20]) nên khung 9h farm Phong Địa tiếp tới
-        // 10:50 sang Hồ Tây câu — weekEventsAround/daiHoiSessions đã lọc suất theo
+        // 10:50 qua Phong Địa farm (v2.0.48) — weekEventsAround/daiHoiSessions đã lọc suất theo
         // cảnh giới (daiHoiSessionForRealm) nên khung farm không còn bị cắt ở 09:00.
-        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → Hồ Tây Khu 1 câu tới đủ cá/ngày (tối đa 11:55; đã chọn hệ Chính/Ma thì 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
+        if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → 10:50–12:00 qua Phong Địa farm (v2.0.48, Bui lệnh 11:24 ngày 2026-11-30 — thay khung câu Hồ Tây 10:50 cũ; 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22/v2.0.23) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
       var lastCbCycle = null; // v1.82: chu kỳ lượt Chiến Bảng (hồi 22:00 VN) đã làm trong phiên
       var lastLlDay = null; // v2.0.18: ngày đã chạy khung Lãm Làng trong Lịch trình (1 lượt/ngày cả tông)
-      var lastHtDay = null, lastLnDay = null; // v1.79: khung câu Hồ Tây 10:50 + khung câu Linh Ngư ở Dược của lịch Trúc Cơ (1 lần/ngày)
+      var lastHtDay = null, lastLnDay = null; // v1.79: khung câu Linh Ngư ở Dược của lịch Trúc Cơ (1 lần/ngày); lastHtDay giữ tương thích sổ ghi nhận (khung câu 10:50 đã thay bằng farm Phong Địa ở v2.0.48)
       var lastHtLkDay = null, htLkOff = false, lastBreakCheckMs = 0; // v1.80: khung câu Hồ Tây tới đủ cá + khung vườn/phá quan của lịch Luyện Khí
       var lkBossLogDone = false; // v2.0.15: ghi nhật ký 1 lần/phiên khi acc dưới Trúc Cơ không săn boss
       var llOffLogDone = false; // v2.0.19: ghi nhật ký 1 lần/phiên khi Lãm Làng bị tắt tay
@@ -17881,7 +17902,7 @@ function runSchedule(runId) {
       if (dd0.gacha.done) { lastGachaDay = today0; log('Lịch trình: rút bí tịch miễn phí đã làm hôm nay — bỏ qua khung rút bí tịch (nguồn: ' + dd0.gacha.src + ')'); }
       if (dd0.vt.done) { log('Lịch trình: Vận Tiêu đã làm hôm nay (đủ ' + VANTIEU.luotVan + ' chuyến) — bỏ qua suất Vận Tiêu (nguồn: ' + dd0.vt.src + ')'); }
       if (dd0.ll.done) { lastLlDay = today0; log('Lịch trình: Bí Cảnh Lãm Làng đã làm hôm nay — bỏ qua khung Lãm Làng (nguồn: ' + dd0.ll.src + ')'); }
-      if (dd0.htDay.done) { lastHtDay = today0; log('Lịch trình: khung câu Hồ Tây 10:50 đã làm hôm nay — bỏ qua khung câu (nguồn: ' + dd0.htDay.src + ')'); }
+      if (dd0.htDay.done) { lastHtDay = today0; } // v2.0.48: khung câu Hồ Tây 10:50 đã thay bằng khung farm Phong Địa 10:50–12:00 — không còn khung câu để bỏ qua, chỉ giữ mốc ngày cho tương thích sổ ghi nhận
       if (dd0.ln.done) { lastLnDay = today0; log('Lịch trình: khung câu Linh Ngư ở Dược đã làm hôm nay — bỏ qua khung câu (nguồn: ' + dd0.ln.src + ')'); }
       if (dd0.htLk.done) { lastHtLkDay = today0; log('Lịch trình: khung câu Hồ Tây (Luyện Khí) đã làm hôm nay — bỏ qua khung câu (nguồn: ' + dd0.htLk.src + ')'); }
       if (dd0.cbCycle != null && dd0.cbCycle === cbCycleStartMs(Date.now())) { lastCbCycle = dd0.cbCycle; log('Lịch trình: Chiến Bảng chu kỳ này đã làm — bỏ qua khung Chiến Bảng (nguồn: ghi nhận của tool)'); }
@@ -18652,34 +18673,16 @@ function runSchedule(runId) {
         if (!alive(runId)) return;
         if (hkRes === 'detour') continue;
         // v1.79 (Bui chốt 23:06 ngày 2026-11-27): khung giờ cố định của lịch Trúc Cơ —
-        // 10:50 sang Hồ Tây câu cá, sau Đại Hội 13:16 sang Dược câu Linh Ngư. Chỉ áp
-        // Trúc Cơ trở lên (tcMode); dưới Trúc Cơ giữ lịch cũ nguyên vẹn.
+        // sau Đại Hội 13:16 sang Dược câu Linh Ngư. Chỉ áp Trúc Cơ trở lên
+        // (tcMode); dưới Trúc Cơ giữ lịch cũ nguyên vẹn.
+        // v2.0.48 (Bui lệnh 11:24 ngày 2026-11-30: "Phần lịch trình từ 10h50 đến
+        // 12h qua phong địa bằng farm chưa được cập nhật"): khung câu Hồ Tây
+        // 10:50 của v1.79 ĐÃ BỎ khỏi Lịch trình — khung 10:50–12:00 nay qua
+        // Phong Địa farm bằng farmPhase như các khung farm khác (khung farm
+        // chung ở dưới, quyết định qua tcFarmWindowDecision; 11:00–12:00 giữ
+        // luật PK Chính Ma, 12:00 làm Vận Tiêu). Câu Hồ Tây vẫn dùng nút tay.
         if (tcMode) {
           var tcNow = Date.now(), tcDay = vnDayStartMs(tcNow, 0);
-          var htStart = msAtVN(tcDay, 10, 50), htEnd = msAtVN(tcDay, 11, 55);
-          // v2.0.22 (Bui lệnh 11:18): khung PK Chính Ma 11:00–12:00 thay phần
-          // 11:00–11:55 của khung câu khi acc Trúc Cơ đã chọn hệ Chính/Ma —
-          // khung câu bị chặn ở 11:00 (không đánh dấu xong ngày, giống chặn boss),
-          // 11:00 vòng thức dậy vào khung PK (farm Phong Địa đủ trio); đang trong
-          // khung PK thì không vào khung câu nữa.
-          var pkTcToday = pkChinhMaEligible();
-          if (tcNow >= htStart && tcNow < htEnd && lastHtDay !== tcDay && evOn('cauhotayngay', 'play') && !pkChinhMaActive(tcNow)) {
-            // v1.87: căn giờ boss song song — khung câu bị chặn ở giờ xuất phát đi
-            // boss (nếu boss ra trong khung câu): tới giờ là dừng câu chen ngang săn
-            // boss, săn xong vòng quay lại câu tiếp tới 11:55/đủ cá (chưa đánh dấu
-            // xong khung ngày khi bị chặn bởi boss).
-            var htEndEff = htEnd, htBossCap = false;
-            if (pkTcToday) { var pkStartMs = msAtVN(tcDay, 11, 0); if (pkStartMs > tcNow && pkStartMs < htEndEff) htEndEff = pkStartMs; }
-            if (nextPlan && nextPlan.departAt > tcNow && nextPlan.departAt < htEndEff) { htEndEff = nextPlan.departAt; htBossCap = true; }
-            log('Lịch Trúc Cơ: tới khung 10:50 — sang Hồ Tây (Khu 1) câu cá tới khi game báo đủ cá trong ngày hoặc 11:55 (kịp Vận Tiêu 12:00)' + (htBossCap ? ' — khung câu bị chặn ở ' + fmtTime(htEndEff) + ' (giờ xuất phát đi boss ' + nextBoss.name + '), săn boss xong quay lại câu tiếp' : ''));
-            setDoing('Câu cá Hồ Tây (khung 10:50 Trúc Cơ) tới ' + fmtTime(htEndEff).slice(0, 5), scheduleNextText());
-            var htDayRes = await runHoTay(runId, { schedule: true, deadlineMs: htEndEff });
-            if (!alive(runId)) return;
-            if (htDayRes === 'hôm nay câu đủ cá' || Date.now() >= htEnd) { lastHtDay = tcDay; dailyLedgerMark('htDay'); } // v2.0.45: ghi sổ bền khung câu 10:50
-            log('Lịch Trúc Cơ: xong khung câu Hồ Tây 10:50 (' + htDayRes + ') — tính lại vòng' + (htBossCap && htDayRes === 'deadline' ? ' (dừng câu để chen ngang săn boss, săn xong quay lại câu tiếp)' : ''));
-            if (htDayRes === 'Khí Huyết thấp') { log('Lịch trình: Khí Huyết dưới 35% khi câu Hồ Tây — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
-            continue;
-          }
           var lnStart = msAtVN(tcDay, 13, 45), lnEnd = msAtVN(tcDay, 16, 45);
           if (tcNow >= lnStart && tcNow < lnEnd && lastLnDay !== tcDay && evOn('cauduoc', 'play')) {
             var lnLead = evNextLeadMs(tcNow);
@@ -18767,11 +18770,18 @@ function runSchedule(runId) {
         // v1.34: chặn khung farm ở mốc 00:00 để qua ngày mới là làm Dược Công trước
         var nextMidnight = vnDayStartMs(now, 1);
         if (nextMidnight < deadline) { deadline = nextMidnight; why = 'tới 00:00 — qua ngày mới làm Dược Công trước'; }
-        // v1.79: chặn khung farm ở mốc khung giờ Trúc Cơ để vòng thức dậy chạy khung câu
+        // v1.79: chặn khung farm ở mốc khung giờ Trúc Cơ để vòng thức dậy chạy đúng khung
         if (tcMode) {
           var tcDay2 = vnDayStartMs(now, 0);
+          // v2.0.48 (Bui lệnh 11:24 ngày 2026-11-30): chặn ở 10:50 để vòng thức
+          // dậy vào khung farm Phong Địa 10:50–12:00 (thay khung câu Hồ Tây
+          // 10:50 cũ); đang trong khung thì chặn ở 12:00 để vòng quay lại làm
+          // Vận Tiêu (kể cả khi suất Vận Tiêu bị tắt tay/không đọc được cảnh
+          // giới khiến mốc PK ở dưới không áp).
           var htStart2 = msAtVN(tcDay2, 10, 50);
-          if (now < htStart2 && lastHtDay !== tcDay2 && evOn('cauhotayngay', 'play') && htStart2 < deadline) { deadline = htStart2; why = 'tới 10:50 — sang Hồ Tây câu cá (lịch Trúc Cơ)'; }
+          if (now < htStart2 && htStart2 < deadline) { deadline = htStart2; why = 'tới 10:50 — qua Phong Địa farm (khung 10:50–12:00 lịch Trúc Cơ)'; }
+          var tcWinEnd2 = msAtVN(tcDay2, 12, 0);
+          if (now >= htStart2 && now < tcWinEnd2 && tcWinEnd2 < deadline) { deadline = tcWinEnd2; why = 'khung farm Phong Địa 10:50–12:00 — 12:00 làm Vận Tiêu'; }
           var lnStart2 = msAtVN(tcDay2, 13, 45);
           if (now < lnStart2 && lastLnDay !== tcDay2 && evOn('cauduoc', 'play') && lnStart2 < deadline) { deadline = lnStart2; why = 'tới 13:45 — sang Dược câu Linh Ngư (lịch Trúc Cơ)'; }
           // v2.0.22 (Bui lệnh 11:18): khung PK Chính Ma 11:00–12:00 — chặn khung
@@ -18818,6 +18828,21 @@ function runSchedule(runId) {
         // nghịch; chết trong khung handleDeath bấm về làng ngay.
         var pkFarmNow = pkChinhMaActive(now);
         var pkDaoNow = pkFarmNow ? readDao() : '';
+        // v2.0.48 (Bui lệnh 11:24 ngày 2026-11-30): khung 10:50–12:00 của lịch
+        // Trúc Cơ qua Phong Địa farm bằng farmPhase như các khung farm khác —
+        // ép đích Phong Địa trong khung (kể cả khi vòng đọc lại cảnh giới chưa
+        // kịp đổi đích) và không chen tổ đội farm rùa vào khung này; phần
+        // 11:00–12:00 vẫn là khung PK Chính Ma (pkFarmNow ở trên + luật trong
+        // farmPhase/handleDeath giữ nguyên).
+        var tcFarmWin = tcFarmWindowDecision({ tcMode: tcMode, nowMs: now });
+        var inTcFarmWin = tcFarmWin === 'farm' || tcFarmWin === 'farm-pk';
+        if (inTcFarmWin && targetMap !== 'phong_dia') {
+          targetMap = 'phong_dia';
+          dests = destinationsFor('phong_dia');
+          dest = dests[0] || null;
+          zone = null;
+          log('Lịch Trúc Cơ: khung 10:50–12:00 — đích farm ép về Phong Địa (farm bằng farmPhase như các khung farm khác)');
+        }
         // v2.0.29 (Bui lệnh 12:57 ngày 2026-11-29: "gộp tính năng tổ đội farm"
         // vào Lịch trình + "tổ đội farm cùng khu theo Lịch trình" + "tự động
         // mời tổ đội khi vào việc tổ đội farm theo Lịch trình"): nhân vật đang
@@ -18831,7 +18856,7 @@ function runSchedule(runId) {
         // khu chọn khu vắng nhất đầu danh sách). Khung giờ vẫn chặn ở deadline
         // như farm thường (boss/sự kiện chen ngang, khung sau farm tiếp). Khung
         // PK Chính Ma 11h–12h giữ nguyên farm Phong Địa (không chen tổ đội farm).
-        if (!pkFarmNow && evOn('todoifarm', 'play')) {
+        if (!inTcFarmWin && !pkFarmNow && evOn('todoifarm', 'play')) { // v2.0.48: khung farm Phong Địa 10:50–12:00 không chen tổ đội farm rùa
           var tpSched = turtleQuestProgress();
           if (tpSched.cur != null && tpSched.cur < TURTLE_NEED) {
             var ruaPlanSched = ruaPartyPlan();
@@ -18845,8 +18870,8 @@ function runSchedule(runId) {
             continue;
           }
         }
-        log('Lịch trình: vào khung farm tới ' + fmtTime(deadline) + ' (' + why + ')' + (pkFarmNow ? ' — PK Chính Ma (hệ ' + daoName(pkDaoNow) + '): đủ Auto+Chạy+Phi Hành, Auto game tự đánh trả người phe đối nghịch khi giao chiến; chết trong khung sẽ bấm về làng ngay' + (pkDaoNow ? '' : ' — LƯU Ý: chưa đọc được Kiếm Hạp/Quỷ Phiên trong túi (game chỉ cho đánh trả phe đối nghịch khi đã chọn hệ; kiểm tra túi nếu acc đã chọn hệ mà tool vẫn báo chưa)') : ''));
-        setDoing((pkFarmNow ? 'PK Chính Ma + Farm ' : 'Farm ') + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + (zone ? ' — Khu ' + zone : '') + ' tới ' + fmtTime(deadline).slice(0,5), scheduleNextText());
+        log('Lịch trình: vào khung farm tới ' + fmtTime(deadline) + ' (' + why + ')' + (inTcFarmWin ? ' — khung 10:50–12:00 qua Phong Địa farm (v2.0.48, thay khung câu Hồ Tây 10:50 cũ)' : '') + (pkFarmNow ? ' — PK Chính Ma (hệ ' + daoName(pkDaoNow) + '): đủ Auto+Chạy+Phi Hành, Auto game tự đánh trả người phe đối nghịch khi giao chiến; chết trong khung sẽ bấm về làng ngay' + (pkDaoNow ? '' : ' — LƯU Ý: chưa đọc được Kiếm Hạp/Quỷ Phiên trong túi (game chỉ cho đánh trả phe đối nghịch khi đã chọn hệ; kiểm tra túi nếu acc đã chọn hệ mà tool vẫn báo chưa)') : ''));
+        setDoing((pkFarmNow ? 'PK Chính Ma + Farm ' : inTcFarmWin ? 'Farm Phong Địa (khung 10:50–12:00) ' : 'Farm ') + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + (zone ? ' — Khu ' + zone : '') + ' tới ' + fmtTime(deadline).slice(0,5), scheduleNextText());
         var fr = await farmPhase(runId, targetMap, dest, zone, deadline, { emptyZone: lkMode && !manualTouched, stopWhenStoneCap: lkMode && !(sdFarm && sdFarm.full), bossWatch: true, breakWatch: lkMode && evOn('phaquanlk', 'play') }); // v2.0.25: farm Phong Địa chọn khu nhiều người, map khác khu ít người (lệnh Bui 12:32, thay luật v1.79 "khu trống vừa vừa người"); v1.80: Luyện Khí farm tới max trần Linh Thạch từ quái; v2.0.6 mục 1: boss báo đã ra thì cắt khung farm chen ngang đi săn; v2.0.23: đủ Đạo Hạnh + đan thì cắt khung farm phá quan ngay
         if (!alive(runId)) return;
         if (fr === 'bossdue') { log('Lịch trình: khung farm nhường cho boss (tới giờ xuất phát/boss đã ra) — tính lại vòng để chen ngang săn boss, xong quay lại farm'); continue; }
@@ -18880,7 +18905,7 @@ function runSchedule(runId) {
   // gian đó cho đi farm hoặc câu cá trong lịch trình"): bảng Trúc Cơ chỉ mở ở
   // GIO_KHAI_TRUC_CO=[13,17,20] và suất 17:16 chỉ Thứ Bảy + Chủ Nhật
   // (TRUC_CO_CHI_THU={17:[6,0]}) — acc Trúc Cơ không có suất 09:16, khung 9h trong
-  // lịch trình để farm Phong Địa tiếp (tới 10:50 sang Hồ Tây câu theo lịch Trúc Cơ).
+  // lịch trình để farm Phong Địa tiếp (10:50–12:00 qua Phong Địa farm theo lịch Trúc Cơ, v2.0.48).
   var DAIHOI = {
     hours: [9, 13, 17, 20], minute: 16, regBeforeMs: 960000, // 16 phút
     rest: { 2: [20], 4: [20], 6: [20] }, // thứ VN (0=CN): suất 20:16 nghỉ T3/T5/T7
@@ -26084,6 +26109,8 @@ function runSchedule(runId) {
     VC_LUAT: VC_LUAT,
     vcPlanAutoZone: vcPlanAutoZone,
     vcZoneGet: vcZoneGet,
+    tcFarmWindowMs: tcFarmWindowMs,
+    tcFarmWindowDecision: tcFarmWindowDecision,
     vcCastModeGet: vcCastModeGet,
     vcCastModeSet: vcCastModeSet,
     VC_CAST_MODES: VC_CAST_MODES,
