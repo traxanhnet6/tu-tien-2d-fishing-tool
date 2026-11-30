@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.49
+// @version      2.0.50
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.49';
+    return '2.0.50';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -871,6 +871,7 @@ var ITEM_SLOT = {};
     // randEvSeen chống trùng theo khóa kind+map+zone; watcher quét thông báo
     // Thiên Đạo trên caption/chat như luồng cá (v1.97).
     randEv: null, randEvSeen: {}, randEvObs: null, randEvTimer: null, randEvBusy: false, randEvScanLogAt: 0,
+    vtRobberDay: null, vtRobberCount: 0, vtRobberSeen: {}, // v2.0.50: đếm sự kiện cướp tiêu/Kiếp Tặc từ 12:30 — đông cướp thì dừng Vận Tiêu sớm, không đợi chốt 12:45
     moveNoFlyRun: false, moveGuardFailAt: 0, lastInteractWrong: '', // v1.67: cấm bay+chạy khi áp tải Vận Tiêu / chống thử bật bay liên tục / tên NPC nút Tương Tác đang nhắm nhầm
     dailyChecked: null, // kết quả kiểm Điểm Danh phiên này (v1.19): null=chưa kiểm, 'claimed'|'not-ready'|'no-button'|'timeout'
     giftChecked: null, giftLastTier: -1, // v1.63: đã kiểm Gift Code phiên này chưa + tầng cảnh giới lúc kiểm gần nhất (lên tầng là kiểm lại)
@@ -9957,6 +9958,7 @@ var ITEM_SLOT = {};
   function randEventRecord(text, srcName, who) {
     var ev = randEventParse(text, who);
     if (!ev) return false;
+    if (ev.kind === 'thuongdoi') vtRobberNote('thuongdoi:' + randEventKey(ev), 1); // v2.0.50: thông báo Thiên Đạo Thương Đội/Kiếp Tặc rình đường = tín hiệu cướp tiêu — đếm từ 12:30 cho khung Vận Tiêu (đếm cả khi sự kiện ngẫu nhiên đang tắt: đây là tín hiệu an toàn của Vận Tiêu, không phụ thuộc nút sự kiện ngẫu nhiên)
     if (!evOn('sukienngau', 'play')) return false;
     var key = randEventKey(ev), now = Date.now();
     if (S.randEvSeen[key] && now - S.randEvSeen[key] < RANDEVENT_DEDUPE_MS) return false;
@@ -14470,41 +14472,68 @@ var ITEM_SLOT = {};
     if (nowMs >= w.end) return 'after';
     return nowMs >= w.pkStart ? 'farm-pk' : 'farm';
   }
-  // v2.0.49 (Bui báo 12:44 ngày 2026-11-30: "Cài đặt trong tools quá 12h30
-  // không tự động vận tiêu bằng tools theo lịch trình"): cơ chế gốc — suất
-  // Vận Tiêu 12:00 chỉ chạy qua đường sự kiện có giờ (weekEventsAround →
-  // evDueList → dueEventFrame), mà weekEventsAround chỉ liệt kê suất khi
-  // isTrucCoUpRealm(readRealmInfo()) đúng ngay lúc dựng danh sách: đọc hụt
-  // cảnh giới (readRealmInfo trả null khi HUD giữ chỗ "Phàm Nhân" + giai
-  // đoạn ≥5 — realmResolve) là suất biến mất khỏi danh sách, vòng lịch không
-  // bao giờ gọi Vận Tiêu; kể cả khi suất có trong danh sách, runVanTieu trả
-  // "chưa đủ Trúc Cơ" cả khi chỉ là không đọc được cảnh giới, dueEventFrame
-  // coi như xong suất (S.evDone) nên một lần đọc hụt lúc 12:00 giết suất cả
-  // ngày; cửa suất lại đóng 14:00 trong khi game nhận tiêu tới 22:00 nên
-  // vòng bận boss/Côn Bằng/Đại Hội quá 14:00 là không bắt kịp nữa. Sửa triệt
-  // để: khung Vận Tiêu riêng trong Lịch trình (vtFrame) quyết định bằng hàm
-  // thuần này — tới 12:00 tự nhận chuyến 1, quá giờ vẫn bắt kịp trong ngày
-  // (tới 22:00 giờ game đóng nhận tiêu) nếu cờ game vanTieuVan chưa đủ
-  // chuyến; hết lượt (cờ game đủ chuyến, hoặc game không đọc được mà sổ ghi
-  // nhận ngày đã xong) mới chuyển việc khác. tcUp: true = đã xác nhận Trúc
-  // Cơ trở lên (cảnh giới phiên Lịch trình hoặc đọc thật), false = đã xác
-  // nhận dưới Trúc Cơ, null = chưa đọc được (không chạy, chờ vòng sau đọc
-  // lại — không giết suất). trips: số chuyến đã giao hôm nay theo cờ game
-  // (null = không đọc được). Trả: 'run' | 'done' | 'off' | 'jailed' |
-  // 'before-noon' | 'after-close' | 'not-tc' | 'realm-unknown'.
-  function vtCatchUpDecision(o) {
+  // v2.0.49 (Bui báo 12:44 ngày 2026-11-30: quá 12:30 Lịch trình không tự
+  // Vận Tiêu): khung Vận Tiêu riêng vtFrame quyết định bằng hàm thuần, không
+  // phụ thuộc đường sự kiện có giờ (weekEventsAround đọc hụt cảnh giới là
+  // suất biến mất; runVanTieu trả "chưa đủ Trúc Cơ" cả khi không đọc được
+  // cảnh giới làm dueEventFrame đánh dấu xong suất cả ngày).
+  // v2.0.50 (Bui đính chính 12:51 ngày 2026-11-30: "Quá 12h45 phải dừng" +
+  // lý do "lắm bọn cướp tiêu từ 12h30" + tinh chỉnh 12:52 "Thấy đông người
+  // cướp thì dừng từ 12h30"): khung Vận Tiêu của Lịch trình CHỈ 12:00–12:45
+  // — quá 12:45 DỪNG Vận Tiêu, chuyển việc khác theo lịch (bỏ bắt kịp tới
+  // 22:00 của v2.0.49 và bỏ suất vét 18:00); từ 12:30 nếu thấy đông cướp
+  // tiêu (đếm sự kiện cướp tiêu/Kiếp Tặc từ thông báo Thiên Đạo Thương Đội
+  // đã khớp ở v2.0.32 + xe của mình mất giữa đường) đạt ngưỡng tạm thì dừng
+  // ngay từ lúc đó, không đợi 12:45. Chuyến đang dở được giao nốt rồi mới
+  // dừng (kiểm ở đầu vòng chuyến trong runVanTieu + tự chạy dừng theo dõi
+  // khi HUD ẩn sau 12:45). Bấm tay nút Vận Tiêu (không opts.schedule) vẫn
+  // chạy được ngoài khung như cũ (game nhận tiêu 11:00–22:00).
+  // tcUp: true = đã xác nhận Trúc Cơ trở lên, false = đã xác nhận dưới Trúc
+  // Cơ, null = chưa đọc được (không chạy, chờ vòng sau — không giết suất).
+  // trips: số chuyến đã giao hôm nay theo cờ game (null = không đọc được).
+  // robbers: số sự kiện cướp tiêu đã đếm từ 12:30 hôm nay.
+  // Trả: 'run' | 'done' | 'off' | 'jailed' | 'before-noon' | 'after-window' |
+  // 'robbers' | 'not-tc' | 'realm-unknown'.
+  var VT_WIN_START_H = 12, VT_WIN_START_M = 0, VT_WIN_END_H = 12, VT_WIN_END_M = 45;
+  var VT_ROBBER_FROM_H = 12, VT_ROBBER_FROM_M = 30;
+  var VT_ROBBER_THRESHOLD = 2; // SỐ TẠM: từ 12:30 thấy ≥2 sự kiện cướp tiêu/Kiếp Tặc là coi như đông cướp → dừng Vận Tiêu ngay (Bui lệnh 12:52 ngày 2026-11-30); xe của mình mất giữa đường tính 2 (đủ ngưỡng một mình)
+  function vtWindowDecision(o) {
     o = o || {};
     if (o.jailed) return 'jailed';
     if (!o.evPlayOn) return 'off'; // tắt tay luôn thắng (luật v2.0.19)
     var nowMs = o.nowMs || 0;
     var day = vnDayStartMs(nowMs, 0);
-    if (nowMs < msAtVN(day, 12, 0)) return 'before-noon'; // suất trưa chốt 12:00 (lịch Trúc Cơ)
-    if (nowMs >= msAtVN(day, 22, 0)) return 'after-close'; // game đóng nhận tiêu 22:00
+    if (nowMs < msAtVN(day, VT_WIN_START_H, VT_WIN_START_M)) return 'before-noon'; // suất trưa chốt 12:00 (lịch Trúc Cơ)
+    if (nowMs >= msAtVN(day, VT_WIN_END_H, VT_WIN_END_M)) return 'after-window'; // v2.0.50: chốt dừng cứng 12:45 — quá giờ không tự Vận Tiêu nữa dù còn thiếu chuyến (cướp tiêu nhiều từ 12:30)
+    var thr = (typeof o.robberThreshold === 'number' && o.robberThreshold > 0) ? o.robberThreshold : VT_ROBBER_THRESHOLD;
+    if (nowMs >= msAtVN(day, VT_ROBBER_FROM_H, VT_ROBBER_FROM_M) && (o.robbers || 0) >= thr) return 'robbers'; // v2.0.50: từ 12:30 đông cướp tiêu → dừng ngay, không đợi 12:45
     if (o.tcUp === false) return 'not-tc'; // Vận Tiêu cần Trúc Cơ trở lên (VanTieu.REALM_MIN)
     if (o.tcUp !== true) return 'realm-unknown';
     var luot = (typeof o.luotVan === 'number' && o.luotVan > 0) ? o.luotVan : 6;
     if (typeof o.trips === 'number') return o.trips >= luot ? 'done' : 'run';
     return o.ledgerDone ? 'done' : 'run'; // game không đọc được cờ — sổ ghi nhận ngày quyết
+  }
+  var vtCatchUpDecision = vtWindowDecision; // tên cũ v2.0.49 — giữ tương thích API/test cũ, ngữ nghĩa nay là khung 12:00–12:45 (v2.0.50)
+  // v2.0.50: ghi nhận 1 sự kiện cướp tiêu (thông báo Thiên Đạo Thương
+  // Đội/Kiếp Tặc rình đường qua randEventRecord, hoặc xe của mình mất giữa
+  // đường khi kéo xe). Chỉ đếm từ 12:30 giờ VN hôm nay (Bui 12:52: "dừng từ
+  // 12h30" khi đông cướp); chống đếm trùng cùng thông báo quét lại trong 8
+  // phút (như RANDEVENT_DEDUPE_MS). Đếm đạt ngưỡng tạm VT_ROBBER_THRESHOLD
+  // thì vtWindowDecision/runVanTieu dừng nhận chuyến mới (giao nốt chuyến
+  // đang dở rồi dừng, ghi nhật ký rõ lý do).
+  function vtRobberNote(key, weight) {
+    var now = Date.now();
+    var day = vnDayStartMs(now, 0);
+    if (S.vtRobberDay !== day) { S.vtRobberDay = day; S.vtRobberCount = 0; S.vtRobberSeen = {}; }
+    if (now < msAtVN(day, VT_ROBBER_FROM_H, VT_ROBBER_FROM_M)) return; // chỉ đếm từ 12:30
+    if (S.vtRobberSeen[key] && now - S.vtRobberSeen[key] < 8 * 60000) return;
+    S.vtRobberSeen[key] = now;
+    S.vtRobberCount += (weight || 1);
+    log('Vận Tiêu: ghi nhận sự kiện cướp tiêu/Kiếp Tặc từ 12:30 (đã đếm ' + S.vtRobberCount + ' hôm nay, ngưỡng tạm dừng sớm ' + VT_ROBBER_THRESHOLD + ' — đông cướp thì dừng Vận Tiêu ngay, không đợi 12:45)');
+  }
+  function vtRobberCountToday() {
+    var day = vnDayStartMs(Date.now(), 0);
+    return S.vtRobberDay === day ? (S.vtRobberCount || 0) : 0;
   }
 
   // ---- 6b. Đánh trả quái khi bị đánh (v1.24, lệnh Bui 20:09 ngày 2026-11-26) ----
@@ -16585,7 +16614,7 @@ var ITEM_SLOT = {};
     { id: 'covat', ten: 'Cổ Vật Đáy Hồ', lich: '10:00–22:00 mỗi ngày — câu Hồ Tây từng phiên 45 phút trong khung này săn cổ vật (cả hồ 1 món/ngày, v2.0.0)', hasReg: false },
     { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư + Chủ Nhật (mở sổ 21:00, chốt sổ 21:16) — tự ghi danh, canh nút Chấp Nhận liên tục bấm CHƠI LUÔN ngay khi hiện (cửa 20 giây, v2.0.41), đẩy đường Trung + ăn bãi rừng/Rồng/Baron, đánh trụ vòng quanh ra khỏi bệ đá (v2.0.40)', hasReg: true },
     { id: 'tranhbia', ten: 'Tranh Bia Phong Địa', lich: '21:00–21:30 Thứ Năm — tool chưa có chế độ tự làm', noteOnly: true },
-    { id: 'vantieu', ten: 'Vận Tiêu', lich: 'khung cố định 12:00 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng đủ 6 chuyến; thêm suất vét 18:00 chạy nốt chuyến còn lại (v2.0.0); chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
+    { id: 'vantieu', ten: 'Vận Tiêu', lich: 'khung cố định 12:00–12:45 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng đủ 6 chuyến trong khung; quá 12:45 dừng Vận Tiêu chuyển việc khác (cướp tiêu nhiều từ 12:30 — Bui chốt 12:51 ngày 2026-11-30), từ 12:30 thấy đông cướp tiêu/Kiếp Tặc (ngưỡng tạm 2 sự kiện) thì dừng sớm ngay; chuyến đang dở giao nốt rồi dừng; không còn suất vét 18:00, muốn Vận Tiêu ngoài khung thì bấm tay nút Vận Tiêu; chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
     { id: 'pkchinhma', ten: 'PK Chính Ma 11h–12h (Trúc Cơ)', lich: '11:00–12:00 mỗi ngày (khung giờ game ChinhDao GIO_MO=11/GIO_DONG=12) — LUÔN BẬT với acc Trúc Cơ trở lên (v2.0.23, không tắt tay được): farm Phong Địa với đủ Auto+Chạy+Phi Hành, Auto của game tự đánh trả người phe đối nghịch khi giao chiến (acc đã chọn hệ Chính/Ma mang Kiếm Hạp/Quỷ Phiên); chết trong khung bấm về làng ngay (không hồi sinh tại chỗ); 12:00 làm Vận Tiêu', hasReg: false },
     { id: 'chienbang', ten: 'Tán Tu Chiến Bảng', lich: 'sau khi làm xong Dược Công là đi làm luôn, không đợi giờ (lượt hồi 22:00) — thắng +50 Linh Thạch', hasReg: false },
     { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false },
@@ -16733,13 +16762,7 @@ var ITEM_SLOT = {};
       // Tiêu khi nhân vật Trúc Cơ trở lên (VanTieu.REALM_MIN="truc_co_1") —
       // acc Luyện Khí không còn bị vòng lịch gọi Vận Tiêu rồi thử lại mỗi 60s.
       if (isTcEv || !realmKnownEv) {
-        out.push({ id: 'vantieu', ten: 'Vận Tiêu', startMs: msAtVN(day, 12, 0), regMs: msAtVN(day, 12, 0), closeMs: msAtVN(day, 21, 30), leadMs: 0 }); // v2.0.49: cửa suất nới tới 21:30 (game nhận tiêu tới 22:00) để bắt kịp trong ngày nếu 12:00 lỡ vì đọc hụt cảnh giới/vòng bận việc khác — trước đóng 14:00
-        // v2.0.0 mục 70 (Bui chọn 00:12 ngày 2026-11-29: tự Vận Tiêu chuyến 2 khi
-        // tới giờ): game không có giờ cố định riêng cho chuyến 2 (nhận tiêu
-        // 11:00–22:00, 6 chuyến/ngày) — suất trưa đã chạy vòng đủ 6 chuyến, thêm
-        // suất vét 18:00 để chạy nốt các chuyến còn lại nếu suất trưa chưa đủ
-        // (runVanTieu tự dừng khi đã đủ 6 chuyến hôm nay).
-        out.push({ id: 'vantieu', ten: 'Vận Tiêu (vét chuyến còn lại)', startMs: msAtVN(day, 18, 0), regMs: msAtVN(day, 18, 0), closeMs: msAtVN(day, 21, 30), leadMs: 0 });
+        out.push({ id: 'vantieu', ten: 'Vận Tiêu', startMs: msAtVN(day, 12, 0), regMs: msAtVN(day, 12, 0), closeMs: msAtVN(day, 12, 45), leadMs: 0 }); // v2.0.50 (Bui đính chính 12:51 ngày 2026-11-30 "Quá 12h45 phải dừng"): khung Vận Tiêu của Lịch trình CHỈ 12:00–12:45 — quá 12:45 dừng, chuyển việc khác (lắm bọn cướp tiêu từ 12:30); bỏ cửa bắt kịp tới 21:30 của v2.0.49 và bỏ suất vét 18:00 (v2.0.0 mục 70) — không tự Vận Tiêu sau 12:45 nữa, muốn chạy ngoài khung thì bấm tay nút Vận Tiêu
       }
       // v1.41: Tam Ma ghép ngẫu nhiên 22:30–23:30 (TamMa.GHEP tu:22.5 den:23.5)
       out.push({ id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', startMs: msAtVN(day, 22, 30), regMs: msAtVN(day, 22, 30), closeMs: msAtVN(day, 23, 30), leadMs: 10 * 60000 });
@@ -16980,7 +17003,7 @@ var ITEM_SLOT = {};
   // tiêu") thì ấn nút lại tối đa 3 lần (Bui lệnh 22:47 ngày 2026-11-27); HUD còn xe
   // mà nút bị ẩn (chuyến 2 dừng giữa đường — game chỉ mở nút HUD từ chuyến 3) thì
   // trả 'autostopped' để tool tự kéo nốt; HUD ẩn liên tục >90s = tự chạy kết thúc.
-  function vtMonitorTuChay(runId, tripNo) {
+  function vtMonitorTuChay(runId, tripNo, stopAtMs) {
     return (async function () {
       var t0 = Date.now(), lastBeat = 0, repress = 0, lockedPolls = 0;
       var lastVan = vtVanCount(), delivered = 0, hiddenSince = null;
@@ -17021,6 +17044,7 @@ var ITEM_SLOT = {};
         } else {
           lockedPolls = 0;
           if (hiddenSince == null) hiddenSince = Date.now();
+          if (stopAtMs && Date.now() >= stopAtMs) { log('Vận Tiêu: đã quá 12:45 và xe vừa giao xong (HUD ẩn) — dừng theo dõi tự chạy theo khung lịch trình, không nhận chuyến mới (cướp tiêu nhiều từ 12:30)'); return { end: 'window-stop', delivered: delivered }; } // v2.0.50: chuyến đang dở giao nốt rồi dừng — HUD ẩn = vừa giao xong 1 chuyến; xe còn hiện (đang dở) thì vẫn theo dõi tới khi giao xong chuyến đó
           if (Date.now() - hiddenSince > 90000) {
             log('Vận Tiêu: HUD xe ẩn liên tục 90s — tự chạy tiêu đã kết thúc (đã giao ' + delivered + ' chuyến trong lượt tự chạy này)');
             return { end: delivered > 0 ? 'done' : 'stopped', delivered: delivered };
@@ -17118,7 +17142,7 @@ var ITEM_SLOT = {};
         await travelTo(runId, nextMap);
         if (!alive(runId)) return 'stopped';
         var hud = vtHud();
-        if (!hud || !hud.visible) { log('Vận Tiêu: xe không còn trên HUD giữa đường (xe vỡ/bị cướp mất?) — dừng chuyến này'); return 'xe mất giữa đường'; }
+        if (!hud || !hud.visible) { log('Vận Tiêu: xe không còn trên HUD giữa đường (xe vỡ/bị cướp mất?) — dừng chuyến này'); vtRobberNote('xe-mat-giua-duong', 2); return 'xe mất giữa đường'; } // v2.0.50: xe của mình mất giữa đường tính 2 sự kiện cướp tiêu (đủ ngưỡng tạm một mình — từ 12:30 là dừng nhận chuyến mới)
         if (isDowned()) { log('Vận Tiêu: nhân vật gục khi kéo xe — hồi sinh'); await handleDeath(runId); if (!alive(runId)) return 'stopped'; }
         var hp = readHpPct();
         if (hp != null && hp < 0.35) { log('Vận Tiêu: Khí Huyết dưới 35% khi kéo xe — dừng'); return 'hp'; }
@@ -17130,7 +17154,7 @@ var ITEM_SLOT = {};
       return await vtDeliver(runId, tripNo);
     })();
   }
-  function vtOneTrip(runId, tripNo) {
+  function vtOneTrip(runId, tripNo, stopAtMs) {
     return (async function () {
       S.vtLastAutoDelivered = 0;
       var stonesBefore = readStones();
@@ -17201,10 +17225,10 @@ var ITEM_SLOT = {};
           }, 12000);
           closeDialogIfOpen();
           if (!started) return 'nhận tiêu chưa thành: bấm Tự Chạy Tiêu mà tự chạy chưa bắt đầu';
-          var monT = await vtMonitorTuChay(runId, tripNo);
+          var monT = await vtMonitorTuChay(runId, tripNo, stopAtMs);
           S.vtLastAutoDelivered = monT.delivered || 0;
           if (monT.end === 'hp') return 'hp';
-          if (monT.end === 'done') { /* tự chạy giao tới hết lượt */ }
+          if (monT.end === 'done' || monT.end === 'window-stop') { /* tự chạy giao tới hết lượt, hoặc giao nốt chuyến đang dở rồi dừng ở chốt 12:45 (v2.0.50) */ }
           else if (monT.end === 'autostopped') {
             var hNow = vtHud();
             if (hNow && hNow.visible) {
@@ -17296,9 +17320,26 @@ var ITEM_SLOT = {};
             log('Vận Tiêu: tới giờ xuất phát đi boss — nhường chuyến còn lại, săn boss xong quay lại Vận Tiêu trong cửa giờ');
             return end('chưa xong Vận Tiêu (đã giao ' + done + ' chuyến) — nhường săn boss');
           }
+          // v2.0.50 (Bui đính chính 12:51 + bổ sung 12:52 ngày 2026-11-30):
+          // khung Vận Tiêu của Lịch trình CHỈ 12:00–12:45 — quá 12:45 dừng
+          // nhận chuyến mới, chuyển việc khác (lắm bọn cướp tiêu từ 12:30);
+          // từ 12:30 thấy đông cướp (đếm sự kiện cướp tiêu/Kiếp Tặc đạt
+          // ngưỡng tạm) thì dừng ngay từ lúc đó, không đợi 12:45. Kiểm ở đầu
+          // vòng chuyến nên chuyến đang dở được giao nốt rồi mới dừng. Bấm
+          // tay (không opts.schedule) không áp chốt này.
+          var vtDayNow = vnDayStartMs(Date.now(), 0);
+          if (Date.now() >= msAtVN(vtDayNow, VT_WIN_END_H, VT_WIN_END_M)) {
+            log('Vận Tiêu: quá 12:45 — dừng Vận Tiêu theo lịch trình, cướp tiêu nhiều từ 12:30 (đã giao ' + done + ' chuyến trong lượt này) — chuyển việc khác theo lịch; muốn Vận Tiêu ngoài khung thì bấm tay nút Vận Tiêu');
+            return end('quá 12:45 — dừng Vận Tiêu theo lịch trình (cướp tiêu nhiều từ 12:30), đã giao ' + done + ' chuyến — chuyển việc khác');
+          }
+          var vtRobNow = vtRobberCountToday();
+          if (Date.now() >= msAtVN(vtDayNow, VT_ROBBER_FROM_H, VT_ROBBER_FROM_M) && vtRobNow >= VT_ROBBER_THRESHOLD) {
+            log('Vận Tiêu: từ 12:30 đã thấy đông cướp tiêu (' + vtRobNow + ' sự kiện cướp tiêu/Kiếp Tặc, ngưỡng tạm ' + VT_ROBBER_THRESHOLD + ') — dừng Vận Tiêu ngay, không đợi 12:45 (đã giao ' + done + ' chuyến trong lượt này) — chuyển việc khác theo lịch');
+            return end('đông cướp tiêu từ 12:30 (' + vtRobNow + ' sự kiện cướp tiêu/Kiếp Tặc) — dừng Vận Tiêu theo lịch trình, đã giao ' + done + ' chuyến — chuyển việc khác');
+          }
         }
         setDoing('Vận Tiêu chuyến ' + trip + '/' + maxTrips, null);
-        var r = await vtOneTrip(runId, trip);
+        var r = await vtOneTrip(runId, trip, opts.schedule ? msAtVN(vnDayStartMs(Date.now(), 0), VT_WIN_END_H, VT_WIN_END_M) : 0); // v2.0.50: theo lịch trình thì tự chạy giao nốt chuyến đang dở rồi dừng ở chốt 12:45; bấm tay không chốt
         if (!alive(runId)) return;
         if (r === 'hp') return end('hp');
         if (r === 'hetluot') { hetLuot = true; log('Vận Tiêu: hôm nay đã hết lượt nhận tiêu — dừng, chuyển việc khác ngay'); break; }
@@ -17921,7 +17962,7 @@ function runSchedule(runId) {
         if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → 10:50–12:00 qua Phong Địa farm (v2.0.48, Bui lệnh 11:24 ngày 2026-11-30 — thay khung câu Hồ Tây 10:50 cũ; 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22/v2.0.23) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
-      var lastVtDay = null, lastVtTryAt = 0; // v2.0.49: khung Vận Tiêu bắt kịp trong ngày (vtFrame) — ngày đã đủ chuyến + mốc thử gần nhất (chống quay vòng khi nhận tiêu hụt)
+      var lastVtDay = null, lastVtTryAt = 0; // v2.0.49/v2.0.50: khung Vận Tiêu 12:00–12:45 (vtFrame) — ngày đã đủ chuyến/đã chốt dừng + mốc thử gần nhất (chống quay vòng khi nhận tiêu hụt)
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
       var lastCbCycle = null; // v1.82: chu kỳ lượt Chiến Bảng (hồi 22:00 VN) đã làm trong phiên
       var lastLlDay = null; // v2.0.18: ngày đã chạy khung Lãm Làng trong Lịch trình (1 lượt/ngày cả tông)
@@ -18100,49 +18141,66 @@ function runSchedule(runId) {
       }
       // v2.0.49 (Bui báo 12:44 ngày 2026-11-30: quá 12:30 Lịch trình vẫn không
       // tự Vận Tiêu): khung Vận Tiêu riêng của Lịch trình, không phụ thuộc
-      // đường sự kiện có giờ nữa — tới 12:00 tự nhận chuyến 1, quá giờ vẫn bắt
-      // kịp trong ngày (tới 22:00) nếu cờ game vanTieuVan chưa đủ chuyến; hết
-      // lượt mới chuyển việc khác. Quyết định qua vtCatchUpDecision (hàm
-      // thuần, kiểm offline được): cổng cảnh giới dùng tcMode của phiên
+      // đường sự kiện có giờ nữa — tới 12:00 tự nhận chuyến 1; quyết định qua
+      // hàm thuần (kiểm offline được): cổng cảnh giới dùng tcMode của phiên
       // (readRealmInfoWait đầu phiên + đọc lại mỗi vòng khi đọc được) nên một
-      // lần đọc hụt cảnh giới giữa phiên không giết suất như đường cũ. Nhường
-      // sự kiện có giờ sắp tới (<20 phút, gồm cửa dẫn Côn Bằng 12:15/19:15 và
-      // ghi danh Đại Hội) như Dược Công/Huyết Xích; nhường boss/Côn Bằng giữa
-      // các chuyến do runVanTieu tự lo (trả "chưa xong… nhường…"). Thử lại tối
-      // đa 1 lần/5 phút khi chuyến chưa xong hẳn (tránh quay vòng khi nhận
-      // tiêu hụt liên tục); đủ chuyến theo cờ game (hoặc game không đọc được
-      // mà sổ ghi nhận ngày đã xong) thì đánh dấu xong ngày + đóng luôn các
-      // suất sự kiện Vận Tiêu hôm nay để không chạy trùng.
+      // lần đọc hụt cảnh giới giữa phiên không giết suất như đường cũ.
+      // v2.0.50 (Bui đính chính 12:51 ngày 2026-11-30 "Quá 12h45 phải dừng" +
+      // lý do "lắm bọn cướp tiêu từ 12h30" + 12:52 "Thấy đông người cướp thì
+      // dừng từ 12h30"): khung CHỈ 12:00–12:45 — quá 12:45 dừng Vận Tiêu,
+      // chuyển việc khác theo lịch (Côn Bằng 12:30/Đại Hội 13:00...), KHÔNG
+      // bắt kịp tới 22:00 như v2.0.49 nữa; từ 12:30 đếm sự kiện cướp
+      // tiêu/Kiếp Tặc đạt ngưỡng tạm thì dừng sớm ngay. Chuyến đang dở giao
+      // nốt rồi dừng (runVanTieu kiểm ở đầu vòng chuyến). Đã chốt dừng/đủ
+      // chuyến thì đánh dấu xong ngày + đóng suất sự kiện Vận Tiêu hôm nay.
+      // Nhường sự kiện có giờ sắp tới (<10 phút); nhường boss/Côn Bằng giữa
+      // các chuyến do runVanTieu tự lo. Thử lại tối đa 1 lần/5 phút khi chưa
+      // xong hẳn và không có tiến triển (có giao thêm chuyến thì chạy tiếp
+      // ngay trong khung). Bấm tay nút Vận Tiêu vẫn chạy ngoài khung.
       async function vtFrame() {
         var today = vnDayStartMs(Date.now(), 0);
         if (lastVtDay === today) return 'done-day';
-        var dec = vtCatchUpDecision({
+        var dec = vtWindowDecision({
           nowMs: Date.now(),
           jailed: prisonState().jailed,
           evPlayOn: evOn('vantieu', 'play'),
           tcUp: tcMode ? true : (function () { var r = readRealmInfo(); return r ? isTrucCoUpRealm(r) : null; })(),
           trips: vtVanCount(),
           ledgerDone: !!dailyLedgerDone('vt'),
-          luotVan: VANTIEU.luotVan
+          luotVan: VANTIEU.luotVan,
+          robbers: vtRobberCountToday(),
+          robberThreshold: VT_ROBBER_THRESHOLD
         });
         if (dec === 'done') {
           lastVtDay = today;
           log('Lịch trình: Vận Tiêu hôm nay đã đủ chuyến (cờ game/sổ ghi nhận ngày) — bỏ qua khung Vận Tiêu, chuyển việc khác');
           return 'done-day';
         }
-        if (dec !== 'run') return dec; // off/jailed/before-noon/after-close/not-tc/realm-unknown: vòng sau tính lại
+        if (dec === 'after-window' || dec === 'robbers') {
+          lastVtDay = today;
+          weekEventsAround(Date.now()).forEach(function (e) { if (e.id === 'vantieu') S.evDone[e.id + '@' + e.startMs] = true; }); // đóng suất sự kiện Vận Tiêu hôm nay — không tự chạy lại sau chốt
+          if (dec === 'robbers') log('Lịch trình: từ 12:30 đã thấy đông cướp tiêu (' + vtRobberCountToday() + ' sự kiện cướp tiêu/Kiếp Tặc, ngưỡng tạm ' + VT_ROBBER_THRESHOLD + ') — dừng Vận Tiêu ngay, không đợi 12:45, chuyển việc khác theo lịch (Côn Bằng/Đại Hội...); muốn Vận Tiêu ngoài khung thì bấm tay nút Vận Tiêu');
+          else log('Lịch trình: quá 12:45 — dừng Vận Tiêu, cướp tiêu nhiều từ 12:30 — chuyển việc khác theo lịch (Côn Bằng/Đại Hội...); muốn Vận Tiêu ngoài khung thì bấm tay nút Vận Tiêu');
+          return 'done-day';
+        }
+        if (dec !== 'run') return dec; // off/jailed/before-noon/not-tc/realm-unknown: vòng sau tính lại
         if (Date.now() - lastVtTryAt < 5 * 60000) return 'throttle';
         var leadVt = evNextLeadMs(Date.now());
-        if (leadVt != null && leadVt - Date.now() < 10 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadVt) + ') — hoãn khung Vận Tiêu để không lỡ suất, làm sau sự kiện (vẫn bắt kịp trong ngày tới 22:00)'); return 'defer'; } // v2.0.49: ngưỡng 10 phút (ngắn hơn Dược Công/Huyết Xích 20 phút) để suất 12:00 vẫn khởi hành đúng giờ — cửa dẫn Côn Bằng 12:15 cách 15 phút không chặn chuyến 1, runVanTieu tự nhường Côn Bằng/boss giữa các chuyến
+        if (leadVt != null && leadVt - Date.now() < 10 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadVt) + ') — hoãn khung Vận Tiêu để không lỡ suất, làm sau sự kiện nếu còn trong khung 12:00–12:45'); return 'defer'; } // ngưỡng 10 phút (v2.0.49) để suất 12:00 vẫn khởi hành đúng giờ — cửa dẫn Côn Bằng 12:15 cách 15 phút không chặn chuyến 1, runVanTieu tự nhường Côn Bằng/boss giữa các chuyến
         lastVtTryAt = Date.now();
         var vtN0 = vtVanCount();
         setStatus('Lịch trình: khung Vận Tiêu');
-        setDoing('Vận Tiêu (suất 12:00 — bắt kịp trong ngày nếu lỡ)', scheduleNextText());
-        log('Lịch trình: vào khung Vận Tiêu — ' + (vtN0 == null ? 'chưa đọc được số chuyến hôm nay' : 'đã giao ' + vtN0 + '/' + VANTIEU.luotVan + ' chuyến hôm nay') + ' — tự nhận chuyến tiếp theo (chuyến đầu hôm nay tự kéo, xong game mở tự chạy các chuyến còn lại)');
+        setDoing('Vận Tiêu (khung 12:00–12:45 — quá 12:45 dừng, cướp tiêu nhiều từ 12:30)', scheduleNextText());
+        log('Lịch trình: vào khung Vận Tiêu — ' + (vtN0 == null ? 'chưa đọc được số chuyến hôm nay' : 'đã giao ' + vtN0 + '/' + VANTIEU.luotVan + ' chuyến hôm nay') + ' — tự nhận chuyến tiếp theo trong khung 12:00–12:45 (quá 12:45 dừng vì cướp tiêu nhiều từ 12:30; đông cướp từ 12:30 dừng sớm; chuyến đang dở giao nốt rồi dừng)');
         var vtRes = await runVanTieu(runId, { schedule: true });
         if (!alive(runId)) return 'none';
         log('Lịch trình: xong khung Vận Tiêu (' + vtRes + ') — quay lại vòng farm/sự kiện/boss');
         if (vtRes === 'hp') return 'hp';
+        if (/quá 12:45|đông cướp tiêu/.test(String(vtRes))) {
+          lastVtDay = today;
+          weekEventsAround(Date.now()).forEach(function (e) { if (e.id === 'vantieu') S.evDone[e.id + '@' + e.startMs] = true; }); // đã chốt dừng trong runVanTieu — đóng suất, không thử lại hôm nay
+          return 'ran';
+        }
         var vtNAfter = vtVanCount();
         if ((vtNAfter != null && vtNAfter >= VANTIEU.luotVan) || /hết lượt|đã đủ \d+ chuyến/i.test(String(vtRes))) {
           lastVtDay = today;
@@ -18151,7 +18209,8 @@ function runSchedule(runId) {
           log('Lịch trình: Vận Tiêu hôm nay đã đủ ' + VANTIEU.luotVan + ' chuyến — chuyển việc khác ngay');
           return 'ran';
         }
-        if (/nhường/.test(String(vtRes))) lastVtTryAt = 0; // nhường Côn Bằng/boss: sự kiện xong là quay lại Vận Tiêu ngay, không chờ nhịp 5 phút
+        if (/nhường/.test(String(vtRes))) lastVtTryAt = 0; // nhường Côn Bằng/boss: sự kiện xong là quay lại Vận Tiêu ngay (nếu còn trong khung), không chờ nhịp 5 phút
+        if (vtNAfter != null && vtN0 != null && vtNAfter > vtN0) lastVtTryAt = 0; // v2.0.50: có giao thêm chuyến (tiến triển) thì chạy tiếp ngay trong khung 12:00–12:45, không chờ nhịp 5 phút
         return 'ran';
       }
       async function hxFrame() {
@@ -18717,9 +18776,10 @@ function runSchedule(runId) {
         if (!alive(runId)) return;
         if (deRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm sự kiện — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
         if (deRes === 'ran') continue;
-        // v2.0.49: khung Vận Tiêu bắt kịp trong ngày — sau sự kiện có giờ
+        // v2.0.49/v2.0.50: khung Vận Tiêu 12:00–12:45 — sau sự kiện có giờ
         // (Côn Bằng/Đại Hội vẫn thắng khi tới lượt), trước các khung còn chờ:
-        // tới 12:00 tự nhận chuyến 1, quá giờ vẫn làm nếu chưa đủ chuyến.
+        // tới 12:00 tự nhận chuyến 1; quá 12:45 dừng (cướp tiêu nhiều từ
+        // 12:30), đông cướp từ 12:30 dừng sớm — không bắt kịp sau 12:45.
         var vtFR = await vtFrame();
         if (!alive(runId)) return;
         if (vtFR === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi Vận Tiêu — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
@@ -18894,6 +18954,11 @@ function runSchedule(runId) {
           if (now >= htStart2 && now < tcWinEnd2 && tcWinEnd2 < deadline) { deadline = tcWinEnd2; why = 'khung farm Phong Địa 10:50–12:00 — 12:00 làm Vận Tiêu'; }
           var lnStart2 = msAtVN(tcDay2, 13, 45);
           if (now < lnStart2 && lastLnDay !== tcDay2 && evOn('cauduoc', 'play') && lnStart2 < deadline) { deadline = lnStart2; why = 'tới 13:45 — sang Dược câu Linh Ngư (lịch Trúc Cơ)'; }
+          // v2.0.50: đang trong khung Vận Tiêu 12:00–12:45 mà khung Vận Tiêu
+          // đang chờ nhịp thử lại/nhường sự kiện thì chặn farm ở 12:45 để vòng
+          // thức dậy chốt dừng Vận Tiêu đúng giờ (cướp tiêu nhiều từ 12:30).
+          var vtEnd2 = msAtVN(tcDay2, 12, 45);
+          if (now >= msAtVN(tcDay2, 12, 0) && now < vtEnd2 && lastVtDay !== tcDay2 && vtEnd2 < deadline) { deadline = vtEnd2; why = 'tới 12:45 — chốt dừng Vận Tiêu (cướp tiêu nhiều từ 12:30)'; }
           // v2.0.22 (Bui lệnh 11:18): khung PK Chính Ma 11:00–12:00 — chặn khung
           // farm ở 11:00 để vòng thức dậy vào khung PK; đang trong khung PK thì
           // farm tới đúng 12:00 rồi vòng quay lại làm Vận Tiêu.
@@ -26221,7 +26286,10 @@ function runSchedule(runId) {
     vcZoneGet: vcZoneGet,
     tcFarmWindowMs: tcFarmWindowMs,
     tcFarmWindowDecision: tcFarmWindowDecision,
+    vtWindowDecision: vtWindowDecision,
     vtCatchUpDecision: vtCatchUpDecision,
+    vtRobberCountToday: vtRobberCountToday,
+    VT_ROBBER_THRESHOLD: VT_ROBBER_THRESHOLD,
     vcCastModeGet: vcCastModeGet,
     vcCastModeSet: vcCastModeSet,
     VC_CAST_MODES: VC_CAST_MODES,
