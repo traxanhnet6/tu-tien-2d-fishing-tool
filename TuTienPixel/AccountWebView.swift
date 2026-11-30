@@ -530,6 +530,48 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    /// v13 (lệnh Bui 07:33 + 07:34 ngày 2026-11-30): áp cài đặt tổ đội
+    /// rùa vào ô này qua cầu native — danh sách tên nhóm, vai
+    /// (leader/member/auto), khu farm trong miếu (0 = tự động vắng nhất,
+    /// 1–20 chọn tay), điểm neo cố định làng Khu 15 cạnh NPC Vạn Bảo
+    /// Phường (`ruaRallySet('village')` — tan_vien 12,22) để mọi acc tập
+    /// hợp đúng điểm neo rồi mới mời nhau; `start` thì chạy luôn
+    /// `startRua()`. Tool chưa chạy → thử lại tối đa 6 lần cách 2s.
+    func applyTurtleParty(names: String, role: String, zone: Int, start: Bool,
+                          attemptsLeft: Int = 6, completion: ((String) -> Void)? = nil) {
+        let safeRole = ["leader", "member", "auto"].contains(role) ? role : "auto"
+        let safeZone = (zone >= 0 && zone <= 20) ? zone : 0
+        let namesJSON = (try? JSONSerialization.data(withJSONObject: [names]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let namesLiteral = String(namesJSON.dropFirst().dropLast())
+        let js = """
+        (function(){
+          try {
+            var a = window.__ttpxTool;
+            if (!a) return 'notool';
+            a.ruaNamesSet(\(namesLiteral));
+            a.ruaRoleSet('\(safeRole)');
+            a.ruaZoneSet(\(safeZone));
+            a.ruaRallySet('village');
+            \(start ? "a.startRua();" : "")
+            return 'ok';
+          } catch(e){ return 'err'; }
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            let r = result as? String ?? "err"
+            if r == "notool" && attemptsLeft > 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    self?.applyTurtleParty(names: names, role: safeRole, zone: safeZone,
+                                           start: start, attemptsLeft: attemptsLeft - 1,
+                                           completion: completion)
+                }
+            } else {
+                completion?(r)
+            }
+        }
+    }
+
     // MARK: - v12: mã mở khóa tool nhập từ màn hình chính (lệnh Bui 00:43 ngày 2026-11-30)
 
     /// Chuẩn hóa mã khóa như tool (keyNorm): bỏ khoảng trắng, viết hoa,

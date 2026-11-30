@@ -35,6 +35,8 @@ final class ViewController: UIViewController {
     private let keepAliveButton = UIButton(type: .system)
     private let screenOnButton = UIButton(type: .system)
     private let locationButton = UIButton(type: .system)
+    // v13 (lệnh Bui 07:33 ngày 2026-11-30): nút mở màn hình Tổ đội rùa.
+    private let turtleButton = UIButton(type: .system)
     private var screenKeepOn = UserDefaults.standard.bool(forKey: "ttpx.screenKeepOn")
     private var savedBrightness: CGFloat = 0.5
     // v9: trạng thái tính năng mới.
@@ -175,7 +177,9 @@ final class ViewController: UIViewController {
         keepAliveButton.addTarget(self, action: #selector(toggleKeepAlive), for: .touchUpInside)
         screenOnButton.addTarget(self, action: #selector(toggleScreenKeepOn), for: .touchUpInside)
         locationButton.addTarget(self, action: #selector(toggleLocationKeepAlive), for: .touchUpInside)
-        for b in [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton] {
+        turtleButton.setTitle("Tổ đội rùa", for: .normal)
+        turtleButton.addTarget(self, action: #selector(openTurtlePartySettings), for: .touchUpInside)
+        for b in [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton] {
             b.titleLabel?.font = .systemFont(ofSize: 12)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.7
@@ -308,8 +312,8 @@ final class ViewController: UIViewController {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw3 + gap), y: 80, width: bw3, height: 34)
         }
         // v9 (lệnh 23:49 + 23:50): hàng nút thứ 4 — giữ màn hình sáng +
-        // giữ nền bằng vị trí.
-        let row4: [UIButton] = [screenOnButton, locationButton]
+        // giữ nền bằng vị trí. v13: thêm nút Tổ đội rùa.
+        let row4: [UIButton] = [screenOnButton, locationButton, turtleButton]
         let bw4 = (w - 16 - gap * CGFloat(row4.count - 1)) / CGFloat(row4.count)
         for (idx, btn) in row4.enumerated() {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw4 + gap), y: 118, width: bw4, height: 34)
@@ -598,6 +602,23 @@ final class ViewController: UIViewController {
         vc.modalPresentationStyle = .fullScreen
         vc.onSave = { [weak self] in
             self?.cells.forEach { $0.tryAutoLogin() }
+        }
+        present(vc, animated: true)
+    }
+
+    // v13 (lệnh Bui 07:33 + 07:34 ngày 2026-11-30): màn hình Tổ đội rùa
+    // — nhập tên nhóm + vai từng ô + khu farm; Bắt đầu áp xuống tool
+    // từng ô (điểm neo làng Khu 15 cạnh NPC Vạn Bảo Phường) rồi chạy.
+    @objc private func openTurtlePartySettings() {
+        let vc = TurtlePartySettingsViewController()
+        vc.modalPresentationStyle = .fullScreen
+        vc.onStart = { [weak self] names, roles, zone in
+            guard let self = self else { return }
+            for cell in self.cells {
+                let role = cell.slotIndex < roles.count ? roles[cell.slotIndex] : "auto"
+                cell.applyTurtleParty(names: names, role: role, zone: zone, start: true)
+            }
+            self.statusLabel.text = "Tổ đội rùa: đã áp cho \(self.cells.count) ô — tập hợp làng Khu 15"
         }
         present(vc, animated: true)
     }

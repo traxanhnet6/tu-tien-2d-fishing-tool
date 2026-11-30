@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.42
+// @version      2.0.43
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.42';
+    return '2.0.43';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -18142,7 +18142,20 @@ function runSchedule(runId) {
       var manualTouched = false;
       try { manualTouched = localStorage.getItem('ttpx_farm_manual_v1') === '1'; } catch (e) {}
       var tcMode = isTrucCoUpRealm(riSched);
-      if (manualTouched) {
+      // v2.0.43 (Bui báo 07:28 ngày 2026-11-30: "Phần code trong lịch trình lại đưa
+      // farm rừng trúc"): cơ chế gốc — cờ lựa chọn tay ttpx_farm_manual_v1 (bật khi
+      // anh từng đổi map/điểm/khu trên bảng bất kỳ lúc nào) thắng mặc định theo cảnh
+      // giới, nên acc Trúc Cơ farm theo map trên bảng (mặc định Rừng Trúc) suốt phiên,
+      // kể cả vòng đọc lại cảnh giới cũng bị cờ tay chặn. Sửa: acc Trúc Cơ trong Lịch
+      // trình LUÔN farm Phong Địa (khu của tông ★ như v2.0.39) — cảnh giới thắng lựa
+      // chọn tay riêng cho Trúc Cơ; Luyện Khí giữ nguyên luật cũ (tay thắng).
+      if (tcMode) {
+        targetMap = 'phong_dia';
+        dests = destinationsFor('phong_dia');
+        dest = dests[0] || null;
+        zone = null;
+        log('Lịch trình: cảnh giới ' + riSched.name + ' (Trúc Cơ trở lên) — farm Phong Địa (khu của tông ★ viền ngôi sao như v2.0.39)' + (manualTouched ? ' — lựa chọn tay trên bảng (' + (MAPS[$('#ttpx-map') && $('#ttpx-map').value] ? MAPS[$('#ttpx-map').value].name : 'map trên bảng') + ') không áp cho acc Trúc Cơ theo lệnh 07:28 ngày 2026-11-30' : ''));
+      } else if (manualTouched) {
         log('Lịch trình: anh đã đổi tay map/điểm/khu trên bảng — dùng lựa chọn tay: ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — ' + (dest ? dest.label : 'điểm mặc định') + (zone ? ' — Khu ' + zone : '') + ' (thắng mặc định theo cảnh giới)');
       } else if (lkMode) {
         targetMap = DUOC_MAP;
@@ -18150,12 +18163,6 @@ function runSchedule(runId) {
         dest = dests[0] || null;
         zone = null;
         log('Lịch trình: cảnh giới ' + riSched.name + ' (dưới Trúc Cơ) — farm mặc định ở khu dược Thảo Dược Cốc, điểm farm: ' + (dest ? dest.label : 'mặc định') + ', khu do tool tự chọn vắng người nhất');
-      } else if (tcMode) {
-        targetMap = 'phong_dia';
-        dests = destinationsFor('phong_dia');
-        dest = dests[0] || null;
-        zone = null;
-        log('Lịch trình: cảnh giới ' + riSched.name + ' (Trúc Cơ trở lên) — farm mặc định ở Phong Địa, điểm farm: ' + (dest ? dest.label : 'mặc định') + ', khu do tool tự kiểm tra 40 khu chọn khu nhiều người hạng cao nhất (Thượng ×2, Trung ×1,5, Hạ ×1 — v2.0.25, lệnh Bui 12:32)');
       }
       var lastVnOffLog = 0;
       while (alive(runId)) {
@@ -18176,10 +18183,10 @@ function runSchedule(runId) {
           if (lkNow3 !== lkMode || tcNow3 !== tcMode) {
             log('Lịch trình: cảnh giới hiện tại ' + riNow.name + ' — tự chuyển lịch theo cảnh giới: ' + (tcNow3 ? 'lịch Trúc Cơ (săn boss + Côn Bằng luôn bật, suất Đại Hội Trúc Cơ)' : lkNow3 ? 'lịch Luyện Khí (không săn boss, Côn Bằng căn giờ + 4 suất Đại Hội)' : 'giữ lựa chọn farm trên bảng'));
             riSched = riNow; lkMode = lkNow3; tcMode = tcNow3;
-            if (!manualTouched) {
-              if (lkMode) { targetMap = DUOC_MAP; dests = destinationsFor(DUOC_MAP); dest = dests[0] || null; zone = null; }
-              else if (tcMode) { targetMap = 'phong_dia'; dests = destinationsFor('phong_dia'); dest = dests[0] || null; zone = null; }
-            }
+            // v2.0.43: Trúc Cơ luôn farm Phong Địa kể cả có lựa chọn tay (lệnh Bui
+            // 07:28 ngày 2026-11-30); Luyện Khí giữ luật tay thắng như cũ.
+            if (tcMode) { targetMap = 'phong_dia'; dests = destinationsFor('phong_dia'); dest = dests[0] || null; zone = null; }
+            else if (!manualTouched && lkMode) { targetMap = DUOC_MAP; dests = destinationsFor(DUOC_MAP); dest = dests[0] || null; zone = null; }
           }
         }
         // v1.34: qua 00:00 (sang ngày mới) → làm Dược Công TRƯỚC mọi việc khác
@@ -18852,7 +18859,10 @@ function runSchedule(runId) {
   }
   function daiHoiReturnToFarm(runId, reason) {
     return (async function () {
-      var targetMap = ($('#ttpx-map') || {}).value || 'thanh_truc_lam';
+      // v2.0.43 (Bui lệnh 07:28 ngày 2026-11-30): acc Trúc Cơ quay lại farm ở Phong
+      // Địa theo cảnh giới, không theo map trên bảng (mặc định Rừng Trúc).
+      var riDH = readRealmInfo();
+      var targetMap = (riDH && isTrucCoUpRealm(riDH)) ? 'phong_dia' : (($('#ttpx-map') || {}).value || 'thanh_truc_lam');
       var dests = destinationsFor(targetMap);
       var destIdx = parseInt((($('#ttpx-dest') || {}).value || '0'), 10);
       var dest = dests[isNaN(destIdx) ? 0 : destIdx] || dests[0] || null;
