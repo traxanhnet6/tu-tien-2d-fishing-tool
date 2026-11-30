@@ -40,7 +40,14 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private var lastFrameCount = -1
     private var stuckChecks = 0
     private var lastPageState = ""
-    private var autoLoginTried = false
+    // v15 (lệnh Bui 08:19 ngày 2026-11-30): trạng thái tự đăng nhập —
+    // số lần đã bấm đăng nhập trong lượt tải trang này (tối đa 3, tránh
+    // spam khi sai mật khẩu), cờ dừng hẳn (đã vào game / lỗi xác thực
+    // thật / cần mã bảo mật), dòng trạng thái riêng để báo lên thanh trên.
+    private var autoLoginAttempts = 0
+    private var autoLoginStopped = false
+    private var autoLoginStatus = ""
+    private var autoLoginUser = ""
     private var watchdogTimer: Timer?
 
     init(slotIndex: Int, initialRafMs: Int = 0, loadDelay: TimeInterval = 0) {
@@ -286,16 +293,24 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         pageLoaded = false
         lastFrameCount = -1
         stuckChecks = 0
-        autoLoginTried = false
+        autoLoginAttempts = 0
+        autoLoginStopped = false
+        autoLoginStatus = ""
+        autoLoginUser = ""
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loadFailRetries = 0
         pageLoaded = true
-        // v9: tự đăng nhập (nếu ô có lưu tài khoản/mật khẩu Keychain) —
-        // chờ 1,5s cho form đăng nhập hiện rồi mới điền.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            self?.tryAutoLogin()
+        // v15: tự đăng nhập (nếu ô có lưu tài khoản/mật khẩu Keychain) —
+        // form đăng nhập của game hiện sau khi game khởi tạo xong (không
+        // cố định lúc didFinish) nên thử ở 3 mốc 1,5s/5s/10s; mỗi mốc tự
+        // kiểm form đã hiện chưa, đã vào game thì dừng. Trần 3 lần bấm
+        // trong một lượt tải trang (tránh spam khi sai mật khẩu).
+        for delay in [1.5, 5.0, 10.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.tryAutoLogin()
+            }
         }
         // v12 (lệnh Bui 00:43 ngày 2026-11-30): mã mở khóa đã nhập ở màn
         // hình chính (lưu UserDefaults) tự áp cho ô này khi trang tải xong
@@ -370,49 +385,143 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         return String(text.dropFirst().dropLast())
     }
 
-    /// Tính năng 6: tự đăng nhập từng ô. Tài khoản/mật khẩu chỉ nhập trong
-    /// app (màn hình Đăng nhập) và lưu Keychain — không nhận qua chat.
-    /// Điền form bằng JS: ô mật khẩu hiện thì điền ô tài khoản (text/email
-    /// đầu tiên nhìn thấy) + mật khẩu, rồi bấm nút "Đăng nhập"/"Vào game".
+    /// v15 (lệnh Bui 08:19 ngày 2026-11-30): tự đăng nhập cho tài khoản
+    /// đã lưu — sửa theo cơ chế form thật của game (đối chiếu client
+    /// choi.html + AuthUI trong game.*.js). Bản v9 không chạy được vì:
+    /// 1) Game BẮT BUỘC tích ô đồng ý điều khoản `#auth-terms` mới cho
+    ///    đăng nhập (hàm f() trong AuthUI) — v9 không tích nên bị chặn.
+    /// 2) v9 tìm nút theo chữ "đăng nhập" trên cả div/span — phần tử cha
+    ///    chứa cả form khớp trước nút thật, bấm vào div không có tác dụng
+    ///    mà vẫn tính là "đã thử" rồi không thử lại.
+    /// Cách v15: dùng đúng ID của game — `#auth-name` (đạo hiệu),
+    /// `#auth-pass`, `#auth-terms` (tích + phát change), `#auth-submit`
+    /// (bấm thẳng). Nếu form đang ở chế độ Đăng ký (nút submit không có
+    /// class is-active) thì bấm một lần để chuyển về Đăng nhập rồi mới
+    /// điền + bấm. Sau khi bấm, đọc `#auth-msg` + trạng thái cổng
+    /// `#auth-gate` để báo rõ từng ô: đang đăng nhập / đã vào game /
+    /// lỗi (nguyên văn thông báo của game). Trần 3 lần bấm/lượt tải
+    /// trang; lỗi xác thực thật (sai mật khẩu...) thì dừng hẳn lượt này,
+    /// không spam. Tài khoản/mật khẩu chỉ nhập trong app (màn hình Đăng
+    /// nhập) và lưu Keychain — không nhận qua chat.
     func tryAutoLogin() {
-        guard pageLoaded, !autoLoginTried else { return }
+        guard pageLoaded, !autoLoginStopped, autoLoginAttempts < 3 else { return }
         let user = KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slotIndex).user") ?? ""
         let pass = KeychainStore.get(service: "ttpx.autologin", account: "slot.\(slotIndex).pass") ?? ""
-        guard !user.isEmpty, !pass.isEmpty else { return }
+        guard !user.isEmpty, !pass.isEmpty else {
+            autoLoginStatus = "chưa đăng nhập (chưa lưu tài khoản)"
+            return
+        }
+        autoLoginUser = user
         let js = """
         (function(){
           function vis(el){ if(!el) return false; var r=el.getBoundingClientRect(); return r.width>0 && r.height>0; }
+          var gate = document.querySelector('#auth-gate');
+          if (!gate || gate.classList.contains('hidden')) return 'nogate';
+          var nameEl = document.querySelector('#auth-name');
+          var passEl = document.querySelector('#auth-pass');
+          var submit = document.querySelector('#auth-submit');
+          if (!vis(nameEl) || !vis(passEl) || !vis(submit)) return 'noform';
+          if (submit.disabled) return 'busy';
+          var cap = document.querySelector('#auth-captcha');
+          if (cap && !cap.classList.contains('hidden') && vis(cap)) return 'captcha';
+          // Đang ở chế độ Đăng ký: bấm submit một lần để chuyển về Đăng nhập.
+          if (!submit.classList.contains('is-active')) { submit.click(); return 'switched'; }
           function setVal(el, v){
             try {
-              var desc = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value');
+              var desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
               if (desc && desc.set) desc.set.call(el, v); else el.value = v;
             } catch(e){ el.value = v; }
             el.dispatchEvent(new Event('input', {bubbles:true}));
             el.dispatchEvent(new Event('change', {bubbles:true}));
           }
-          var pw = document.querySelector('input[type="password"]');
-          if (!vis(pw)) return 'noform';
-          var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
-          var user = null;
-          for (var i=0;i<inputs.length;i++){
-            var el=inputs[i]; if (el===pw || !vis(el)) continue;
-            var t=(el.type||'text').toLowerCase();
-            if (t==='text'||t==='email'||t==='tel') { user=el; break; }
+          var terms = document.querySelector('#auth-terms');
+          if (terms && !terms.checked) {
+            terms.checked = true;
+            terms.dispatchEvent(new Event('change', {bubbles:true}));
           }
-          if (user) setVal(user, \(Self.jsonString(user)));
-          setVal(pw, \(Self.jsonString(pass)));
-          var btns = Array.prototype.slice.call(document.querySelectorAll('button, input[type="submit"], a, div, span'));
-          for (var j=0;j<btns.length;j++){
-            var b=btns[j]; var txt=(b.textContent||b.value||'').trim().toLowerCase();
-            if (vis(b) && (txt.indexOf('đăng nhập')>=0 || txt.indexOf('vào game')>=0 || txt==='login')) { b.click(); return 'clicked'; }
-          }
-          return 'filled';
+          setVal(nameEl, \(Self.jsonString(user)));
+          setVal(passEl, \(Self.jsonString(pass)));
+          submit.click();
+          return 'clicked';
         })()
         """
         webView.evaluateJavaScript(js) { [weak self] result, _ in
-            let r = result as? String ?? ""
-            if r == "clicked" || r == "filled" { self?.autoLoginTried = true }
+            guard let self = self else { return }
+            switch result as? String ?? "" {
+            case "clicked":
+                self.autoLoginAttempts += 1
+                self.autoLoginStatus = "tự đăng nhập: \(self.autoLoginUser)…"
+                self.onStatusChanged?()
+                // Chờ game xử lý rồi đọc kết quả (#auth-msg / cổng đã ẩn).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    self?.checkAutoLoginResult()
+                }
+            case "switched":
+                // Vừa chuyển về chế độ Đăng nhập — thử lại ngay sau 0,6s
+                // (không tính vào trần lần bấm đăng nhập).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                    self?.tryAutoLogin()
+                }
+            case "captcha":
+                self.autoLoginStopped = true
+                self.autoLoginStatus = "tự đăng nhập: cần nhập mã bảo mật bằng tay"
+                self.onStatusChanged?()
+            case "nogate":
+                // Cổng đăng nhập đã ẩn = đã vào game (phiên còn hạn).
+                self.autoLoginStopped = true
+                self.autoLoginStatus = ""
+            default:
+                // noform/busy: form chưa hiện hoặc đang xử lý — các mốc
+                // thử tiếp theo (5s/10s/watchdog 30s) sẽ thử lại.
+                break
+            }
         }
+    }
+
+    /// v15: đọc kết quả sau khi bấm đăng nhập — cổng `#auth-gate` đã ẩn
+    /// hoặc HUD game hiện = thành công; `#auth-msg` có chữ lỗi thật
+    /// (không phải "Đang nhập đạo…") = thất bại, dừng hẳn lượt này và
+    /// báo nguyên văn thông báo của game lên thanh trên.
+    private func checkAutoLoginResult() {
+        guard !autoLoginStopped else { return }
+        let js = """
+        (function(){
+          var gate = document.querySelector('#auth-gate');
+          var hud = document.querySelector('#hud-map') || document.querySelector('#hud-pos');
+          var msgEl = document.querySelector('#auth-msg');
+          var msg = msgEl ? (msgEl.textContent || '').trim() : '';
+          var gateHidden = !gate || gate.classList.contains('hidden');
+          return { inGame: gateHidden || !!hud, msg: msg };
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self = self, let dict = result as? [String: Any] else { return }
+            let inGame = (dict["inGame"] as? NSNumber)?.boolValue ?? false
+            let msg = dict["msg"] as? String ?? ""
+            if inGame {
+                self.autoLoginStopped = true
+                self.autoLoginStatus = ""
+                self.statusText = "đã đăng nhập: \(self.autoLoginUser)"
+                self.onStatusChanged?()
+            } else if !msg.isEmpty && msg.range(of: "Đang nhập đạo") == nil && msg.range(of: "Thành công") == nil {
+                // Lỗi thật từ game (sai mật khẩu, tài khoản không tồn
+                // tại...) — dừng, không bấm lại để tránh khóa tài khoản.
+                self.autoLoginStopped = true
+                self.autoLoginStatus = "tự đăng nhập lỗi: \(msg)"
+                self.statusText = self.autoLoginStatus
+                self.onStatusChanged?()
+            }
+            // msg rỗng hoặc đang xử lý: để các mốc thử sau xử lý tiếp.
+        }
+    }
+
+    /// v15: đặt lại bộ đếm tự đăng nhập — gọi khi Bui vừa lưu tài khoản
+    /// mới ở màn hình Đăng nhập, để ô thử lại ngay với thông tin mới.
+    func resetAutoLogin() {
+        autoLoginAttempts = 0
+        autoLoginStopped = false
+        autoLoginStatus = ""
+        autoLoginUser = ""
     }
 
     /// Tính năng 4 + 7 + 10: mỗi 30s đọc bộ đếm khung hình + trạng thái
@@ -446,7 +555,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                 if !realm.isEmpty { parts.append(realm) }
                 self.statusText = parts.isEmpty ? "trong game" : parts.joined(separator: " · ")
             } else if state == "login" {
-                self.statusText = "chưa đăng nhập"
+                // v15: báo rõ trạng thái tự đăng nhập của ô (đang thử /
+                // lỗi nguyên văn của game / chưa lưu tài khoản).
+                self.statusText = self.autoLoginStatus.isEmpty ? "chưa đăng nhập" : self.autoLoginStatus
                 self.tryAutoLogin()
             } else {
                 self.statusText = "đang tải"

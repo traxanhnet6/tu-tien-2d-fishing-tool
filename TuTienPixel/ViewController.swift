@@ -582,7 +582,9 @@ final class ViewController: UIViewController {
         let vc = AutoLoginSettingsViewController()
         vc.modalPresentationStyle = .fullScreen
         vc.onSave = { [weak self] in
-            self?.cells.forEach { $0.tryAutoLogin() }
+            // v15: vừa lưu tài khoản mới → đặt lại bộ đếm rồi thử đăng
+            // nhập ngay với thông tin mới (kể cả ô trước đó đã lỗi).
+            self?.cells.forEach { $0.resetAutoLogin(); $0.tryAutoLogin() }
         }
         present(vc, animated: true)
     }
