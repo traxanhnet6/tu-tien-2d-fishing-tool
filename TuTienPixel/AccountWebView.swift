@@ -20,8 +20,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private var lastAppliedWidth: CGFloat = 0
     private var lastAppliedScale: CGFloat = 0
     private var viewportApplyScheduled = false
-    // Tiết kiệm pin: nhịp rAF mong muốn (ms), 0 = đầy đủ, <0 = tạm dừng vẽ.
-    // v4: bóp sẵn ngay từ lúc tạo ô (không chờ didFinish mới bóp).
+    // Nhịp rAF mong muốn (ms): 0 = tốc độ gốc theo vsync, <0 = tạm dừng vẽ
+    // (chỉ khi người dùng tự đóng băng ô). v14 (lệnh Bui 08:17 ngày
+    // 2026-11-30): bỏ hẳn bóp khung hình — mặc định 0 cho mọi ô.
     private(set) var desiredRafMs: Int
     private var appliedRafMs: Int = -1
     // v4: tải trang lệch nhau từng ô để giảm đỉnh tải lúc mở app.
@@ -42,7 +43,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private var autoLoginTried = false
     private var watchdogTimer: Timer?
 
-    init(slotIndex: Int, initialRafMs: Int = 200, loadDelay: TimeInterval = 0) {
+    init(slotIndex: Int, initialRafMs: Int = 0, loadDelay: TimeInterval = 0) {
         self.slotIndex = slotIndex
         self.desiredRafMs = initialRafMs
         self.pendingLoadDelay = loadDelay
@@ -108,9 +109,9 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true,
                                        in: .page))
-        // Shim bóp rAF tiết kiệm pin, chạy trước tool. v4: nhúng sẵn nhịp ban
-        // đầu của ô này vào shim để bóp ngay từ khung hình đầu tiên (v3 để 0
-        // = đầy đủ cho tới didFinish → mọi ô vẽ 60fps lúc tải → nóng máy).
+        // Shim rAF chạy trước tool: đếm khung hình cho watchdog + dừng vẽ
+        // khi ô bị đóng băng. v14: nhịp nhúng sẵn luôn 0 (tốc độ gốc) —
+        // bỏ bóp khung hình theo lệnh Bui 08:17 ngày 2026-11-30.
         ucc.addUserScript(WKUserScript(source: Self.powerShimJS(initialMs: desiredRafMs),
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true,
@@ -260,11 +261,10 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    /// Tiết kiệm pin: bóp nhịp requestAnimationFrame của trang qua shim.
-    /// rafMs = 0: đầy đủ (ô đang chọn); 200: ~5fps (ô chưa chọn, v4 bóp mạnh
-    /// hơn v3 100ms); 1000: ~1fps (lưới thu nhỏ — vẽ gần như dừng hẳn nhưng
-    /// vòng game còn sống); <0: tạm dừng vẽ hẳn (shim giữ callback trong hàng
-    /// đợi, đặt lại >=0 + kick là chạy tiếp).
+    /// Đặt nhịp requestAnimationFrame của trang qua shim.
+    /// rafMs = 0: tốc độ gốc theo vsync (mọi ô, v14 bỏ bóp khung hình);
+    /// <0: tạm dừng vẽ hẳn khi người dùng tự đóng băng ô (shim giữ callback
+    /// trong hàng đợi, đặt lại >=0 + kick là chạy tiếp).
     func setPowerMode(rafMs: Int) {
         desiredRafMs = rafMs
         guard rafMs != appliedRafMs else { return }
@@ -710,14 +710,14 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     })();
     """
 
-    // MARK: - Shim bóp rAF tiết kiệm pin
+    // MARK: - Shim rAF (đếm khung hình cho watchdog + đóng băng ô)
 
     /// Bọc requestAnimationFrame: nhịp do native đặt qua `window.__ttpxRafMs`
-    /// (0 = theo vsync như gốc; >0 = gộp callback chạy mỗi N ms bằng setTimeout;
-    /// <0 = tạm dừng vẽ, giữ callback trong hàng đợi tới khi native đặt lại
-    /// nhịp >= 0 rồi gọi `__ttpxKick`). Chỉ bóp rAF (vòng vẽ game), không đụng
-    /// setTimeout/setInterval của tool. v4: nhịp ban đầu của ô được nhúng sẵn
-    /// vào shim để bóp ngay từ khung hình đầu tiên, không chờ didFinish.
+    /// (0 = theo vsync như gốc — v14 mọi ô luôn 0, bỏ bóp khung hình theo
+    /// lệnh Bui 08:17 ngày 2026-11-30; >0 = gộp callback mỗi N ms — không
+    /// còn dùng; <0 = tạm dừng vẽ khi đóng băng ô, giữ callback trong hàng
+    /// đợi tới khi native đặt lại nhịp >= 0 rồi gọi `__ttpxKick`). Shim còn
+    /// đếm `__ttpxFrameCount` để watchdog native phát hiện đứng hình.
     static func powerShimJS(initialMs: Int) -> String {
         return """
         (function(){

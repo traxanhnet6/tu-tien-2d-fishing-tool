@@ -26,7 +26,8 @@ final class ViewController: UIViewController {
     private let statusLabel = UILabel()
     private let bubbleButton = UIButton(type: .custom)
     // v9: hàng nút thứ 3 (10 tính năng Bui chọn 23:45 ngày 2026-11-29).
-    private let pinButton = UIButton(type: .system)
+    // v14 (lệnh Bui 08:17 ngày 2026-11-30): bỏ nút "Pin mạnh" — bỏ hẳn bóp
+    // khung hình, mọi ô chạy tốc độ gốc như trước khi thêm bóp.
     private let shotButton = UIButton(type: .system)
     private let freezeButton = UIButton(type: .system)
     private let rotateButton = UIButton(type: .system)
@@ -39,8 +40,7 @@ final class ViewController: UIViewController {
     private let turtleButton = UIButton(type: .system)
     private var screenKeepOn = UserDefaults.standard.bool(forKey: "ttpx.screenKeepOn")
     private var savedBrightness: CGFloat = 0.5
-    // v9: trạng thái tính năng mới.
-    private var strongSave = UserDefaults.standard.bool(forKey: "ttpx.strongSave")
+    // v9: trạng thái tính năng mới. (v14: bỏ strongSave/pin mạnh cùng bóp khung hình.)
     private var fullscreenSlot: Int? = nil
     private var cellOrder: [Int] = (UserDefaults.standard.array(forKey: "ttpx.cellOrder") as? [Int]) ?? []
     private var frozenSlots: Set<Int> = Set((UserDefaults.standard.array(forKey: "ttpx.frozenSlots") as? [Int]) ?? [])
@@ -90,7 +90,6 @@ final class ViewController: UIViewController {
         // đã lưu + nhịp làm mới dòng trạng thái từng ô trên thanh trên.
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         applyOrientationLock()
-        updatePinButton()
         updateRotateButton()
         statusTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             self?.updateStatus()
@@ -162,9 +161,8 @@ final class ViewController: UIViewController {
             b.titleLabel?.minimumScaleFactor = 0.8
         }
 
-        // v9: hàng nút thứ 3 — pin mạnh / chụp ô / đóng băng / xoay /
-        // đăng nhập tự động / tên ô.
-        pinButton.addTarget(self, action: #selector(toggleStrongSave), for: .touchUpInside)
+        // v9: hàng nút thứ 3 — chụp ô / đóng băng / xoay / đăng nhập tự
+        // động / tên ô. (v14: bỏ nút pin mạnh.)
         shotButton.setTitle("Chụp ô", for: .normal)
         shotButton.addTarget(self, action: #selector(screenshotSelected), for: .touchUpInside)
         freezeButton.setTitle("Đóng băng", for: .normal)
@@ -179,7 +177,7 @@ final class ViewController: UIViewController {
         locationButton.addTarget(self, action: #selector(toggleLocationKeepAlive), for: .touchUpInside)
         turtleButton.setTitle("Tổ đội rùa", for: .normal)
         turtleButton.addTarget(self, action: #selector(openTurtlePartySettings), for: .touchUpInside)
-        for b in [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton] {
+        for b in [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton] {
             b.titleLabel?.font = .systemFont(ofSize: 12)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.7
@@ -210,10 +208,11 @@ final class ViewController: UIViewController {
     private func rebuildCells() {
         cells.forEach { $0.removeFromSuperview() }
         cells = (0..<cellCount).map { i in
-            // v4: ô chưa chọn bóp rAF ngay từ khung hình đầu (không chờ chọn
-            // mới bóp) + tải lệch nhau 400ms/ô để giảm nóng máy lúc mở app.
+            // v14 (lệnh Bui 08:17 ngày 2026-11-30): bỏ bóp khung hình —
+            // mọi ô chạy tốc độ gốc ngay từ khung hình đầu; tải lệch nhau
+            // 400ms/ô để giảm đỉnh tải lúc mở app.
             let cell = AccountWebView(slotIndex: i,
-                                      initialRafMs: i == selectedIndex ? 0 : 200,
+                                      initialRafMs: 0,
                                       loadDelay: Double(i) * 0.4)
             cell.layer.borderWidth = 0.5
             cell.layer.borderColor = UIColor.darkGray.cgColor
@@ -254,22 +253,16 @@ final class ViewController: UIViewController {
         }
     }
 
-    /// Tiết kiệm pin: ô đang chọn chạy đầy đủ (rAF theo vsync), ô chưa chọn
-    /// bóp rAF 200ms (~5fps, v4 mạnh hơn v3 100ms); lưới thu nhỏ thì mọi ô
-    /// bóp 1000ms (~1fps — vẽ gần như dừng hẳn nhưng vòng game còn sống để
-    /// acc nền không đứng). Ô đang chọn viền xanh.
+    /// v14 (lệnh Bui 08:17 ngày 2026-11-30): bỏ hẳn bóp khung hình — mọi ô
+    /// chạy tốc độ gốc (rAF theo vsync) như trước khi thêm bóp, kể cả ô
+    /// chưa chọn và khi lưới thu nhỏ. Chỉ ô người dùng tự đóng băng mới
+    /// dừng vẽ (tính năng 9, bật/tắt tay từng ô). Ô đang chọn viền xanh.
     private func applyPowerModes() {
         for cell in cells {
-            // v9: ô đóng băng dừng vẽ hẳn; pin mạnh bóp ô chưa chọn ~1fps;
-            // ô toàn màn hình chạy đầy đủ như ô đang chọn.
             if frozenSlots.contains(cell.slotIndex) {
                 cell.setPowerMode(rafMs: -1)
-            } else if gridMinimized {
-                cell.setPowerMode(rafMs: 1000)
-            } else if cell.slotIndex == selectedIndex || cell.slotIndex == fullscreenSlot {
-                cell.setPowerMode(rafMs: 0)
             } else {
-                cell.setPowerMode(rafMs: strongSave ? 1000 : 200)
+                cell.setPowerMode(rafMs: 0)
             }
             if !gridMinimized && cell.slotIndex == selectedIndex {
                 cell.layer.borderWidth = 2
@@ -305,8 +298,8 @@ final class ViewController: UIViewController {
             btn.frame = CGRect(x: bx, y: 42, width: bw, height: 34)
             bx += bw + gap
         }
-        // v9: hàng nút thứ 3 (7 nút) chia đều.
-        let row3: [UIButton] = [pinButton, shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton]
+        // v9: hàng nút thứ 3 (6 nút, v14 bỏ pin mạnh) chia đều.
+        let row3: [UIButton] = [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton]
         let bw3 = (w - 16 - gap * CGFloat(row3.count - 1)) / CGFloat(row3.count)
         for (idx, btn) in row3.enumerated() {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw3 + gap), y: 80, width: bw3, height: 34)
@@ -531,18 +524,6 @@ final class ViewController: UIViewController {
         default:
             break
         }
-    }
-
-    @objc private func toggleStrongSave() {
-        strongSave.toggle()
-        UserDefaults.standard.set(strongSave, forKey: "ttpx.strongSave")
-        updatePinButton()
-        applyPowerModes()
-    }
-
-    private func updatePinButton() {
-        pinButton.setTitle(strongSave ? "Pin mạnh: Bật" : "Pin mạnh: Tắt", for: .normal)
-        pinButton.setTitleColor(strongSave ? .systemGreen : nil, for: .normal)
     }
 
     @objc private func screenshotSelected() {
