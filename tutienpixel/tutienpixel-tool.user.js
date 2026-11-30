@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.51
+// @version      2.0.52
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.51';
+    return '2.0.52';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20188,6 +20188,22 @@ function runSchedule(runId) {
     if (!pos || !pt) return null;
     return Math.max(Math.abs(pos.x - pt.tx), Math.abs(pos.y - pt.ty));
   }
+  // v2.0.52 (Bui phản hồi 19:03 ngày 2026-11-30: "Lùi xa vậy"): điểm lùi hồi
+  // máu KHÔNG về Chân Núi (20,61)/cổng nữa — chỉ lùi ra xa vừa đủ khỏi tầm
+  // đánh của trụ/boss rồi đả tọa tại chỗ. Trụ bắn tầm ~6 ô nên lùi tới cách
+  // mục tiêu YL_RETREAT_DIST ô (Chebyshev) — SỐ TẠM 8 ô (ngoài tầm bắn ~2 ô
+  // đệm, chờ Bui chốt nếu muốn khác). Ô lùi = ô vòng bán kính YL_RETREAT_DIST
+  // quanh mục tiêu gần vị trí hiện tại nhất (đường lùi ngắn nhất); đã ở ngoài
+  // tầm (>= YL_RETREAT_DIST) thì toạ tại chỗ. Áp cả trụ lẫn boss.
+  var YL_RETREAT_DIST = 8; // SỐ TẠM: lùi tới cách trụ/boss 8 ô (trụ bắn tầm ~6 ô) rồi đả tọa tại chỗ
+  function ylRetreatTile(pt, pos) {
+    if (pos && ylTileDist(pos, pt) >= YL_RETREAT_DIST) return { x: pos.x, y: pos.y };
+    var tiles = ylCircleTiles(pt, YL_RETREAT_DIST);
+    if (!pos) return tiles[0];
+    var best = tiles[0], bd = 1e9;
+    tiles.forEach(function (t) { var d = (t.x - pos.x) * (t.x - pos.x) + (t.y - pos.y) * (t.y - pos.y); if (d < bd) { bd = d; best = t; } });
+    return best;
+  }
   // Quyết định rút ra cho bia nguội (hàm thuần, gợi ý 5): Khí Huyết tụt ≥8%
   // trong cửa sổ 4s khi ở điểm bia → rút; có đồng đội máu cao hơn mình ≥20
   // điểm % thì rút sớm hơn (≥5%) để đồng đội khỏe chịu đạn thay (luân phiên
@@ -20985,8 +21001,11 @@ function runSchedule(runId) {
   // máu còn đủ (>=20%) vòng quanh gần trụ/boss liên tục, giữ trong tầm skill
   // (neo vòng bán kính 2 ô, lệch >3 ô lái quay lại), KHÔNG chạy về cổng —
   // bỏ né lùi 5 ô của bossDodgeBurst trong kite (đường lùi về cổng còn sót);
-  // CHỈ máu dưới 20% mới chạy ra xa về Chân Núi hồi máu (toạ >75% SỐ TẠM),
-  // hồi xong quay lại đúng điểm. Áp cả trụ lẫn boss.
+  // CHỈ máu dưới 20% mới chạy ra xa hồi máu (toạ >75% SỐ TẠM), hồi xong
+  // quay lại đúng điểm. Áp cả trụ lẫn boss.
+  // v2.0.52 (Bui phản hồi 19:03 ngày 2026-11-30: "Lùi xa vậy"): điểm lùi chỉ
+  // ra ngoài tầm skill/tầm gây sát thương (cách mục tiêu YL_RETREAT_DIST ô,
+  // SỐ TẠM 8 ô) rồi đả tọa tại chỗ — KHÔNG lùi về Chân Núi (20,61)/cổng.
   function ylFightAtPoint(runId, pt, budgetMs, ctx) {
     ctx = ctx || {};
     return (async function () {
@@ -21015,20 +21034,33 @@ function runSchedule(runId) {
           // v2.0.51 (Bui chốt 18:58 + 18:59 + 19:00 ngày 2026-11-30, thay
           // luật 15:52 của v2.0.33): máu còn đủ (>=20%) thì vòng quanh gần
           // trụ/boss liên tục, giữ trong tầm skill — KHÔNG chạy về cổng;
-          // CHỈ khi máu DƯỚI 20% mới chạy ra xa hồi máu (lùi về Chân Núi an
-          // toàn (20,61), toạ tới trên 75% — SỐ TẠM theo ngưỡng vào tiếp cũ
-          // v1.77), hồi xong quay lại đúng điểm vòng quanh. Áp cả trụ lẫn
-          // boss. Gục thì vẫn hồi sinh tại chỗ (v2.0.13).
+          // CHỈ khi máu DƯỚI 20% mới chạy ra xa hồi máu, hồi xong quay lại
+          // đúng điểm vòng quanh. Áp cả trụ lẫn boss. Gục thì vẫn hồi sinh
+          // tại chỗ (v2.0.13).
+          // v2.0.52 (Bui phản hồi 19:03 ngày 2026-11-30: "Lùi xa vậy" +
+          // chốt "Lùi ra ngoài tầm skill với bị gây sát thương ở quái
+          // thôi"): điểm lùi KHÔNG về Chân Núi (20,61)/cổng nữa — chỉ lùi
+          // ra ngoài tầm skill/tầm gây sát thương của trụ, boss và quái
+          // quanh đó (cách mục tiêu YL_RETREAT_DIST ô, SỐ TẠM 8 ô — trụ bắn
+          // tầm ~6 ô) rồi đả tọa tại chỗ tới trên 75% (SỐ TẠM).
           if (ylRetreatDecide(hp) === 'retreat') {
             if (!lowHpLogged) {
               lowHpLogged = true;
-              log('Yên Lãng Sơn: Khí Huyết xuống ' + Math.round(hp * 100) + '% (dưới 20%) tại điểm ' + pt.name + ' — chạy ra xa về Chân Núi hồi máu, hồi xong quay lại vòng quanh (chốt Bui 18:58/18:59)');
+              log('Yên Lãng Sơn: Khí Huyết xuống ' + Math.round(hp * 100) + '% (dưới 20%) tại điểm ' + pt.name + ' — lùi ra ngoài tầm skill/tầm gây sát thương đả tọa hồi máu tại chỗ, hồi xong quay lại vòng quanh (chốt Bui 18:58/18:59, điểm lùi gần lại theo phản hồi 19:03)');
             }
             var retT0 = Date.now();
             S.ylLootBusy = true; // nhả kite trong lúc lùi (kite đọc cờ này thì đứng yên nhả phím)
             await ensureAuto(runId, false);
             releaseAllInputs();
-            try { await goToPath(runId, 20, 61, 1, 90000, 'lùi về Chân Núi hồi máu (máu dưới 20%)'); } catch (eRet) { if (!alive(runId)) throw eRet; log('Yên Lãng Sơn: lùi về Chân Núi chưa tới được (' + eRet.message + ') — toạ hồi tại chỗ hiện tại'); }
+            // v2.0.52: chỉ lùi ra ngoài tầm gây sát thương (cách mục tiêu
+            // YL_RETREAT_DIST ô) rồi toạ tại chỗ — không lùi về Chân Núi/cổng.
+            var posRet = readPos();
+            var retTile = ylRetreatTile(pt, posRet);
+            if (posRet && ylTileDist(posRet, pt) >= YL_RETREAT_DIST) {
+              log('Yên Lãng Sơn: đã ở ngoài tầm gây sát thương của ' + pt.name + ' (' + ylTileDist(posRet, pt) + ' ô) — đả tọa hồi máu tại chỗ, không lùi thêm');
+            } else {
+              try { await goToPath(runId, retTile.x, retTile.y, 1, 30000, 'lùi ra ngoài tầm gây sát thương hồi máu (máu dưới 20%)'); } catch (eRet) { if (!alive(runId)) throw eRet; log('Yên Lãng Sơn: lùi ra ngoài tầm gây sát thương chưa tới được (' + eRet.message + ') — toạ hồi tại chỗ hiện tại'); }
+            }
             if (readMapId() !== 'yen_lang_son') { S.ylLootBusy = false; return 'map'; }
             if (isDowned()) { S.ylLootBusy = false; return 'downed'; }
             var recDeadline = Date.now() + 4 * 60000, recTries = 0, recovered = false;
@@ -21043,7 +21075,7 @@ function runSchedule(runId) {
               releaseAllInputs();
               var mbR = $('#btn-meditate-touch');
               if (mbR) pressDom(mbR); else pressKey('KeyQ', 'q');
-              log('Yên Lãng Sơn: ngồi đả tọa hồi máu ở Chân Núi (lần ' + recTries + ', Khí Huyết ' + (hpRec != null ? Math.round(hpRec * 100) + '%' : '?') + ') — hồi trên ' + Math.round(YL_RECOVER_HP * 100) + '% mới quay lại vòng quanh ' + pt.name);
+              log('Yên Lãng Sơn: ngồi đả tọa hồi máu tại chỗ ngoài tầm gây sát thương (lần ' + recTries + ', Khí Huyết ' + (hpRec != null ? Math.round(hpRec * 100) + '%' : '?') + ') — hồi trên ' + Math.round(YL_RECOVER_HP * 100) + '% mới quay lại vòng quanh ' + pt.name);
               var hpSitR = readHpPct(), seatedR = false, verR0 = Date.now();
               while (alive(runId) && Date.now() - verR0 < 12000) {
                 await sleep(2000);
@@ -26386,10 +26418,12 @@ function runSchedule(runId) {
     ylIsLeader: ylIsLeader,
     ylRoute: YL_ROUTE,
     ylRetreatDecide: ylRetreatDecide,
+    ylRetreatTile: ylRetreatTile,
     ylKiteAnchorTile: ylKiteAnchorTile,
     ylTileDist: ylTileDist,
     YL_RETREAT_HP: YL_RETREAT_HP,
     YL_RECOVER_HP: YL_RECOVER_HP,
+    YL_RETREAT_DIST: YL_RETREAT_DIST,
     ylLenhState: ylLenhState,
     ylHudState: ylHudState,
     ylPhaseOf: ylPhaseOf,
