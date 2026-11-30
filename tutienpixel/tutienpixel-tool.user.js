@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.48
+// @version      2.0.49
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.48';
+    return '2.0.49';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -14470,6 +14470,42 @@ var ITEM_SLOT = {};
     if (nowMs >= w.end) return 'after';
     return nowMs >= w.pkStart ? 'farm-pk' : 'farm';
   }
+  // v2.0.49 (Bui báo 12:44 ngày 2026-11-30: "Cài đặt trong tools quá 12h30
+  // không tự động vận tiêu bằng tools theo lịch trình"): cơ chế gốc — suất
+  // Vận Tiêu 12:00 chỉ chạy qua đường sự kiện có giờ (weekEventsAround →
+  // evDueList → dueEventFrame), mà weekEventsAround chỉ liệt kê suất khi
+  // isTrucCoUpRealm(readRealmInfo()) đúng ngay lúc dựng danh sách: đọc hụt
+  // cảnh giới (readRealmInfo trả null khi HUD giữ chỗ "Phàm Nhân" + giai
+  // đoạn ≥5 — realmResolve) là suất biến mất khỏi danh sách, vòng lịch không
+  // bao giờ gọi Vận Tiêu; kể cả khi suất có trong danh sách, runVanTieu trả
+  // "chưa đủ Trúc Cơ" cả khi chỉ là không đọc được cảnh giới, dueEventFrame
+  // coi như xong suất (S.evDone) nên một lần đọc hụt lúc 12:00 giết suất cả
+  // ngày; cửa suất lại đóng 14:00 trong khi game nhận tiêu tới 22:00 nên
+  // vòng bận boss/Côn Bằng/Đại Hội quá 14:00 là không bắt kịp nữa. Sửa triệt
+  // để: khung Vận Tiêu riêng trong Lịch trình (vtFrame) quyết định bằng hàm
+  // thuần này — tới 12:00 tự nhận chuyến 1, quá giờ vẫn bắt kịp trong ngày
+  // (tới 22:00 giờ game đóng nhận tiêu) nếu cờ game vanTieuVan chưa đủ
+  // chuyến; hết lượt (cờ game đủ chuyến, hoặc game không đọc được mà sổ ghi
+  // nhận ngày đã xong) mới chuyển việc khác. tcUp: true = đã xác nhận Trúc
+  // Cơ trở lên (cảnh giới phiên Lịch trình hoặc đọc thật), false = đã xác
+  // nhận dưới Trúc Cơ, null = chưa đọc được (không chạy, chờ vòng sau đọc
+  // lại — không giết suất). trips: số chuyến đã giao hôm nay theo cờ game
+  // (null = không đọc được). Trả: 'run' | 'done' | 'off' | 'jailed' |
+  // 'before-noon' | 'after-close' | 'not-tc' | 'realm-unknown'.
+  function vtCatchUpDecision(o) {
+    o = o || {};
+    if (o.jailed) return 'jailed';
+    if (!o.evPlayOn) return 'off'; // tắt tay luôn thắng (luật v2.0.19)
+    var nowMs = o.nowMs || 0;
+    var day = vnDayStartMs(nowMs, 0);
+    if (nowMs < msAtVN(day, 12, 0)) return 'before-noon'; // suất trưa chốt 12:00 (lịch Trúc Cơ)
+    if (nowMs >= msAtVN(day, 22, 0)) return 'after-close'; // game đóng nhận tiêu 22:00
+    if (o.tcUp === false) return 'not-tc'; // Vận Tiêu cần Trúc Cơ trở lên (VanTieu.REALM_MIN)
+    if (o.tcUp !== true) return 'realm-unknown';
+    var luot = (typeof o.luotVan === 'number' && o.luotVan > 0) ? o.luotVan : 6;
+    if (typeof o.trips === 'number') return o.trips >= luot ? 'done' : 'run';
+    return o.ledgerDone ? 'done' : 'run'; // game không đọc được cờ — sổ ghi nhận ngày quyết
+  }
 
   // ---- 6b. Đánh trả quái khi bị đánh (v1.24, lệnh Bui 20:09 ngày 2026-11-26) ----
   // Nhận diện: Khí Huyết tụt ≥3% trong ≤4s khi Auto đang TẮT (đi đường/thu hoạch/gieo trồng/
@@ -16642,7 +16678,9 @@ var ITEM_SLOT = {};
   // Các suất sự kiện của hôm nay + ngày mai (giờ VN), đã sắp theo giờ bắt đầu.
   function weekEventsAround(nowMs) {
     var out = [];
-    var isTcEv = isTrucCoUpRealm(readRealmInfo()); // v2.0.14: lọc suất Đại Hội theo bảng cảnh giới (Trúc Cơ không có suất 09:16 — khung 9h farm/câu cá tiếp)
+    var riEvList = readRealmInfo();
+    var isTcEv = isTrucCoUpRealm(riEvList); // v2.0.14: lọc suất Đại Hội theo bảng cảnh giới (Trúc Cơ không có suất 09:16 — khung 9h farm/câu cá tiếp)
+    var realmKnownEv = !!riEvList; // v2.0.49: chưa đọc được cảnh giới thì vẫn liệt kê suất Vận Tiêu (runner tự cổng cảnh giới + thử lại) — trước đây đọc hụt là suất biến mất khỏi danh sách cả ngày
     for (var add = 0; add < 2; add++) {
       var day = vnDayStartMs(nowMs, add), dow = vnDow(day);
       [9, 13, 17, 20].forEach(function (h) {
@@ -16694,8 +16732,8 @@ var ITEM_SLOT = {};
       // — lịch trình bỏ qua Vận Tiêu cho acc Luyện Khí): chỉ liệt kê suất Vận
       // Tiêu khi nhân vật Trúc Cơ trở lên (VanTieu.REALM_MIN="truc_co_1") —
       // acc Luyện Khí không còn bị vòng lịch gọi Vận Tiêu rồi thử lại mỗi 60s.
-      if (isTcEv) {
-        out.push({ id: 'vantieu', ten: 'Vận Tiêu', startMs: msAtVN(day, 12, 0), regMs: msAtVN(day, 12, 0), closeMs: msAtVN(day, 14, 0), leadMs: 0 }); // v1.88: vẫn bắt đầu đúng 12:00, nới cửa thử lại tới 14:00 nếu nhận tiêu hụt
+      if (isTcEv || !realmKnownEv) {
+        out.push({ id: 'vantieu', ten: 'Vận Tiêu', startMs: msAtVN(day, 12, 0), regMs: msAtVN(day, 12, 0), closeMs: msAtVN(day, 21, 30), leadMs: 0 }); // v2.0.49: cửa suất nới tới 21:30 (game nhận tiêu tới 22:00) để bắt kịp trong ngày nếu 12:00 lỡ vì đọc hụt cảnh giới/vòng bận việc khác — trước đóng 14:00
         // v2.0.0 mục 70 (Bui chọn 00:12 ngày 2026-11-29: tự Vận Tiêu chuyến 2 khi
         // tới giờ): game không có giờ cố định riêng cho chuyến 2 (nhận tiêu
         // 11:00–22:00, 6 chuyến/ngày) — suất trưa đã chạy vòng đủ 6 chuyến, thêm
@@ -17201,8 +17239,16 @@ var ITEM_SLOT = {};
     return (async function () {
       await moveGuard(runId, 'Vận Tiêu'); // v1.67: di chuyển phải Phi Hành + Chạy đều bật
       var realm = await readRealmInfoRetry(runId);
+      if (!realm) {
+        // v2.0.49: không đọc được cảnh giới KHÁC chưa đủ Trúc Cơ — trả chuỗi
+        // "chưa đọc được…" để khung lịch (dueEventFrame/vtFrame) thử lại sau
+        // 60s, không đánh dấu xong suất cả ngày vì một lần đọc hụt lúc 12:00.
+        log('Vận Tiêu: chưa đọc được cảnh giới (thử đọc lại 5 lần vẫn không được) — chưa nhận tiêu, khung lịch sẽ thử lại');
+        setDoing('Vận Tiêu: chưa đọc được cảnh giới', null);
+        return end('chưa đọc được cảnh giới Vận Tiêu');
+      }
       if (!isTrucCoUpRealm(realm)) {
-        log('Vận Tiêu: cần Trúc Cơ trở lên (VanTieu.REALM_MIN="truc_co_1") — nhân vật đang ' + (realm ? realm.name : 'không đọc được cảnh giới') + ', chưa nhận tiêu được');
+        log('Vận Tiêu: cần Trúc Cơ trở lên (VanTieu.REALM_MIN="truc_co_1") — nhân vật đang ' + realm.name + ', chưa nhận tiêu được');
         setDoing('Vận Tiêu: chưa đủ Trúc Cơ', null);
         return end('chưa đủ Trúc Cơ Vận Tiêu');
       }
@@ -17875,6 +17921,7 @@ function runSchedule(runId) {
         if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → 10:50–12:00 qua Phong Địa farm (v2.0.48, Bui lệnh 11:24 ngày 2026-11-30 — thay khung câu Hồ Tây 10:50 cũ; 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22/v2.0.23) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
+      var lastVtDay = null, lastVtTryAt = 0; // v2.0.49: khung Vận Tiêu bắt kịp trong ngày (vtFrame) — ngày đã đủ chuyến + mốc thử gần nhất (chống quay vòng khi nhận tiêu hụt)
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
       var lastCbCycle = null; // v1.82: chu kỳ lượt Chiến Bảng (hồi 22:00 VN) đã làm trong phiên
       var lastLlDay = null; // v2.0.18: ngày đã chạy khung Lãm Làng trong Lịch trình (1 lượt/ngày cả tông)
@@ -17900,7 +17947,7 @@ function runSchedule(runId) {
       if (dd0.dc.done) { lastDcDay = today0; log('Lịch trình: Dược Công đã làm hôm nay — bỏ qua khung Dược Công (nguồn: ' + dd0.dc.src + ')'); }
       if (dd0.hx.done) { lastHxDay = today0; log('Lịch trình: Huyết Xích đã làm hôm nay — bỏ qua khung Huyết Xích (nguồn: ' + dd0.hx.src + ')'); }
       if (dd0.gacha.done) { lastGachaDay = today0; log('Lịch trình: rút bí tịch miễn phí đã làm hôm nay — bỏ qua khung rút bí tịch (nguồn: ' + dd0.gacha.src + ')'); }
-      if (dd0.vt.done) { log('Lịch trình: Vận Tiêu đã làm hôm nay (đủ ' + VANTIEU.luotVan + ' chuyến) — bỏ qua suất Vận Tiêu (nguồn: ' + dd0.vt.src + ')'); }
+      if (dd0.vt.done) { lastVtDay = today0; log('Lịch trình: Vận Tiêu đã làm hôm nay (đủ ' + VANTIEU.luotVan + ' chuyến) — bỏ qua suất Vận Tiêu (nguồn: ' + dd0.vt.src + ')'); }
       if (dd0.ll.done) { lastLlDay = today0; log('Lịch trình: Bí Cảnh Lãm Làng đã làm hôm nay — bỏ qua khung Lãm Làng (nguồn: ' + dd0.ll.src + ')'); }
       if (dd0.htDay.done) { lastHtDay = today0; } // v2.0.48: khung câu Hồ Tây 10:50 đã thay bằng khung farm Phong Địa 10:50–12:00 — không còn khung câu để bỏ qua, chỉ giữ mốc ngày cho tương thích sổ ghi nhận
       if (dd0.ln.done) { lastLnDay = today0; log('Lịch trình: khung câu Linh Ngư ở Dược đã làm hôm nay — bỏ qua khung câu (nguồn: ' + dd0.ln.src + ')'); }
@@ -18049,6 +18096,62 @@ function runSchedule(runId) {
         var r = await llDungeonLoop(runId);
         if (!alive(runId)) return 'none';
         log('Lịch trình: xong lượt Lãm Làng theo lời mời (' + r + ') — quay lại việc đang làm');
+        return 'ran';
+      }
+      // v2.0.49 (Bui báo 12:44 ngày 2026-11-30: quá 12:30 Lịch trình vẫn không
+      // tự Vận Tiêu): khung Vận Tiêu riêng của Lịch trình, không phụ thuộc
+      // đường sự kiện có giờ nữa — tới 12:00 tự nhận chuyến 1, quá giờ vẫn bắt
+      // kịp trong ngày (tới 22:00) nếu cờ game vanTieuVan chưa đủ chuyến; hết
+      // lượt mới chuyển việc khác. Quyết định qua vtCatchUpDecision (hàm
+      // thuần, kiểm offline được): cổng cảnh giới dùng tcMode của phiên
+      // (readRealmInfoWait đầu phiên + đọc lại mỗi vòng khi đọc được) nên một
+      // lần đọc hụt cảnh giới giữa phiên không giết suất như đường cũ. Nhường
+      // sự kiện có giờ sắp tới (<20 phút, gồm cửa dẫn Côn Bằng 12:15/19:15 và
+      // ghi danh Đại Hội) như Dược Công/Huyết Xích; nhường boss/Côn Bằng giữa
+      // các chuyến do runVanTieu tự lo (trả "chưa xong… nhường…"). Thử lại tối
+      // đa 1 lần/5 phút khi chuyến chưa xong hẳn (tránh quay vòng khi nhận
+      // tiêu hụt liên tục); đủ chuyến theo cờ game (hoặc game không đọc được
+      // mà sổ ghi nhận ngày đã xong) thì đánh dấu xong ngày + đóng luôn các
+      // suất sự kiện Vận Tiêu hôm nay để không chạy trùng.
+      async function vtFrame() {
+        var today = vnDayStartMs(Date.now(), 0);
+        if (lastVtDay === today) return 'done-day';
+        var dec = vtCatchUpDecision({
+          nowMs: Date.now(),
+          jailed: prisonState().jailed,
+          evPlayOn: evOn('vantieu', 'play'),
+          tcUp: tcMode ? true : (function () { var r = readRealmInfo(); return r ? isTrucCoUpRealm(r) : null; })(),
+          trips: vtVanCount(),
+          ledgerDone: !!dailyLedgerDone('vt'),
+          luotVan: VANTIEU.luotVan
+        });
+        if (dec === 'done') {
+          lastVtDay = today;
+          log('Lịch trình: Vận Tiêu hôm nay đã đủ chuyến (cờ game/sổ ghi nhận ngày) — bỏ qua khung Vận Tiêu, chuyển việc khác');
+          return 'done-day';
+        }
+        if (dec !== 'run') return dec; // off/jailed/before-noon/after-close/not-tc/realm-unknown: vòng sau tính lại
+        if (Date.now() - lastVtTryAt < 5 * 60000) return 'throttle';
+        var leadVt = evNextLeadMs(Date.now());
+        if (leadVt != null && leadVt - Date.now() < 10 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadVt) + ') — hoãn khung Vận Tiêu để không lỡ suất, làm sau sự kiện (vẫn bắt kịp trong ngày tới 22:00)'); return 'defer'; } // v2.0.49: ngưỡng 10 phút (ngắn hơn Dược Công/Huyết Xích 20 phút) để suất 12:00 vẫn khởi hành đúng giờ — cửa dẫn Côn Bằng 12:15 cách 15 phút không chặn chuyến 1, runVanTieu tự nhường Côn Bằng/boss giữa các chuyến
+        lastVtTryAt = Date.now();
+        var vtN0 = vtVanCount();
+        setStatus('Lịch trình: khung Vận Tiêu');
+        setDoing('Vận Tiêu (suất 12:00 — bắt kịp trong ngày nếu lỡ)', scheduleNextText());
+        log('Lịch trình: vào khung Vận Tiêu — ' + (vtN0 == null ? 'chưa đọc được số chuyến hôm nay' : 'đã giao ' + vtN0 + '/' + VANTIEU.luotVan + ' chuyến hôm nay') + ' — tự nhận chuyến tiếp theo (chuyến đầu hôm nay tự kéo, xong game mở tự chạy các chuyến còn lại)');
+        var vtRes = await runVanTieu(runId, { schedule: true });
+        if (!alive(runId)) return 'none';
+        log('Lịch trình: xong khung Vận Tiêu (' + vtRes + ') — quay lại vòng farm/sự kiện/boss');
+        if (vtRes === 'hp') return 'hp';
+        var vtNAfter = vtVanCount();
+        if ((vtNAfter != null && vtNAfter >= VANTIEU.luotVan) || /hết lượt|đã đủ \d+ chuyến/i.test(String(vtRes))) {
+          lastVtDay = today;
+          dailyLedgerMark('vt'); // cờ game/kết quả xác nhận đủ chuyến — ghi sổ bền
+          weekEventsAround(Date.now()).forEach(function (e) { if (e.id === 'vantieu') S.evDone[e.id + '@' + e.startMs] = true; }); // đóng suất sự kiện Vận Tiêu hôm nay, không chạy trùng
+          log('Lịch trình: Vận Tiêu hôm nay đã đủ ' + VANTIEU.luotVan + ' chuyến — chuyển việc khác ngay');
+          return 'ran';
+        }
+        if (/nhường/.test(String(vtRes))) lastVtTryAt = 0; // nhường Côn Bằng/boss: sự kiện xong là quay lại Vận Tiêu ngay, không chờ nhịp 5 phút
         return 'ran';
       }
       async function hxFrame() {
@@ -18614,6 +18717,13 @@ function runSchedule(runId) {
         if (!alive(runId)) return;
         if (deRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm sự kiện — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
         if (deRes === 'ran') continue;
+        // v2.0.49: khung Vận Tiêu bắt kịp trong ngày — sau sự kiện có giờ
+        // (Côn Bằng/Đại Hội vẫn thắng khi tới lượt), trước các khung còn chờ:
+        // tới 12:00 tự nhận chuyến 1, quá giờ vẫn làm nếu chưa đủ chuyến.
+        var vtFR = await vtFrame();
+        if (!alive(runId)) return;
+        if (vtFR === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi Vận Tiêu — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
+        if (vtFR === 'ran') continue;
         // v2.0.18: đã chấp nhận lời mời Lãm Làng + đã vào map → chen vào đánh
         // ngay (Tập Hợp chỉ 1 phút), trước mọi khung còn chờ khác.
         var llInvR = await llInviteFrame();
@@ -26111,6 +26221,7 @@ function runSchedule(runId) {
     vcZoneGet: vcZoneGet,
     tcFarmWindowMs: tcFarmWindowMs,
     tcFarmWindowDecision: tcFarmWindowDecision,
+    vtCatchUpDecision: vtCatchUpDecision,
     vcCastModeGet: vcCastModeGet,
     vcCastModeSet: vcCastModeSet,
     VC_CAST_MODES: VC_CAST_MODES,
