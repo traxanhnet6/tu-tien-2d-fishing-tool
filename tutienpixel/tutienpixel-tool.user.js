@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.52
+// @version      2.0.53
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.52';
+    return '2.0.53';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -872,6 +872,7 @@ var ITEM_SLOT = {};
     // Thiên Đạo trên caption/chat như luồng cá (v1.97).
     randEv: null, randEvSeen: {}, randEvObs: null, randEvTimer: null, randEvBusy: false, randEvScanLogAt: 0,
     vtRobberDay: null, vtRobberCount: 0, vtRobberSeen: {}, // v2.0.50: đếm sự kiện cướp tiêu/Kiếp Tặc từ 12:30 — đông cướp thì dừng Vận Tiêu sớm, không đợi chốt 12:45
+    knOpen: false, knWait: false, knWatchTimer: null, knNotified: false, knNotifAsked: false, knLastLogAt: 0, // v2.0.53: canh Khảo Nghiệm (xác minh chống bot #khao-nghiem) — bảng mở thì dừng việc + báo Bui gõ tay, đóng thì tự chạy lại
     moveNoFlyRun: false, moveGuardFailAt: 0, lastInteractWrong: '', // v1.67: cấm bay+chạy khi áp tải Vận Tiêu / chống thử bật bay liên tục / tên NPC nút Tương Tác đang nhắm nhầm
     dailyChecked: null, // kết quả kiểm Điểm Danh phiên này (v1.19): null=chưa kiểm, 'claimed'|'not-ready'|'no-button'|'timeout'
     giftChecked: null, giftLastTier: -1, // v1.63: đã kiểm Gift Code phiên này chưa + tầng cảnh giới lúc kiểm gần nhất (lên tầng là kiểm lại)
@@ -1126,6 +1127,85 @@ var ITEM_SLOT = {};
       S.prisonWait = false;
       if (!alive(runId)) return true;
       log('Ngồi tù: đã hết thời gian tù — tự làm tiếp ' + label);
+      return true;
+    })();
+  }
+  // v2.0.53 (Bui duyệt 00:28 ngày 2026-12-01; tài liệu khao-nghiem-tu-tien-2d.md
+  // đọc từ client 30/11/2026): Khảo Nghiệm = xác minh chống bot do SERVER bật
+  // (Gateway op:"kn", act:"hoi") — bảng #khao-nghiem hiện ảnh mã 4 ký tự + đồng
+  // hồ đếm ngược; bảng mở là nhân vật bị chặn thao tác (mọi event trên bảng đều
+  // stopPropagation), mất kết nối server thì bảng tự đóng. Tool CHỈ canh + dừng
+  // + báo để Bui tự gõ 4 ký tự — TUYỆT ĐỐI không tự giải mã ảnh, không tự gõ mã.
+  // Bảng đóng (đã qua hoặc mất kết nối) thì tự chạy lại đúng việc đang làm, như
+  // luật "chỉ nút Dừng mới dừng" (v2.0.21).
+  var KN_POLL_MS = 1000; // SỐ TẠM: nhịp canh bảng 1s (đếm ngược có thể ngắn)
+  var KN_RELOG_MS = 15000; // SỐ TẠM: nhắc nhật ký mỗi 15s khi bảng còn mở
+  function knParseRemainSec(text) {
+    var m = String(text || '').match(/(\d+):(\d{2})/);
+    return m ? (+m[1] * 60 + +m[2]) : null;
+  }
+  function khaoNghiemOpen() {
+    try { return elShown($('#khao-nghiem')); } catch (e) { return false; }
+  }
+  function knRemainSec() {
+    try { var el = $('#khao-nghiem'); return el ? knParseRemainSec(el.textContent || '') : null; } catch (e) { return null; }
+  }
+  function knNotify(remainSec) {
+    try {
+      if (typeof Notification === 'undefined') return;
+      if (Notification.permission === 'granted') {
+        new Notification('Khảo Nghiệm đang mở — gõ 4 ký tự ngay', { body: 'Bảng xác minh chống bot của game đang đếm ngược' + (remainSec != null ? ' (còn ' + remainSec + ' giây)' : '') + '. Tool đã dừng việc, chờ anh gõ mã.' });
+      } else if (Notification.permission === 'default' && !S.knNotifAsked) {
+        S.knNotifAsked = true;
+        Notification.requestPermission();
+      }
+    } catch (e) {}
+  }
+  // Canh mỗi nhịp 1s (interval độc lập với vòng chế độ): bảng vừa mở là báo ngay
+  // (nhật ký nổi bật + trạng thái panel + Notification nếu được phép) + tắt Auto;
+  // bảng vừa đóng thì ghi nhận để các vòng tự chạy lại.
+  function knWatchTick() {
+    try {
+      var open = khaoNghiemOpen();
+      if (open && !S.knOpen) {
+        S.knOpen = true; S.knNotified = false; S.knLastLogAt = Date.now();
+        var rm0 = knRemainSec();
+        log('⚠️ Khảo Nghiệm: bảng xác minh chống bot ĐANG MỞ' + (rm0 != null ? ' (còn ' + rm0 + ' giây)' : '') + ' — DỪNG mọi việc + tắt Auto; Bui gõ 4 ký tự trên bảng ngay (tool không tự giải mã/tự gõ mã). Bảng đóng tool tự chạy lại việc đang làm (Bui duyệt 00:28 ngày 2026-12-01)');
+        setStatus('Khảo Nghiệm đang mở — Bui gõ 4 ký tự ngay' + (rm0 != null ? ' (còn ' + rm0 + 's)' : ''));
+        setDoing('Khảo Nghiệm — chờ Bui gõ mã', null);
+        knNotify(rm0); S.knNotified = true;
+        if (S.running) { try { ensureAuto(S.runId, false); } catch (e) {} }
+      } else if (open && S.knOpen) {
+        if (Date.now() - S.knLastLogAt >= KN_RELOG_MS) {
+          S.knLastLogAt = Date.now();
+          var rm1 = knRemainSec();
+          log('Khảo Nghiệm: bảng vẫn đang mở' + (rm1 != null ? ' (còn ' + rm1 + ' giây)' : '') + ' — chờ Bui gõ 4 ký tự, tool đứng yên không làm việc gì');
+          setStatus('Khảo Nghiệm đang mở — Bui gõ 4 ký tự ngay' + (rm1 != null ? ' (còn ' + rm1 + 's)' : ''));
+        }
+      } else if (!open && S.knOpen) {
+        S.knOpen = false;
+        log('Khảo Nghiệm: bảng đã đóng — tool tự chạy lại việc đang làm');
+      }
+    } catch (e) {}
+  }
+  function knWatchStart() {
+    if (S.knWatchTimer) return;
+    S.knWatchTimer = setInterval(knWatchTick, KN_POLL_MS);
+  }
+  // Chờ bảng đóng ở đầu các vòng chế độ (như prisonWait): bảng đang mở thì đứng
+  // yên chờ, đóng rồi trả true để nơi gọi tính lại việc. Không mở thì trả false ngay.
+  function khaoNghiemWait(runId, label) {
+    return (async function () {
+      if (!khaoNghiemOpen() && !S.knOpen) return false;
+      S.knWait = true;
+      log('Khảo Nghiệm: ' + label + ' tạm dừng — chờ bảng xác minh đóng (Bui gõ mã xong) rồi tự chạy lại');
+      while (alive(runId)) {
+        if (!khaoNghiemOpen()) break;
+        await sleep(KN_POLL_MS);
+      }
+      S.knWait = false;
+      if (!alive(runId)) return true;
+      log('Khảo Nghiệm: bảng đã đóng — tự chạy lại ' + label);
       return true;
     })();
   }
@@ -4748,6 +4828,8 @@ var ITEM_SLOT = {};
       while (alive(runId)) {
         // v2.0.31: đang ngồi tù thì dừng mọi việc — chờ hết tù rồi farm tiếp.
         if (await prisonWait(runId, 'Auto Farm')) { if (!alive(runId)) return; continue; }
+        // v2.0.53: bảng Khảo Nghiệm đang mở thì dừng farm — chờ Bui gõ mã, đóng thì farm tiếp.
+        if (await khaoNghiemWait(runId, 'Auto Farm')) { if (!alive(runId)) return; continue; }
         // v2.0.35 (Bui báo 16:30 ngày 2026-11-29): chờ/đọc lại cảnh giới tới
         // khi đọc được thật (tối đa 120s) thay vì bỏ cuộc sau 5s rồi mặc định
         // sai điểm farm nguyên khung 10 phút. Khung này đọc hụt thoáng qua thì
@@ -8407,6 +8489,7 @@ var ITEM_SLOT = {};
         while (alive(runId)) {
           autoRound++;
           if (await prisonWait(runId, 'Căn giờ Boss')) { if (!alive(runId)) return; continue; } // v2.0.31: trong thời gian tù không săn boss, hết tù săn tiếp
+          if (await khaoNghiemWait(runId, 'Căn giờ Boss')) { if (!alive(runId)) return; continue; } // v2.0.53: bảng Khảo Nghiệm mở thì không săn boss, chờ Bui gõ mã
           var pick = await pickNextBoss(runId);
           if (!alive(runId)) return;
           if (!pick) {
@@ -15983,7 +16066,7 @@ var ITEM_SLOT = {};
   // săn thật (đọc lại + luật nhường sự kiện như cũ).
   function bgBossRefresh(runId) {
     return (async function () {
-      if (prisonState().jailed) { S.bossNext = null; S.bossDepartAt = null; return; } // v2.0.31: trong thời gian tù không săn boss
+      if (prisonState().jailed || khaoNghiemOpen()) { S.bossNext = null; S.bossDepartAt = null; return; } // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
       if (!bgOn('boss') || !evOn('boss', 'play')) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; return; }
       if (S.mode === 'boss') return; // chế độ Căn giờ Boss tự quản giờ boss (v2.0.16: Lịch trình thì nhịp nền cập nhật S.bossDepartAt giữa khung)
       var mapId0 = readMapId();
@@ -16026,7 +16109,7 @@ var ITEM_SLOT = {};
   // Trả true nếu đã săn (vòng gọi continue để tính lại việc đang làm).
   function maybeBossInterrupt(runId, label) {
     return (async function () {
-      if (prisonState().jailed) { S.bossNext = null; S.bossDepartAt = null; return false; } // v2.0.31: trong thời gian tù không săn boss
+      if (prisonState().jailed || khaoNghiemOpen()) { S.bossNext = null; S.bossDepartAt = null; return false; } // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
       if (!bgOn('boss') || !S.bossNext || !S.bossDepartAt) return false;
       if (Date.now() < S.bossDepartAt) return false;
       if (S.mode === 'boss' || S.mode === 'schedule') return false;
@@ -16055,7 +16138,7 @@ var ITEM_SLOT = {};
   function llInviteWatch() {
     // v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29): Lãm Làng đã tắt tay thì
     // không tự chấp nhận lời mời nữa — tôn trọng lựa chọn tắt tay.
-    if (prisonState().jailed) return false; // v2.0.31: đang tù không tham gia sự kiện nào (kể cả chấp nhận mời Lãm Làng)
+    if (prisonState().jailed || khaoNghiemOpen()) return false; // v2.0.31: đang tù không tham gia sự kiện nào (kể cả chấp nhận mời Lãm Làng); v2.0.53: Khảo Nghiệm mở cũng không
     if (!evOn('lamlang', 'play')) return false;
     var hud = document.querySelector('#invite-hud');
     if (!hud || hud.classList.contains('hidden')) return false;
@@ -16105,7 +16188,7 @@ var ITEM_SLOT = {};
     (async function () {
       S.bgBusy = true;
       try {
-        if (bgOn('hk') && BG_HK_MODES[S.mode] && bgSafeWindow() && !prisonState().jailed) { // v2.0.31: đang tù thì nhịp nền cũng dừng việc
+        if (bgOn('hk') && BG_HK_MODES[S.mode] && bgSafeWindow() && !prisonState().jailed && !khaoNghiemOpen()) { // v2.0.31: đang tù thì nhịp nền cũng dừng việc; v2.0.53: Khảo Nghiệm mở cũng dừng
           // đeo đồ + mở rương (mỗi việc tự giới hạn 60s); luyện đan đi Đan Lô là
           // rời map nên vẫn chỉ chạy inline ở ranh giới vòng chính như cũ.
           S.bagBusy = true;
@@ -16116,7 +16199,7 @@ var ITEM_SLOT = {};
           } finally { S.bagBusy = false; }
         }
         if (!alive(runId)) return;
-        if (bgOn('boss') && Date.now() - (S.bgBossLastAt || 0) >= 60000 && bgSafeWindow() && !prisonState().jailed) { // v2.0.31: trong thời gian tù không săn boss
+        if (bgOn('boss') && Date.now() - (S.bgBossLastAt || 0) >= 60000 && bgSafeWindow() && !prisonState().jailed && !khaoNghiemOpen()) { // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
           S.bgBossLastAt = Date.now();
           await bgBossRefresh(runId);
         }
@@ -18724,6 +18807,8 @@ function runSchedule(runId) {
         // săn boss) — chờ hết tù rồi vòng tự tính lại theo giờ hiện tại và làm
         // tiếp Lịch trình (suất sự kiện trôi qua trong lúc tù coi như bỏ).
         if (await prisonWait(runId, 'Lịch trình')) { if (!alive(runId)) return; continue; }
+        // v2.0.53: bảng Khảo Nghiệm đang mở thì dừng Lịch trình — chờ Bui gõ mã, đóng thì vòng tự tính lại theo giờ hiện tại và làm tiếp.
+        if (await khaoNghiemWait(runId, 'Lịch trình')) { if (!alive(runId)) return; continue; }
         // v2.0.15 (Bui bổ sung 09:21 ngày 2026-11-29: lịch trình tự cài theo cấp
         // độ/cảnh giới, không cần chọn tay): đọc lại cảnh giới mỗi vòng — nhân
         // vật đổi lớp cảnh giới giữa phiên (phá quan lên Trúc Cơ, hoặc đầu phiên
@@ -25480,6 +25565,9 @@ function runSchedule(runId) {
       // trong lúc tù không ghi danh/tham gia sự kiện, không săn boss.
       await prisonWait(runId, modeName);
       if (!alive(runId)) return;
+      // v2.0.53: bảng Khảo Nghiệm đang mở thì chờ Bui gõ mã xong mới bắt đầu việc (mọi chế độ).
+      await khaoNghiemWait(runId, modeName);
+      if (!alive(runId)) return;
       await preflight(runId, mode);
       if (!alive(runId)) return;
       return await mainJob;
@@ -26351,6 +26439,7 @@ function runSchedule(runId) {
     })();
     setInterval(function () { try { ensureFab(); } catch (e) {} }, 5000); // watchdog: nút Tool luôn có mặt
     setInterval(function () { try { brightAutoCheck(); } catch (e) {} }, 2000); // v1.96: vào map tối tự bật Map sáng, ra map thường tự tắt
+    try { knWatchStart(); } catch (e) {} // v2.0.53: canh Khảo Nghiệm mỗi 1s — bảng mở là dừng việc + báo Bui gõ tay
   })();
 
   // Móc cho kiểm thử qua CDP (không dùng trong chơi thường)
@@ -26418,6 +26507,10 @@ function runSchedule(runId) {
     ylIsLeader: ylIsLeader,
     ylRoute: YL_ROUTE,
     ylRetreatDecide: ylRetreatDecide,
+    khaoNghiemOpen: khaoNghiemOpen, // v2.0.53: canh Khảo Nghiệm
+    knParseRemainSec: knParseRemainSec,
+    KN_POLL_MS: KN_POLL_MS,
+    KN_RELOG_MS: KN_RELOG_MS,
     ylRetreatTile: ylRetreatTile,
     ylKiteAnchorTile: ylKiteAnchorTile,
     ylTileDist: ylTileDist,
