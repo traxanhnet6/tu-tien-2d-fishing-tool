@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.44
+// @version      2.0.45
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.44';
+    return '2.0.45';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5202,6 +5202,63 @@ var ITEM_SLOT = {};
       ' · rút bí tịch ' + (sc.gacha.done ? 'đã xong (hết lượt miễn phí/max tủ)' : 'còn ' + sc.gacha.leftPools + ' tủ') +
       ' · câu cá ' + (sc.fish.capped ? 'đã kịch trần hôm nay' : 'chưa kịch trần') +
       ' · mỏ tinh thạch ' + sc.mine.count + '/' + MINE_DAY_CAP + (sc.mine.capped ? ' (đã đủ trần)' : '');
+  }
+  // v2.0.45 (Bui lệnh 10:05 ngày 2026-11-30: "tool ghi nhận những gì acc đã
+  // làm hôm nay để lần sau không lặp lại hành động nữa" + "kiểm tra hoạt động
+  // của nhân vật để biết việc nào đã làm — đọc trạng thái nhân vật từ game
+  // làm nguồn sự thật cho việc bỏ qua, không chỉ dựa vào ghi nhận của tool"):
+  // sổ ghi nhận ngày BỀN theo nhân vật + ngày VN (localStorage), sống qua
+  // phiên/tải lại trang. Nguồn sự thật thứ nhất vẫn là trạng thái game
+  // (scanDailyDone: seedQuest.daily, cờ huyetSacCount, cờ vanTieuVan, lượt
+  // miễn phí gacha, cờ kịch trần câu, đếm mỏ) — sổ của tool chỉ lấp chỗ game
+  // không đọc được (Lãm Làng 1 lượt/ngày, khung câu theo giờ, chu kỳ Chiến
+  // Bảng, Điểm Danh đã nhận) và chỉ ghi "xong" cho Dược Công/Huyết Xích/rút
+  // bí tịch/Vận Tiêu khi trạng thái game xác nhận đã hết lượt.
+  function dailyLedgerKey() { var n = ownCharName(); return 'ttpx_daily_ledger_v1_' + (n || 'khong-ten'); }
+  function dailyLedgerLoad(nowMs) {
+    var day = vnDayStartMs(nowMs || Date.now(), 0);
+    try {
+      var o = JSON.parse(localStorage.getItem(dailyLedgerKey()) || 'null');
+      if (o && Number(o.day) === day && o.done && typeof o.done === 'object') return o;
+    } catch (e) {}
+    return { day: day, done: {} };
+  }
+  function dailyLedgerMark(key, val, nowMs) {
+    try {
+      var o = dailyLedgerLoad(nowMs);
+      o.done[key] = (val == null ? 1 : val);
+      localStorage.setItem(dailyLedgerKey(), JSON.stringify(o));
+    } catch (e) {}
+  }
+  function dailyLedgerDone(key, nowMs) {
+    var v = dailyLedgerLoad(nowMs).done[key];
+    return v == null ? null : v;
+  }
+  // Gộp trạng thái game (nguồn sự thật) + sổ ghi nhận của tool: việc coi như
+  // đã làm hôm nay khi game báo xong, hoặc game không đọc được mà sổ ghi xong.
+  function dailyDoneMerged(ri, nowMs) {
+    var sc = scanDailyDone(ri);
+    var lg = dailyLedgerLoad(nowMs).done;
+    var pick = function (gameDone, gameReadable, key) {
+      if (gameDone) return { done: true, src: 'trạng thái game' };
+      if (!gameReadable && lg[key]) return { done: true, src: 'ghi nhận của tool (game không đọc được)' };
+      return { done: false, src: '' };
+    };
+    var dcReadable = !!readLocal();
+    var gachaReadable = !!readLocal();
+    return {
+      scan: sc, ledger: lg,
+      dc: pick(sc.dc.done, dcReadable, 'dc'),
+      hx: pick(sc.hx.done, sc.hx.left != null, 'hx'),
+      vt: pick(sc.vt.done, sc.vt.count != null, 'vt'),
+      gacha: pick(sc.gacha.done, gachaReadable, 'gacha'),
+      ll: lg.ll ? { done: true, src: 'ghi nhận của tool (Lãm Làng 1 lượt/ngày cả tông)' } : { done: false, src: '' },
+      htDay: (sc.fish.capped || lg.htDay) ? { done: true, src: sc.fish.capped ? 'trạng thái game (kịch trần câu)' : 'ghi nhận của tool' } : { done: false, src: '' },
+      ln: (sc.fish.capped || lg.ln) ? { done: true, src: sc.fish.capped ? 'trạng thái game (kịch trần câu)' : 'ghi nhận của tool' } : { done: false, src: '' },
+      htLk: (sc.fish.capped || lg.htLk) ? { done: true, src: sc.fish.capped ? 'trạng thái game (kịch trần câu)' : 'ghi nhận của tool' } : { done: false, src: '' },
+      cbCycle: lg.cb != null ? Number(lg.cb) : null,
+      diemdanh: !!lg.diemdanh
+    };
   }
   function dialogChoiceByLabel(labels) {
     var btns = dialogChoiceBtns();
@@ -15016,6 +15073,9 @@ var ITEM_SLOT = {};
   function claimDailyReward(runId) {
     return (async function () {
       if (S.dailyChecked) { log('Điểm Danh: đã kiểm phiên này (' + S.dailyChecked + ') — bỏ qua'); return 'session-skip'; }
+      // v2.0.45: sổ ghi nhận bền — hôm nay đã nhận Điểm Danh (kể cả phiên
+      // trước) thì bỏ qua dứt khoát, không mở lại bảng Sự Kiện nữa
+      if (dailyLedgerDone('diemdanh')) { S.dailyChecked = 'claimed'; log('Điểm Danh: đã nhận hôm nay — bỏ qua (nguồn: ghi nhận của tool)'); return 'session-skip'; }
       var btn = $('#btn-su-kien');
       if (!btn) { S.dailyChecked = 'no-button'; log('Điểm danh: không thấy nút Sự Kiện (#btn-su-kien) — bỏ qua'); return 'no-button'; }
       var hasGift = btn.classList.contains('co-qua');
@@ -15070,6 +15130,7 @@ var ITEM_SLOT = {};
       closeDialogIfOpen();
       await waitFor(function () { return !dialogOpen() ? true : null; }, 600, 'đóng Sự Kiện', 100);
       S.dailyChecked = 'claimed';
+      dailyLedgerMark('diemdanh'); // v2.0.45: ghi sổ bền — đã nhận Điểm Danh hôm nay
       return 'claimed';
     })();
   }
@@ -15851,18 +15912,33 @@ var ITEM_SLOT = {};
   var MINE_DAY_CAP = 50; // trần lượt thu ở mỏ mỗi ngày (Bui chốt 12:38 ngày 2026-11-29)
   var MINE_ITEMS = ['han_tinh_thach', 'tu_tinh_thach', 'luc_tinh_thach'];
   var MINE_HARVEST_KEY = 'ttpx_mine_harvest_v1';
+  // v2.0.45 (Bui lệnh 10:05 ngày 2026-11-30): đếm lượt thu mỏ theo TỪNG nhân
+  // vật (khóa cũ dùng chung mọi acc trên cùng trình duyệt — acc này thu đủ
+  // 50 thì acc kia bị coi đủ trần oan, hoặc đếm sai lượt). Khóa mới theo tên
+  // nhân vật; lần đầu gặp khóa cũ của hôm nay thì nhận số cũ một lần rồi xóa
+  // khóa cũ (acc chạy đầu tiên hôm nay giữ số, các acc sau đếm riêng từ 0).
+  function mineHarvestKey() { var n = ownCharName(); return 'ttpx_mine_harvest_v2_' + (n || 'khong-ten'); }
   function mineHarvestLoad(nowMs) {
     var day = vnDayStartMs(nowMs || Date.now(), 0);
     try {
-      var o = JSON.parse(localStorage.getItem(MINE_HARVEST_KEY) || 'null');
+      var o = JSON.parse(localStorage.getItem(mineHarvestKey()) || 'null');
       if (o && Number(o.day) === day) return Math.max(0, Number(o.n) || 0);
+      if (!o) {
+        var old = JSON.parse(localStorage.getItem(MINE_HARVEST_KEY) || 'null');
+        if (old && Number(old.day) === day) {
+          var n0 = Math.max(0, Number(old.n) || 0);
+          localStorage.setItem(mineHarvestKey(), JSON.stringify({ day: day, n: n0 }));
+          localStorage.removeItem(MINE_HARVEST_KEY);
+          return n0;
+        }
+      }
     } catch (e) {}
     return 0;
   }
   function mineHarvestAdd(delta, nowMs) {
     var day = vnDayStartMs(nowMs || Date.now(), 0);
     var n = mineHarvestLoad(nowMs) + Math.max(0, delta || 0);
-    try { localStorage.setItem(MINE_HARVEST_KEY, JSON.stringify({ day: day, n: n })); } catch (e) {}
+    try { localStorage.setItem(mineHarvestKey(), JSON.stringify({ day: day, n: n })); } catch (e) {}
     return n;
   }
   function mineCapHit(nowMs) { return mineHarvestLoad(nowMs) >= MINE_DAY_CAP; }
@@ -16946,8 +17022,15 @@ var ITEM_SLOT = {};
       // game thì kết thúc NGAY, không đi tới Huấn Sư Huynh mở thoại vô ích nữa —
       // lịch trình chuyển việc khác luôn.
       if (van0 != null && van0 >= VANTIEU.luotVan) {
+        dailyLedgerMark('vt'); // v2.0.45: cờ game xác nhận đủ chuyến — ghi sổ bền
         log('Vận Tiêu: hôm nay đã đủ ' + VANTIEU.luotVan + ' chuyến (cờ vanTieuVan=' + van0 + ') — hết lượt ngày, không nhận tiêu nữa, chuyển việc khác ngay');
         setDoing('Vận Tiêu: đã hết lượt hôm nay (' + van0 + '/' + VANTIEU.luotVan + ' chuyến)', null);
+        return end('hết lượt Vận Tiêu hôm nay');
+      }
+      // v2.0.45: không đọc được cờ game mà sổ ghi nhận đã đủ chuyến → bỏ qua
+      if (van0 == null && dailyLedgerDone('vt')) {
+        log('Vận Tiêu: đã làm hôm nay (đủ chuyến) — bỏ qua, không nhận tiêu nữa (nguồn: ghi nhận của tool, game không đọc được cờ)');
+        setDoing('Vận Tiêu: đã hết lượt hôm nay (ghi nhận của tool)', null);
         return end('hết lượt Vận Tiêu hôm nay');
       }
       log('Vận Tiêu: cảnh giới ' + realm.name + ' đủ điều kiện — chạy tối đa ' + maxTrips + ' chuyến (game cho ' + VANTIEU.luotVan + '/ngày, đã ghi ' + (van0 == null ? '?' : van0) + ' chuyến hôm nay; phí ' + VANTIEU.phi + ' Linh Thạch ' + VANTIEU.luotRe + ' chuyến đầu, sau ' + VANTIEU.phiThem + '); tuyến Rừng Trúc → Tản Viên → Bãi Đá → Mỏ Linh Thạch → Thung Lũng → Thành Thăng Long; chuyến đầu hôm nay phải tự kéo, xong game mới mở tự chạy');
@@ -16997,6 +17080,9 @@ var ITEM_SLOT = {};
         if (vanNow != null && vanNow >= VANTIEU.luotVan) { log('Vận Tiêu: đã đủ ' + VANTIEU.luotVan + ' chuyến hôm nay — dừng'); break; }
         if (vtVnHour() >= VANTIEU.gioDong) { log('Vận Tiêu: đã qua 22:00 — không nhận chuyến mới'); break; }
       }
+      // v2.0.45: cờ game xác nhận đủ chuyến hôm nay thì ghi sổ bền
+      var vanEnd = vtVanCount();
+      if (vanEnd != null && vanEnd >= VANTIEU.luotVan) dailyLedgerMark('vt');
       setDoing('Vận Tiêu xong ' + done + ' chuyến', null);
       log('Vận Tiêu: tổng giao ' + done + ' chuyến' + (stones0 != null ? ' — Linh Thạch ' + stones0 + ' → ' + readStones() : ''));
       // Chưa giao chuyến nào vì lỗi tạm thời thì trả chuỗi "chưa thành" để khung
@@ -17603,13 +17689,26 @@ function runSchedule(runId) {
       // khung tương ứng bỏ qua, không chạy lại từ đầu (không đi tới NPC mở
       // thoại mới biết hết lượt). Khung Dược Công/Huyết Xích/rút bí tịch còn
       // tự kiểm lại ở cửa khung (scanDailyDone) phòng việc xong giữa phiên.
-      var scan0 = scanDailyDone(riSched);
-      log('Lịch trình: quét việc hôm nay — ' + scanDailyLogText(scan0));
+      // v2.0.45 (Bui lệnh 10:05 ngày 2026-11-30): nguồn sự thật = trạng thái
+      // nhân vật từ game (scanDailyDone) gộp sổ ghi nhận bền theo nhân vật +
+      // ngày (dailyDoneMerged) — việc đã làm hôm nay bỏ qua dứt khoát kể cả
+      // khi tắt/mở lại Lịch trình hay tải lại trang (bản cũ chỉ nhớ trong
+      // phiên: Lãm Làng/khung câu/Chiến Bảng chạy lại từ đầu sau mỗi lần mở
+      // lại Lịch trình).
+      var dd0 = dailyDoneMerged(riSched);
+      var scan0 = dd0.scan;
+      log('Lịch trình: quét việc hôm nay (trạng thái game + ghi nhận của tool theo nhân vật/ngày) — ' + scanDailyLogText(scan0));
       var today0 = vnDayStartMs(Date.now(), 0);
-      if (scan0.dc.done) { lastDcDay = today0; log('Lịch trình: Dược Công hôm nay đã làm hết 15 lượt — bỏ qua khung Dược Công'); }
-      if (scan0.hx.done) { lastHxDay = today0; log('Lịch trình: Huyết Xích hôm nay đã hết lượt — bỏ qua khung Huyết Xích'); }
-      if (scan0.gacha.done) { lastGachaDay = today0; log('Lịch trình: rút bí tịch miễn phí hôm nay đã xong — bỏ qua khung rút bí tịch'); }
-      if (scan0.fish.capped) { lastHtDay = today0; lastLnDay = today0; lastHtLkDay = today0; log('Lịch trình: câu cá hôm nay đã kịch trần — bỏ qua các khung câu hôm nay'); }
+      if (dd0.dc.done) { lastDcDay = today0; log('Lịch trình: Dược Công đã làm hôm nay — bỏ qua khung Dược Công (nguồn: ' + dd0.dc.src + ')'); }
+      if (dd0.hx.done) { lastHxDay = today0; log('Lịch trình: Huyết Xích đã làm hôm nay — bỏ qua khung Huyết Xích (nguồn: ' + dd0.hx.src + ')'); }
+      if (dd0.gacha.done) { lastGachaDay = today0; log('Lịch trình: rút bí tịch miễn phí đã làm hôm nay — bỏ qua khung rút bí tịch (nguồn: ' + dd0.gacha.src + ')'); }
+      if (dd0.vt.done) { log('Lịch trình: Vận Tiêu đã làm hôm nay (đủ ' + VANTIEU.luotVan + ' chuyến) — bỏ qua suất Vận Tiêu (nguồn: ' + dd0.vt.src + ')'); }
+      if (dd0.ll.done) { lastLlDay = today0; log('Lịch trình: Bí Cảnh Lãm Làng đã làm hôm nay — bỏ qua khung Lãm Làng (nguồn: ' + dd0.ll.src + ')'); }
+      if (dd0.htDay.done) { lastHtDay = today0; log('Lịch trình: khung câu Hồ Tây 10:50 đã làm hôm nay — bỏ qua khung câu (nguồn: ' + dd0.htDay.src + ')'); }
+      if (dd0.ln.done) { lastLnDay = today0; log('Lịch trình: khung câu Linh Ngư ở Dược đã làm hôm nay — bỏ qua khung câu (nguồn: ' + dd0.ln.src + ')'); }
+      if (dd0.htLk.done) { lastHtLkDay = today0; log('Lịch trình: khung câu Hồ Tây (Luyện Khí) đã làm hôm nay — bỏ qua khung câu (nguồn: ' + dd0.htLk.src + ')'); }
+      if (dd0.cbCycle != null && dd0.cbCycle === cbCycleStartMs(Date.now())) { lastCbCycle = dd0.cbCycle; log('Lịch trình: Chiến Bảng chu kỳ này đã làm — bỏ qua khung Chiến Bảng (nguồn: ghi nhận của tool)'); }
+      if (scan0.mine.capped) { log('Lịch trình: mỏ tinh thạch hôm nay đã đủ ' + MINE_DAY_CAP + ' lượt thu (đếm theo nhân vật) — bỏ qua mỏ hôm nay'); }
       // v1.42 (Bui 04:23 ngày 2026-11-27): qua 00:00 rút bí tịch MIỄN PHÍ TRƯỚC Dược Công
       // (lượt miễn phí reset 00:00 VN theo Gacha.freeToday/ngayVN) — chỉ lượt miễn phí,
       // không rút lượt tốn Linh Thạch. Mỗi ngày chạy 1 lần trong lịch trình.
@@ -17619,13 +17718,17 @@ function runSchedule(runId) {
         // v2.0.35 (Bui lệnh 16:31): quét trạng thái thật — cả 2 tủ miễn phí đã
         // hết lượt hôm nay/max skill thì bỏ qua, không đi Tàng Kinh Lão Nhân nữa.
         var gachaLeft0 = GACHA_FREE_POOLS.filter(function (p) { return !gachaFreeUsedToday(p.id) && !gachaPoolMaxed(p.id).maxed; }).length;
-        if (gachaLeft0 <= 0) { log('Lịch trình: rút bí tịch miễn phí hôm nay đã xong (quét trạng thái thật: hết lượt miễn phí/max tủ) — bỏ qua khung rút bí tịch'); lastGachaDay = today; return; }
+        if (gachaLeft0 <= 0) { log('Lịch trình: rút bí tịch miễn phí hôm nay đã xong (quét trạng thái thật: hết lượt miễn phí/max tủ) — bỏ qua khung rút bí tịch'); lastGachaDay = today; dailyLedgerMark('gacha'); return; }
+        // v2.0.45: không đọc được bản lưu game mà sổ ghi nhận đã xong → bỏ qua
+        if (!readLocal() && dailyLedgerDone('gacha')) { log('Lịch trình: rút bí tịch miễn phí đã làm hôm nay — bỏ qua khung rút bí tịch (nguồn: ghi nhận của tool, game không đọc được)'); lastGachaDay = today; return; }
         lastGachaDay = today;
         setStatus('Lịch trình: rút bí tịch miễn phí');
         setDoing('Rút bí tịch miễn phí (' + reason + ')', scheduleNextText());
         log('Lịch trình: vào khung rút bí tịch miễn phí (' + reason + ') — làm TRƯỚC Dược Công');
         var gRes = await runGachaFree(runId, { schedule: true });
         if (!alive(runId)) return;
+        // v2.0.45: trạng thái game xác nhận hết lượt miễn phí/max tủ mới ghi sổ
+        if (GACHA_FREE_POOLS.filter(function (p) { return !gachaFreeUsedToday(p.id) && !gachaPoolMaxed(p.id).maxed; }).length <= 0) dailyLedgerMark('gacha');
         log('Lịch trình: xong rút bí tịch miễn phí (' + gRes + ') — chuyển sang Dược Công');
       }
       async function dcFrame(reason) {
@@ -17634,7 +17737,9 @@ function runSchedule(runId) {
         // lượt Dược Công (seedQuest.daily) và không giữ việc nào thì bỏ qua,
         // không đi tới Đại Phu mở thoại mới biết hết lượt.
         var dcDaily0 = readSeedDaily(), dcState0 = readSeedState();
-        if (dcDaily0.left15 <= 0 && !(dcState0 && dcState0.active)) { log('Lịch trình: Dược Công hôm nay đã làm hết 15 lượt (quét trạng thái thật seedQuest.daily) — bỏ qua khung Dược Công (' + reason + ')'); lastDcDay = vnDayStartMs(Date.now(), 0); return; }
+        if (dcDaily0.left15 <= 0 && !(dcState0 && dcState0.active)) { log('Lịch trình: Dược Công hôm nay đã làm hết 15 lượt (quét trạng thái thật seedQuest.daily) — bỏ qua khung Dược Công (' + reason + ')'); lastDcDay = vnDayStartMs(Date.now(), 0); dailyLedgerMark('dc'); return; }
+        // v2.0.45: không đọc được bản lưu game mà sổ ghi nhận đã xong → bỏ qua
+        if (!readLocal() && dailyLedgerDone('dc')) { log('Lịch trình: Dược Công đã làm hôm nay — bỏ qua khung Dược Công (' + reason + ') (nguồn: ghi nhận của tool, game không đọc được)'); lastDcDay = vnDayStartMs(Date.now(), 0); return; }
         // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
         // 19:15) thì hoãn khung Dược Công để không chạy xuyên suất Côn Bằng —
         // chưa đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
@@ -17647,6 +17752,9 @@ function runSchedule(runId) {
         if (!alive(runId)) return;
         log('Lịch trình: xong khung Dược Công (' + jobs + ' lượt) — chuyển sang vòng farm/sự kiện/boss');
         lastDcDay = vnDayStartMs(Date.now(), 0);
+        // v2.0.45: trạng thái game xác nhận đủ 15 lượt + không giữ việc mới ghi sổ
+        var dcAfter = readSeedDaily(), dcStAfter = readSeedState();
+        if (dcAfter.left15 <= 0 && !(dcStAfter && dcStAfter.active)) dailyLedgerMark('dc');
       }
       // v1.82 (Bui lệnh 06:50 ngày 2026-11-28: "Tán tu chiến bảng sau khi làm xong
       // dược thì đi làm luôn không đợi giờ"): bỏ khung cố định 08:00–10:00 của
@@ -17660,6 +17768,8 @@ function runSchedule(runId) {
         if (!evOn('chienbang', 'play')) { log('Lịch trình: sự kiện Tán Tu Chiến Bảng đang TẮT — bỏ qua khung Chiến Bảng (' + reason + ')'); return 'off'; }
         var cycle = cbCycleStartMs(Date.now());
         if (lastCbCycle === cycle) return 'done-cycle';
+        // v2.0.45: sổ ghi nhận bền — chu kỳ này đã đánh (kể cả phiên trước) thì bỏ qua
+        if (Number(dailyLedgerDone('cb')) === cycle) { lastCbCycle = cycle; log('Lịch trình: Chiến Bảng chu kỳ này đã làm — bỏ qua khung Chiến Bảng (nguồn: ghi nhận của tool)'); return 'done-cycle'; }
         var hpCb = readHpPct();
         if (hpCb != null && hpCb < 0.35) { log('Lịch trình: Khí Huyết dưới 35% (' + Math.round(hpCb * 100) + '%) — không vào Chiến Bảng'); return 'hp'; }
         var leadCb = evNextLeadMs(Date.now());
@@ -17673,6 +17783,7 @@ function runSchedule(runId) {
         if (cbRes === 'hp') return 'hp';
         if (/không mở được bảng/.test(String(cbRes))) return 'retry'; // lỗi tạm — chưa đánh dấu xong, vòng sau thử lại
         lastCbCycle = cycle;
+        dailyLedgerMark('cb', cycle); // v2.0.45: ghi sổ bền theo chu kỳ lượt
         return 'ran';
       }
       // v2.0.18 (Bui lệnh 10:08 + bổ sung 10:09 ngày 2026-11-29): Lãm Làng LUÔN
@@ -17687,6 +17798,9 @@ function runSchedule(runId) {
       async function llFrame(reason) {
         var today = vnDayStartMs(Date.now(), 0);
         if (lastLlDay === today) return 'done-day';
+        // v2.0.45: sổ ghi nhận bền — hôm nay đã vào Lãm Làng (1 lượt/ngày cả
+        // tông) thì bỏ qua dứt khoát, không đi tới Tông Môn Quản Sự nữa
+        if (dailyLedgerDone('ll')) { lastLlDay = today; log('Lịch trình: Bí Cảnh Lãm Làng đã làm hôm nay — bỏ qua khung Lãm Làng (nguồn: ghi nhận của tool)'); return 'done-day'; }
         // v2.0.19 (Bui bổ sung 10:40 ngày 2026-11-29): Lãm Làng mặc định bật
         // nhưng tắt tay được — đã tắt tay thì bỏ qua khung ngày (chưa đánh dấu
         // xong ngày: bật lại giữa ngày là khung chạy tiếp), ghi nhật ký 1 lần/phiên.
@@ -17718,6 +17832,7 @@ function runSchedule(runId) {
         log('Lịch trình: xong khung Lãm Làng (' + llRes + ') — chuyển sang vòng farm/sự kiện/boss');
         if (/không mở được thoại/.test(String(llRes))) return 'retry'; // lỗi tạm — chưa đánh dấu xong, vòng sau thử lại
         lastLlDay = today;
+        dailyLedgerMark('ll'); // v2.0.45: ghi sổ bền — hôm nay đã chạy khung Lãm Làng
         return 'ran';
       }
       // v2.0.18: đã bấm Chấp nhận lời mời Lãm Làng (llInviteWatch ở nhịp nền) và
@@ -17728,6 +17843,7 @@ function runSchedule(runId) {
         if (readMapId() !== 'lam_lang') return 'none';
         S.llInviteAt = null;
         lastLlDay = vnDayStartMs(Date.now(), 0); // lượt hôm nay đã vào — khung ngày không chạy lại
+        dailyLedgerMark('ll'); // v2.0.45: ghi sổ bền — đã vào Lãm Làng theo lời mời hôm nay
         setStatus('Lịch trình: vào Lãm Làng theo lời mời');
         setDoing('Bí Cảnh Lãm Làng (vào theo lời mời — đánh theo giai đoạn)', scheduleNextText());
         log('Lịch trình: đã vào Lãm Làng theo lời mời của tông — chen ngang đánh theo giai đoạn (Tập Hợp → Song Tuyến Trục Ma → Quyết Chiến Tà Soái), xong quay lại việc đang làm');
@@ -17745,7 +17861,9 @@ function runSchedule(runId) {
         // trần lượt ngày (5, Trúc Cơ 4) thì bỏ qua, không đi Miếu Hoang mở
         // thoại đăng ký mới biết hết lượt.
         var hxLeft0 = hxDailyLeft(readRealmInfo());
-        if (hxLeft0 != null && hxLeft0 <= 0) { log('Lịch trình: Huyết Xích hôm nay đã hết lượt (quét trạng thái thật cờ huyetSacCount) — bỏ qua khung Huyết Xích'); lastHxDay = today; return; }
+        if (hxLeft0 != null && hxLeft0 <= 0) { log('Lịch trình: Huyết Xích hôm nay đã hết lượt (quét trạng thái thật cờ huyetSacCount) — bỏ qua khung Huyết Xích'); lastHxDay = today; dailyLedgerMark('hx'); return; }
+        // v2.0.45: không đọc được cờ game mà sổ ghi nhận đã xong → bỏ qua
+        if (hxLeft0 == null && dailyLedgerDone('hx')) { log('Lịch trình: Huyết Xích đã làm hôm nay — bỏ qua khung Huyết Xích (nguồn: ghi nhận của tool, game không đọc được)'); lastHxDay = today; return; }
         // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
         // 19:15) thì hoãn Huyết Xích để không chạy xuyên suất Côn Bằng — chưa
         // đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
@@ -17762,6 +17880,10 @@ function runSchedule(runId) {
         // khi đy huyết xích xong"): Trúc Cơ trở lên đi Huyết Xích xong thì farm
         // Phong Địa (khu trống hạng cao nhất — luật farm theo cảnh giới v1.34
         // trong khung farm phía dưới đã chọn sẵn map Phong Địa cho Trúc Cơ+).
+        // v2.0.45: trạng thái game xác nhận hết lượt (hoặc không đọc được cờ
+        // mà khung đã chạy trọn) mới ghi sổ bền
+        var hxLeftAfter = hxDailyLeft(readRealmInfo());
+        if (hxLeftAfter == null || hxLeftAfter <= 0) dailyLedgerMark('hx');
         log('Lịch trình: xong khung Huyết Xích (' + hxRes + ') — quay lại vòng farm/sự kiện/boss' + (isTrucCoUpRealm(readRealmInfo()) ? ' — acc Trúc Cơ: farm Phong Địa (khu nhiều người hạng cao nhất) sau Huyết Xích' : ''));
       }
       // v1.80 (Bui chốt 23:12 ngày 2026-11-27): khung vườn + phá quan của lịch Luyện
@@ -18376,7 +18498,7 @@ function runSchedule(runId) {
             setDoing('Câu cá Hồ Tây (khung 10:50 Trúc Cơ) tới ' + fmtTime(htEndEff).slice(0, 5), scheduleNextText());
             var htDayRes = await runHoTay(runId, { schedule: true, deadlineMs: htEndEff });
             if (!alive(runId)) return;
-            if (htDayRes === 'hôm nay câu đủ cá' || Date.now() >= htEnd) lastHtDay = tcDay;
+            if (htDayRes === 'hôm nay câu đủ cá' || Date.now() >= htEnd) { lastHtDay = tcDay; dailyLedgerMark('htDay'); } // v2.0.45: ghi sổ bền khung câu 10:50
             log('Lịch Trúc Cơ: xong khung câu Hồ Tây 10:50 (' + htDayRes + ') — tính lại vòng' + (htBossCap && htDayRes === 'deadline' ? ' (dừng câu để chen ngang săn boss, săn xong quay lại câu tiếp)' : ''));
             if (htDayRes === 'Khí Huyết thấp') { log('Lịch trình: Khí Huyết dưới 35% khi câu Hồ Tây — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
             continue;
@@ -18394,7 +18516,7 @@ function runSchedule(runId) {
             setDoing('Câu Linh Ngư ở Dược tới ' + fmtTime(lnDeadline).slice(0, 5), scheduleNextText());
             var lnRes = await runFishing(runId, { schedule: true, deadlineMs: lnDeadline, linhNguIdleMs: 5 * 60000 });
             if (!alive(runId)) return;
-            if (!(lnBossCap && lnRes === 'deadline')) lastLnDay = tcDay;
+            if (!(lnBossCap && lnRes === 'deadline')) { lastLnDay = tcDay; dailyLedgerMark('ln'); } // v2.0.45: ghi sổ bền khung câu Linh Ngư
             log('Lịch Trúc Cơ: xong khung câu Linh Ngư (' + lnRes + ') — về Phong Địa farm' + (lnBossCap && lnRes === 'deadline' ? ' (dừng câu để chen ngang săn boss, săn xong quay lại câu tiếp)' : ''));
             continue;
           }
@@ -18436,7 +18558,7 @@ function runSchedule(runId) {
             if (!alive(runId)) return;
             log('Lịch Luyện Khí: xong khung câu Hồ Tây (' + htLkRes + ') — tính lại vòng');
             if (htLkRes === 'Khí Huyết thấp') { log('Lịch trình: Khí Huyết dưới 35% khi câu Hồ Tây — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
-            if (htLkRes === 'hôm nay câu đủ cá') lastHtLkDay = lkDay;
+            if (htLkRes === 'hôm nay câu đủ cá') { lastHtLkDay = lkDay; dailyLedgerMark('htLk'); } // v2.0.45: ghi sổ bền khung câu Hồ Tây Luyện Khí
             if (htLkRes === 'chưa đủ cảnh giới câu Hồ Tây' || htLkRes === 'không vào được hồ câu') {
               htLkOff = true;
               log('Lịch Luyện Khí: không câu Hồ Tây được (' + htLkRes + ') — tắt khung câu Hồ Tây phiên này, sang vườn/phá quan');
