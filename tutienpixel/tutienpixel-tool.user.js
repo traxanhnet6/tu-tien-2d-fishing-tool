@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.43
+// @version      2.0.44
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.43';
+    return '2.0.44';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -11312,13 +11312,21 @@ var ITEM_SLOT = {};
   // khớp danh sách tên thì bấm "Mời vào tổ đội".
   var RUA_NAMES_MAX = 5; // Bui chốt 12:47: danh sách tên tối đa 5 nhân vật
   var RUA_RALLY_WAIT_MS = 300000; // số tạm: chờ tập hợp tối đa 5 phút ở điểm hẹn
-  var RUA_RALLY_POINTS = {
-    gate: { map: 'bai_da_hang_gio', tx: 10, ty: 2, label: 'cổng Miếu Ông Trường Con (Bãi Đá, trước cổng vào miếu)' },
-    // v2.0.30 (Bui lệnh 13:08 ngày 2026-11-29: "ở làng cứ vào khu 15 để tổ
-    // đội, chỗ NPC Vạn Bảo Phường"): điểm hẹn làng = Khu 15, ô NPC Vạn Bảo
-    // Phường (tan_vien 12,22 theo npcs.json + mã client).
-    village: { map: 'tan_vien', tx: 12, ty: 22, zone: 15, label: 'làng Chân Núi Tản Viên Khu 15 (chỗ NPC Vạn Bảo Phường)' }
-  };
+  // v2.0.44 (Bui lệnh 08:47 ngày 2026-11-30: "điểm mời nhau tổ đội rùa ở ô cố
+  // định mà acc nào cũng biết"): MỘT ô mời nhau cố định duy nhất cho MỌI acc —
+  // làng Chân Núi Tản Viên Khu 15, ô neo của map (11,21) cạnh NPC Vạn Bảo
+  // Phường (12,22). Cơ chế cũ khiến các acc không cùng tới một ô: (1) điểm hẹn
+  // là cài đặt riêng từng acc (ttpx_rua_rally_v1: 'gate' Bãi Đá 10,2 hoặc
+  // 'village') — acc cài khác nhau đi hai map khác nhau; (2) ô làng cũ (12,22)
+  // là ô của NPC, lưới đi bộ chặn (chỉ bay mới đứng được) — acc không bay dừng
+  // ở ô trống gần nhất, mỗi acc một ô; (3) goToPath dung sai 1 → tản trong 3×3
+  // quanh đích, quét mời chỉ chạm vòng kề + 4 hướng nên acc ở góc đối diện
+  // không thấy nhau; (4) vai tự động bỏ qua pha tập hợp, không tới điểm mời.
+  // Sửa: bỏ lựa chọn điểm hẹn (cài đặt cũ 'gate' bị bỏ qua), ô (11,21) đi được
+  // cả lưới đi bộ lẫn lưới bay, mọi vai đều tới đúng ô này (dung sai 0) rồi
+  // mới mời tổ đội.
+  var RUA_RALLY_POINT = { map: 'tan_vien', tx: 11, ty: 21, zone: 15, label: 'làng Chân Núi Tản Viên Khu 15 — ô neo cố định (11,21) cạnh NPC Vạn Bảo Phường' };
+  var RUA_RALLY_POINTS = { village: RUA_RALLY_POINT, gate: RUA_RALLY_POINT };
   function ruaNamesParse(str) {
     var out = [], seen = {};
     String(str || '').split(/[,;\n]/).forEach(function (s) {
@@ -11358,15 +11366,17 @@ var ITEM_SLOT = {};
     try { localStorage.setItem('ttpx_rua_zone_v1', String((!isNaN(n) && n >= 1 && n <= 20) ? n : 0)); } catch (e) {}
   }
   function ruaRallyGet() {
-    // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29: "tổ đội ở làng rồi mới qua
-    // map"): mặc định điểm hẹn là làng; đã chọn cổng miếu trên bảng thì giữ.
-    try { return localStorage.getItem('ttpx_rua_rally_v1') === 'gate' ? 'gate' : 'village'; } catch (e) { return 'village'; }
+    // v2.0.44: điểm mời nhau cố định một ô cho mọi acc — không còn lựa chọn
+    // cổng miếu/làng theo từng acc (cài đặt cũ ttpx_rua_rally_v1 bị bỏ qua).
+    return 'village';
   }
   function ruaRallySet(v) {
-    try { localStorage.setItem('ttpx_rua_rally_v1', v === 'village' ? 'village' : 'gate'); } catch (e) {}
+    // v2.0.44: giữ hàm cho cầu native của app (app gọi ruaRallySet('village'))
+    // — điểm mời nhau đã cố định, giá trị truyền vào không còn tác dụng.
+    try { localStorage.setItem('ttpx_rua_rally_v1', 'village'); } catch (e) {}
   }
   function ruaRallyPoint(key) {
-    return RUA_RALLY_POINTS[key === 'village' ? 'village' : 'gate'];
+    return RUA_RALLY_POINT;
   }
   // v2.0.29 (Bui lệnh 12:57–12:58 ngày 2026-11-29: gộp tổ đội farm vào Lịch
   // trình + tự động tổ đội khi vào Yên Lãng Sơn/Huyết Xích): kế hoạch tổ đội
@@ -11732,7 +11742,10 @@ var ITEM_SLOT = {};
         return true;
       }
       var step = PX_PER_TILE_EST;
-      var ring1 = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+      // v2.0.44: chạm ngay ô mình đang đứng trước — ở điểm mời nhau cố định mọi
+      // acc cùng đứng một ô (chồng lên nhau), không chạm tâm thì quét vòng kề
+      // không thấy ai. Chạm trúng chính mình thì mateMenuName = tên mình → bỏ qua.
+      var ring1 = [[0, 0], [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
       var cardinals = [[0, -1], [1, 0], [0, 1], [-1, 0]];
       var scales = [1.25, 0.75, 1.75];
       log('Tổ đội: quét mời người đứng gần vào đội (tầm mời ≤180px theo mã client)' + (nameFilter && nameFilter.length ? ' — chỉ mời theo danh sách tên: ' + nameFilter.join(', ') : '') + '…');
@@ -11883,7 +11896,7 @@ var ITEM_SLOT = {};
         partyMembersDetail().forEach(function (m) { if (m.name) s[m.name] = true; });
         return s;
       }
-      // v2.0.27: pha tập hợp ở điểm hẹn (làng / cổng miếu) — đội trưởng quét mời
+      // v2.0.27: pha tập hợp ở điểm hẹn — đội trưởng quét mời
       // theo danh sách tên, đội viên chỉ chờ + tự chấp nhận lời mời.
       // v2.0.30 (Bui lệnh 13:07–13:08 ngày 2026-11-29): điểm hẹn làng vào Khu
       // 15 chỗ NPC Vạn Bảo Phường trước; có danh sách tên thì PHẢI ĐỦ mọi tên
@@ -11898,12 +11911,29 @@ var ITEM_SLOT = {};
         await ensureFly(runId, true);
         if (!(await gotoWorkMap(runId, ruaRallyPt.map, 'điểm hẹn lập tổ đội farm rùa'))) { log('Tổ đội farm rùa: không tới được điểm hẹn — vào miếu farm luôn, lập đội trong miếu nếu được'); return; }
         if (ruaRallyPt.zone) {
-          log('Tổ đội farm rùa: điểm hẹn ở làng — vào Khu ' + ruaRallyPt.zone + ' để tổ đội (chỗ NPC Vạn Bảo Phường)');
+          log('Tổ đội farm rùa: điểm mời nhau cố định ở làng — vào Khu ' + ruaRallyPt.zone + ' để tổ đội (ô neo cạnh NPC Vạn Bảo Phường)');
           var zOkRally = await ensureZone(runId, ruaRallyPt.map, ruaRallyPt.zone);
           if (!alive(runId)) return;
-          log(zOkRally ? 'Tổ đội farm rùa: đã ở Khu ' + ruaRallyPt.zone + ' của làng — tới chỗ NPC Vạn Bảo Phường lập đội' : 'Tổ đội farm rùa: không đổi được Khu ' + ruaRallyPt.zone + ' của làng — lập đội ở khu hiện tại (các acc cùng cài đặt sẽ cùng thử Khu ' + ruaRallyPt.zone + ')');
+          if (!zOkRally) {
+            // v2.0.44: chưa vào được Khu 15 thì acc này không ở cùng điểm mời
+            // với các acc khác — thử đổi khu lại một lần nữa trước khi đi tới ô.
+            log('Tổ đội farm rùa: chưa vào được Khu ' + ruaRallyPt.zone + ' — thử đổi khu lại một lần nữa');
+            await sleep(3000);
+            if (!alive(runId)) return;
+            zOkRally = await ensureZone(runId, ruaRallyPt.map, ruaRallyPt.zone);
+            if (!alive(runId)) return;
+          }
+          log(zOkRally ? 'Tổ đội farm rùa: đã ở Khu ' + ruaRallyPt.zone + ' của làng — tới ô neo cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ') cạnh NPC Vạn Bảo Phường lập đội' : 'Tổ đội farm rùa: không đổi được Khu ' + ruaRallyPt.zone + ' của làng — lập đội ở khu hiện tại (acc ở khu khác sẽ không thấy acc này)');
         }
-        await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 1, 180000, 'điểm hẹn lập đội (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+        // v2.0.44: tới ĐÚNG ô cố định (dung sai 0) — mọi acc cùng đứng một ô
+        // rồi mới mời; hụt (ô bị chiếm/lái lỗi) thì dự phòng dung sai 1.
+        try {
+          await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 0, 180000, 'ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+        } catch (eRallyGo) {
+          if (!alive(runId)) return;
+          log('Tổ đội farm rùa: chưa đứng đúng ô cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ') (' + eRallyGo.message + ') — tới sát ô (dung sai 1) rồi lập đội');
+          await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 1, 60000, 'sát ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+        }
         if (!alive(runId)) return;
         await ensureAuto(runId, false); // đứng yên ở điểm hẹn, không tự chạy đánh quái
         var waitFull = ruaNames.length > 0;
@@ -11911,6 +11941,13 @@ var ITEM_SLOT = {};
         var rallyT0 = Date.now(), lastRallyBeat = 0;
         while (alive(runId)) {
           if (deadlineMs && Date.now() >= deadlineMs) { log('Tổ đội farm rùa: hết khung giờ Lịch trình trong lúc chờ đủ đội ở điểm hẹn — trả về vòng lịch'); return 'deadline'; }
+          // v2.0.44: giữ đúng ô cố định trong lúc chờ — lệch ô (bị đẩy/lái
+          // trượt) thì quay lại đúng ô (11,21) rồi mới mời/chờ tiếp.
+          var pRallyNow = readPos();
+          if (pRallyNow && (pRallyNow.x !== ruaRallyPt.tx || pRallyNow.y !== ruaRallyPt.ty)) {
+            try { await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 0, 30000, 'quay lại ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')'); } catch (eReAnchor) { if (!alive(runId)) return; }
+            if (!alive(runId)) return;
+          }
           if (partyInviteVisible() && partyAcceptInvite()) {
             await sleep(1500);
             log('Tổ đội: sau khi chấp nhận ở điểm hẹn — ' + partyStatusText());
@@ -12050,12 +12087,15 @@ var ITEM_SLOT = {};
         await gotoTurtlePoint();
       }
       // v2.0.27: vai đội trưởng/đội viên thì tập hợp lập đội ở điểm hẹn trước
-      // (làng / cổng miếu) rồi mới vào miếu; vai tự động giữ luồng cũ.
+      // rồi mới vào miếu; vai tự động giữ luồng cũ.
       // v2.0.29: vào việc tổ đội farm là TỰ LẬP TỔ ĐỘI (tập hợp + mời theo vai)
       // — nhưng đội đã lập sẵn (đủ người + không thiếu tên trong danh sách) thì
       // bỏ qua pha tập hợp, vào miếu farm luôn (khung Lịch trình 30 phút không
       // tốn thời gian chạy về điểm hẹn mỗi vòng).
-      if (ruaRole !== 'auto') {
+      // v2.0.44 (Bui lệnh 08:47 ngày 2026-11-30): MỌI vai (kể cả tự động) đều
+      // tới ô mời nhau cố định (11,21) làng Khu 15 trước rồi mới mời tổ đội —
+      // vai tự động không còn bỏ qua pha tập hợp.
+      {
         var psRally = partyStatus();
         var missingRally = ruaMissingNames(ruaNames, ruaMemberNameSet());
         // v2.0.30: có danh sách tên thì phải đủ mọi tên mới coi là đội đã lập
@@ -16240,7 +16280,7 @@ var ITEM_SLOT = {};
     { id: 'chienbang', ten: 'Tán Tu Chiến Bảng', lich: 'sau khi làm xong Dược Công là đi làm luôn, không đợi giờ (lượt hồi 22:00) — thắng +50 Linh Thạch', hasReg: false },
     { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false },
     { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — mặc định BẬT trong Lịch trình, tắt tay được (v2.0.19)', hasReg: false },
-    { id: 'todoifarm', ten: 'Tổ đội farm rùa (Lịch trình)', lich: 'khi nhân vật ở giai đoạn 36 còn thiếu Thạch Quy biến dị — khung farm của Lịch trình chuyển sang tổ đội farm rùa ở Miếu Ông Trường Con: tổ đội ở làng Khu 15 chỗ NPC Vạn Bảo Phường, đủ mọi tên trong danh sách mới qua miếu (đội trưởng mời theo danh sách tên tối đa 5 / đội viên chờ được mời / tự động mời người gần), tổ trưởng vào khu rồi chát "Khu N" lên nhóm tổ đội, thành viên đọc chát vào đúng khu đó (khu tổ trưởng chọn tay Khu 1–20 hoặc tự động khu vắng nhất) — mặc định BẬT, tắt tay được (v2.0.30)', hasReg: false }
+    { id: 'todoifarm', ten: 'Tổ đội farm rùa (Lịch trình)', lich: 'khi nhân vật ở giai đoạn 36 còn thiếu Thạch Quy biến dị — khung farm của Lịch trình chuyển sang tổ đội farm rùa ở Miếu Ông Trường Con: mọi acc tới ô mời nhau cố định (11,21) làng Khu 15 cạnh NPC Vạn Bảo Phường lập đội, đủ mọi tên trong danh sách mới qua miếu (đội trưởng mời theo danh sách tên tối đa 5 / đội viên chờ được mời / tự động mời người gần), tổ trưởng vào khu rồi chát "Khu N" lên nhóm tổ đội, thành viên đọc chát vào đúng khu đó (khu tổ trưởng chọn tay Khu 1–20 hoặc tự động khu vắng nhất) — mặc định BẬT, tắt tay được (v2.0.30)', hasReg: false }
   ];
   var EV_KEY = 'ttpx_events_v1';
   function evLoad() {
@@ -25138,7 +25178,7 @@ function runSchedule(runId) {
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-yl-hactien"> Yên Lãng Sơn — đánh Hạc Tiên gặp may (mặc định bỏ qua)</label></div></div>' +
         // v2.0.27 (Bui lệnh 12:45–12:47): cài đặt treo rùa tổ đội — vai đội trưởng/
         // đội viên/tự động, danh sách tên mời (tối đa 5), khu chọn tay/tự động,
-        // điểm hẹn lập đội ở làng / cổng miếu.
+        // điểm mời nhau cố định (11,21) làng Khu 15 cho mọi acc (v2.0.44).
         '<div id="ttpx-rua-opts" style="margin-top:6px">' +
           '<div style="display:flex;gap:6px;align-items:center"><span>Treo rùa — vai:</span>' +
           '<select id="ttpx-rua-role" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
@@ -25150,10 +25190,8 @@ function runSchedule(runId) {
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — khu farm:</span>' +
           '<select id="ttpx-rua-zone" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
           '<option value="0">Tự động (khu vắng nhất)</option>' + Array.from({ length: 20 }, function (_, i) { return '<option value="' + (i + 1) + '">Khu ' + (i + 1) + ' (chọn tay)</option>'; }).join('') + '</select></div>' +
-          '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — điểm hẹn lập đội:</span>' +
-          '<select id="ttpx-rua-rally" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
-          '<option value="gate">Cổng miếu (Bãi Đá)</option>' +
-          '<option value="village">Làng Khu 15 (chỗ NPC Vạn Bảo Phường)</option></select></div></div>' +
+          '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — điểm mời nhau:</span>' +
+          '<span style="flex:1;color:#cfe8da">Làng Khu 15 — ô neo cố định (11,21) cạnh NPC Vạn Bảo Phường (mọi acc cùng một ô)</span></div></div>' +
         '<div style="display:flex;gap:6px;margin-top:6px">' +
           '<button id="ttpx-run" style="background:#4a5a2a;color:#fff;border:0;border-radius:6px;padding:4px 8px">Chạy</button>' +
           '<button id="ttpx-fly" style="background:#2a4a6f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Bay</button>' +
@@ -25518,14 +25556,8 @@ function runSchedule(runId) {
         log('Treo rùa: khu farm = ' + (ruaZoneSel.value === '0' ? 'tự động chọn khu vắng nhất' : 'Khu ' + ruaZoneSel.value + ' (chọn tay — cả đội đặt cùng khu này thì chắc chắn cùng khu)'));
       });
     }
-    var ruaRallySel = $('#ttpx-rua-rally');
-    if (ruaRallySel) {
-      ruaRallySel.value = ruaRallyGet();
-      ruaRallySel.addEventListener('change', function () {
-        ruaRallySet(ruaRallySel.value);
-        log('Treo rùa: điểm hẹn lập đội = ' + ruaRallyPoint(ruaRallySel.value).label);
-      });
-    }
+    // v2.0.44: điểm mời nhau tổ đội rùa đã cố định một ô (11,21) làng Khu 15
+    // cho mọi acc — bỏ ô chọn điểm hẹn trên bảng.
     $('#ttpx-ht').addEventListener('click', function () { startTool('huthien'); });
     $('#ttpx-ll').addEventListener('click', function () { startTool('lamlang'); });
     $('#ttpx-tl').addEventListener('click', function () { startTool('tamlo'); }); // v2.0.0 mục 4
