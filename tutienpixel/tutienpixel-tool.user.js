@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.46
+// @version      2.0.47
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.46';
+    return '2.0.47';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -8823,6 +8823,45 @@ var ITEM_SLOT = {};
     try { localStorage.setItem(VC_ZONE_KEY, key); } catch (e) {}
   }
   function vcZoneKeyOfVungTen(vungTen) { return vungTen === 'Nông' ? 'gan' : vungTen === 'Giữa' ? 'giua' : 'xa'; }
+  // v2.0.47 (Bui lệnh 10:23 ngày 2026-11-30 "Đợi có luồng cá mới câu" + 10:24
+  // thêm chế độ chọn trên bảng): CHẾ ĐỘ QUĂNG Hồ Tây —
+  // 'wait' Đợi luồng cá: chỉ quăng khi đã thấy luồng cá THẬT còn tươi (quét
+  //   màn hình giữa hồ/từ bờ hoặc thông báo server qua vcBestLuong); chưa thấy
+  //   thì chờ/quan sát tiếp, không quăng mù. Hết thời gian chờ tối đa mà vẫn
+  //   không thấy luồng thì nhật ký rõ rồi quăng theo luật cũ lượt đó.
+  // 'now' Câu ngay: câu như cũ, không chờ luồng.
+  // Mặc định 'wait' theo lệnh 10:23. Lưu bền localStorage, đổi giữa phiên có
+  // hiệu lực từ lượt quăng kế. Côn Bằng đang trồi (vcConOn) thì không đợi —
+  // quăng ngay để móc Côn, kẻo lỡ cửa Côn 6 phút.
+  var VC_CAST_MODES = {
+    wait: { ten: 'Đợi luồng cá' },
+    now: { ten: 'Câu ngay' }
+  };
+  var VC_CAST_MODE_KEY = 'ttpx_vc_cast_mode_v1';
+  function vcCastModeGet() {
+    try { var v = localStorage.getItem(VC_CAST_MODE_KEY); if (v && VC_CAST_MODES[v]) return v; } catch (e) {}
+    return 'wait'; // mặc định Đợi luồng cá (Bui lệnh 10:23 ngày 2026-11-30)
+  }
+  function vcCastModeSet(key) {
+    if (!VC_CAST_MODES[key]) return;
+    try { localStorage.setItem(VC_CAST_MODE_KEY, key); } catch (e) {}
+  }
+  var VC_WAIT_LUONG_MAX_MS = 180000; // số tạm: chờ luồng tối đa 3 phút mỗi lượt rồi quăng theo luật cũ
+  var VC_WAIT_SCOUT_GAP_MS = 60000;  // số tạm: đang đợi mà cách chuyến bay quan sát trước ≥60s thì bay quan sát lại
+  var VC_WAIT_POLL_MS = 2000;        // số tạm: nhịp quét luồng khi đang đợi
+  // Quyết định thuần (kiểm offline được): lượt này có quăng không.
+  // o: {mode, hasLuong, conOn, waitedMs, maxWaitMs} →
+  // 'cast' quăng ngay (Câu ngay / đã thấy luồng / Côn đang trồi),
+  // 'wait' chưa thấy luồng và còn trong thời gian chờ,
+  // 'cast-timeout' hết thời gian chờ vẫn không thấy luồng — quăng theo luật cũ.
+  function vcWaitLuongDecision(o) {
+    o = o || {};
+    if (o.mode !== 'wait') return 'cast';
+    if (o.hasLuong) return 'cast';
+    if (o.conOn) return 'cast';
+    if ((o.waitedMs || 0) >= (o.maxWaitMs || VC_WAIT_LUONG_MAX_MS)) return 'cast-timeout';
+    return 'wait';
+  }
   // ---- Trạng thái + hằng số vòng câu v3.0.0 (nguyên văn tệp v3 của Bui) ----
   var VC_V3_CFG = {
     jerkDelayMin: 80, jerkDelayMax: 250,        // trễ trước khi giật (ms)
@@ -11281,8 +11320,9 @@ var ITEM_SLOT = {};
       setStatus('Đang câu cá ở Hồ Tây…');
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu liên tục');
       var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
+      var waitLuongSince = 0; // v2.0.47: mốc bắt đầu đợi luồng cá của lượt hiện tại (0 = không đang đợi)
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
-      log('Câu cá Hồ Tây: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — vùng quăng ' + VC_ZONES[vcZoneGet()].ten + ' — vòng câu v3.0.0 — tỷ lệ cắn đã lưu: ' + vcRatesText());
+      log('Câu cá Hồ Tây: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — vùng quăng ' + VC_ZONES[vcZoneGet()].ten + ' — chế độ quăng ' + VC_CAST_MODES[vcCastModeGet()].ten + ' — vòng câu v3.0.0 — tỷ lệ cắn đã lưu: ' + vcRatesText());
       while (alive(runId)) {
         if (opts.deadlineMs && Date.now() >= opts.deadlineMs) { log('Câu cá Hồ Tây: hết khung giờ lịch trình — quay lại vòng lịch'); vcRelease(); return htEnd('deadline'); }
         // v2.0.16 (Bui lệnh 09:46 + bổ sung 09:47 ngày 2026-11-29: căn giờ săn
@@ -11325,6 +11365,41 @@ var ITEM_SLOT = {};
         }
         // v1.38: bỏ luật "không quăng mới 60s trước giờ Côn" của v1.37 (v3.1) — tệp
         // v3.0.0 không có luật này; Côn trồi giữa phiên thì vcFishOnce tự móc Côn.
+        // v2.0.47 (Bui lệnh 10:23 ngày 2026-11-30 "Đợi có luồng cá mới câu"):
+        // chế độ Đợi luồng cá — chỉ quăng khi đã thấy luồng cá THẬT còn tươi
+        // (vcBestLuong: quét màn hình giữa hồ/từ bờ hoặc thông báo server);
+        // chưa thấy thì chờ/quan sát tiếp, không quăng mù. Đang đợi mà cách
+        // chuyến bay quan sát trước đủ lâu thì bay ra giữa hồ xem lại. Hết
+        // thời gian chờ tối đa vẫn không thấy luồng → nhật ký rõ rồi quăng
+        // theo luật cũ lượt này. Côn đang trồi thì không đợi (móc Côn ngay).
+        // Chế độ Câu ngay bỏ qua cổng này, câu như cũ.
+        if (vcCastModeGet() === 'wait') {
+          var decWait = vcWaitLuongDecision({ mode: 'wait', hasLuong: !!vcBestLuong(), conOn: vcConOn(), waitedMs: waitLuongSince ? Date.now() - waitLuongSince : 0, maxWaitMs: VC_WAIT_LUONG_MAX_MS });
+          if (decWait === 'wait') {
+            if (!waitLuongSince) {
+              waitLuongSince = Date.now();
+              log('Đợi luồng cá: chưa thấy luồng nào còn tươi — chờ/quan sát tiếp, chưa quăng (tối đa ' + Math.round(VC_WAIT_LUONG_MAX_MS / 60000) + ' phút; thấy luồng là quăng ngay vào luồng đó)');
+              setStatus('Đang đợi luồng cá ở Hồ Tây…');
+            }
+            if (Date.now() - lastScoutAt >= VC_WAIT_SCOUT_GAP_MS) {
+              await vcScoutLake(runId, 'đang đợi luồng cá');
+              lastScoutAt = Date.now();
+              if (!alive(runId)) return;
+              if (!vcBestLuong()) continue; // quan sát xong vẫn chưa thấy luồng — đợi tiếp
+              log('Đợi luồng cá: đã thấy luồng khi quan sát giữa hồ — quăng ngay lượt này');
+            } else {
+              vcScanLuong();
+              await sleep(VC_WAIT_POLL_MS);
+              if (!alive(runId)) return;
+              continue;
+            }
+          } else if (decWait === 'cast-timeout') {
+            log('Đợi luồng cá: đã chờ đủ ' + Math.round(VC_WAIT_LUONG_MAX_MS / 60000) + ' phút vẫn không thấy luồng nào còn tươi — quăng theo luật cũ lượt này (vùng/mồi theo lựa chọn trên bảng), lượt sau lại đợi luồng');
+          } else if (waitLuongSince) {
+            log('Đợi luồng cá: đã thấy luồng cá thật — quăng ngay vào luồng đó');
+          }
+          waitLuongSince = 0;
+        }
         // v2.0.46: không còn luồng tươi nào thấy được từ bờ + đã lâu chưa bay
         // quan sát → bay ra giữa hồ xem lại các luồng cá rồi mới tính kế hoạch
         // quăng (chọn vị trí + lực theo luồng thật).
@@ -25153,6 +25228,19 @@ function runSchedule(runId) {
       btns[i].style.color = on ? '#fff' : '#cfe8da';
     }
   }
+  // v2.0.47: nút chế độ quăng Hồ Tây (Đợi luồng cá/Câu ngay) — tô nút đang chọn,
+  // lưu localStorage; đổi chế độ giữa phiên thì lượt quăng kế áp chế độ mới.
+  function renderVcCastMode() {
+    var cur = vcCastModeGet();
+    var nameEl = $('#ttpx-vc-castmode-name');
+    if (nameEl) nameEl.textContent = VC_CAST_MODES[cur].ten + (cur === 'wait' ? ' (chỉ quăng khi thấy luồng cá thật)' : ' (câu như cũ, không chờ luồng)');
+    var btns = document.querySelectorAll('.ttpx-vc-cm');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-cm') === cur;
+      btns[i].style.background = on ? '#1f6f4a' : '#1d2f27';
+      btns[i].style.color = on ? '#fff' : '#cfe8da';
+    }
+  }
   // ============ v1.70 (Bui lệnh 20:35 ngày 2026-11-27): nút Cập nhật tool trên bảng ============
   // Chỉ kiểm tra/cập nhật khi Bui bấm nút — KHÔNG tự cập nhật ngầm. Nguồn bản mới:
   // server tool (raw GitHub). v1.95: tải bằng serverFetchText (ưu tiên
@@ -25438,6 +25526,11 @@ function runSchedule(runId) {
             '<button class="ttpx-vc-zn" data-zn="giua" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Giữa</button>' +
             '<button class="ttpx-vc-zn" data-zn="xa" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Xa</button>' +
             '<button class="ttpx-vc-zn" data-zn="auto" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Tự động</button></div>' +
+          // v2.0.47 (Bui 10:24): chế độ quăng — Đợi luồng cá (chỉ câu khi thấy luồng) / Câu ngay (như cũ)
+          '<div style="margin-top:4px">Chế độ quăng Hồ Tây: <span id="ttpx-vc-castmode-name"></span></div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">' +
+            '<button class="ttpx-vc-cm" data-cm="wait" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Đợi luồng cá</button>' +
+            '<button class="ttpx-vc-cm" data-cm="now" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Câu ngay</button></div>' +
           // v1.97: trạng thái quét luồng cá thời gian thực (cập nhật bởi vcRenderLuongStatus)
           '<div id="ttpx-vc-luong" style="margin-top:4px">Luồng cá: chưa quét (vào chế độ Câu cá Hồ Tây/Câu Côn Bằng để quét thời gian thực)</div></div>' +
         '<div id="ttpx-bg" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px">' +
@@ -25494,6 +25587,7 @@ function runSchedule(runId) {
     kaUpdateStatus();
     renderVcTarget();
     renderVcZone();
+    renderVcCastMode();
     var tgBtns = document.querySelectorAll('.ttpx-vc-tg');
     for (var ti = 0; ti < tgBtns.length; ti++) {
       tgBtns[ti].addEventListener('click', function (ev) {
@@ -25522,6 +25616,15 @@ function runSchedule(runId) {
     }
     var rrBtn = $('#ttpx-vc-rates-reset');
     if (rrBtn) rrBtn.addEventListener('click', function () { vcRatesReset(); });
+    var cmBtns = document.querySelectorAll('.ttpx-vc-cm');
+    for (var ci = 0; ci < cmBtns.length; ci++) {
+      cmBtns[ci].addEventListener('click', function (ev) {
+        var k = ev.target.getAttribute('data-cm');
+        vcCastModeSet(k);
+        renderVcCastMode();
+        log('Chế độ quăng Hồ Tây: ' + VC_CAST_MODES[k].ten + (k === 'wait' ? ' — chỉ quăng khi đã thấy luồng cá thật còn tươi (quét màn hình giữa hồ/từ bờ hoặc thông báo server); chưa thấy thì chờ/quan sát tiếp, tối đa ' + Math.round(VC_WAIT_LUONG_MAX_MS / 60000) + ' phút rồi quăng theo luật cũ lượt đó; Côn đang trồi thì quăng ngay để móc Côn' : ' — câu như cũ, không chờ luồng'));
+      });
+    }
     refreshDestOptions();
     // v1.47 (Bui 06:56 ngày 2026-11-27): bảng tool 2 tầng — mặc định thu gọn thành
     // 1 nút nhỏ (#ttpx-fab); bấm nút mở lưới ô chức năng (#ttpx-grid); bấm từng ô
@@ -25981,6 +26084,10 @@ function runSchedule(runId) {
     VC_LUAT: VC_LUAT,
     vcPlanAutoZone: vcPlanAutoZone,
     vcZoneGet: vcZoneGet,
+    vcCastModeGet: vcCastModeGet,
+    vcCastModeSet: vcCastModeSet,
+    VC_CAST_MODES: VC_CAST_MODES,
+    vcWaitLuongDecision: vcWaitLuongDecision,
     vcZoneSet: vcZoneSet,
     VC_ZONES: VC_ZONES,
     vcTargetGet: vcTargetGet,
