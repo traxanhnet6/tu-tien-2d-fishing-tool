@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.66
+// @version      2.0.67
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.66';
+    return '2.0.67';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -17644,10 +17644,56 @@ var ITEM_SLOT = {};
     var f = htParseHM(c.from), t = htParseHM(c.to);
     return { on: !!c.on, from: f == null ? '00:00' : htFmtHM(f), to: t == null ? '23:59' : htFmtHM(t) };
   }
-  function htGet(mode) { return htNorm(htLoad()[mode]); }
+  // ============ v2.0.67 (Bui lệnh 23:22 ngày 2026-12-01: "Thêm tuỳ chọn hẹn
+  // giờ cho các chức năng ngày ngoài tổng chung cho ipa apk pc. Có thể thêm
+  // phần chọn giờ cho luyện khí và trúc cơ tích để chọn"): mỗi chức năng có
+  // thêm KHUNG RIÊNG theo cảnh giới — Luyện Khí (lk) và Trúc Cơ (tc), mỗi
+  // khung một ô tích "áp dụng" (on) + Từ–đến. Nhân vật Luyện Khí tích khung
+  // lk thì hẹn giờ đọc khung lk, Trúc Cơ tích khung tc thì đọc khung tc;
+  // không tích (hoặc không đọc được cảnh giới/Phàm Nhân) thì dùng khung
+  // chung như cũ. Dữ liệu lưu bền ttpx_hengio_v1 dạng
+  // {mode:{on,from,to, lk:{on,from,to}, tc:{on,from,to}}} — bản cũ không có
+  // lk/tc vẫn đọc được (coi như chưa tích). Săn Boss/Côn Bằng/Vận Tiêu/Đại
+  // Hội vẫn luôn bật (HT_ALWAYS), săn boss chỉ Trúc Cơ+ — không đổi.
+  function htNormFull(cfg) {
+    var c = cfg || {};
+    var base = htNorm(c);
+    base.lk = htNorm(c.lk);
+    base.tc = htNorm(c.tc);
+    return base;
+  }
+  // Khung hẹn giờ hiệu lực theo cảnh giới (hàm thuần): realmKey 'lk'/'tc' +
+  // khung riêng đã tích (on) → dùng khung riêng; còn lại dùng khung chung.
+  function htCfgForRealm(cfgRaw, realmKey) {
+    var c = cfgRaw || {};
+    if ((realmKey === 'lk' || realmKey === 'tc') && c[realmKey]) {
+      var sub = htNorm(c[realmKey]);
+      if (sub.on) return { cfg: sub, realm: realmKey };
+    }
+    return { cfg: htNorm(c), realm: null };
+  }
+  // Cảnh giới hiện tại → khóa khung hẹn giờ: Trúc Cơ trở lên 'tc', Luyện Khí
+  // 'lk', Phàm Nhân/không đọc được → null (dùng khung chung).
+  function htRealmKey() {
+    try {
+      var ri = readRealmInfo();
+      if (!ri) return null;
+      if (isTrucCoUpRealm(ri)) return 'tc';
+      if (isLuyenKhiRealm(ri)) return 'lk';
+      return null;
+    } catch (e) { return null; }
+  }
+  function htGet(mode) { return htNormFull(htLoad()[mode]); }
   function htSet(mode, cfg) {
     var map = htLoad();
-    map[mode] = htNorm(cfg);
+    var prev = map[mode] || {};
+    var c = cfg || {};
+    var next = htNorm(c);
+    // App/bảng cũ chỉ gửi khung chung {on,from,to} thì giữ nguyên khung
+    // riêng lk/tc đã lưu — không xóa mất cài đặt theo cảnh giới.
+    next.lk = htNorm(c.lk !== undefined ? c.lk : prev.lk);
+    next.tc = htNorm(c.tc !== undefined ? c.tc : prev.tc);
+    map[mode] = next;
     htSave(map);
     return map[mode];
   }
@@ -17702,18 +17748,30 @@ var ITEM_SLOT = {};
   // như v2.0.59 (reason 'off-manual'), không chuyển Lịch trình nữa. Không
   // truyền schedOn (undefined) = coi như BẬT, giữ nguyên hành vi v2.0.60 cho
   // test/app cũ.
-  function htDecision(mode, nowMs, cfgMap, schedOn) {
+  // v2.0.67: tham số realmKey ('lk' Luyện Khí / 'tc' Trúc Cơ / null) — khung
+  // riêng của cảnh giới đã tích (on) thì quyết theo khung riêng đó (kể cả khi
+  // khung chung đang tắt); chưa tích/không rõ cảnh giới thì khung chung như
+  // cũ. Không truyền realmKey (test/app cũ) = khung chung, giữ nguyên hành
+  // vi v2.0.66. Kết quả kèm realm ('lk'/'tc'/null) để nhật ký ghi rõ khung
+  // nào đang áp.
+  function htDecision(mode, nowMs, cfgMap, schedOn, realmKey) {
     if (HT_ALWAYS[mode]) return { action: 'run', reason: 'always' };
-    var cfg = htNorm(cfgMap ? cfgMap[mode] : null);
+    var raw = cfgMap ? cfgMap[mode] : null;
+    var cfg = htNorm(raw);
+    var realmUsed = null;
+    if ((realmKey === 'lk' || realmKey === 'tc') && raw && raw[realmKey]) {
+      var sub = htNorm(raw[realmKey]);
+      if (sub.on) { cfg = sub; realmUsed = realmKey; }
+    }
     if (!cfg.on) {
-      if (mode === 'schedule') return { action: 'run', reason: 'off' }; // chính Lịch trình: hẹn giờ tắt = chạy lịch tuần như cũ
-      if (schedOn === false) return { action: 'run', reason: 'off-manual' }; // v2.0.61: công tắc Lịch trình tắt → chạy riêng theo người ấn
-      return { action: 'schedule', reason: 'off-schedule' };
+      if (mode === 'schedule') return { action: 'run', reason: 'off', realm: realmUsed }; // chính Lịch trình: hẹn giờ tắt = chạy lịch tuần như cũ
+      if (schedOn === false) return { action: 'run', reason: 'off-manual', realm: realmUsed }; // v2.0.61: công tắc Lịch trình tắt → chạy riêng theo người ấn
+      return { action: 'schedule', reason: 'off-schedule', realm: realmUsed };
     }
     var f = htParseHM(cfg.from), t = htParseHM(cfg.to);
-    if (f == null || t == null) return { action: 'run', reason: 'badcfg' };
-    if (htInWindowMin(htVnMinOfDay(nowMs), f, t)) return { action: 'run', reason: 'in', from: cfg.from, to: cfg.to };
-    return { action: 'wait', reason: 'out', from: cfg.from, to: cfg.to, nextStartMs: htNextStartMs(nowMs, f) };
+    if (f == null || t == null) return { action: 'run', reason: 'badcfg', realm: realmUsed };
+    if (htInWindowMin(htVnMinOfDay(nowMs), f, t)) return { action: 'run', reason: 'in', from: cfg.from, to: cfg.to, realm: realmUsed };
+    return { action: 'wait', reason: 'out', from: cfg.from, to: cfg.to, nextStartMs: htNextStartMs(nowMs, f), realm: realmUsed };
   }
   // Phiên chờ khung hẹn giờ: đứng yên chờ tới khung kế; trong lúc chờ canh
   // boss nền (bgStart đã chạy ở startTool) + 3 sự kiện khóa cứng vẫn làm
@@ -17725,8 +17783,8 @@ var ITEM_SLOT = {};
     return (async function () {
       var lastBeat = 0;
       while (alive(runId)) {
-        var d = htDecision(mode, Date.now(), htLoad(), schedOnGet());
-        if (d.action === 'run') { log('Hẹn giờ: tới khung ' + label + ' (' + d.from + '–' + d.to + ' giờ VN) — bắt đầu chạy'); return true; }
+        var d = htDecision(mode, Date.now(), htLoad(), schedOnGet(), htRealmKey());
+        if (d.action === 'run') { log('Hẹn giờ: tới khung ' + label + ' (' + d.from + '–' + d.to + ' giờ VN' + (d.realm ? ', khung ' + (d.realm === 'tc' ? 'Trúc Cơ' : 'Luyện Khí') : '') + ') — bắt đầu chạy'); return true; }
         if (d.action === 'schedule') { log('Hẹn giờ: ' + label + ' đã tắt hẹn giờ trong lúc chờ khung → chuyển Lịch trình (chốt Bui 18:45 ngày 2026-12-01)'); return 'schedule'; }
         var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
         if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; continue; }
@@ -17778,7 +17836,7 @@ var ITEM_SLOT = {};
     if (HT_ALWAYS[mode]) return;
     S.htWatchIv = setInterval(function () {
       if (!alive(runId) || !S.htMainRunning) return;
-      var d = htDecision(mode, Date.now(), htLoad(), schedOnGet());
+      var d = htDecision(mode, Date.now(), htLoad(), schedOnGet(), htRealmKey());
       if (d.action !== 'wait' && d.action !== 'schedule') return;
       if (prisonState().jailed) return;
       if (hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null).length) return;
@@ -26532,7 +26590,7 @@ function runSchedule(runId) {
     var r = String(reason || '');
     return r === 'người chơi bấm Dừng' || r === 'CDP';
   }
-  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap, schedOn) {
+  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap, schedOn, realmKey) {
     var r = String(reason || '');
     if (hasQueue) return { kind: 'queue', delayMs: 2000 };
     // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): người thao tác tay /
@@ -26547,7 +26605,7 @@ function runSchedule(runId) {
     // khóa cứng vẫn làm trong lúc chờ), không ngủ dài tới khung kế.
     if (/hết khung hẹn giờ/.test(r)) {
       var hdNow = nowMs || Date.now();
-      var hd = htDecision(mode, hdNow, cfgMap || htLoad(), schedOn);
+      var hd = htDecision(mode, hdNow, cfgMap || htLoad(), schedOn, realmKey);
       var hdDelay = hd.action === 'wait' ? Math.min(Math.max(5000, hd.nextStartMs - hdNow), 30000) : 5000;
       return { kind: 'hengio', mode: mode, delayMs: hdDelay };
     }
@@ -26612,7 +26670,7 @@ function runSchedule(runId) {
     // Dừng mềm: lên lịch tự chạy lại (token restartSeq — người chơi bấm Dừng
     // hoặc bấm chạy chế độ khác trong lúc chờ là hủy lượt tự chạy lại này).
     var seq = S.restartSeq;
-    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0, Date.now(), null, schedOnGet());
+    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0, Date.now(), null, schedOnGet(), htRealmKey());
     function restartNow() {
       if (seq !== S.restartSeq || S.running) return;
       if (plan.kind === 'queue') { queueAdvance(); return; }
@@ -26749,7 +26807,7 @@ function runSchedule(runId) {
     // sang chạy Lịch trình (chức năng đó chạy theo lịch tuần). Hẹn giờ BẬT
     // giữ nguyên v2.0.59 (trong khung chạy, ngoài khung chờ khung).
     if (mode !== 'manualidle') htWatchStart(runId, mode); // phiên chờ thao tác tay không có hẹn giờ
-    var htD0 = mode === 'manualidle' ? { action: 'run', reason: 'manualidle' } : htDecision(mode, Date.now(), htLoad(), schedOnGet());
+    var htD0 = mode === 'manualidle' ? { action: 'run', reason: 'manualidle' } : htDecision(mode, Date.now(), htLoad(), schedOnGet(), htRealmKey());
     // v2.0.61 (chốt Bui 19:05 ngày 2026-12-01): người ẤN nút chức năng thì
     // chạy đúng chức năng đó ngay, kể cả khi hẹn giờ tắt + công tắc Lịch
     // trình đang bật — thao tác tay thắng đường chuyển Lịch trình của
@@ -26770,7 +26828,7 @@ function runSchedule(runId) {
       return;
     }
     if (htD0.action === 'wait') {
-      log('Hẹn giờ: ' + modeName + ' ngoài khung ' + htD0.from + '–' + htD0.to + ' (giờ VN) — chờ tới ' + htD0.from + ' mới chạy; săn boss + sự kiện khóa cứng vẫn làm trong lúc chờ; chỉ nút Dừng mới dừng hẳn');
+      log('Hẹn giờ: ' + modeName + ' ngoài khung ' + htD0.from + '–' + htD0.to + ' (giờ VN' + (htD0.realm ? ', khung ' + (htD0.realm === 'tc' ? 'Trúc Cơ' : 'Luyện Khí') : '') + ') — chờ tới ' + htD0.from + ' mới chạy; săn boss + sự kiện khóa cứng vẫn làm trong lúc chờ; chỉ nút Dừng mới dừng hẳn');
       setStatus('Hẹn giờ: ' + modeName + ' chờ khung ' + htD0.from + '–' + htD0.to);
       henGioWaitJob(runId, mode, modeName).then(function (go) {
         if (!go || !alive(runId)) return;
@@ -27332,8 +27390,13 @@ function runSchedule(runId) {
           '<b>Hẹn giờ chạy chức năng (giờ VN)</b>' +
           '<div id="ttpx-ht-always" style="display:none;color:#b9d6c7;margin-top:3px">Chức năng này LUÔN BẬT theo chốt của anh (săn boss/sự kiện/Côn Bằng luôn làm; Vận Tiêu/Đại Hội là khóa cứng đến giờ phải đi ngay) — hẹn giờ không áp, chỉ tắt khi anh tự chọn tắt trên bảng.</div>' +
           '<div id="ttpx-ht-ctl" style="margin-top:3px">' +
-            '<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-ht-on"> Chỉ chạy trong khung giờ:</label>' +
+            '<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-ht-on"> Chỉ chạy trong khung giờ (chung):</label>' +
             '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Từ</span><input type="time" id="ttpx-ht-from" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><span>đến</span><input type="time" id="ttpx-ht-to" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"></div>' +
+            '<div style="margin-top:6px;color:#b9d6c7">Khung riêng theo cảnh giới — tích để áp dụng thay khung chung cho nhân vật đúng cảnh giới:</div>' +
+            '<label style="display:flex;gap:4px;align-items:center;margin-top:3px"><input type="checkbox" id="ttpx-ht-lk-on"> Luyện Khí:</label>' +
+            '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Từ</span><input type="time" id="ttpx-ht-lk-from" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><span>đến</span><input type="time" id="ttpx-ht-lk-to" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"></div>' +
+            '<label style="display:flex;gap:4px;align-items:center;margin-top:3px"><input type="checkbox" id="ttpx-ht-tc-on"> Trúc Cơ:</label>' +
+            '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Từ</span><input type="time" id="ttpx-ht-tc-from" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><span>đến</span><input type="time" id="ttpx-ht-tc-to" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"></div>' +
             '<div id="ttpx-ht-status" style="margin-top:3px;color:#b9d6c7"></div>' +
           '</div></div>' +
         '<pre id="ttpx-log" style="margin:6px 0 0;white-space:pre-wrap;word-break:break-word;color:#b9d6c7;font-size:11px;max-height:90px;overflow:hidden"></pre>' +
@@ -27529,17 +27592,22 @@ function runSchedule(runId) {
     var htDetailMode = null;
     function htStatusText(mode) {
       var cfg = htGet(mode);
+      // v2.0.67: khung hiệu lực theo cảnh giới nhân vật (Luyện Khí/Trúc Cơ
+      // đã tích khung riêng thì đọc khung riêng, không thì khung chung).
+      var rk = htRealmKey();
+      var eff = htCfgForRealm(cfg, rk);
+      var realmTxt = eff.realm ? ' (khung ' + (eff.realm === 'tc' ? 'Trúc Cơ' : 'Luyện Khí') + ')' : '';
       // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01): hẹn giờ tắt = chạy theo Lịch trình.
       // v2.0.61 (chốt 19:05 + 19:06): người ẤN nút thì chạy ngay chức năng đó;
       // công tắc Lịch trình tắt thì hẹn giờ tắt = chạy riêng như cũ.
-      if (!cfg.on) return mode === 'schedule'
+      if (!eff.cfg.on) return mode === 'schedule'
         ? 'Hẹn giờ: TẮT — Lịch trình chạy theo lịch tuần như cũ.'
         : (schedOnGet()
           ? 'Hẹn giờ: TẮT — anh ấn nút là chạy ngay chức năng này (thao tác tay thắng Lịch trình); đường tự động (hàng đợi/tự chạy lại) thì chạy theo Lịch trình. Bật hẹn giờ + đặt khung nếu muốn chỉ chạy trong khung giờ chọn.'
           : 'Hẹn giờ: TẮT + công tắc Lịch trình TẮT — chức năng này chạy riêng theo người ấn như cũ.');
-      var d = htDecision(mode, Date.now(), htLoad(), schedOnGet());
-      if (d.action === 'run') return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang TRONG khung, chạy bình thường.';
-      return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang NGOÀI khung, bấm chạy sẽ chờ tới ' + cfg.from + '; săn boss + khóa cứng vẫn làm trong lúc chờ.';
+      var d = htDecision(mode, Date.now(), htLoad(), schedOnGet(), rk);
+      if (d.action === 'run') return 'Hẹn giờ: BẬT ' + eff.cfg.from + '–' + eff.cfg.to + ' (giờ VN)' + realmTxt + ' — đang TRONG khung, chạy bình thường.';
+      return 'Hẹn giờ: BẬT ' + eff.cfg.from + '–' + eff.cfg.to + ' (giờ VN)' + realmTxt + ' — đang NGOÀI khung, bấm chạy sẽ chờ tới ' + eff.cfg.from + '; săn boss + khóa cứng vẫn làm trong lúc chờ.';
     }
     function htRenderFor(mode) {
       htDetailMode = mode;
@@ -27554,6 +27622,15 @@ function runSchedule(runId) {
       if (onEl) onEl.checked = cfg.on;
       if (fromEl) fromEl.value = cfg.from;
       if (toEl) toEl.value = cfg.to;
+      // v2.0.67: khung riêng Luyện Khí/Trúc Cơ
+      var lkOn = $('#ttpx-ht-lk-on'), lkFrom = $('#ttpx-ht-lk-from'), lkTo = $('#ttpx-ht-lk-to');
+      if (lkOn) lkOn.checked = cfg.lk.on;
+      if (lkFrom) lkFrom.value = cfg.lk.from;
+      if (lkTo) lkTo.value = cfg.lk.to;
+      var tcOn = $('#ttpx-ht-tc-on'), tcFrom = $('#ttpx-ht-tc-from'), tcTo = $('#ttpx-ht-tc-to');
+      if (tcOn) tcOn.checked = cfg.tc.on;
+      if (tcFrom) tcFrom.value = cfg.tc.from;
+      if (tcTo) tcTo.value = cfg.tc.to;
       var stEl = $('#ttpx-ht-status');
       if (stEl) stEl.textContent = htStatusText(mode);
     }
@@ -27752,13 +27829,22 @@ function runSchedule(runId) {
     // v2.0.44: điểm mời nhau tổ đội rùa đã cố định một ô (11,21) làng Khu 15
     // cho mọi acc — bỏ ô chọn điểm hẹn trên bảng.
     // v2.0.59: ô Hẹn giờ — đổi là lưu bền ngay theo chức năng đang mở chi tiết.
-    ['#ttpx-ht-on', '#ttpx-ht-from', '#ttpx-ht-to'].forEach(function (sel) {
+    // v2.0.67: lưu cả khung riêng Luyện Khí/Trúc Cơ (tích để áp dụng theo
+    // cảnh giới nhân vật; không tích thì dùng khung chung).
+    ['#ttpx-ht-on', '#ttpx-ht-from', '#ttpx-ht-to', '#ttpx-ht-lk-on', '#ttpx-ht-lk-from', '#ttpx-ht-lk-to', '#ttpx-ht-tc-on', '#ttpx-ht-tc-from', '#ttpx-ht-tc-to'].forEach(function (sel) {
       var el = $(sel);
       if (!el) return;
       el.addEventListener('change', function () {
         if (!htDetailMode || HT_ALWAYS[htDetailMode]) return;
-        var cfg = htSet(htDetailMode, { on: $('#ttpx-ht-on').checked, from: $('#ttpx-ht-from').value, to: $('#ttpx-ht-to').value });
-        log('Hẹn giờ ' + modeLabel(htDetailMode) + ': ' + (cfg.on ? 'BẬT — chỉ chạy trong khung ' + cfg.from + '–' + cfg.to + ' (giờ VN); ngoài khung chờ tới khung kế (săn boss + khóa cứng vẫn làm trong lúc chờ)' : 'TẮT — chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01); muốn chạy riêng thì bật hẹn giờ + đặt khung'));
+        var cfg = htSet(htDetailMode, {
+          on: $('#ttpx-ht-on').checked, from: $('#ttpx-ht-from').value, to: $('#ttpx-ht-to').value,
+          lk: { on: $('#ttpx-ht-lk-on').checked, from: $('#ttpx-ht-lk-from').value, to: $('#ttpx-ht-lk-to').value },
+          tc: { on: $('#ttpx-ht-tc-on').checked, from: $('#ttpx-ht-tc-from').value, to: $('#ttpx-ht-tc-to').value }
+        });
+        var realmNote = '';
+        if (cfg.lk.on) realmNote += '; khung Luyện Khí ' + cfg.lk.from + '–' + cfg.lk.to;
+        if (cfg.tc.on) realmNote += '; khung Trúc Cơ ' + cfg.tc.from + '–' + cfg.tc.to;
+        log('Hẹn giờ ' + modeLabel(htDetailMode) + ': ' + (cfg.on ? 'BẬT — chỉ chạy trong khung ' + cfg.from + '–' + cfg.to + ' (giờ VN); ngoài khung chờ tới khung kế (săn boss + khóa cứng vẫn làm trong lúc chờ)' : 'TẮT — chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01); muốn chạy riêng thì bật hẹn giờ + đặt khung') + realmNote);
         htRenderFor(htDetailMode);
       });
     });
@@ -27882,6 +27968,8 @@ function runSchedule(runId) {
     htGet: htGet,
     htAll: htLoad,
     htDecision: htDecision,
+    htRealmKey: htRealmKey, // v2.0.67: cảnh giới hiện tại → khóa khung hẹn giờ ('lk'/'tc'/null)
+    htCfgForRealm: htCfgForRealm, // v2.0.67: khung hẹn giờ hiệu lực theo cảnh giới
     HT_ALWAYS: HT_ALWAYS,
     hxTimePlan: hxTimePlan,
     dodgeDropHit: dodgeDropHit,
