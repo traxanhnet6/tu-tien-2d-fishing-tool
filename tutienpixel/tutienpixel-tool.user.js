@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.69
+// @version      2.0.70
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.69';
+    return '2.0.70';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -865,7 +865,8 @@ var ITEM_SLOT = {};
     pkLastHp: null, pkLastAt: 0, pkCooldownUntil: 0, // theo dõi tụt Khí Huyết nghi PK (v1.14)
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
-    vcScreenLuongList: [], vcScreenOn: false, vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
+    vcScreenLuongList: [], vcScreenOn: false, vnLootOn: false, vnLootList: [], vnLootChest: null, vnLootTileAt: null, vnLootLogAt: 0, // v2.0.70: pha nhặt đồ Khe Nứt (blit Quang Cầu 32/36px)
+     vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
     vcRippleCells: {}, vcRippleSeq: 0, vcRippleCenter: null, vcRippleCenterAt: 0, vcRippleLogAt: 0, // v2.0.64: tọa độ THẬT của dấu cá từ vòng sóng (fillRect 1×1 màu bậc cá quanh tâm dấu) — nguồn tọa độ chính, xem khối v2.0.64 dưới vcScreenLuongFresh
     hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, hxThuBar: null, hxLastHarvestedId: null, // v2.0.11: thanh tiến độ kênh thu hoạch (canvas) + điểm thật vừa thu (ghi đúng điểm) // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
     // v1.37: bỏ trạng thái thả lực thích ứng v1.31 (vcLucOffset/vcLucReleaseH/vcLucPref/
@@ -10088,6 +10089,13 @@ var ITEM_SLOT = {};
               scanCanvasTagSet(this.canvas, { prop: 'bich_ngoc_chop' });
             }
           }
+          // v2.0.70: Quang Cầu Khe Nứt vẽ bằng canvas đệm 32×32 (thường) /
+          // 36×36 (Phong Ấn) qua drawImage 3 tham số lên canvas đệm thế
+          // giới (VetNut.veQuangCau) — ghi ô đồ khi pha nhặt đang bật.
+          if (S.vnLootOn && img && img.tagName === 'CANVAS' && arguments.length === 3 &&
+              ((img.width === 32 && img.height === 32) || (img.width === 36 && img.height === 36))) {
+            vnLootRecord(this, img.width === 36 ? 'phong' : 'qc', arguments[1] || 0, arguments[2] || 0, img.width, img.height);
+          }
           if (img && img.tagName === 'CANVAS' && this.canvas) {
             var tag = _vcLabelCanvases.get(img);
             if (tag) {
@@ -14730,6 +14738,134 @@ var ITEM_SLOT = {};
       { to: 'hom', tile: t.chest, label: 'Hòm Hư Không' }
     ];
   }
+  // v2.0.70 (Bui duyệt 00:13 ngày 2026-12-02 "Làm pha nhặt đồ vào tool"):
+  // pha nhặt đồ sau khi Hòm Hư Không vỡ — cửa sổ nhặt SAU_HOM_MS (10 phút).
+  // Cơ chế thật (mã client VetNut/VetNutUI, bundle game.47d71f2431cb.js):
+  // - Server gửi act "hom" {mo:true} → pha tt="HOM"; HUD #vn-gio hiện
+  //   "Nhặt m:ss" (đếm ngược homDen) — tín hiệu DOM chắc chắn của pha nhặt.
+  // - Nhặt là TỰ ĐỘNG phía client khi đứng trên đồ (VetNut.dungTrenBaoVat
+  //   gửi "nhat" khi trong PICK_R=40px, đồ đã qua NONG_MS=1200ms "nóng"):
+  //   Linh Thạch (vanMs>0) phải đứng yên idle đủ VAN_LT_MS=1000ms mới vào
+  //   túi; Quang Cầu chạm là cầm (caption "Cầm <tên>", case camMoi), giữ đủ
+  //   CAM_MS=20000ms mới thành của mình, gục/rời giữa chừng văng ra đất
+  //   (caption "Văng mất N món!", case vang); đang cầm không ra khỏi Phòng
+  //   Hòm (cửa Ấn bị chặn với người đang cầm).
+  // - Quang Cầu Phong Ấn (đồ lớn): đứng trong vòng PHONG.r=72px đủ
+  //   dungMs=3000ms để có tên, bốc thăm theo công góp (banner "Trúng thăm!"
+  //   khi trúng, case phongBoc → cầm đồ lớn, vẫn giữ 20s).
+  // - Vị trí đồ: server gửi tọa độ từng món (onServerLoot), client vẽ
+  //   Quang Cầu bằng canvas đệm 32×32 (thường) / 36×36 (Phong Ấn) qua
+  //   drawImage 3 tham số lên canvas đệm thế giới (VetNut.veQuangCau) —
+  //   tool bắt các lượt blit đó qua cùng vá canvas (installVcScreenHook)
+  //   để biết ô đồ. Linh Thạch vẽ như đồ rơi thường, không phân biệt được
+  //   qua canvas/DOM → mọi điểm dừng đều đứng 1,3s để vận Linh Thạch nếu
+  //   có dưới chân.
+  var VN_LOOT = {
+    camMs: 20000,        // CAM_MS — giữ Quang Cầu đủ 20s
+    vanLtMs: 1000,       // VAN_LT_MS — vận Linh Thạch 1s
+    standMs: 1300,       // đứng tại mỗi điểm: đủ vận LT + qua "nóng" 1,2s (số tạm)
+    phongStandMs: 3500,  // PHONG.dungMs=3000 + dư (số tạm)
+    phongR: 72,          // PHONG.r
+    freshMs: 4000,       // bản ghi đồ còn tươi (vẽ lại mỗi khung hình) (số tạm)
+    roomTiles: 14,       // chỉ tin đồ trong vòng 14 ô quanh ô Hòm — Phòng Hòm (số tạm)
+    lowHp: 0.35,         // máu thấp khi đang cầm → lùi góc phòng (ngưỡng an toàn cứng HP<35%)
+    maxRing: 8           // vòng quét mở rộng tối đa quanh ô Hòm (số tạm)
+  };
+  // Đọc pha nhặt từ chữ #vn-gio: "Nhặt m:ss" khi tt="HOM" (hàm thuần).
+  function vnLootPhaseFromGio(text) {
+    var s = String(text || '').trim();
+    var m = s.match(/^Nhặt\s+(?:(\d+):)?(\d{1,2}):(\d{2})/);
+    if (!m) return { on: false, remainSec: null };
+    var sec = (m[1] ? +m[1] * 3600 : 0) + (+m[2]) * 60 + (+m[3]);
+    return { on: true, remainSec: sec };
+  }
+  // Sự kiện cầm/văng đồ từ caption + banner (hàm thuần): caption "Cầm
+  // <tên>" (case camMoi) → 'cam'; "Văng mất N món!" (case vang) → 'vang';
+  // banner "Trúng thăm!" (case phongBoc trúng) → 'trung' (cầm đồ lớn).
+  function vnLootCarryEvent(caption, bannerStrong) {
+    var c = String(caption || '');
+    if (/^Cầm\s/.test(c)) return 'cam';
+    if (/Văng mất/.test(c)) return 'vang';
+    if (/Trúng thăm/.test(String(bannerStrong || ''))) return 'trung';
+    return null;
+  }
+  // Đổi lượt blit Quang Cầu (px canvas đệm) → ô đồ (hàm thuần): tâm blit =
+  // (dx+w/2, dy+h/2); điểm đồ thật thấp hơn tâm blit (Phong Ấn 18px /
+  // thường 13px — veQuangCau: f = o-(u?18:13)+bob). Camera theo công thức
+  // kẹp biên của game (như vcRippleWorldPx), map Vết Nứt 128×128 ô.
+  function vnLootTileFromBlit(dx, dy, w, h, kind, vw, vh, playerTile) {
+    if (!(vw > 0) || !(vh > 0) || !playerTile) return null;
+    var cx = dx + w / 2, cy = dy + h / 2 + (kind === 'phong' ? 18 : 13);
+    var px = playerTile.x * 32 + 16, py = playerTile.y * 32 + 16;
+    var mapW = 128 * 32, mapH = 128 * 32;
+    var camX = mapW <= vw ? (mapW - vw) / 2 : Math.max(0, Math.min(mapW - vw, px - vw / 2));
+    var camY = mapH <= vh ? (mapH - vh) / 2 : Math.max(0, Math.min(mapH - vh, py - vh / 2));
+    return { x: Math.max(0, Math.min(127, Math.floor((camX + cx) / 32))), y: Math.max(0, Math.min(127, Math.floor((camY + cy) / 32))) };
+  }
+  // Điểm quét vòng tròn mở rộng quanh ô Hòm (hàm thuần): vòng r (ô) → 8
+  // điểm hướng chính/chéo cách r ô; r=0 → chính ô Hòm.
+  function vnLootSweepPoints(chest, ring) {
+    if (!chest) return [];
+    if (!ring || ring <= 0) return [{ x: chest[0], y: chest[1] }];
+    var dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+    return dirs.map(function (d) { return { x: chest[0] + d[0] * ring, y: chest[1] + d[1] * ring }; })
+      .filter(function (p) { return p.x >= 0 && p.x < 128 && p.y >= 0 && p.y < 128; });
+  }
+  // Chọn mục tiêu nhặt kế (hàm thuần): records = [{kind:'qc'|'phong',
+  // tile, lastSeen, seen}...], blacklist = {key:untilMs}. Thứ tự theo lệnh
+  // Bui: Quang Cầu/Linh Thạch (blit 32px) gần nhất trước (đứng 1,3s vận
+  // Linh Thạch nếu là LT; chạm cầm nếu là Quang Cầu) → Phong Ấn (36px).
+  function vnLootPickTarget(records, playerTile, now, blacklist) {
+    if (!playerTile) return null;
+    var fresh = (records || []).filter(function (r) {
+      if (!r || !r.tile || now - r.lastSeen > VN_LOOT.freshMs || (r.seen || 0) < 2) return false;
+      var k = r.kind + ':' + r.tile.x + ',' + r.tile.y;
+      return !(blacklist && blacklist[k] && blacklist[k] > now);
+    });
+    function dist(r) { return Math.max(Math.abs(r.tile.x - playerTile.x), Math.abs(r.tile.y - playerTile.y)); }
+    var qc = fresh.filter(function (r) { return r.kind === 'qc'; }).sort(function (a, b) { return dist(a) - dist(b); });
+    if (qc.length) return qc[0];
+    var ph = fresh.filter(function (r) { return r.kind === 'phong'; }).sort(function (a, b) { return dist(a) - dist(b); });
+    return ph.length ? ph[0] : null;
+  }
+  // Ghi 1 lượt blit Quang Cầu (gọi từ vá drawImage khi S.vnLootOn): chỉ
+  // ghi khi nhân vật đã đứng yên ≥700ms (camera hết damp — bài học
+  // v2.0.66), ô đồ trong vòng Phòng Hòm quanh ô Hòm của map hiện tại.
+  function vnLootRecord(ctx, kind, dx, dy, w, h) {
+    if (!S.vnLootOn || !ctx || !ctx.canvas) return;
+    var cv = ctx.canvas;
+    if (!(cv.width > 0)) return;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var vw = cv.width / scale, vh = cv.height / scale;
+    var gc = vcGameCanvasCached();
+    var okCanvas = (gc && cv === gc) || (S._vcBufferCanvas && cv === S._vcBufferCanvas) || (!S._vcBufferCanvas && vw >= 200);
+    if (!okCanvas) return;
+    var now = Date.now();
+    var p = readPos();
+    if (!p) return;
+    if (!S.vnLootTileAt || S.vnLootTileAt.x !== p.x || S.vnLootTileAt.y !== p.y) {
+      S.vnLootTileAt = { x: p.x, y: p.y, at: now };
+      return; // vừa đổi ô — camera còn đuổi, chưa tin tọa độ
+    }
+    if (now - S.vnLootTileAt.at < 700) return;
+    var tile = vnLootTileFromBlit(dx, dy, w, h, kind, vw, vh, p);
+    if (!tile) return;
+    var chest = S.vnLootChest;
+    if (chest && Math.max(Math.abs(tile.x - chest[0]), Math.abs(tile.y - chest[1])) > VN_LOOT.roomTiles) return;
+    var list = S.vnLootList || (S.vnLootList = []);
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (r.kind === kind && Math.abs(r.tile.x - tile.x) <= 1 && Math.abs(r.tile.y - tile.y) <= 1) {
+        r.tile = tile; r.lastSeen = now; r.seen = (r.seen || 0) + 1; return;
+      }
+    }
+    list.push({ kind: kind, tile: tile, lastSeen: now, seen: 1 });
+    if (now - (S.vnLootLogAt || 0) > 5000) {
+      S.vnLootLogAt = now;
+      log('Khe Nứt nhặt đồ: thấy ' + (kind === 'phong' ? 'Quang Cầu Phong Ấn' : 'Quang Cầu/đồ') + ' tại ô (' + tile.x + ',' + tile.y + ') trên màn hình');
+    }
+  }
   // Nhận diện map Vết Nứt hiện tại: 5 map cùng tên hiển thị nên khớp ô spawn lúc mới vào
   // (spawn tx mỗi map khác nhau: 79/48/85/80/67, ty=118). Trả id map hoặc null.
   function vnDetectMap() {
@@ -15029,6 +15165,7 @@ var ITEM_SLOT = {};
       var vnHpLast = readHpPct(), vnBaoLast = '', vnBannerLast = '', tIn = Date.now(), lastBeatIn = 0;
       // v2.0.69: trạng thái cổng tích lũy từ #vn-lo + thông báo banner/#vn-bao.
       var vnBaoSeen = {}, vnGateDone = {}, vnGateLogKey = '';
+      var vnLoot = null; // v2.0.70: trạng thái pha nhặt đồ sau khi Hòm vỡ
       var vnStopIdx = 0, vnDirs = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]], vnDi = 0;
       function vnBeat() {
         if (Date.now() - lastBeatIn > 120000) {
@@ -15059,6 +15196,105 @@ var ITEM_SLOT = {};
         if (!hud || hud.classList.contains('hidden')) break;
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) break; vnHpLast = readHpPct(); continue; }
         vnBeat();
+        // v2.0.70 (Bui duyệt 00:13 ngày 2026-12-02): pha nhặt đồ — #vn-gio
+        // "Nhặt m:ss" (tt="HOM", Hòm đã vỡ, cửa sổ nhặt 10 phút). Nhặt tự
+        // động khi đứng trên đồ: Linh Thạch đứng yên vận 1s, Quang Cầu
+        // chạm cầm giữ 20s, Phong Ấn đứng vòng 72px 3s. Đang cầm thì đứng
+        // yên chịu đòn ngắn hạn, máu thấp lùi góc phòng; giữ đủ 3 nút.
+        var vnGioTx = (($('#vn-gio') || {}).textContent || '').trim();
+        var vnLootPh = vnLootPhaseFromGio(vnGioTx);
+        if (vnLoot && (!vnLootPh.on || Date.now() > vnLoot.until)) {
+          log('Khe Nứt: pha nhặt đồ kết thúc — đã cầm ' + vnLoot.camCount + ' lượt Quang Cầu/đồ lớn trong cửa sổ nhặt');
+          S.vnLootOn = false; S.vnLootList = [];
+          vnLoot = null;
+        }
+        if (vnLootPh.on && vnTour) {
+          if (!vnLoot) {
+            vnLoot = { until: Date.now() + ((vnLootPh.remainSec != null ? vnLootPh.remainSec : 600) + 5) * 1000, carryAt: 0, carryText: '', ring: 0, sweepIdx: 0, blacklist: {}, phongDone: {}, camCount: 0, lastCap: '', retreated: false };
+            S.vnLootOn = true; S.vnLootList = []; S.vnLootChest = vnTour.chest; S.vnLootTileAt = null;
+            installVcScreenHook();
+            log('Khe Nứt: Hòm Hư Không đã vỡ — vào pha nhặt đồ (cửa sổ còn ~' + Math.round((vnLoot.until - Date.now()) / 1000) + 's): Linh Thạch vận 1s → Quang Cầu giữ 20s → Phong Ấn đứng vòng 3s; quét vòng tròn mở rộng quanh ô Hòm (' + vnTour.chest.join(',') + ')');
+            setStatus('Khe Nứt: pha nhặt đồ sau Hòm vỡ');
+            await ensureCombatTrio(runId, 'nhặt đồ Khe Nứt');
+          }
+          if (Date.now() - tIn > 45 * 60 * 1000) { log('Khe Nứt: đã ở trong phó bản 45 phút — dừng'); break; }
+          var capNow = readCaption();
+          var bnStrong = '';
+          var bnEl = $('#vn-banner');
+          if (bnEl && !bnEl.classList.contains('hidden')) bnStrong = ((bnEl.querySelector('strong') || {}).textContent || '').trim();
+          var capChanged = capNow !== vnLoot.lastCap;
+          var evLoot = vnLootCarryEvent(capChanged ? capNow : '', bnStrong);
+          if (capChanged) {
+            vnLoot.lastCap = capNow;
+            if (capNow) log('Khe Nứt nhặt đồ: caption "' + capNow + '"');
+          }
+          if ((evLoot === 'cam' || evLoot === 'trung') && !vnLoot.carryAt) {
+            vnLoot.carryAt = Date.now(); vnLoot.carryText = capNow || bnStrong; vnLoot.camCount++; vnLoot.retreated = false;
+            log('Khe Nứt nhặt đồ: đang cầm đồ (' + (vnLoot.carryText || '?') + ') — đứng yên giữ đủ 20 giây, không đi tiếp');
+          } else if (evLoot === 'vang' && vnLoot.carryAt) {
+            log('Khe Nứt nhặt đồ: đồ đã văng ra đất — quay lại quét nhặt');
+            vnLoot.carryAt = 0; vnLoot.carryText = '';
+          }
+          if (vnLoot.carryAt) {
+            var heldMs = Date.now() - vnLoot.carryAt;
+            if (heldMs >= VN_LOOT.camMs + 500) {
+              log('Khe Nứt nhặt đồ: đã giữ đủ 20 giây — đồ đã thành của mình, quét nhặt tiếp');
+              vnLoot.carryAt = 0; vnLoot.carryText = '';
+            } else {
+              var hpC = readHpPct();
+              if (hpC != null && hpC < VN_LOOT.lowHp && !vnLoot.retreated) {
+                vnLoot.retreated = true;
+                var corners = vnLootSweepPoints(vnTour.chest, VN_LOOT.maxRing);
+                var pNow2 = readPos();
+                var corner = null, bestD = -1;
+                corners.forEach(function (c) { var dd = pNow2 ? Math.max(Math.abs(c.x - pNow2.x), Math.abs(c.y - pNow2.y)) : 0; if (dd > bestD) { bestD = dd; corner = c; } });
+                if (corner) {
+                  log('Khe Nứt nhặt đồ: máu thấp (' + Math.round(hpC * 100) + '%) khi đang cầm — lùi về góc phòng (' + corner.x + ',' + corner.y + ') giữ đồ');
+                  await vnGoTo(runId, vnMapId, corner.x, corner.y, 'góc phòng giữ đồ');
+                }
+              } else {
+                setStatus('Khe Nứt: đang giữ đồ — còn ' + Math.ceil((VN_LOOT.camMs - heldMs) / 1000) + 's nữa');
+                await sleep(800);
+              }
+              continue;
+            }
+          }
+          var pL = readPos();
+          var tgt = vnLootPickTarget(S.vnLootList || [], pL, Date.now(), vnLoot.blacklist);
+          if (tgt && tgt.kind === 'phong' && vnLoot.phongDone[tgt.tile.x + ',' + tgt.tile.y]) tgt = null;
+          if (tgt) {
+            var tk = tgt.kind + ':' + tgt.tile.x + ',' + tgt.tile.y;
+            setStatus('Khe Nứt: nhặt ' + (tgt.kind === 'phong' ? 'Phong Ấn' : 'Quang Cầu/Linh Thạch') + ' ô (' + tgt.tile.x + ',' + tgt.tile.y + ')');
+            var okT = await vnGoTo(runId, vnMapId, tgt.tile.x, tgt.tile.y, tgt.kind === 'phong' ? 'Quang Cầu Phong Ấn' : 'Quang Cầu/Linh Thạch');
+            if (!alive(runId)) break;
+            if (isDowned()) continue;
+            if (okT) {
+              if (tgt.kind === 'phong') {
+                vnLoot.phongDone[tgt.tile.x + ',' + tgt.tile.y] = 1;
+                log('Khe Nứt nhặt đồ: đứng trong vòng Phong Ấn (' + tgt.tile.x + ',' + tgt.tile.y + ') 3,5s để có tên bốc thăm');
+                await sleep(VN_LOOT.phongStandMs);
+              } else {
+                log('Khe Nứt nhặt đồ: tới ô đồ (' + tgt.tile.x + ',' + tgt.tile.y + ') — đứng yên 1,3s (vận Linh Thạch nếu là LT; chạm cầm nếu là Quang Cầu)');
+                await sleep(VN_LOOT.standMs);
+              }
+            }
+            vnLoot.blacklist[tk] = Date.now() + 20000; // đã thử — người khác nhặt/ghi nhầm thì bỏ qua 20s
+            continue;
+          }
+          var pts = vnLootSweepPoints(vnTour.chest, vnLoot.ring);
+          if (vnLoot.sweepIdx >= pts.length) { vnLoot.ring = vnLoot.ring >= VN_LOOT.maxRing ? 0 : vnLoot.ring + 1; vnLoot.sweepIdx = 0; pts = vnLootSweepPoints(vnTour.chest, vnLoot.ring); }
+          var sp = pts[vnLoot.sweepIdx++];
+          if (sp) {
+            setStatus('Khe Nứt: quét nhặt vòng ' + vnLoot.ring + ' quanh Hòm (' + sp.x + ',' + sp.y + ')');
+            var okS = await vnGoTo(runId, vnMapId, sp.x, sp.y, 'điểm quét nhặt vòng ' + vnLoot.ring);
+            if (!alive(runId)) break;
+            if (isDowned()) continue;
+            if (okS) await sleep(VN_LOOT.standMs);
+          } else {
+            await sleep(800);
+          }
+          continue;
+        }
         if (await vnCombatPause()) continue;
         if (Date.now() - tIn > 45 * 60 * 1000) { log('Khe Nứt: đã ở trong phó bản 45 phút — dừng'); break; }
         // v2.0.69 (Bui lệnh 23:41): thông báo cổng nào mở/lối nào thông thì đi
@@ -15128,6 +15364,7 @@ var ITEM_SLOT = {};
         await sleep(8000);
       }
       vnRot.stop();
+      S.vnLootOn = false; // v2.0.70: tắt ghi blit Quang Cầu khi rời phó bản
       if (!alive(runId)) return;
       await ensureAuto(runId, false);
       var kq = $('#vn-kq');
@@ -28506,6 +28743,8 @@ function runSchedule(runId) {
     VN_GATES: VN_GATES, VN_GATE_NAMES: VN_GATE_NAMES, // v2.0.69
     vnParseGateBao: vnParseGateBao, vnReadGateStates: vnReadGateStates,
     vnReadGateBaoTexts: vnReadGateBaoTexts, vnGatePlan: vnGatePlan, vnGateRoute: vnGateRoute,
+    VN_LOOT: VN_LOOT, vnLootPhaseFromGio: vnLootPhaseFromGio, vnLootCarryEvent: vnLootCarryEvent, // v2.0.70
+    vnLootTileFromBlit: vnLootTileFromBlit, vnLootSweepPoints: vnLootSweepPoints, vnLootPickTarget: vnLootPickTarget,
     vnNextOpenMs: vnNextOpenMs,
     vnSweepPoints: vnSweepPoints,
     vnTicketPlan: vnTicketPlan,
