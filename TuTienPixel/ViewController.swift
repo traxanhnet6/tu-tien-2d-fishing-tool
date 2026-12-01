@@ -621,13 +621,15 @@ final class ViewController: UIViewController {
     @objc private func openPartySettings() {
         let vc = PartySettingsViewController()
         vc.modalPresentationStyle = .fullScreen
-        vc.onSave = { [weak self] names, roles in
+        vc.onSave = { [weak self] names, roles, henGio in
             guard let self = self else { return }
             for cell in self.cells {
                 let role = cell.slotIndex < roles.count ? roles[cell.slotIndex] : "auto"
                 cell.applyPartySettings(names: names, role: role)
+                // v17: áp luôn hẹn giờ từng chức năng (htSet, tool v2.0.60).
+                cell.applyHenGio(configs: henGio)
             }
-            self.statusLabel.text = "Cài đặt tổ đội: đã áp cho \(self.cells.count) ô — tool đọc khi chạy Auto Farm/Lịch trình/tổ đội"
+            self.statusLabel.text = "Cài đặt tổ đội · Hẹn giờ: đã áp cho \(self.cells.count) ô — tool đọc khi chạy Auto Farm/Lịch trình/tổ đội"
         }
         present(vc, animated: true)
     }

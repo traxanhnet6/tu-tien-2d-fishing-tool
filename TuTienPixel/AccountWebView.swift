@@ -337,6 +337,17 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                 self?.applyPartySettings(names: names, role: role)
             }
         }
+        // v17 (lệnh Bui 18:44 ngày 2026-12-01): hẹn giờ đã lưu ở màn
+        // hình Cài đặt tổ đội · Hẹn giờ tự áp cho ô này khi trang tải
+        // xong (htSet, tool v2.0.60) — ô mới dựng/tải lại không phải
+        // đặt lại. Chưa từng lưu thì bỏ qua (không ghi đè hẹn giờ tool
+        // đã có trong localStorage của ô).
+        if UserDefaults.standard.object(forKey: PartySettingsViewController.henGioKey) != nil {
+            let configs = PartySettingsViewController.savedHenGio()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                self?.applyHenGio(configs: configs)
+            }
+        }
         // v8: native chốt cuối — quên scale đã áp rồi áp lại theo bề rộng ô
         // thật. v10: chốt lại khung nội bộ 1280 + transform + meta dự phòng.
         lastAppliedWidth = 0
@@ -729,6 +740,48 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                     self?.applyPartySettings(names: names, role: safeRole,
                                              attemptsLeft: attemptsLeft - 1,
                                              completion: completion)
+                }
+            } else {
+                completion?(r)
+            }
+        }
+    }
+
+    /// v17 (lệnh Bui 18:44 ngày 2026-12-01): áp hẹn giờ từng chức năng
+    /// vào ô này qua cầu native — `htSet(mode,{on,from,to})` của tool
+    /// v2.0.60 (tool lưu localStorage `ttpx_hengio_v1`, cổng hẹn giờ ở
+    /// `startTool`). Gửi đủ mọi chức năng đặt được (kể cả đang tắt) để
+    /// tắt ở app là tắt thật trong tool; 4 nhóm luôn bật (Săn Boss/Côn
+    /// Bằng/Vận Tiêu/Đại Hội) không gửi — tool tự bỏ qua hẹn giờ cho
+    /// chúng (HT_ALWAYS). Tool chưa chạy thì thử lại tối đa 6 lần cách
+    /// 2s như applyPartySettings; tool cũ chưa có htSet thì trả "noapi".
+    func applyHenGio(configs: [String: HenGioCfg],
+                     attemptsLeft: Int = 6, completion: ((String) -> Void)? = nil) {
+        var obj: [String: [String: Any]] = [:]
+        for (mode, cfg) in configs where !PartySettingsViewController.henGioAlways.contains(mode) {
+            obj[mode] = ["on": cfg.on, "from": cfg.from, "to": cfg.to]
+        }
+        let mapJSON = (try? JSONSerialization.data(withJSONObject: obj))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        let js = """
+        (function(){
+          try {
+            var a = window.__ttpxTool;
+            if (!a) return 'notool';
+            if (typeof a.htSet !== 'function') return 'noapi';
+            var map = \(mapJSON);
+            for (var m in map) { a.htSet(m, map[m]); }
+            return 'ok';
+          } catch(e){ return 'err'; }
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            let r = result as? String ?? "err"
+            if r == "notool" && attemptsLeft > 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    self?.applyHenGio(configs: configs,
+                                      attemptsLeft: attemptsLeft - 1,
+                                      completion: completion)
                 }
             } else {
                 completion?(r)

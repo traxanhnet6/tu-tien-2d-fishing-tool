@@ -11,13 +11,99 @@ import UIKit
 /// chọn khu farm trong miếu, không tự chạy `startRua()` — chỉ lưu +
 /// áp cài đặt. Dùng chung khóa UserDefaults với màn hình Tổ đội rùa
 /// (`ttpx.rua.names`, `ttpx.rua.role.<ô>`) nên sửa ở màn nào cũng đồng bộ.
+///
+/// v17 (lệnh Bui 18:44 ngày 2026-12-01): thêm mục Hẹn giờ ngay dưới
+/// phần tổ đội — chọn khung giờ Từ–đến (giờ VN) + bật/tắt từng chức
+/// năng, lưu bền UserDefaults `ttpx.hengio.v1` (cùng dạng
+/// `{mode:{on,from,to}}` với tool), bấm Lưu là áp xuống tool từng ô
+/// qua `window.__ttpxTool.htSet` (API tool v2.0.60+, bản nhúng
+/// v2.0.60 — hẹn giờ tắt thì làm theo Lịch trình, chốt Bui 18:45
+/// ngày 2026-12-01); ô
+/// tải lại tự áp lại (AccountWebView.didFinish). Săn Boss / Côn Bằng /
+/// Vận Tiêu / Đại Hội luôn bật theo chốt Bui 18:37–18:39 ngày
+/// 2026-12-01 — chỉ hiện ghi chú, hẹn giờ không áp (HT_ALWAYS của tool).
+struct HenGioCfg {
+    var on: Bool
+    var from: String
+    var to: String
+}
+
 final class PartySettingsViewController: UIViewController {
-    /// (danh sách tên dạng chuỗi tool tự tách, vai từng ô 0..<6)
-    var onSave: ((String, [String]) -> Void)?
+    /// (danh sách tên dạng chuỗi tool tự tách, vai từng ô 0..<6,
+    /// hẹn giờ từng chức năng theo mã mode của tool)
+    var onSave: ((String, [String], [String: HenGioCfg]) -> Void)?
 
     private let namesView = UITextView()
     private var roleControls: [UISegmentedControl] = []
     private let scroll = UIScrollView()
+
+    // MARK: - v17: hẹn giờ theo từng chức năng (tool v2.0.60)
+
+    static let henGioKey = "ttpx.hengio.v1"
+
+    /// Mọi chức năng của tool (đúng mã mode + tên ở `modeLabel` của
+    /// tool v2.0.60), theo thứ tự bảng tool.
+    static let henGioModes: [(id: String, label: String)] = [
+        ("autofarm", "Auto Farm"),
+        ("schedule", "Lịch trình"),
+        ("fishing", "Câu cá"),
+        ("hotay", "Câu cá Hồ Tây"),
+        ("duoccong", "Dược Công"),
+        ("huyet", "Huyết Xích"),
+        ("yenlang", "Yên Lãng Sơn"),
+        ("rua", "Tổ đội farm rùa"),
+        ("quest", "Nhiệm vụ chính"),
+        ("caycap", "Cày cấp tân thủ"),
+        ("gather", "Thu thập"),
+        ("vetnut", "Khe Nứt"),
+        ("chientruong", "Vạn Hoang Chiến Trường"),
+        ("sysach", "Sỹ Sách Điện"),
+        ("chienbang", "Tán Tu Chiến Bảng"),
+        ("tongmonchien", "Tông Môn Chiến"),
+        ("tamma", "Huyền Không Cổ Viện (Tam Ma)"),
+        ("huthien", "Hư Thiên"),
+        ("lamlang", "Bí Cảnh Lãm Làng"),
+        ("tamlo", "Tam Lộ Tranh Phong"),
+        ("covat", "Cổ Vật Đáy Hồ"),
+        ("gachafree", "Rút bí tịch miễn phí"),
+        ("giftcode", "Nhập Gift Code"),
+        ("boss", "Căn giờ Boss"),
+        ("conbang", "Câu Côn Bằng"),
+        ("vantieu", "Vận Tiêu"),
+        ("daihoi", "Đại Hội")
+    ]
+
+    /// 4 nhóm luôn bật — hẹn giờ không áp (HT_ALWAYS của tool).
+    static let henGioAlways: Set<String> = ["boss", "conbang", "vantieu", "daihoi"]
+
+    /// Chuẩn hóa giờ "H:mm"/"HH:mm" → "HH:mm"; hỏng thì về mặc định
+    /// như htNorm của tool (00:00/23:59).
+    static func normHM(_ raw: String, fallback: String) -> String {
+        let parts = raw.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]),
+              (0...23).contains(h), (0...59).contains(m) else { return fallback }
+        return String(format: "%02d:%02d", h, m)
+    }
+
+    /// Hẹn giờ đã lưu (chưa lưu thì mọi chức năng tắt — tool làm theo
+    /// Lịch trình, riêng Lịch trình chạy lịch tuần như cũ).
+    static func savedHenGio() -> [String: HenGioCfg] {
+        var out: [String: HenGioCfg] = [:]
+        if let raw = UserDefaults.standard.string(forKey: henGioKey),
+           let data = raw.data(using: .utf8),
+           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: [String: Any]] {
+            for (mode, cfg) in obj {
+                out[mode] = HenGioCfg(on: (cfg["on"] as? NSNumber)?.boolValue ?? false,
+                                      from: normHM(cfg["from"] as? String ?? "", fallback: "00:00"),
+                                      to: normHM(cfg["to"] as? String ?? "", fallback: "23:59"))
+            }
+        }
+        return out
+    }
+
+    private var henGioSwitches: [String: UISwitch] = [:]
+    private var henGioFromFields: [String: UITextField] = [:]
+    private var henGioToFields: [String: UITextField] = [:]
 
     /// Tên đã lưu (dùng chung với màn hình Tổ đội rùa).
     static var savedNames: String {
@@ -58,7 +144,7 @@ final class PartySettingsViewController: UIViewController {
         header.addSubview(saveButton)
 
         let headerTitle = UILabel()
-        headerTitle.text = "Cài đặt tổ đội"
+        headerTitle.text = "Cài đặt tổ đội · Hẹn giờ"
         headerTitle.textColor = .white
         headerTitle.font = .systemFont(ofSize: 16, weight: .bold)
         headerTitle.textAlignment = .center
@@ -155,6 +241,92 @@ final class PartySettingsViewController: UIViewController {
         note.font = .systemFont(ofSize: 14)
         note.numberOfLines = 0
         stack.addArrangedSubview(note)
+
+        // v17: mục Hẹn giờ — bật "Chỉ chạy trong khung giờ" + khung
+        // Từ–đến (giờ VN, dạng HH:mm; khung qua đêm vd 22:00–06:00
+        // được, Từ = đến coi như cả ngày — đúng luật tool v2.0.60).
+        // Ngoài khung chức năng đứng chờ tới khung kế; săn boss + 3
+        // sự kiện khóa cứng vẫn làm trong lúc chờ. Bấm Lưu áp xuống
+        // tool mọi ô qua htSet.
+        let htTitle = UILabel()
+        htTitle.text = "Hẹn giờ"
+        htTitle.textColor = .white
+        htTitle.font = .systemFont(ofSize: 18, weight: .bold)
+        stack.addArrangedSubview(htTitle)
+
+        let htIntro = UILabel()
+        htIntro.text = "Bật từng chức năng để chỉ chạy trong khung giờ Từ–đến (giờ VN). Ngoài khung, chức năng chờ tới khung kế (săn boss + Côn Bằng/Vận Tiêu/Đại Hội vẫn làm trong lúc chờ). Hẹn giờ tắt thì chức năng không chạy riêng — làm theo Lịch trình (riêng Lịch trình tắt hẹn giờ là chạy lịch tuần như cũ)."
+        htIntro.textColor = UIColor(white: 0.85, alpha: 1)
+        htIntro.font = .systemFont(ofSize: 15)
+        htIntro.numberOfLines = 0
+        stack.addArrangedSubview(htIntro)
+
+        let saved = Self.savedHenGio()
+        for mode in Self.henGioModes {
+            if Self.henGioAlways.contains(mode.id) {
+                let always = UILabel()
+                always.text = "\(mode.label): luôn bật — hẹn giờ không áp (chốt Bui 18:37–18:39 ngày 2026-12-01; săn boss chỉ Trúc Cơ trở lên mới săn)."
+                always.textColor = UIColor(white: 0.7, alpha: 1)
+                always.font = .systemFont(ofSize: 14)
+                always.numberOfLines = 0
+                stack.addArrangedSubview(always)
+                continue
+            }
+            let cfg = saved[mode.id] ?? HenGioCfg(on: false, from: "00:00", to: "23:59")
+
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.spacing = 8
+            row.alignment = .center
+
+            let label = UILabel()
+            label.text = mode.label
+            label.textColor = .white
+            label.font = .systemFont(ofSize: 15, weight: .semibold)
+            label.numberOfLines = 0
+            row.addArrangedSubview(label)
+
+            let sw = UISwitch()
+            sw.isOn = cfg.on
+            sw.accessibilityLabel = "Chỉ chạy trong khung giờ — \(mode.label)"
+            row.addArrangedSubview(sw)
+            henGioSwitches[mode.id] = sw
+
+            func timeField(_ value: String, _ placeholder: String) -> UITextField {
+                let f = UITextField()
+                f.text = value
+                f.placeholder = placeholder
+                f.font = .systemFont(ofSize: 15)
+                f.backgroundColor = .white
+                f.textColor = .black
+                f.layer.cornerRadius = 6
+                f.keyboardType = .numbersAndPunctuation
+                f.autocapitalizationType = .none
+                f.autocorrectionType = .no
+                f.textAlignment = .center
+                f.widthAnchor.constraint(equalToConstant: 64).isActive = true
+                return f
+            }
+            let fromField = timeField(cfg.from, "00:00")
+            let toField = timeField(cfg.to, "23:59")
+            henGioFromFields[mode.id] = fromField
+            henGioToFields[mode.id] = toField
+
+            let dash = UILabel()
+            dash.text = "–"
+            dash.textColor = .white
+            row.addArrangedSubview(fromField)
+            row.addArrangedSubview(dash)
+            row.addArrangedSubview(toField)
+            stack.addArrangedSubview(row)
+        }
+
+        let htNote = UILabel()
+        htNote.text = "Giờ gõ dạng HH:mm (vd 22:00). Bấm Lưu là áp hẹn giờ cho mọi ô đang mở; ô tải lại sau này cũng tự áp lại. Hẹn giờ cũng đặt được ngay trên bảng tool trong game — hai nơi dùng chung một cài đặt trong tool."
+        htNote.textColor = UIColor(white: 0.7, alpha: 1)
+        htNote.font = .systemFont(ofSize: 14)
+        htNote.numberOfLines = 0
+        stack.addArrangedSubview(htNote)
     }
 
     @objc private func dismissKeyboard() {
@@ -172,7 +344,23 @@ final class PartySettingsViewController: UIViewController {
         for (slot, role) in roles.enumerated() {
             UserDefaults.standard.set(role, forKey: TurtlePartySettingsViewController.roleKey(slot))
         }
-        onSave?(names, roles)
+        // v17: thu hẹn giờ từng chức năng (bỏ 4 nhóm luôn bật), lưu
+        // bền cùng dạng {mode:{on,from,to}} với tool rồi giao cho
+        // ViewController áp xuống tool từng ô qua htSet.
+        var henGio: [String: HenGioCfg] = [:]
+        var jsonObj: [String: [String: Any]] = [:]
+        for mode in Self.henGioModes where !Self.henGioAlways.contains(mode.id) {
+            let cfg = HenGioCfg(on: henGioSwitches[mode.id]?.isOn ?? false,
+                                from: Self.normHM(henGioFromFields[mode.id]?.text ?? "", fallback: "00:00"),
+                                to: Self.normHM(henGioToFields[mode.id]?.text ?? "", fallback: "23:59"))
+            henGio[mode.id] = cfg
+            jsonObj[mode.id] = ["on": cfg.on, "from": cfg.from, "to": cfg.to]
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: jsonObj),
+           let text = String(data: data, encoding: .utf8) {
+            UserDefaults.standard.set(text, forKey: Self.henGioKey)
+        }
+        onSave?(names, roles, henGio)
         dismiss(animated: true)
     }
 }
