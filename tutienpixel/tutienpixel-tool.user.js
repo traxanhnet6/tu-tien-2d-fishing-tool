@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.63
+// @version      2.0.64
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.63';
+    return '2.0.64';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -860,6 +860,7 @@ var ITEM_SLOT = {};
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
     vcScreenLuongList: [], vcScreenOn: false, vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
+    vcRippleCells: {}, vcRippleSeq: 0, vcRippleCenter: null, vcRippleCenterAt: 0, vcRippleLogAt: 0, // v2.0.64: tọa độ THẬT của dấu cá từ vòng sóng (fillRect 1×1 màu bậc cá quanh tâm dấu) — nguồn tọa độ chính, xem khối v2.0.64 dưới vcScreenLuongFresh
     hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, hxThuBar: null, hxLastHarvestedId: null, // v2.0.11: thanh tiến độ kênh thu hoạch (canvas) + điểm thật vừa thu (ghi đúng điểm) // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
     // v1.37: bỏ trạng thái thả lực thích ứng v1.31 (vcLucOffset/vcLucReleaseH/vcLucPref/
     // vcLucMethodStats) — thả lực nay theo cách v3.1: giữ cố định đích×800ms rồi thả.
@@ -9253,8 +9254,20 @@ var ITEM_SLOT = {};
       var sl = screenList[si];
       cands.push({ bac: sl.bac, bacTen: sl.bacTen, dirIdx: -1, dirText: 'trên màn hình', raw: 'Luồng ' + sl.bacTen, fromPos: null, tile: sl.tile, t0: sl.lastSeen, src: 'screen' });
     }
+    // v2.0.64: dấu có TỌA ĐỘ PX THẬT từ vòng sóng (vcRippleMarksFresh) —
+    // nguồn chính xác nhất, thắng nhãn màn hình (chỉ có ô) và thắng ước
+    // hướng từ caption/chat (sai hàng trăm px — nguyên nhân hụt 2 lần trước).
+    var rippleList = (typeof vcRippleMarksFresh === 'function') ? vcRippleMarksFresh() : [];
+    for (var ri = 0; ri < rippleList.length; ri++) {
+      var rm = rippleList[ri];
+      cands.push({ bac: rm.bac, bacTen: rm.bacTen, dirIdx: -1, dirText: 'tọa độ thật px(' + rm.px.x + ',' + rm.px.y + ')', raw: 'Luồng ' + rm.bacTen, fromPos: null, tile: rm.tile, px: rm.px, t0: rm.t0, src: 'ripple' });
+    }
     var best = null, bestDist = Infinity;
     var rank = function (b) { return b === 'giao' ? 4 : b === 'yeu' ? 3 : b === 'linh' ? 2 : 1; }; // v1.29: Giao > Yêu > Linh > Phàm
+    // v2.0.64: cùng bậc thì nguồn tọa độ chính xác hơn thắng trước (vòng sóng
+    // px thật → nhãn màn hình ô thật → ước hướng caption/chat), rồi mới tới
+    // khoảng cách gần nhất.
+    var srcPri = function (l) { return l.src === 'ripple' ? 0 : l.src === 'screen' ? 1 : 2; };
     var cur = null; try { cur = readPos(); } catch (e) {}
     for (var i = 0; i < cands.length; i++) {
       var l = cands[i];
@@ -9266,7 +9279,8 @@ var ITEM_SLOT = {};
       // GẦN vị trí hiện tại nhất (ước theo hướng báo), hòa thì thông báo mới nhất.
       // Khác bậc giữ ưu tiên tuyệt đối Giao > Yêu > Linh > Phàm (luật v1.28).
       // v2.0.7: hòa khoảng cách thì luồng màn hình (ô thật) thắng ước hướng.
-      if (rank(l.bac) === rank(best.bac) && (dist < bestDist || (dist === bestDist && ((l.src === 'screen' && best.src !== 'screen') || l.t0 > best.t0)))) { best = l; bestDist = dist; }
+      // v2.0.64: cùng bậc → nguồn chính xác hơn thắng trước khoảng cách.
+      if (rank(l.bac) === rank(best.bac) && (srcPri(l) < srcPri(best) || (srcPri(l) === srcPri(best) && (dist < bestDist || (dist === bestDist && ((l.src === 'screen' && best.src !== 'screen') || l.t0 > best.t0)))))) { best = l; bestDist = dist; }
     }
     S.vcLuong = best;
     return best;
@@ -9321,7 +9335,7 @@ var ITEM_SLOT = {};
     var scr = (typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh() : [];
     if (!best) { el.textContent = 'Luồng cá: chưa thấy luồng còn tươi (đang quét màn hình + caption + chat thời gian thực)'; return; }
     var age = Math.max(0, Math.round((Date.now() - best.t0) / 1000));
-    el.textContent = 'Luồng cá: ' + best.bacTen + ' ' + best.dirText + (best.src === 'screen' && best.tile ? ' tại ô (' + best.tile.x + ',' + best.tile.y + ')' : '') + ' — thấy ' + age + 's trước (dấu sống ~180s; ưu tiên Giao > Yêu > Linh > Phàm, cùng bậc chọn gần nhất)' + (scr.length ? ' · màn hình đang thấy ' + scr.length + ' luồng' : '');
+    el.textContent = 'Luồng cá: ' + best.bacTen + ' ' + best.dirText + (best.px ? ' tại px (' + best.px.x + ',' + best.px.y + ') ô (' + best.tile.x + ',' + best.tile.y + ') — tọa độ thật' : best.src === 'screen' && best.tile ? ' tại ô (' + best.tile.x + ',' + best.tile.y + ')' : '') + ' — thấy ' + age + 's trước (dấu sống ~180s; ưu tiên Giao > Yêu > Linh > Phàm, cùng bậc chọn gần nhất)' + (scr.length ? ' · màn hình đang thấy ' + scr.length + ' luồng' : '');
   }
   // ============ v2.0.7 (Bui lệnh 02:25 ngày 2026-11-29: "Tools phải quét màn hình
   // để nhận biết luồng cá") ============
@@ -9399,6 +9413,129 @@ var ITEM_SLOT = {};
     var now = Date.now();
     S.vcScreenLuongList = (S.vcScreenLuongList || []).filter(function (l) { return now - l.lastSeen <= VC_SCREEN_FRESH_MS; });
     return S.vcScreenLuongList;
+  }
+  // ============ v2.0.64 (Bui báo 19:47 ngày 2026-12-01: "Chế độ câu cá hồ tây
+  // vẫn chưa hoạt động tốt chưa xác định vị trí luồng cá ở toạ độ nào để đứng
+  // ở toạ độ quăng phù hợp" — lần sửa thứ 3, áp
+  // mechanism_read_after_repeat_failure) ============
+  // CƠ CHẾ THẬT (đọc mã client game.47d71f2431cb.js):
+  // - Server gửi dấu cá kèm TỌA ĐỘ PX THẬT {t:bậc, x, y} trong tin "nuoc"
+  //   (act "nuoc" + tt.nuoc.l) — VanCanUI.nhan lưu o.nuoc.l; client vẽ dấu
+  //   qua VanCanVFX.veDau tại đúng (x,y) đó; trúng dấu khi phao cách dấu
+  //   ≤58px (DAU_R, hàm fn trong VanCanUI).
+  // - Caption/chat "Luồng <Bậc> phía <hướng>" chỉ là chữ client tự suy từ
+  //   tọa độ thật (hàm Z: cách người chơi <160px thì "ngay gần đây", xa hơn
+  //   thì hướng 8 phía) — thông tin hướng đã mất tọa độ.
+  // - veDau vẽ 2 lớp mỗi khung hình: (a) vòng sóng ma()→j(): hàng trăm chấm
+  //   fillRect 1×1 màu bậc cá (BAC.mau) trên đường tròn bán kính tới 58px
+  //   quanh TÂM dấu; (b) nhãn pa(): chữ "Luồng <Bậc>" tại tâm dấu + U[bậc]
+  //   (pham -66, linh -30, yeu -40, giao -38px) qua Pixel.text.
+  // VÌ SAO 2 LẦN TRƯỚC HỤT: v2.0.62/v2.0.63 sửa khâu chọn ô bờ + lực quăng
+  // nhưng đầu vào vị trí luồng phần lớn vẫn là ƯỚC từ chữ hướng
+  // (vcLuongEstPos = vị trí người chơi + hướng×10 ô ≈ 320px cố định) — tọa
+  // độ ước sai hàng trăm px nên quăng chính xác tới đâu cũng hụt dấu; nguồn
+  // nhãn màn hình (v2.0.7) chỉ có ô nguyên (sai tới ±16px + phụ thuộc hiệu
+  // chuẩn pxÔ/camera) và hay trống (nhãn chỉ vẽ ở lớp trước khi đang câu).
+  // CÁCH SỬA v2.0.64: bắt TỌA ĐỘ THẬT từ vòng sóng — vá fillRect ghi các
+  // chấm 1×1 đúng màu bậc cá trên canvas game, đổi sang px thế giới bằng
+  // cùng phép đổi camera như thanh máu Huyết Xích (camAnchor + getTransform),
+  // gom cụm theo ô 64px → trọng tâm cụm = tâm dấu (chấm rải đều quanh đường
+  // tròn nên trọng tâm trùng tâm). Nguồn này thắng nhãn màn hình và thắng
+  // ước hướng; ước hướng chỉ còn là dự phòng cuối khi không thấy dấu nào
+  // trên màn hình. Dấu đứng yên tại chỗ server báo (luongBiet nhớ 180s) nên
+  // giữ tọa độ thật tới 60s sau lần thấy cuối (đủ đi từ giữa hồ về bờ).
+  var VC_BAC_MAU = { '#cfe3ea': 'pham', '#8ff5df': 'linh', '#ffb06a': 'yeu', '#ff6f8f': 'giao' }; // BAC.mau trong mã client
+  var VC_BAC_TEN2 = { pham: 'Phàm Ngư', linh: 'Linh Ngư', yeu: 'Yêu Ngư', giao: 'Giao Ngư' };
+  var VC_RIPPLE_CELL_PX = 64; // ô gom cụm chấm vòng sóng (px thế giới)
+  var VC_RIPPLE_MIN_PTS = 24; // số chấm tối thiểu trong cụm mới coi là dấu (số tạm)
+  var VC_RIPPLE_FRESH_MS = 60000; // giữ tọa độ thật 60s sau lần thấy cuối (số tạm; dấu sống ~180s)
+  // Đổi điểm vẽ (px người dùng trên canvas game) → px thế giới (hàm thuần):
+  // tâm canvas = tâm ô camera (centerTile, số thực), 32px = 1 ô.
+  function vcRippleWorldPx(x, y, userW, userH, centerTile) {
+    if (!(userW > 0) || !(userH > 0) || !centerTile) return null;
+    return {
+      x: centerTile.x * 32 + 16 + (x - userW / 2),
+      y: centerTile.y * 32 + 16 + (y - userH / 2)
+    };
+  }
+  // Gom các ô chấm thành dấu (hàm thuần): cells = {key:{bac,sx,sy,n,lastSeen}}
+  // → dấu {bac, bacTen, px:{x,y}, tile:{x,y}, t0, src:'ripple'}; ô kề nhau
+  // cùng bậc (cách ≤1 ô 64px) gộp trọng tâm theo số chấm.
+  function vcRippleCluster(cells, now, freshMs, minPts) {
+    // Gộp theo Ô KỀ NHAU (8 hướng) cùng bậc: vòng sóng bán kính 58px trải
+    // qua tối đa 3×3 ô 64px, trọng tâm từng ô có thể cách nhau >64px nên
+    // gộp theo khoảng cách trọng tâm sẽ tách nhầm một dấu thành nhiều dấu.
+    var list = [];
+    for (var k in cells) {
+      var c = cells[k];
+      if (!c || now - c.lastSeen > freshMs) continue;
+      var parts = k.split('|');
+      list.push({ bac: c.bac, cellX: +parts[1] || 0, cellY: +parts[2] || 0, sx: c.sx, sy: c.sy, n: c.n, lastSeen: c.lastSeen });
+    }
+    var merged = [];
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i], hit = null;
+      for (var j = 0; j < merged.length; j++) {
+        var g = merged[j];
+        if (g.bac !== m.bac) continue;
+        for (var q = 0; q < g.cells.length; q++) {
+          if (Math.abs(g.cells[q][0] - m.cellX) <= 1 && Math.abs(g.cells[q][1] - m.cellY) <= 1) { hit = g; break; }
+        }
+        if (hit) break;
+      }
+      if (hit) {
+        hit.sx += m.sx; hit.sy += m.sy; hit.n += m.n;
+        hit.cells.push([m.cellX, m.cellY]);
+        if (m.lastSeen > hit.lastSeen) hit.lastSeen = m.lastSeen;
+      } else merged.push({ bac: m.bac, sx: m.sx, sy: m.sy, n: m.n, lastSeen: m.lastSeen, cells: [[m.cellX, m.cellY]] });
+    }
+    merged = merged.filter(function (g) { return g.n >= minPts; }).map(function (g) {
+      return { bac: g.bac, cx: g.sx / g.n, cy: g.sy / g.n, n: g.n, lastSeen: g.lastSeen };
+    });
+    return merged.map(function (m) {
+      return {
+        bac: m.bac, bacTen: VC_BAC_TEN2[m.bac] || m.bac,
+        px: { x: Math.round(m.cx), y: Math.round(m.cy) },
+        tile: { x: Math.max(0, Math.min(55, Math.floor(m.cx / 32))), y: Math.max(0, Math.min(35, Math.floor(m.cy / 32))) },
+        t0: m.lastSeen, src: 'ripple', pts: m.n
+      };
+    });
+  }
+  // Ghi 1 chấm vòng sóng (gọi từ vá fillRect; lấy mẫu 1/3 để nhẹ máy).
+  function vcRipplePoint(ctx, x, y, bac) {
+    if (!S.vcScreenOn || !ctx || !ctx.canvas) return;
+    if ((++S.vcRippleSeq) % 3 !== 0) return;
+    var gc = vcGameCanvasCached();
+    if (!gc || ctx.canvas !== gc) return;
+    var now = Date.now();
+    if (!S.vcRippleCenter || now - S.vcRippleCenterAt > 400) {
+      S.vcRippleCenter = camAnchor || readPos();
+      S.vcRippleCenterAt = now;
+    }
+    var center = S.vcRippleCenter;
+    if (!center) return;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var wp = vcRippleWorldPx(x, y, gc.width / scale, gc.height / scale, center);
+    if (!wp) return;
+    var key = bac + '|' + Math.floor(wp.x / VC_RIPPLE_CELL_PX) + '|' + Math.floor(wp.y / VC_RIPPLE_CELL_PX);
+    var cells = S.vcRippleCells || (S.vcRippleCells = {});
+    var c = cells[key];
+    if (!c || now - c.lastSeen > 3000) c = cells[key] = { bac: bac, sx: 0, sy: 0, n: 0, lastSeen: now };
+    c.sx += wp.x; c.sy += wp.y; c.n++; c.lastSeen = now;
+    // Dọn ô cũ để bảng không phình (chạy thưa).
+    if (S.vcRippleSeq % 3000 === 0) {
+      for (var k in cells) if (now - cells[k].lastSeen > VC_RIPPLE_FRESH_MS) delete cells[k];
+    }
+  }
+  // Danh sách dấu có tọa độ thật còn tươi (gọi khi lập kế hoạch quăng).
+  function vcRippleMarksFresh() {
+    var marks = vcRippleCluster(S.vcRippleCells || {}, Date.now(), VC_RIPPLE_FRESH_MS, VC_RIPPLE_MIN_PTS);
+    if (marks.length && Date.now() - (S.vcRippleLogAt || 0) > 15000) {
+      S.vcRippleLogAt = Date.now();
+      log('Tọa độ luồng cá thật (vòng sóng dấu): ' + marks.map(function (m) { return m.bacTen + ' px(' + m.px.x + ',' + m.px.y + ') ô(' + m.tile.x + ',' + m.tile.y + ')'; }).join('; '));
+    }
+    return marks;
   }
   // ============ v2.0.8 (Bui lệnh 02:36 ngày 2026-11-29: "Áp dụng quét màn hình
   // cho Huyết Xích") ============
@@ -9870,6 +10007,13 @@ var ITEM_SLOT = {};
       // trước (rẻ) nên không làm chậm các fillRect khác; hàm gốc luôn được gọi.
       if (typeof origFillRect === 'function') Ctx.prototype.fillRect = function (x, y, w, h) {
         try {
+          // v2.0.64: chấm vòng sóng dấu cá (fillRect 1×1 màu bậc cá quanh tâm
+          // dấu) — nguồn TỌA ĐỘ THẬT của luồng cá Hồ Tây. Kiểm rẻ trước:
+          // đang quét màn hình câu cá + đúng 1×1 + đúng màu bậc cá.
+          if (S.vcScreenOn && w === 1 && h === 1) {
+            var rb = VC_BAC_MAU[this.fillStyle];
+            if (rb) vcRipplePoint(this, x, y, rb);
+          }
           if (S.hxScreenOn) {
             if (this.fillStyle === '#5a1c16') hxScreenBarRecord(this, x, y, w, h);
             else if (this.fillStyle === '#3a1414' && w === 34 && h === 5) hxThuBarRecord(this, x, y, w, h); // v2.0.11: thanh tiến độ kênh thu hoạch (drawThu)
@@ -10466,8 +10610,10 @@ var ITEM_SLOT = {};
   function vcStreamPlan(luong, curSpot) {
     if (!luong) return null;
     var tgt = luong.tile ? { x: luong.tile.x, y: luong.tile.y } : vcLuongEstPos(luong);
-    if (!tgt) return null;
-    var sx = tgt.x * VC_HO_PX + 16, sy = tgt.y * VC_HO_PX + 16;
+    if (!tgt && !luong.px) return null;
+    // v2.0.64: có tọa độ px THẬT của dấu (vòng sóng) thì tính điểm rơi theo
+    // đúng px đó, không qua ô nguyên (ô nguyên sai tới ±16px).
+    var sx = luong.px ? luong.px.x : tgt.x * VC_HO_PX + 16, sy = luong.px ? luong.px.y : tgt.y * VC_HO_PX + 16;
     var best = null;
     for (var i = 0; i < CONBANG.shore.length; i++) {
       var sh = CONBANG.shore[i];
@@ -10487,13 +10633,13 @@ var ITEM_SLOT = {};
     }
     if (!best) return null;
     var zk = vcZoneKeyOfVungTen(vcVungOfLuc(best.luc));
-    var srcTxt = luong.tile ? 'quét màn hình — ô thật' : 'thông báo server — ước theo hướng báo';
+    var srcTxt = luong.px ? 'vòng sóng dấu — tọa độ px thật' : luong.tile ? 'quét màn hình — ô thật' : 'thông báo server — ước theo hướng báo (dự phòng cuối)';
     return {
       shoreIdx: best.shoreIdx, shore: best.shore, luc: best.luc, holdMs: Math.round(best.luc * 800),
       distPx: vcTamQuang(best.luc), luong: luong, bac: luong.bac, bacTen: luong.bacTen,
-      errPx: best.errPx, land: best.land, hitMark: best.errPx <= 58, exact: !!luong.tile,
+      errPx: best.errPx, land: best.land, hitMark: best.errPx <= 58, exact: !!(luong.px || luong.tile),
       zoneKey: zk, zoneSrc: 'luồng ' + luong.bacTen + ' (' + srcTxt + ' — tự chọn vị trí quăng vào luồng)',
-      why: 'luồng ' + luong.bacTen + ' tại ô (' + tgt.x + ',' + tgt.y + ') (' + srcTxt + ') → tự chọn ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') trong ' + CONBANG.shore.length + ' ô bờ, thả lực ' + Math.round(best.luc * 100) + '% (vùng ' + VC_ZONES[zk].vungTen + ', giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' : 'ngoài 58px — ô bờ/lực gần dấu nhất có thể') + '; điểm rơi cuối server quyết)'
+      why: 'luồng ' + luong.bacTen + ' tại ' + (luong.px ? 'px (' + luong.px.x + ',' + luong.px.y + ') ô (' + tgt.x + ',' + tgt.y + ')' : 'ô (' + tgt.x + ',' + tgt.y + ')') + ' (' + srcTxt + ') → tự chọn ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') trong ' + CONBANG.shore.length + ' ô bờ, thả lực ' + Math.round(best.luc * 100) + '% (vùng ' + VC_ZONES[zk].vungTen + ', giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' : 'ngoài 58px — ô bờ/lực gần dấu nhất có thể') + '; điểm rơi cuối server quyết)'
     };
   }
   // v2.0.62: hiệu chỉnh nhịp thả lực (S.vcLucBias, đơn vị ms) — trước đây chỉ
@@ -10617,6 +10763,8 @@ var ITEM_SLOT = {};
       var best = vcScanLuong();
       var scr = (typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh() : [];
       if (scr.length) log('Quan sát giữa hồ: thấy ' + scr.length + ' luồng trên mặt hồ — ' + scr.map(function (l) { return l.bacTen + ' ô (' + l.tile.x + ',' + l.tile.y + ')'; }).join('; '));
+      var rip = (typeof vcRippleMarksFresh === 'function') ? vcRippleMarksFresh() : [];
+      if (rip.length) log('Quan sát giữa hồ: tọa độ thật từ vòng sóng — ' + rip.map(function (m) { return m.bacTen + ' px(' + m.px.x + ',' + m.px.y + ') ô(' + m.tile.x + ',' + m.tile.y + ')'; }).join('; '));
       if (best) log('Quan sát giữa hồ: chọn luồng ' + best.bacTen + (best.tile ? ' tại ô (' + best.tile.x + ',' + best.tile.y + ')' : ' ' + best.dirText) + ' (ưu tiên Giao > Yêu > Linh > Phàm) — tính ô bờ + lực quăng theo điểm rơi của game');
       else log('Quan sát giữa hồ: chưa thấy luồng nào còn tươi trên mặt hồ — quay lại bờ câu theo vùng/luồng suy từ cắn như cũ');
       return best;
@@ -10723,7 +10871,7 @@ var ITEM_SLOT = {};
   function vcPlanCast(curSpot, opts) {
     opts = opts || {};
     var luong = vcScanLuong();
-    if (luong && (luong.tile || luong.fromPos)) {
+    if (luong && (luong.tile || luong.fromPos || luong.px)) {
       var sp = vcStreamPlan(luong, curSpot);
       if (sp) {
         var zoneMode0 = vcZoneGet();
@@ -27594,6 +27742,9 @@ function runSchedule(runId) {
     vcShoreSavedLoad: vcShoreSavedLoad,
     vcPlanCast: vcPlanCast,
     vcExactStreamPlan: vcExactStreamPlan,
+    vcRippleMarksFresh: vcRippleMarksFresh,
+    vcRippleCluster: vcRippleCluster,
+    vcRippleWorldPx: vcRippleWorldPx,
     vcDiemPhao: vcDiemPhao,
     vcHuongRa: vcHuongRa,
     vcReadLuat: vcReadLuat,
