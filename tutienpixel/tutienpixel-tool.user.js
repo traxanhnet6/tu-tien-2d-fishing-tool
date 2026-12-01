@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.62
+// @version      2.0.63
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.62';
+    return '2.0.63';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -8923,13 +8923,29 @@ var ITEM_SLOT = {};
   // Mặc định 'wait' theo lệnh 10:23. Lưu bền localStorage, đổi giữa phiên có
   // hiệu lực từ lượt quăng kế. Côn Bằng đang trồi (vcConOn) thì không đợi —
   // quăng ngay để móc Côn, kẻo lỡ cửa Côn 6 phút.
+  // v2.0.63 (Bui lệnh 19:22 ngày 2026-12-01 "thêm chức chọn chỉ quăng cần
+  // theo luồng cá và câu tự do"): thêm 2 chế độ chọn trên bảng —
+  // 'luong' Chỉ quăng theo luồng cá: CHỈ quăng khi có luồng cá thật còn tươi
+  //   và quăng đúng vào luồng đó (tự chọn ô bờ + lực theo vcStreamPlan);
+  //   không có luồng thì chờ/quan sát tiếp KHÔNG quăng mù, không có lượt
+  //   quăng dự phòng sau thời gian chờ như 'wait'.
+  // 'free' Câu tự do: quăng tự do không cần luồng (đổi tên từ 'now' Câu ngay
+  //   của v2.0.47 — cùng hành vi câu như cũ; giá trị lưu 'now' cũ tự chuyển
+  //   sang 'free'). Quan hệ 3 chế độ: 'luong' (chặt nhất, chỉ theo luồng) →
+  //   'wait' (đợi luồng tối đa 3 phút rồi quăng theo luật cũ) → 'free' (không
+  //   chờ luồng). Mặc định giữ 'wait' như lệnh 10:23 ngày 2026-11-30.
   var VC_CAST_MODES = {
+    luong: { ten: 'Chỉ quăng theo luồng cá' },
     wait: { ten: 'Đợi luồng cá' },
-    now: { ten: 'Câu ngay' }
+    free: { ten: 'Câu tự do' }
   };
   var VC_CAST_MODE_KEY = 'ttpx_vc_cast_mode_v1';
   function vcCastModeGet() {
-    try { var v = localStorage.getItem(VC_CAST_MODE_KEY); if (v && VC_CAST_MODES[v]) return v; } catch (e) {}
+    try {
+      var v = localStorage.getItem(VC_CAST_MODE_KEY);
+      if (v === 'now') return 'free'; // v2.0.63: 'now' (Câu ngay) cũ = 'free' (Câu tự do)
+      if (v && VC_CAST_MODES[v]) return v;
+    } catch (e) {}
     return 'wait'; // mặc định Đợi luồng cá (Bui lệnh 10:23 ngày 2026-11-30)
   }
   function vcCastModeSet(key) {
@@ -8941,12 +8957,15 @@ var ITEM_SLOT = {};
   var VC_WAIT_POLL_MS = 2000;        // số tạm: nhịp quét luồng khi đang đợi
   // Quyết định thuần (kiểm offline được): lượt này có quăng không.
   // o: {mode, hasLuong, conOn, waitedMs, maxWaitMs} →
-  // 'cast' quăng ngay (Câu ngay / đã thấy luồng / Côn đang trồi),
+  // 'cast' quăng ngay (Câu tự do/Câu ngay / đã thấy luồng / Côn đang trồi),
   // 'wait' chưa thấy luồng và còn trong thời gian chờ,
-  // 'cast-timeout' hết thời gian chờ vẫn không thấy luồng — quăng theo luật cũ.
+  // 'cast-timeout' hết thời gian chờ vẫn không thấy luồng — quăng theo luật cũ
+  // (chỉ chế độ 'wait'; v2.0.63 chế độ 'luong' không có lượt dự phòng này —
+  // không có luồng thì chờ tiếp, chỉ Côn đang trồi mới quăng ngay).
   function vcWaitLuongDecision(o) {
     o = o || {};
-    if (o.mode !== 'wait') return 'cast';
+    if (o.mode === 'luong') return (o.hasLuong || o.conOn) ? 'cast' : 'wait';
+    if (o.mode !== 'wait') return 'cast'; // 'free' (Câu tự do) + 'now' cũ
     if (o.hasLuong) return 'cast';
     if (o.conOn) return 'cast';
     if ((o.waitedMs || 0) >= (o.maxWaitMs || VC_WAIT_LUONG_MAX_MS)) return 'cast-timeout';
@@ -10492,6 +10511,53 @@ var ITEM_SLOT = {};
     if (next < -120) next = -120;
     return Math.round(next);
   }
+  // ============ v2.0.63 (Bui báo 19:22 ngày 2026-12-01: "Tools chưa xác
+  // định vị trí chính xác lực quăng để quăng đúng luồng cá") ============
+  // Bằng chứng mã client (game.47d71f2431cb.js): lực quăng X() là sóng tam
+  // giác chu kỳ CHU_KY_LUC_MS=1600 — a=(Date.now()-lucTu)%1600/1600, lực =
+  // a<0,5 ? 2a : 2-2a (lên 0→1 trong 800ms, xuống 1→0 trong 800ms kế, lặp
+  // lại); lucTu đặt tại pointerdown, lực gửi server là X() tại pointerup;
+  // thanh lực .vc-nut-nuoc height = Math.round(100×X())% cập nhật mỗi khung
+  // hình khi pha "luc". Bản trước thả theo giờ giữ cố định (lực đích×800ms +
+  // bias ±120ms + ngẫu nhiên ±15ms, nhịp kiểm tra 50/10ms) nên lực thật lệch
+  // đích tới vài % (≈ lệch tầm quăng tới ~10px) — đủ hụt tâm luồng khi dấu
+  // nhỏ. Nay: (1) bỏ ngẫu nhiên ±15ms cho lượt quăng theo luồng; (2) thả
+  // theo height% thật của game — canh thanh lực chạm đúng % đích ở sườn lên
+  // thì thả ngay (vcCastReleaseNow), giờ giữ chỉ là mốc dự phòng; (3) nhật
+  // ký mỗi lượt: lực đích vs lực thật (height% lúc thả) + lực dự đoán theo
+  // sóng tam giác từ thời gian giữ thật để Bui đối chiếu; (4) bias học được
+  // lưu bền localStorage (trước đây mất khi tải lại trang).
+  var VC_CHU_KY_LUC_MS = 1600; // CHU_KY_LUC_MS trong mã client
+  var VC_LUC_BIAS_KEY = 'ttpx_vc_lucbias_v1';
+  // Lực theo sóng tam giác của game tại thời gian giữ ms (hàm thuần, sao chép
+  // X() của client) — dùng để dự đoán lực từ thời gian giữ thật khi ghi nhật ký.
+  function vcLucFromHoldMs(ms) {
+    var n = VC_CHU_KY_LUC_MS, a = ((ms || 0) % n) / n;
+    if (a < 0) a += 1;
+    return a < 0.5 ? 2 * a : 2 - 2 * a;
+  }
+  // Thời gian giữ (ms) để đạt lực đích ở sườn lên sóng lực (hàm thuần): lực
+  // 0→1 trong 800ms đầu chu kỳ; kẹp 40–795ms (không qua đỉnh 800ms).
+  function vcHoldMsForLuc(luc) {
+    var l = Math.max(0, Math.min(1, luc || 0));
+    return Math.max(40, Math.min(795, Math.round(l * 800)));
+  }
+  // Quyết định thả cần (hàm thuần): thả khi thanh lực thật của game
+  // (height% ở pha "luc") đã chạm % đích, hoặc đã giữ đủ holdMs dự phòng.
+  // o: {elapsedMs, holdMs, hReadPct, targetPct, phaLuc}
+  function vcCastReleaseNow(o) {
+    o = o || {};
+    if (o.phaLuc === 'luc' && o.targetPct > 0 && (o.hReadPct || 0) >= o.targetPct) return true;
+    return (o.elapsedMs || 0) >= (o.holdMs || 0);
+  }
+  function vcLucBiasLoad() {
+    try {
+      var v = parseInt(localStorage.getItem(VC_LUC_BIAS_KEY) || '0', 10);
+      if (!isNaN(v)) return Math.max(-120, Math.min(120, v));
+    } catch (e) {}
+    return 0;
+  }
+  function vcLucBiasSave(v) { try { localStorage.setItem(VC_LUC_BIAS_KEY, String(v | 0)); } catch (e) {} }
   // ============ v2.0.46 (Bui lệnh 10:08 ngày 2026-11-30: "thêm phần câu cá
   // bay ra giữa hồ để xem các luồng cá rồi chọn vị trí phù hợp tính toán câu
   // được") ============
@@ -11034,27 +11100,45 @@ var ITEM_SLOT = {};
       // height% lúc thả với lực đích ở các lượt trước) + kẹp ≤790ms để luôn
       // thả ở sườn lên của sóng lực (đỉnh 800ms — giữ quá đỉnh lực tụt lại,
       // vùng Sâu không đạt được như Bui từng báo).
-      var holdMs = Math.max(60, Math.min(790, (plan && plan.holdMs != null ? plan.holdMs : VC_CAST_HOLD_MS.xa) + (S.vcLucBias || 0) + vcRandInt(-15, 15)));
+      // v2.0.63: nạp bias đã học từ phiên trước (lưu bền) một lần mỗi phiên.
+      if (!S.vcLucBiasLoaded) { S.vcLucBiasLoaded = true; S.vcLucBias = vcLucBiasLoad(); }
+      // v2.0.63: lượt quăng theo luồng (plan.luong) bỏ ngẫu nhiên ±15ms của v3
+      // để lực thật sát lực đích quăng đúng luồng; lượt tự do giữ như v3.
+      var holdMs = Math.max(60, Math.min(790, (plan && plan.holdMs != null ? plan.holdMs : VC_CAST_HOLD_MS.xa) + (S.vcLucBias || 0) + ((plan && plan.luong) ? 0 : vcRandInt(-15, 15))));
       var targetLuc = plan && plan.luc != null ? plan.luc : 0.85;
+      var targetPct = Math.round(targetLuc * 100);
       var vungTen = plan && plan.zoneKey && VC_ZONES[plan.zoneKey].vungTen ? VC_ZONES[plan.zoneKey].vungTen : vcVungOfLuc(targetLuc);
       if (plan) log('Câu: quăng theo kế hoạch — ' + plan.why + (plan.zoneSrc ? ' [nguồn chọn vùng: ' + plan.zoneSrc + ']' : '') + '; giữ nút ' + holdMs + 'ms như v3 (lực đích ~' + Math.round(targetLuc * 100) + '%, vùng ' + vungTen + '), phao rơi cách bờ ~' + Math.round(vcTamQuang(targetLuc)) + 'px theo công thức client (điểm rơi cuối server quyết)');
       if (vcV3.pressHeld && !vcHolding()) vcV3.pressHeld = false; // đồng bộ lại cờ giữ nếu game đã tự thả
       var pressT = Date.now();
       var pressed = vcPress();
       if (!pressed) log('Câu: gửi sự kiện nhấn giữ thất bại (PointerEvent lỗi hoặc nút đang giữ) — vẫn chờ hết thời gian giữ rồi thả, xem chẩn đoán lúc thả');
-      // Giữ nút đúng holdMs (kiểm tra dừng mỗi 50ms; 120ms cuối nhịp 10ms để
-      // thả sát lực đích — v2.0.62, nhịp 50ms cũ thả muộn tới ~50ms ≈ lệch
-      // lực 6% ≈ 12px)
-      while (alive(runId) && Date.now() - pressT < holdMs) { var _remHold = holdMs - (Date.now() - pressT); await sleep(Math.min(_remHold < 120 ? 10 : 50, _remHold)); }
+      // Giữ nút tới khi thả: v2.0.63 thả theo height% THẬT của thanh lực
+      // game (vcCastReleaseNow — thanh lực chạm đúng % đích ở sườn lên sóng
+      // lực 1600ms thì thả ngay), giờ giữ holdMs chỉ là mốc dự phòng khi
+      // nhấn chưa tới game (pha không vào "luc"). Nhịp kiểm tra: xa đích
+      // 25ms, gần đích 5ms để thả sát lực đích (nhịp 50ms cũ thả muộn tới
+      // ~50ms ≈ lệch lực 6% ≈ 12px — v2.0.62).
+      while (alive(runId)) {
+        var _elapsedHold = Date.now() - pressT;
+        if (vcCastReleaseNow({ elapsedMs: _elapsedHold, holdMs: holdMs, hReadPct: vcNutHeightPct(), targetPct: targetPct, phaLuc: vcPhase() })) break;
+        await sleep(_elapsedHold < holdMs - 150 ? 25 : 5);
+      }
       if (!alive(runId)) { vcRelease(); return { r: 'stopped' }; }
-      var hRead = vcNutHeightPct(); // height% thanh lực game vẽ lúc thả — chỉ quan sát ghi nhật ký, không quyết thả (v3 thả theo giờ cố định)
+      var hRead = vcNutHeightPct(); // height% thanh lực game vẽ lúc thả (= lực thật game gửi server, làm tròn %)
       var phaLuc = vcPhase();
       vcRelease();
       // v2.0.62: học hiệu chỉnh nhịp thả lực từ height% lúc thả (chỉ khi nhấn
       // đã tới game) — lượt sau giữ nút bù đúng phần trễ/sớm hệ thống.
+      // v2.0.63: bias học được lưu bền localStorage để phiên sau dùng tiếp.
       var _biasNext = vcLucBiasNext(S.vcLucBias || 0, targetLuc, hRead, phaLuc);
-      if (_biasNext !== (S.vcLucBias || 0)) { if (Math.abs(_biasNext - (S.vcLucBias || 0)) >= 5) log('Câu: hiệu chỉnh nhịp thả lực ' + (S.vcLucBias || 0) + 'ms → ' + _biasNext + 'ms (height% lúc thả ' + hRead + '% so với lực đích ~' + Math.round(targetLuc * 100) + '%)'); S.vcLucBias = _biasNext; }
+      if (_biasNext !== (S.vcLucBias || 0)) { if (Math.abs(_biasNext - (S.vcLucBias || 0)) >= 5) log('Câu: hiệu chỉnh nhịp thả lực ' + (S.vcLucBias || 0) + 'ms → ' + _biasNext + 'ms (height% lúc thả ' + hRead + '% so với lực đích ~' + targetPct + '%)'); S.vcLucBias = _biasNext; vcLucBiasSave(_biasNext); }
       var heldMs = Date.now() - pressT;
+      // v2.0.63: nhật ký lực đích vs lực thật mỗi lượt để đối chiếu độ chính
+      // xác quăng vào luồng (lực thật = height% lúc thả; lực dự đoán theo
+      // sóng tam giác từ thời gian giữ thật — chênh 2 số này là trễ nhấn).
+      var lucDuDoanPct = Math.round(vcLucFromHoldMs(heldMs) * 100);
+      log('Câu: Lực quăng — đích ' + targetPct + '% · thật ' + hRead + '% (height% lúc thả, lệch ' + (hRead - targetPct >= 0 ? '+' : '') + (hRead - targetPct) + '%) · giữ ' + heldMs + 'ms (sóng lực dự đoán ' + lucDuDoanPct + '%) · bias ' + (S.vcLucBias || 0) + 'ms' + (plan && plan.luong ? ' · quăng theo luồng ' + plan.bacTen + ' (lệch tâm dấu dự đoán ~' + Math.round(plan.errPx || 0) + 'px)' : ''));
       log('Đã quăng cần (mục tiêu ' + VC_TARGETS[vcTargetGet()].ten + ', vùng ' + vungTen + ', giữ ' + heldMs + 'ms như v3 — lực đích ~' + Math.round(targetLuc * 100) + '%, height% thanh lực lúc thả ' + hRead + '%, pha lúc thả "' + phaLuc + '", phao rơi cách bờ ~' + Math.round(vcTamQuang(targetLuc)) + 'px theo công thức client; điểm rơi cuối server quyết)');
       if (hRead <= 0 && phaLuc !== 'luc') log('Câu: CHẨN ĐOÁN — lúc thả thanh lực vẫn 0% và pha không vào "luc": handler giữ của game có thể không chạy với sự kiện tool gửi (hoặc chưa trong phiên câu) — xem pha sau thả');
       vcRateRecord('quang', vungTen, castMoi, luatNow.id); // v3 ghiNhanQuang: ghi tỷ lệ theo vùng + mồi của lượt này (+ bucket thời tiết v2.0.10)
@@ -11532,12 +11616,19 @@ var ITEM_SLOT = {};
         // thời gian chờ tối đa vẫn không thấy luồng → nhật ký rõ rồi quăng
         // theo luật cũ lượt này. Côn đang trồi thì không đợi (móc Côn ngay).
         // Chế độ Câu ngay bỏ qua cổng này, câu như cũ.
-        if (vcCastModeGet() === 'wait') {
-          var decWait = vcWaitLuongDecision({ mode: 'wait', hasLuong: !!vcBestLuong(), conOn: vcConOn(), waitedMs: waitLuongSince ? Date.now() - waitLuongSince : 0, maxWaitMs: VC_WAIT_LUONG_MAX_MS });
+        // v2.0.63: cổng chế độ quăng — 'free' (Câu tự do) bỏ qua cổng, câu
+        // như cũ; 'wait' (Đợi luồng cá) chờ tối đa VC_WAIT_LUONG_MAX_MS rồi
+        // quăng theo luật cũ; 'luong' (Chỉ quăng theo luồng cá) chờ tới khi
+        // có luồng thật mới quăng, không có lượt dự phòng.
+        var castModeNow = vcCastModeGet();
+        if (castModeNow !== 'free') {
+          var decWait = vcWaitLuongDecision({ mode: castModeNow, hasLuong: !!vcBestLuong(), conOn: vcConOn(), waitedMs: waitLuongSince ? Date.now() - waitLuongSince : 0, maxWaitMs: VC_WAIT_LUONG_MAX_MS });
           if (decWait === 'wait') {
             if (!waitLuongSince) {
               waitLuongSince = Date.now();
-              log('Đợi luồng cá: chưa thấy luồng nào còn tươi — chờ/quan sát tiếp, chưa quăng (tối đa ' + Math.round(VC_WAIT_LUONG_MAX_MS / 60000) + ' phút; thấy luồng là quăng ngay vào luồng đó)');
+              log(castModeNow === 'luong'
+                ? 'Chỉ quăng theo luồng cá: chưa thấy luồng nào còn tươi — chờ/quan sát tiếp, chưa quăng (chế độ này chỉ quăng khi có luồng thật và quăng đúng vào luồng đó; Côn đang trồi thì móc Côn ngay)'
+                : 'Đợi luồng cá: chưa thấy luồng nào còn tươi — chờ/quan sát tiếp, chưa quăng (tối đa ' + Math.round(VC_WAIT_LUONG_MAX_MS / 60000) + ' phút; thấy luồng là quăng ngay vào luồng đó)');
               setStatus('Đang đợi luồng cá ở Hồ Tây…');
             }
             if (Date.now() - lastScoutAt >= VC_WAIT_SCOUT_GAP_MS) {
@@ -11568,6 +11659,13 @@ var ITEM_SLOT = {};
           if (!alive(runId)) return;
         }
         var plan = vcPlanCast(spot);
+        // v2.0.63: chế độ Chỉ quăng theo luồng cá — kế hoạch không gắn luồng
+        // (luồng vừa tan giữa cổng chờ và lúc tính kế hoạch) thì không quăng
+        // lượt này, quay lại chờ luồng; Côn đang trồi vẫn qua để móc Côn.
+        if (castModeNow === 'luong' && !vcConOn() && !(plan && plan.luong)) {
+          log('Chỉ quăng theo luồng cá: luồng vừa tan trước khi quăng — chưa quăng, chờ luồng kế');
+          continue;
+        }
         vcNotePlanBac(plan);
         if (plan && plan.shore && (plan.shore[0] !== spot[0] || plan.shore[1] !== spot[1])) {
           log('Câu: luồng cá ở hướng khác — chuyển ô bờ tới (' + plan.shore[0] + ',' + plan.shore[1] + ') vì ' + plan.why);
@@ -26526,7 +26624,7 @@ function runSchedule(runId) {
   function renderVcCastMode() {
     var cur = vcCastModeGet();
     var nameEl = $('#ttpx-vc-castmode-name');
-    if (nameEl) nameEl.textContent = VC_CAST_MODES[cur].ten + (cur === 'wait' ? ' (chỉ quăng khi thấy luồng cá thật)' : ' (câu như cũ, không chờ luồng)');
+    if (nameEl) nameEl.textContent = VC_CAST_MODES[cur].ten + (cur === 'luong' ? ' (chỉ quăng khi có luồng cá thật, quăng đúng vào luồng đó)' : cur === 'wait' ? ' (chỉ quăng khi thấy luồng cá thật, chờ tối đa 3 phút)' : ' (quăng tự do, không cần luồng)');
     var btns = document.querySelectorAll('.ttpx-vc-cm');
     for (var i = 0; i < btns.length; i++) {
       var on = btns[i].getAttribute('data-cm') === cur;
@@ -26825,10 +26923,12 @@ function runSchedule(runId) {
             '<button class="ttpx-vc-zn" data-zn="xa" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Xa</button>' +
             '<button class="ttpx-vc-zn" data-zn="auto" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Tự động</button></div>' +
           // v2.0.47 (Bui 10:24): chế độ quăng — Đợi luồng cá (chỉ câu khi thấy luồng) / Câu ngay (như cũ)
+          // v2.0.63 (Bui 19:22): Chỉ quăng theo luồng cá (chỉ quăng khi có luồng, quăng đúng luồng) / Đợi luồng cá / Câu tự do (tên mới của Câu ngay)
           '<div style="margin-top:4px">Chế độ quăng Hồ Tây: <span id="ttpx-vc-castmode-name"></span></div>' +
           '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">' +
+            '<button class="ttpx-vc-cm" data-cm="luong" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Chỉ quăng theo luồng cá</button>' +
             '<button class="ttpx-vc-cm" data-cm="wait" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Đợi luồng cá</button>' +
-            '<button class="ttpx-vc-cm" data-cm="now" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Câu ngay</button></div>' +
+            '<button class="ttpx-vc-cm" data-cm="free" style="background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:3px 7px">Câu tự do</button></div>' +
           // v1.97: trạng thái quét luồng cá thời gian thực (cập nhật bởi vcRenderLuongStatus)
           '<div id="ttpx-vc-luong" style="margin-top:4px">Luồng cá: chưa quét (vào chế độ Câu cá Hồ Tây/Câu Côn Bằng để quét thời gian thực)</div></div>' +
         '<div id="ttpx-bg" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px">' +
@@ -26932,7 +27032,7 @@ function runSchedule(runId) {
         var k = ev.target.getAttribute('data-cm');
         vcCastModeSet(k);
         renderVcCastMode();
-        log('Chế độ quăng Hồ Tây: ' + VC_CAST_MODES[k].ten + (k === 'wait' ? ' — chỉ quăng khi đã thấy luồng cá thật còn tươi (quét màn hình giữa hồ/từ bờ hoặc thông báo server); chưa thấy thì chờ/quan sát tiếp, tối đa ' + Math.round(VC_WAIT_LUONG_MAX_MS / 60000) + ' phút rồi quăng theo luật cũ lượt đó; Côn đang trồi thì quăng ngay để móc Côn' : ' — câu như cũ, không chờ luồng'));
+        log('Chế độ quăng Hồ Tây: ' + VC_CAST_MODES[k].ten + (k === 'luong' ? ' — CHỈ quăng khi đã thấy luồng cá thật còn tươi (quét màn hình giữa hồ/từ bờ hoặc thông báo server) và quăng đúng vào luồng đó (tự chọn ô bờ + lực theo luồng); không có luồng thì chờ/quan sát tiếp, không quăng mù; Côn đang trồi thì móc Côn ngay' : k === 'wait' ? ' — chỉ quăng khi đã thấy luồng cá thật còn tươi (quét màn hình giữa hồ/từ bờ hoặc thông báo server); chưa thấy thì chờ/quan sát tiếp, tối đa ' + Math.round(VC_WAIT_LUONG_MAX_MS / 60000) + ' phút rồi quăng theo luật cũ lượt đó; Côn đang trồi thì quăng ngay để móc Côn' : ' — quăng tự do như cũ, không cần luồng (thấy luồng vẫn tự chọn vị trí quăng vào luồng)'));
       });
     }
     refreshDestOptions();
@@ -27526,6 +27626,9 @@ function runSchedule(runId) {
     vcPlanForLuong: vcPlanForLuong,
     vcStreamPlan: vcStreamPlan, // v2.0.62: tự chọn ô bờ + lực quăng vào luồng (mọi bậc)
     vcLucBiasNext: vcLucBiasNext, // v2.0.62: hiệu chỉnh nhịp thả lực theo height% lúc thả
+    vcLucFromHoldMs: vcLucFromHoldMs, // v2.0.63: lực theo sóng tam giác 1600ms của game
+    vcHoldMsForLuc: vcHoldMsForLuc, // v2.0.63: thời gian giữ để đạt lực đích (sườn lên)
+    vcCastReleaseNow: vcCastReleaseNow, // v2.0.63: quyết định thả theo height% thật
     VC_CAST_HOLD_MS: VC_CAST_HOLD_MS,
     VC_V3_CFG: VC_V3_CFG,
     vcV3: vcV3,
