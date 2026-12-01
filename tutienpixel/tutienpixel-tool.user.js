@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.71
+// @version      2.0.72
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.71';
+    return '2.0.72';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -236,7 +236,7 @@
   // recoverToMap hoạt động trong bí cảnh; lam_lang 56×40 theo MapData.LAM_LANG,
   // yen_lang_son w/h là biến trong mã client nên lấy khung rộng an toàn.
   yen_lang_son:{name:"Yên Lãng Sơn",w:40,h:71,spawn:[20,61],anchor:[20,61],anchorLabel:"điểm tập hợp chân núi",enemies:null,farm:null,farmCluster:null,monsterPoints:[["yl_ty_8",24,54],["yl_ty_7",23,53],["yl_son_ho_1",13,53],["yl_tv_2",25,52],["yl_ty_6",27,51],["yl_ty_5",21,50],["yl_ty_4",19,44],["yl_ty_3",14,42],["yl_tv_1",16,42],["yl_ty_2",18,40],["yl_ty_1",15,39],["yl_ty_13",17,32],["yl_ty_14",23,32],["yl_bia_3",20,29],["yl_ty_11",14,28],["yl_ty_12",26,28],["yl_hac_tien_1",20,26],["yl_bia_1",8,24],["yl_bia_2",32,24],["yl_ty_9",11,23],["yl_ty_10",29,23],["yl_hv_1",16,11],["yl_hv_2",24,11],["yl_boss",20,10]],bossBoards:[],npcs:[],signs:[],portals:[]},
-  lam_lang:{name:"Lãm Làng",w:56,h:40,spawn:[12,22],anchor:[12,22],anchorLabel:"cạnh Giếng Làng",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
+  lam_lang:{name:"Lãm Làng",w:56,h:40,spawn:[12,25],anchor:[12,22],anchorLabel:"cạnh Giếng Làng",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
   phong_dia:{name:"Phong Địa",w:40,h:30,spawn:[37,14],anchor:[34,11],anchorLabel:"cạnh NPC Phong Địa Sứ",enemies:8,farm:null,farmCluster:{tx:12,ty:21,count:3,name:"Lợn Rừng Phong Địa"},monsterPoints:[{name:"Lợn Rừng Phong Địa",tx:5,ty:5,boss:false},{name:"Hắc Mao Lợn Rừng",tx:17,ty:3,boss:false},{name:"Lợn Rừng Đầu Đàn",tx:22,ty:4,boss:false}],bossBoards:[],npcs:[{id:"pd_su_gia",name:"Phong Địa Sứ",tx:35,ty:12}],signs:[[35,17]],portals:[{tx:39,ty:14,to:"mieu_hoang"},{tx:39,ty:15,to:"mieu_hoang"}]},
   van_can:{name:"Hồ Tây",w:56,h:36,spawn:[33,31],anchor:[34,29],anchorLabel:"cạnh NPC Lão Ngư Ông",enemies:21,farm:[33,31],farmCluster:{tx:7,ty:7,count:3,name:"Thiết Giáp Hà Giải"},monsterPoints:[{name:"Hồ Tây Thủy Yêu",tx:3,ty:5,boss:true},{name:"Thiết Giáp Hà Giải",tx:3,ty:10,boss:false},{name:"Thanh Lân Thủy Xà",tx:11,ty:3,boss:false}],bossBoards:[],npcs:[{id:"van_can_lao_ngu",name:"Lão Ngư Ông",tx:35,ty:30}],signs:[[49,15],[41,29]],portals:[{tx:55,ty:13,to:"duoc_vien"},{tx:55,ty:14,to:"duoc_vien"}]}
   ,
@@ -23639,9 +23639,111 @@ function runSchedule(runId) {
     { id: 'll_tru_2', name: 'Tà Mạch Trụ Đông', tx: 34, ty: 6, gx: 34, gy: 9 }
   ];
   var LL_BOSS = { tx: 28, ty: 26, name: 'Hoàng Cửu Bảo · Tà Soái' };
+  // ============ v2.0.72 (Bui duyệt 05:39 ngày 2026-12-02: sửa Bí Cảnh Lãm Làng
+  // theo nghiên cứu NGHIEN-CUU-LAM-LANG-2026-12-02.md). Số tạm (PROVISIONAL)
+  // trích từ hằng số mã client LamLang: MOC_DONG_TAM (Phá Thế ở 78%/46% máu
+  // boss, Trận Nhãn ở 62%/37%), PHA_THE.BAO_MS=10000, TRAN_NHAN GIU_MS=6500/
+  // TOI_DA_MS=32000/R=56/BO_RX=200/BO_RY=104, HUYET_AN BAO_MS=3600/R=92,
+  // XICH BAO_MS=7000/XA=190, TRU_BAN TAM=220/NHIP_MS=1200/DAME=44/TANG=.4/
+  // TANG_TOI_DA=1.2, TA_TRAN_NHIP_MS=60000/BAO_TRUOC=3/BAN_KINH=120,
+  // LAO huyetTeMs 150000/240000/330000. Tín hiệu đọc được qua DOM: HUD
+  // .ll-boss ("Tà Soái X% · Giáp Y% · N Bóng Tàn · SUY YẾU · CỰC HẠN"),
+  // banner máy chủ #lam-lang-banner (LamLangUI.banner) + caption
+  // #ritual-caption. Vị trí vòng/ấn vẽ canvas theo trạng thái máy chủ —
+  // tool không đọc trực tiếp được, chỉ suy từ banner + mốc máu boss.
+  var LL2 = { // PROVISIONAL — số tạm v2.0.72
+    phaTheMs: 10000,      // cửa dồn sát thương Phá Thế (PHA_THE.BAO_MS)
+    tranNhanHoldMs: 7500, // đứng giữ ấn một điểm (> GIU_MS 6500)
+    tranNhanMaxMs: 32000, // trần một lượt Trận Nhãn (TOI_DA_MS)
+    huyetAnMs: 6000,      // cửa Huyết Ấn (BAO_MS 3600 + dư di chuyển)
+    xichMs: 9000,         // cửa Xích Tà (BAO_MS 7000 + dư)
+    taTranMs: 4000,       // cửa né Tà Trận nổ (BAO_TRUOC 3s + dư)
+    truStepEveryMs: 6000, // nhịp ngắt đạn trụ: ~5 phát (nhịp 1,2s) thì bước ra
+    truStepOutMs: 1800,   // đứng ngoài tầm trụ chờ đạn nguội
+    truRangeTiles: 8,     // tầm trụ 220px ≈ 6,9 ô → ra 8 ô là ngoài tầm
+    laoBacBudgetMs: 90000, // ngân sách đánh canh lồng Bắc (hạn huyết tế 150s)
+    laoBudgetMs: 120000,   // ngân sách canh lồng Giữa/Nam như cũ
+    mocPhaThe: [78, 46],
+    mocTranNhan: [62, 37]
+  };
+  // Phân tích chữ HUD .ll-boss (hàm thuần): "Tà Soái 62% · Giáp 50% · kháng
+  // 30% · 2 Bóng Tàn · SUY YẾU · CỰC HẠN" → {hp, giap, bongTan, suyYeu, cucHan};
+  // chưa hiện boss ("Tà Soái: chưa hiện · Giáp 80%") → hp null.
+  function llParseBossHud(txt) {
+    var t = String(txt || '');
+    var mHp = t.match(/Tà Soái\s+(\d+)%/);
+    var mGiap = t.match(/Giáp\s+(\d+)%/);
+    var mBt = t.match(/(\d+)\s*Bóng Tàn/);
+    return {
+      hp: mHp ? +mHp[1] : null,
+      giap: mGiap ? +mGiap[1] : null,
+      bongTan: mBt ? +mBt[1] : 0,
+      suyYeu: /SUY YẾU/.test(t),
+      cucHan: /CỰC HẠN/.test(t)
+    };
+  }
+  // Nhận diện đòn phối hợp từ chữ banner/caption của máy chủ (hàm thuần).
+  // Chữ máy chủ gửi thật chưa đối chiếu được (chưa chạy thật) — khớp theo
+  // tên đòn trong mã client + chữ hướng dẫn; không khớp → ''.
+  function llMechanicFromText(banner, caption) {
+    var t = (String(banner || '') + ' ' + String(caption || ''));
+    if (/Phá Thế|Tà Thế/.test(t)) return 'pha_the';
+    if (/Trận Nhãn|ấn phù/.test(t)) return 'tran_nhan';
+    if (/Huyết Ấn/.test(t)) return 'huyet_an';
+    if (/Xích/.test(t)) return 'xich_ta';
+    if (/Tà Trận/.test(t)) return 'ta_tran';
+    return '';
+  }
+  // Đòn theo mốc máu boss (hàm thuần, MOC_DONG_TAM): máu boss vừa tụt qua
+  // 78%/46% → Phá Thế; qua 62%/37% → Trận Nhãn. Chỉ tính khi tụt xuống
+  // (prev > mốc >= hp); thiếu số → ''.
+  function llMechanicByHp(prevHp, hp) {
+    if (prevHp == null || hp == null) return '';
+    for (var i = 0; i < LL2.mocPhaThe.length; i++) {
+      if (prevHp > LL2.mocPhaThe[i] && hp <= LL2.mocPhaThe[i]) return 'pha_the';
+    }
+    for (var j = 0; j < LL2.mocTranNhan.length; j++) {
+      if (prevHp > LL2.mocTranNhan[j] && hp <= LL2.mocTranNhan[j]) return 'tran_nhan';
+    }
+    return '';
+  }
+  // Điểm giữ ấn Trận Nhãn quanh Tế Đàn (hàm thuần): ấn nằm trên elip
+  // BO_RX=200px (≈6 ô) × BO_RY=104px (≈3 ô) quanh boss, vòng r=56px
+  // (≈1,75 ô). 4 điểm ứng viên đông/tây/bắc/nam; idx xoay vòng mỗi lượt
+  // thử (tool không đọc được vị trí ấn thật vẽ canvas — đứng thử từng điểm).
+  function llRingSpot(bossTx, bossTy, idx) {
+    var spots = [[6, 0], [-6, 0], [0, -3], [0, 3]];
+    var s = spots[((idx % spots.length) + spots.length) % spots.length];
+    return { tx: bossTx + s[0], ty: bossTy + s[1] };
+  }
+  // Tới nhịp ngắt đạn trụ chưa (hàm thuần): đạn trụ tăng +40%/phát liên tiếp
+  // vào cùng người (trần +120%) — bước ra khỏi tầm 220px là đạn nguội.
+  function llTruStepDue(nowMs, lastStepMs, everyMs) {
+    if (!lastStepMs) return false;
+    return nowMs - lastStepMs >= (everyMs || LL2.truStepEveryMs);
+  }
+  // Ngân sách đánh canh lồng theo hạn huyết tế (hàm thuần): lồng Bắc hạn
+  // 150s tính từ lúc Song Tuyến bắt đầu — ngân sách co lại theo thời gian
+  // còn lại (trừ 15s phá lồng + di chuyển), tối thiểu 30s; lồng khác giữ
+  // ngân sách thường nhưng không vượt hạn của chính nó.
+  function llLaoBudgetMs(lao, elapsedMs) {
+    var base = lao && lao.hanS <= 150 ? LL2.laoBacBudgetMs : LL2.laoBudgetMs;
+    if (elapsedMs == null || !lao || !lao.hanS) return base;
+    var remainMs = lao.hanS * 1000 - elapsedMs - 15000;
+    if (remainMs < 30000) remainMs = 30000;
+    return Math.min(base, remainMs);
+  }
   function llHudText(sel) {
     var el = document.querySelector('#lam-lang-hud ' + sel);
     return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  }
+  // v2.0.72: banner máy chủ của Lãm Làng (#lam-lang-banner, LamLangUI.banner
+  // hiện chữ chính <b> + chữ phụ <small> trong ~3,6s) — nguồn nhận diện đòn
+  // phối hợp của boss (Huyết Ấn/Xích Tà/Trận Nhãn/Phá Thế/Tà Trận) qua DOM.
+  function llBannerText() {
+    var el = document.querySelector('#lam-lang-banner');
+    if (!el || el.hidden) return '';
+    return (el.textContent || '').replace(/\s+/g, ' ').trim();
   }
   function llPhase() {
     var t = llHudText('.ll-gd');
@@ -23746,7 +23848,12 @@ function runSchedule(runId) {
   // Đánh tại 1 điểm (canh lồng / vệ binh / trụ): đủ trio + xả skill theo hồi chiêu,
   // hết giao chiến 4s mới kết luận xong điểm; máu ≤20% lùi Giếng toạ hồi rồi quay
   // lại đúng điểm. Trả 'quiet' | 'none' | 'timeout' | 'hp' | 'downed' | 'map' | 'phase'.
-  function llFightAtPoint(runId, pt, budgetMs) {
+  // v2.0.72: opts.stepOut {tx,ty} (điểm đánh trụ) — đạn Tà Mạch Trụ tăng
+  // +40%/phát liên tiếp vào cùng người (trần +120%, TRU_BAN) nên cứ ~6s
+  // (5 phát) bước ra điểm stepOut ngoài tầm 220px chờ đạn nguội rồi quay lại
+  // — thay nhau gánh theo cách 1 acc làm được (ngắt nhịp đạn nóng dần).
+  function llFightAtPoint(runId, pt, budgetMs, opts) {
+    opts = opts || {};
     return (async function () {
       log('Bí Cảnh Lãm Làng: tới điểm "' + pt.name + '" (' + pt.tx + ',' + pt.ty + ') — đánh xong điểm này mới sang điểm kế');
       setStatus('Bí Cảnh Lãm Làng: đang đánh ' + pt.name);
@@ -23756,6 +23863,7 @@ function runSchedule(runId) {
         try { await goToPath(runId, pt.tx, pt.ty, 1, 60000, pt.name); }
         catch (e) { if (!alive(runId)) throw e; log('Bí Cảnh Lãm Làng: chưa tới được điểm ' + pt.name + ': ' + e.message + ' — đánh tại chỗ hiện tại'); }
         var t0 = Date.now(), pausedMs = 0, hpRef = readHpPct(), fought = false, lastDropAt = 0;
+        var lastStepAt = Date.now(); // v2.0.72: mốc ngắt nhịp đạn trụ
         while (alive(runId)) {
           if (readMapId() !== 'lam_lang') return 'map';
           if (isDowned()) return 'downed';
@@ -23779,6 +23887,20 @@ function runSchedule(runId) {
             fought = true; lastDropAt = Date.now();
           }
           if (hp != null) hpRef = hp;
+          // v2.0.72: ngắt nhịp đạn trụ — bước ra ngoài tầm 220px chờ đạn
+          // nguội (đạn nóng dần +40%/phát vào cùng người), xong quay lại điểm.
+          if (opts.stepOut && llTruStepDue(Date.now(), lastStepAt, LL2.truStepEveryMs)) {
+            lastStepAt = Date.now();
+            log('Bí Cảnh Lãm Làng: ngắt nhịp đạn ' + pt.name + ' — bước ra (' + opts.stepOut.tx + ',' + opts.stepOut.ty + ') ngoài tầm 220px chờ đạn nguội rồi quay lại (đạn nóng dần +40%/phát vào cùng người)');
+            var stepT0 = Date.now();
+            try { await goToPath(runId, opts.stepOut.tx, opts.stepOut.ty, 1, 15000, 'ngắt nhịp đạn trụ'); } catch (eS) { if (!alive(runId)) throw eS; }
+            await sleep(LL2.truStepOutMs);
+            try { await goToPath(runId, pt.tx, pt.ty, 1, 30000, pt.name); } catch (eS2) { if (!alive(runId)) throw eS2; }
+            pausedMs += Date.now() - stepT0;
+            hpRef = readHpPct();
+            lastDropAt = Date.now();
+            continue;
+          }
           var el = Date.now() - t0 - pausedMs;
           if (fought && Date.now() - lastDropAt >= 4000) { log('Bí Cảnh Lãm Làng: điểm ' + pt.name + ' hết giao chiến — sang điểm kế'); return 'quiet'; }
           if (!fought && el >= 8000) { log('Bí Cảnh Lãm Làng: điểm ' + pt.name + ' 8s không thấy giao chiến (quái đã chết/chưa ra) — sang điểm kế'); return 'none'; }
@@ -23866,19 +23988,35 @@ function runSchedule(runId) {
   }
   // Đánh Tà Soái ở Tế Đàn: vòng quanh boss bán kính 2 ô (trong tầm skill ngắn
   // nhất ~112px như Huyết Xích v1.89), xả skill khi HUD có mục tiêu, tụt Khí
-  // Huyết ≥6%/nhịp thì né lùi ~5 ô (đòn diện rộng vẽ canvas không đọc được qua
-  // DOM — suy từ nhịp tụt máu như v1.84); HUD báo SUY YẾU thì dồn xả (cửa Phá
-  // Thế); máu ≤20% lùi Giếng toạ hồi >75%. Huyết Ấn/Xích Tà/Trận Nhãn cần đồng
-  // môn phối hợp (vòng/ấn vẽ canvas) — tool không tự đứng vào vòng được.
+  // Huyết mạnh thì né lùi ~5 ô (đòn diện rộng vẽ canvas không đọc được qua
+  // DOM — suy từ nhịp tụt máu như v1.84); HUD báo SUY YẾU thì dồn xả; máu
+  // ≤20% lùi Giếng toạ hồi >75%.
+  // v2.0.72 (theo nghiên cứu 2026-12-02): xử lý 4 đòn phối hợp của boss —
+  // nhận diện qua banner #lam-lang-banner + caption (llMechanicFromText) và
+  // mốc máu boss trên HUD .ll-boss (llMechanicByHp, MOC_DONG_TAM):
+  //  - Phá Thế (78%/46%): cửa 10s dồn sát thương — KHÔNG né, đứng sát boss
+  //    xả skill liên tục (né lúc này là hụt ngưỡng 4,5% máu boss).
+  //  - Trận Nhãn (62%/37%): boss bất hoại, tới điểm giữ ấn quanh Tế Đàn
+  //    (llRingSpot, elip BO_RX/BO_RY) đứng yên giữ đủ 6,5s; chưa trúng điểm
+  //    thì xoay điểm kế trong trần 32s. Vị trí ấn thật vẽ canvas — tool
+  //    không đọc trực tiếp được nên đứng thử từng điểm ứng viên.
+  //  - Huyết Ấn (vòng r=92 bám 1 người, cần ~60% sĩ số dồn vào chia đòn) +
+  //    Xích Tà (nối cặp, giữ gần ≤190px): KHÔNG né ra xa — giữ vòng sát
+  //    boss nơi đồng môn tập trung (né xa là rời vòng/đứt xích).
+  //  - Tà Trận nổ mỗi 60s (r=120, −5 Tông Mệnh): né lùi ra ngoài ngay.
+  //  - Bóng Tàn (HUD .ll-boss đếm "N Bóng Tàn", diệt +5 Tông Mệnh): mở rộng
+  //    vòng quanh Tế Đàn để chạm quái phụ quanh boss.
   function llBossFight(runId) {
     return (async function () {
-      log('Bí Cảnh Lãm Làng: Quyết Chiến — tới Tế Đàn đánh Tà Soái Hoàng Cửu Bảo (vòng quanh boss 2 ô, xả skill liên tục, tụt máu mạnh thì né)');
+      log('Bí Cảnh Lãm Làng: Quyết Chiến — tới Tế Đàn đánh Tà Soái Hoàng Cửu Bảo (vòng quanh boss 2 ô, xả skill liên tục, tụt máu mạnh thì né; đòn phối hợp đọc banner + mốc máu boss)');
       setStatus('Bí Cảnh Lãm Làng: đang đánh Tà Soái');
       await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng đánh Tà Soái');
       var sk = skillRotation(runId, function () { return readMapId() === 'lam_lang'; }, { requireTarget: true });
       var orbit = [[30, 26], [28, 24], [26, 26], [28, 28]], oi = 0;
+      var orbitWide = [[32, 26], [28, 22], [24, 26], [28, 30], [31, 23], [25, 29]]; // v2.0.72: vòng rộng săn Bóng Tàn/quái phụ
       var hpRef = readHpPct(), lastDodge = 0, suyLogged = false, lastOrbitAt = 0;
       var hpSamplesL = []; // v2.0.1: mẫu Khí Huyết theo thời gian cho né theo cửa sổ (dodgeDropHit)
+      var prevBossHp = null, mech = { kind: '', until: 0, ringIdx: 0, ringAt: 0, dodged: false }, btLogged = 0;
       try {
         try { await goToPath(runId, LL_BOSS.tx + 2, LL_BOSS.ty, 1, 60000, 'Tế Đàn Tà Soái'); }
         catch (e) { if (!alive(runId)) throw e; log('Bí Cảnh Lãm Làng: chưa tới được Tế Đàn: ' + e.message + ' — đánh tại chỗ hiện tại'); }
@@ -23893,6 +24031,7 @@ function runSchedule(runId) {
             try { await goToPath(runId, LL_BOSS.tx + 2, LL_BOSS.ty, 1, 60000, 'Tế Đàn Tà Soái'); } catch (e2) { if (!alive(runId)) throw e2; }
             hpRef = readHpPct();
             hpSamplesL = []; // v2.0.1: hồi sinh xong xóa mẫu tụt cũ
+            mech = { kind: '', until: 0, ringIdx: mech.ringIdx, ringAt: 0, dodged: false };
             continue;
           }
           var hp = readHpPct();
@@ -23907,18 +24046,60 @@ function runSchedule(runId) {
             continue;
           }
           var bossTxt = llHudText('.ll-boss');
-          if (/SUY YẾU/.test(bossTxt) && !suyLogged) { suyLogged = true; log('Bí Cảnh Lãm Làng: Tà Soái SUY YẾU — dồn xả hết skill (cửa Phá Thế, boss choáng 5s nếu phá được)'); }
-          if (!/SUY YẾU/.test(bossTxt)) suyLogged = false;
+          var bh = llParseBossHud(bossTxt);
+          if (bh.suyYeu && !suyLogged) { suyLogged = true; log('Bí Cảnh Lãm Làng: Tà Soái SUY YẾU — dồn xả hết skill (boss nhận thêm 50% sát thương trong 10s)'); }
+          if (!bh.suyYeu) suyLogged = false;
+          // v2.0.72: nhận diện đòn phối hợp — banner/caption trước, mốc máu
+          // boss dự phòng; đòn mới thay đòn cũ, hết hạn thì về đánh thường.
+          var nowM = Date.now();
+          var mechNew = llMechanicFromText(llBannerText(), readCaption()) || llMechanicByHp(prevBossHp, bh.hp);
+          if (bh.hp != null) prevBossHp = bh.hp;
+          if (mechNew && mechNew !== mech.kind) {
+            var mechMs = mechNew === 'pha_the' ? LL2.phaTheMs : mechNew === 'tran_nhan' ? LL2.tranNhanMaxMs
+              : mechNew === 'huyet_an' ? LL2.huyetAnMs : mechNew === 'xich_ta' ? LL2.xichMs : LL2.taTranMs;
+            mech = { kind: mechNew, until: nowM + mechMs, ringIdx: mech.ringIdx, ringAt: 0, dodged: false };
+            log('Bí Cảnh Lãm Làng: Tà Soái ra đòn ' + (mechNew === 'pha_the' ? 'Phá Thế — cửa 10s dồn sát thương, đứng sát boss xả skill, không né'
+              : mechNew === 'tran_nhan' ? 'Trận Nhãn — boss bất hoại, tới điểm giữ ấn quanh Tế Đàn đứng yên giữ đủ 6,5s'
+              : mechNew === 'huyet_an' ? 'Huyết Ấn — vòng chia đòn bám một người, giữ vòng sát boss cùng đồng môn, không né ra xa'
+              : mechNew === 'xich_ta' ? 'Xích Tà — nối cặp, giữ gần đồng môn quanh boss (≤190px), không né ra xa'
+              : 'Tà Trận — sắp nổ r=120, né lùi ra ngoài ngay') + ' (máu boss ' + (bh.hp != null ? bh.hp + '%' : '?') + ')');
+          }
+          if (mech.kind && nowM > mech.until) mech = { kind: '', until: 0, ringIdx: mech.ringIdx, ringAt: 0, dodged: false };
+          // Tà Trận: né ra ngoài vùng nổ ngay khi nhận diện.
+          if (mech.kind === 'ta_tran' && !mech.dodged) {
+            mech.dodged = true;
+            await bossDodgeBurst(runId, 'lam_lang', LL_BOSS.tx, LL_BOSS.ty, 'Tà Trận nổ', false);
+            hpRef = readHpPct();
+            hpSamplesL = [];
+            continue;
+          }
+          // Trận Nhãn: tới điểm giữ ấn, đứng yên giữ đủ nhịp; chưa trúng
+          // điểm thì xoay điểm ứng viên kế trong trần 32s của lượt.
+          if (mech.kind === 'tran_nhan') {
+            if (!mech.ringAt || nowM - mech.ringAt >= LL2.tranNhanHoldMs) {
+              var spot = llRingSpot(LL_BOSS.tx, LL_BOSS.ty, mech.ringIdx);
+              mech.ringIdx++;
+              mech.ringAt = Date.now();
+              log('Bí Cảnh Lãm Làng: Trận Nhãn — tới điểm giữ ấn (' + spot.tx + ',' + spot.ty + ') quanh Tế Đàn, đứng yên giữ ấn (cần đủ người giữ đồng thời 6,5s; vị trí ấn thật tool không đọc được nên thử từng điểm)');
+              try { await goToPath(runId, spot.tx, spot.ty, 1, 15000, 'điểm giữ ấn Trận Nhãn'); } catch (eR) { if (!alive(runId)) throw eR; }
+            }
+            if (hp != null) hpRef = hp;
+            await sleep(500);
+            continue;
+          }
           var drop = hpDropAmt(hpRef, hp);
           // v2.0.1 (Bui báo 00:32 ngày 2026-11-29: không né được vùng đỏ): ngưỡng
           // ≥6%/1 nhịp không đạt với nhân vật khỏe → dùng dodgeDropHit (≥3% giữa
           // 2 lần đọc hoặc ≥5% trong cửa sổ 3s) + hồi né 2,5s như các trận boss khác.
+          // v2.0.72: đang trong đòn phối hợp (Phá Thế/Huyết Ấn/Xích Tà) thì
+          // KHÔNG né — né ra xa làm hụt ngưỡng Phá Thế, rời vòng Huyết Ấn,
+          // đứt xích Xích Tà. Chỉ còn luật cứng máu ≤20% lùi hồi ở trên.
           if (hp != null) {
             var nowL = Date.now();
             hpSamplesL.push({ t: nowL, hp: hp });
             while (hpSamplesL.length > 12 || (hpSamplesL.length && nowL - hpSamplesL[0].t > 4000)) hpSamplesL.shift();
           }
-          if (dodgeDropHit(hpSamplesL, Date.now()) && Date.now() - lastDodge >= 2500) {
+          if (!mech.kind && dodgeDropHit(hpSamplesL, Date.now()) && Date.now() - lastDodge >= 2500) {
             lastDodge = Date.now();
             log('Bí Cảnh Lãm Làng: Khí Huyết tụt ' + Math.round(drop * 100) + '% một nhịp khi đánh Tà Soái — né lùi ra ngoài vùng sát thương');
             await bossDodgeBurst(runId, 'lam_lang', LL_BOSS.tx, LL_BOSS.ty, 'Tà Soái', false);
@@ -23929,8 +24110,14 @@ function runSchedule(runId) {
           if (hp != null) hpRef = hp;
           if (Date.now() - lastOrbitAt >= 6000) {
             lastOrbitAt = Date.now();
-            oi = (oi + 1) % orbit.length;
-            try { await goToPath(runId, orbit[oi][0], orbit[oi][1], 1, 15000, 'vòng quanh Tà Soái'); } catch (e4) { if (!alive(runId)) throw e4; }
+            // v2.0.72: có Bóng Tàn (diệt +5 Tông Mệnh) thì mở rộng vòng quanh
+            // Tế Đàn để chạm quái phụ; đòn phối hợp thì giữ vòng sát boss.
+            var useWide = bh.bongTan > 0 && !mech.kind;
+            if (useWide && bh.bongTan !== btLogged) { btLogged = bh.bongTan; log('Bí Cảnh Lãm Làng: có ' + bh.bongTan + ' Bóng Tàn quanh Tế Đàn (diệt +5 Tông Mệnh) — mở rộng vòng đánh để chạm quái phụ'); }
+            if (!useWide) btLogged = 0;
+            var orb = useWide ? orbitWide : orbit;
+            oi = (oi + 1) % orb.length;
+            try { await goToPath(runId, orb[oi][0], orb[oi][1], 1, 15000, 'vòng quanh Tà Soái'); } catch (e4) { if (!alive(runId)) throw e4; }
           }
           await sleep(500);
         }
@@ -23945,7 +24132,7 @@ function runSchedule(runId) {
     return (async function () {
       brightAutoCheck();
       setStatus('Bí Cảnh Lãm Làng: đang trong bí cảnh');
-      var tIn = Date.now(), lastPhase = '', lastMenh = '', theChosen = false;
+      var tIn = Date.now(), lastPhase = '', lastMenh = '', theChosen = false, tSongTuyen = 0;
       while (alive(runId) && readMapId() === 'lam_lang') {
         if (Date.now() - tIn > 16 * 60000) { log('Bí Cảnh Lãm Làng: đã ở trong bí cảnh 16 phút (một lượt 15 phút) — kết thúc lượt'); return 'timeout'; }
         var phase = llPhase();
@@ -23986,6 +24173,10 @@ function runSchedule(runId) {
         // v2.0.18: vào muộn (bỏ lỡ Tập Hợp) vẫn chọn Thệ ở Song Tuyến — Thệ chỉ
         // chốt khi Tà Soái hiện (theo mã client), thoại Thệ còn mở được ở giai đoạn này.
         if (!theChosen) { theChosen = true; await llChooseThe(runId); if (!alive(runId)) return 'map'; if (llPhase() === 'quyet_chien') continue; }
+        // v2.0.72: mốc Song Tuyến bắt đầu (hạn huyết tế tính từ đây theo mã
+        // client LAO.huyetTeMs) — ngân sách đánh canh lồng co theo hạn còn
+        // lại, ưu tiên lồng Bắc 150s không để trễ huyết tế (−10 Tông Mệnh).
+        if (!tSongTuyen) { tSongTuyen = Date.now(); log('Bí Cảnh Lãm Làng: Song Tuyến bắt đầu tính giờ — hạn huyết tế Bắc 150s → Giữa 240s → Nam 330s, ưu tiên phá lồng Bắc trước'); }
         var laoDone = llLaoDone();
         var didWork = false;
         for (var li = 0; li < LL_LAO.length && alive(runId); li++) {
@@ -23993,13 +24184,17 @@ function runSchedule(runId) {
           if (laoDone != null && laoDone > li) continue;
           didWork = true;
           var lao = LL_LAO[li];
-          var fr = await llFightAtPoint(runId, { name: 'Tà Tu canh ' + lao.name, tx: lao.tx, ty: lao.ty }, 120000);
+          var laoBudget = llLaoBudgetMs(lao, Date.now() - tSongTuyen);
+          var fr = await llFightAtPoint(runId, { name: 'Tà Tu canh ' + lao.name, tx: lao.tx, ty: lao.ty }, laoBudget);
           if (!alive(runId)) return 'map';
           if (fr === 'map') return 'map';
           if (fr === 'hp') return 'hp';
           if (fr === 'phase') break;
           if (fr === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; li--; continue; }
-          if (fr === 'quiet' || fr === 'none') {
+          // v2.0.72: 'timeout' vẫn thử phá lồng — canh có thể đã chết mà
+          // nhịp tụt máu không ghi nhận; còn canh thì máy chủ từ chối qua
+          // caption "canh lồng còn đứng" (llBreakLao đã kiểm), vòng sau đánh lại.
+          if (fr === 'quiet' || fr === 'none' || fr === 'timeout') {
             var broke = await llBreakLao(runId, lao);
             if (!broke) log('Bí Cảnh Lãm Làng: chưa phá được ' + lao.name + ' — sang điểm kế, vòng sau phá lại');
           }
@@ -24020,7 +24215,9 @@ function runSchedule(runId) {
           if (frG === 'hp') return 'hp';
           if (frG === 'phase') break;
           if (frG === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; ti2--; continue; }
-          var frT = await llFightAtPoint(runId, { name: tru.name, tx: tru.tx, ty: tru.ty }, 150000);
+          // v2.0.72: đánh trụ kèm ngắt nhịp đạn (bước ra 8 ô phía nam trụ,
+          // ngoài tầm 220px, chờ đạn nguội) — đạn nóng dần +40%/phát.
+          var frT = await llFightAtPoint(runId, { name: tru.name, tx: tru.tx, ty: tru.ty }, 150000, { stepOut: { tx: tru.tx, ty: tru.ty + LL2.truRangeTiles } });
           if (!alive(runId)) return 'map';
           if (frT === 'map') return 'map';
           if (frT === 'hp') return 'hp';
