@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.74
+// @version      2.0.75
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.74';
+    return '2.0.75';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -10059,6 +10059,9 @@ var ITEM_SLOT = {};
           if (!tag && S.gardenScreenOn) tag = gardenTextTagOf(text);
           // v2.0.33: nhãn tên vật rơi Linh Kê Can ở Yên Lãng Sơn — cùng cơ chế.
           if (!tag && S.ylScreenOn) tag = ylLinhKeLabelTagOf(text);
+          // v2.0.75: chữ tên ma chiêu của Tộc Trưởng (VFX.spawnText qua
+          // Pixel.text, canvas đệm + blit) — né vòng ma chiêu từ pha báo.
+          if (!tag && S.ylScreenOn) tag = ylMaLabelTagOf(text);
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -10105,6 +10108,7 @@ var ITEM_SLOT = {};
                 else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
                 if (tag.hxBoss || tag.hxBossCap) hxScreenBossRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else if (tag.ylLoot) ylLootScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+                else if (tag.ylMa) ylMaScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else if (tag.gardenWaterSec != null || tag.gardenNoWater || tag.gardenHarvestText) gardenScreenTextRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else vcScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
               } else {
@@ -22103,14 +22107,21 @@ function runSchedule(runId) {
   }
   function ylHudState() {
     var veTxt = ylHudText('.yl-ve'), biaTxt = ylHudText('.yl-bia'), bossTxt = ylHudText('.yl-boss'), gioTxt = ylHudText('.yl-gio'), gdTxt = ylHudText('.yl-gd');
-    var out = { ve: null, linhThaoMo: false, biaLeft: null, biaTotal: null, boss: null, bossPct: null, bossHoThe: false, gioSec: ylParseGioSec(gioTxt), stage: gdTxt, veTxt: veTxt, biaTxt: biaTxt, bossTxt: bossTxt };
+    var out = { ve: null, linhThaoMo: false, biaLeft: null, biaTotal: null, boss: null, bossPct: null, bossHoThe: false, bossWakeSec: null, gioSec: ylParseGioSec(gioTxt), stage: gdTxt, veTxt: veTxt, biaTxt: biaTxt, bossTxt: bossTxt };
     if (/hái được/.test(veTxt)) { out.linhThaoMo = true; out.ve = 0; }
     else { var mv = veTxt.match(/còn\s*(\d+)/); if (mv) out.ve = parseInt(mv[1], 10); }
     var mb = biaTxt.match(/(\d+)\s*\/\s*(\d+)\s*còn đứng/);
     if (mb) { out.biaLeft = parseInt(mb[1], 10); out.biaTotal = parseInt(mb[2], 10); }
     else if (/đã đổ hết/.test(biaTxt)) out.biaLeft = 0;
     if (/đã gục/.test(bossTxt)) out.boss = 'dead';
-    else if (/ngủ/.test(bossTxt)) out.boss = 'sleep';
+    else if (/ngủ/.test(bossTxt)) {
+      out.boss = 'sleep';
+      // v2.0.75: HUD lúc ngủ hiện "Tộc Trưởng: ngủ · tỉnh M:SS" — đếm ngược
+      // tới lúc tỉnh muộn nhất 390s (TOC_TRUONG_MUON_MS mã client); đọc để
+      // rút ngắn bia trước khi boss tỉnh vẫn còn hộ thể.
+      var mw = bossTxt.match(/tỉnh\s*(\d+)\s*:\s*(\d{1,2})/);
+      if (mw) out.bossWakeSec = parseInt(mw[1], 10) * 60 + parseInt(mw[2], 10);
+    }
     else { var mp = bossTxt.match(/(\d+)\s*%/); if (mp) { out.boss = 'awake'; out.bossPct = parseInt(mp[1], 10); out.bossHoThe = /hộ thể/.test(bossTxt); } }
     return out;
   }
@@ -22266,6 +22277,77 @@ function runSchedule(runId) {
     var th = 0.08;
     if (partyMaxHpPct != null && selfHpPct != null && partyMaxHpPct - selfHpPct >= 20) th = 0.05;
     return drop >= th;
+  }
+  // ============ v2.0.75 (Bui duyệt 06:08 ngày 2026-12-02: sửa Yên Lãng Sơn
+  // theo nghiên cứu NGHIEN-CUU-YEN-LANG-2026-12-02.md) ============
+  // Cơ chế thật (mã client module YenLang): boss Tộc Trưởng ra ma chiêu luân
+  // phiên qua gói "yl_ma" — server gửi pts (điểm nhắm vào vị trí người chơi)
+  // + k (khóa chiêu), client tra MA.CHIEU[k] lấy bao (pha báo 1100–2200ms) +
+  // r (bán kính vòng 44–120px), vẽ chữ tên chiêu bằng VFX.spawnText tại
+  // (bx, by−132) màu #e6b3ff qua Pixel.text (canvas đệm + blit — cùng cơ chế
+  // nhãn Linh Kê). Tuyệt chiêu Ma Bạo Diệt Thế (tuyetChieu kieu "vo_cao"):
+  // nổ khi boss còn 5–10% máu, windup 1,5s, bán kính 140px (~4,4 ô). Boss gọi
+  // 2 Thi Khôi/đợt (THI_KHOI SO=2, SONG_MS=24s; loại yl_thi_khoi_thanh/dong/
+  // bach — tên hiển thị chứa "Thi Khôi"). Boss ngủ hoá đá tỉnh khi 3 bia đổ
+  // hoặc muộn nhất 390s (TOC_TRUONG_MUON_MS) — HUD .yl-boss lúc ngủ hiện
+  // "Tộc Trưởng: ngủ · tỉnh M:SS" (đếm ngược tới lúc tỉnh). Tĩnh Sơn Hổ máu
+  // 20.000 (ENEMY_DEFS) — ngân sách điểm thường 45s không đủ.
+  var YL_HO_BUDGET_MS = 150000; // SỐ TẠM: ngân sách riêng Tĩnh Sơn Hổ (máu 20.000) — như điểm boss, chờ Bui chốt nếu muốn khác
+  var YL_ULT_BAND_PCT = 10; // mốc tuyệt chiêu Ma Bạo Diệt Thế: boss còn ≤10% máu (from 5%–to 10% trong mã client)
+  var YL_WAKE_RUSH_SEC = 90; // SỐ TẠM: còn ≤90s nữa boss tỉnh muộn (390s) mà bia còn đứng → bỏ quái thường, rút ngắn bia trước
+  var YL_MA_FRESH_MS = 3000; // bản ghi tên ma chiêu tươi 3s (pha báo dài nhất 2,2s + đệm)
+  var YL_MA_NAMES = ['Ma Bạo Ấn', 'Ma Hồn Phệ', 'Trầm Ma', 'Nguyệt Quang', 'Cửu U Ma Trảo', 'Huyết Liêm Trảm', 'Ngũ Kiếm Kim Quang', 'Hoành Tảo Mặc Ngân', 'Sơn Hà Nhập Họa', 'Tử Vân Cuồng Phong', 'Tử Vân Ma Vực', 'Ma Bạo Diệt Thế'];
+  // Gắn thẻ chữ tên ma chiêu (hàm thuần): chữ vẽ khớp nguyên văn một tên
+  // trong MA.CHIEU của client (hoặc tuyệt chiêu) → thẻ { ylMa: tên }.
+  function ylMaLabelTagOf(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (YL_MA_NAMES.indexOf(t) >= 0) return { ylMa: t };
+    return null;
+  }
+  // Ghi nhận ma chiêu vừa thấy trên màn hình (chữ tên chiêu blit lên canvas
+  // game): chỉ cần tên + mốc thời gian để kite né ngay từ pha báo, không cần
+  // tọa độ (pts nằm trong closure client, tool không đọc trực tiếp được).
+  function ylMaScreenRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.ylScreenOn || !S.running) return;
+    try {
+      var now = Date.now();
+      var prev = S.ylMa;
+      S.ylMa = { name: tag.ylMa, lastSeen: now };
+      if (!prev || now - prev.lastSeen > YL_MA_FRESH_MS) {
+        log('Yên Lãng Sơn: thấy chữ ma chiêu "' + tag.ylMa + '" của Tộc Trưởng — vòng báo đang mở (1,1–2,2s), kite đảo chiều né ngay từ pha báo');
+      }
+    } catch (e) {}
+  }
+  function ylMaFresh() {
+    if (!S.ylScreenOn || !S.ylMa) return null;
+    return (Date.now() - S.ylMa.lastSeen <= YL_MA_FRESH_MS) ? S.ylMa : null;
+  }
+  // Quyết định né ma chiêu (hàm thuần): thấy tên ma chiêu tươi + chưa né
+  // trong 2,5s gần đây → né (đảo chiều vòng kite ngay từ pha báo, trước khi
+  // vòng nổ — thay vì chờ Khí Huyết tụt mới né như trước).
+  function ylMaDodgeDecide(maFresh, lastDodgeAt, nowMs) {
+    if (!maFresh) return false;
+    return nowMs - (lastDodgeAt || 0) > 2500;
+  }
+  // Quyết định né tuyệt chiêu Ma Bạo Diệt Thế (hàm thuần): boss còn trong
+  // dải 5–10% máu (HUD bossPct ≤ YL_ULT_BAND_PCT, >0) và chưa né lượt này →
+  // lùi ra ~5 ô khỏi boss (ngoài bán kính 140px ≈ 4,4 ô).
+  function ylUltBandDecide(bossPct, ultDodged) {
+    return bossPct != null && bossPct > 0 && bossPct <= YL_ULT_BAND_PCT && !ultDodged;
+  }
+  // Mục tiêu hiện tại có phải Thi Khôi boss gọi không (hàm thuần): tên hiển
+  // thị chứa "Thi Khôi" (Thanh/Đồng/Bạch Mao Thi Khôi).
+  function ylThiKhoiTarget(name) {
+    return /Thi Khôi/.test(String(name || ''));
+  }
+  // Quyết định rút ngắn bia theo đồng hồ tỉnh muộn (hàm thuần): boss còn ngủ,
+  // đếm ngược tới lúc tỉnh (HUD "ngủ · tỉnh M:SS") còn ≤ YL_WAKE_RUSH_SEC mà
+  // bia vẫn còn đứng → bỏ quái thường, dồn đổ bia trước khi boss tỉnh vẫn còn
+  // hộ thể (390s TOC_TRUONG_MUON_MS trong mã client).
+  function ylBiaRushDecide(hud) {
+    if (!hud || hud.boss !== 'sleep') return false;
+    if (hud.bossWakeSec == null || hud.bossWakeSec > YL_WAKE_RUSH_SEC) return false;
+    return hud.biaLeft != null && hud.biaLeft > 0;
   }
   // Quyết định giữ/xả skill (hàm thuần, gợi ý 2): skill mạnh (hồi quan sát
   // ≥8s) giữ chờ Âm Phá; Âm Phá mở thì xả ngay; giữ quá 20s thì xả luôn
@@ -22465,6 +22547,19 @@ function runSchedule(runId) {
           log('Yên Lãng Sơn: Khí Huyết tụt đột ngột khi đánh ' + pt.name + ' (vòng đỏ/vòng tím) — đảo chiều vòng né tại chỗ, vẫn vòng quanh gần mục tiêu trong tầm skill (không lùi về cổng)');
           samples = [];
         }
+        // v2.0.75: đọc vòng ma chiêu của boss qua chữ tên chiêu trên màn
+        // hình (gói yl_ma: pts nhắm vị trí người chơi, pha báo 1,1–2,2s,
+        // vòng r 44–120px) — thấy tên chiêu tươi là đảo chiều vòng né NGAY
+        // từ pha báo, trước khi vòng nổ (trước đây chỉ né sau khi Khí Huyết
+        // đã tụt). Tuyệt chiêu Ma Bạo Diệt Thế do vòng chính ylFightAtPoint
+        // lo (lùi ra ~5 ô khi boss vào dải 5–10% máu).
+        if (pt.boss && ylMaDodgeDecide(ylMaFresh(), lastDodgeAt, now)) {
+          lastDodgeAt = now;
+          dirSign = -dirSign;
+          var maNow = ylMaFresh();
+          log('Yên Lãng Sơn: Tộc Trưởng ra ma chiêu "' + (maNow ? maNow.name : '?') + '" — đảo chiều vòng né ngay từ pha báo, rời khỏi vòng nhắm trước khi nổ');
+          samples = [];
+        }
         // v2.0.51: neo vị trí kite — lệch quá 3 ô khỏi điểm mục tiêu (bị quái
         // đẩy/lái trượt) thì lái quay lại ô vòng bán kính 2 gần nhất rồi vòng
         // tiếp, giữ nhân vật trong tầm skill vào trụ/boss (lệnh Bui 19:00).
@@ -22605,7 +22700,7 @@ function runSchedule(runId) {
   var YL_ROUTE = [
     { id: 'yl_ty_8', tx: 24, ty: 54, name: 'Tộc Binh sơn đạo 8' },
     { id: 'yl_ty_7', tx: 23, ty: 53, name: 'Tộc Binh sơn đạo 7' },
-    { id: 'yl_son_ho_1', tx: 13, ty: 53, name: 'Tĩnh Sơn Hổ' },
+    { id: 'yl_son_ho_1', tx: 13, ty: 53, name: 'Tĩnh Sơn Hổ', ho: true },
     { id: 'yl_tv_2', tx: 25, ty: 52, name: 'Tuần Vệ 2', tuanve: true },
     { id: 'yl_ty_6', tx: 27, ty: 51, name: 'Tộc Binh sơn đạo 6' },
     { id: 'yl_ty_5', tx: 21, ty: 50, name: 'Tộc Binh sơn đạo 5' },
@@ -22619,7 +22714,7 @@ function runSchedule(runId) {
     { id: 'yl_bia_3', tx: 20, ty: 29, name: 'Trấn Sơn Bia 3', bia: true },
     { id: 'yl_ty_11', tx: 14, ty: 28, name: 'Tộc Binh vòng nguyệt 11' },
     { id: 'yl_ty_12', tx: 26, ty: 28, name: 'Tộc Binh vòng nguyệt 12' },
-    { id: 'yl_hac_tien_1', tx: 20, ty: 26, name: 'Hắc Tiên' },
+    { id: 'yl_hac_tien_1', tx: 20, ty: 26, name: 'Hạc Tiên' },
     { id: 'yl_bia_1', tx: 8, ty: 24, name: 'Trấn Sơn Bia 1', bia: true },
     { id: 'yl_bia_2', tx: 32, ty: 24, name: 'Trấn Sơn Bia 2', bia: true },
     { id: 'yl_ty_9', tx: 11, ty: 23, name: 'Tộc Binh vòng nguyệt 9' },
@@ -23074,6 +23169,7 @@ function runSchedule(runId) {
         var t0 = Date.now(), pausedMs = 0, hpRef = readHpPct(), fought = false, lastDropAt = 0;
         var hpSamples = [], lastCoolAt = 0, lowHpLogged = false;
         var linhKeBag0 = pt.boss ? countItem(YL_LINHKE_ID) : null, linhKeDone = false, linhKeSwept = false;
+        var ultDodged = false, ultLastAt = 0, thiKhoiLoggedAt = 0; // v2.0.75: né tuyệt chiêu + Thi Khôi boss gọi
         var hud0 = ylHudState(); // mốc HUD lúc tới điểm (gợi ý 6: xong khi số HUD giảm)
         while (alive(runId)) {
           if (readMapId() !== 'yen_lang_son') return 'map';
@@ -23218,6 +23314,42 @@ function runSchedule(runId) {
           if (pt.boss && hudNow.boss === 'dead') { log('Yên Lãng Sơn: Tộc Trưởng đã gục (HUD: ' + hudNow.bossTxt + ')'); return 'boss-dead'; }
           if (pt.bia && hud0.biaLeft != null && hudNow.biaLeft != null && hudNow.biaLeft < hud0.biaLeft) { log('Yên Lãng Sơn: Trấn Sơn Bia đã đổ (HUD: ' + hudNow.biaTxt + ') — sang điểm kế'); return 'done-hud'; }
           if (pt.tuanve && hud0.ve != null && hudNow.ve != null && hudNow.ve < hud0.ve) { log('Yên Lãng Sơn: Tuần Vệ đã hạ (HUD: ' + hudNow.veTxt + ') — sang điểm kế'); return 'done-hud'; }
+          // v2.0.75: tuyệt chiêu Ma Bạo Diệt Thế (boss còn 5–10% máu, windup
+          // 1,5s, r=140px ≈ 4,4 ô) — vào dải là lùi ra ~5 ô khỏi boss né nổ,
+          // né xong kite neo quay lại vòng 2 ô; thấy chữ tên tuyệt chiêu tươi
+          // cũng né (phòng HUD % trễ). Trong lệnh Tĩnh không né được (di
+          // chuyển = Thạch Hóa) — khối Tĩnh ở trên đã continue trước.
+          if (pt.boss) {
+            var maUlt = ylMaFresh();
+            var ultByText = !!(maUlt && maUlt.name === 'Ma Bạo Diệt Thế' && Date.now() - ultLastAt > 10000);
+            if (ylUltBandDecide(hudNow.bossPct, ultDodged) || ultByText) {
+              ultDodged = true; ultLastAt = Date.now();
+              var ultT0 = Date.now();
+              log('Yên Lãng Sơn: Tộc Trưởng còn ' + (hudNow.bossPct != null ? hudNow.bossPct + '%' : '?') + ' máu — vào dải tuyệt chiêu Ma Bạo Diệt Thế (5–10%, r=140px), lùi ra ~5 ô né nổ rồi quay lại vòng quanh');
+              S.ylLootBusy = true; // nhả kite trong lúc lùi né (kite đọc cờ này thì đứng yên nhả phím)
+              try { await bossDodgeBurst(runId, 'yen_lang_son', pt.tx, pt.ty, 'Ma Bạo Diệt Thế', false); } catch (eUlt) { if (!alive(runId)) throw eUlt; }
+              S.ylLootBusy = false;
+              pausedMs += Date.now() - ultT0;
+              if (readMapId() !== 'yen_lang_son') return 'map';
+              if (isDowned()) return 'downed';
+              hpRef = readHpPct();
+              hpSamples = [];
+              continue;
+            }
+            // v2.0.75: Thi Khôi boss gọi (2 con/đợt, sống 24s) — mục tiêu
+            // hiện tại là Thi Khôi thì coi như đang giao chiến (không kết
+            // thúc điểm 'quiet' khi Thi Khôi còn sống); kite vẫn vòng quanh
+            // boss nên Thi Khôi bám theo vào tầm skill, Auto tự hạ.
+            var tiNow = null;
+            try { tiNow = readTargetInfo(); } catch (eTi) {}
+            if (tiNow && ylThiKhoiTarget(tiNow.name)) {
+              fought = true; lastDropAt = Date.now();
+              if (Date.now() - thiKhoiLoggedAt > 15000) {
+                thiKhoiLoggedAt = Date.now();
+                log('Yên Lãng Sơn: Tộc Trưởng gọi Thi Khôi ("' + tiNow.name + '") — giữ vòng quanh boss, Auto hạ Thi Khôi trong tầm (Thi Khôi sống tối đa 24s/đợt)');
+              }
+            }
+          }
           // v2.0.33 (Bui lệnh 15:53): Linh Kê Can rơi khi Tộc Trưởng còn
           // 30–50% máu — thấy nhãn trên màn hình là tới đúng ô nhặt ngay;
           // chưa thấy nhãn mà boss đã ≤50% thì quét vòng quanh boss 1 lượt.
@@ -23321,7 +23453,7 @@ function runSchedule(runId) {
       S.ylScreenOn = true; S.ylLoot = null; S.ylLootBusy = false;
       if (!S.hxScreenOn) { var hookOk = false; try { hookOk = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; S.hxThuBar = null; log('Yên Lãng Sơn: ' + (hookOk ? 'đã bật vá canvas bắt thanh kênh hái linh thảo + nhãn Linh Kê Can' : 'chưa cài được vá canvas — hái linh thảo quyết định bằng túi đồ + caption, Linh Kê quét vòng quanh boss khi boss ≤50% máu')); }
       var tIn = Date.now(), lastStage = '', lastBia = '', lastPhase = '', idx = 0, round = 1;
-      var doneIds = {}, timeoutCount = {}, thaoDone = false, hacTienLogged = false;
+      var doneIds = {}, timeoutCount = {}, thaoDone = false, hacTienLogged = false, rushLogged = false, rushSkips = 0;
       try {
         while (alive(runId) && readMapId() === 'yen_lang_son') {
           if (Date.now() - tIn > 13 * 60000) { log('Yên Lãng Sơn: đã ở trong bí cảnh 13 phút (một lượt 12 phút) — kết thúc lượt'); return 'timeout'; }
@@ -23363,6 +23495,15 @@ function runSchedule(runId) {
             lastPhase = phase;
             log('Yên Lãng Sơn: giai đoạn mục tiêu = ' + phase + ' (' + (hud.veTxt || '') + ' · ' + (hud.biaTxt || '') + ' · ' + (hud.bossTxt || '') + ') — đội: ' + ylPartyLogLine());
           }
+          // v2.0.75: mốc boss tỉnh muộn 390s (TOC_TRUONG_MUON_MS) — HUD đếm
+          // ngược "tỉnh M:SS" còn ≤ YL_WAKE_RUSH_SEC (SỐ TẠM 90s) mà bia vẫn
+          // còn đứng thì bỏ quái thường, dồn đổ bia trước (boss tỉnh còn hộ
+          // thể thì đánh boss phí sát thương).
+          var rushBia = ylBiaRushDecide(hud);
+          if (rushBia) {
+            if (!rushLogged) { rushLogged = true; log('Yên Lãng Sơn: Tộc Trưởng còn ' + hud.bossWakeSec + 's nữa tỉnh (mốc muộn 390s) mà bia vẫn còn ' + hud.biaLeft + ' — bỏ quái thường, dồn đổ bia trước'); }
+            phase = 'bia';
+          } else rushLogged = false;
           var nx = ylNextPoint(doneIds, idx, phase);
           if (!nx) {
             doneIds = {}; timeoutCount = {}; round++;
@@ -23371,6 +23512,16 @@ function runSchedule(runId) {
             continue;
           }
           var pt = nx.pt; idx = nx.idx;
+          // v2.0.75: đang dồn bia theo đồng hồ tỉnh muộn — bỏ qua điểm quái
+          // thường (không đánh dấu xong), lao thẳng điểm bia; quá một vòng
+          // lộ trình mà không chọn được bia (lệch HUD) thì đánh điểm này
+          // thay vì quay vòng vô hạn.
+          if (rushBia && ylPointPhase(pt) === 'normal') {
+            rushSkips++;
+            if (rushSkips <= YL_ROUTE.length) { idx++; continue; }
+            log('Yên Lãng Sơn: dồn bia mà không chọn được điểm bia (lệch HUD?) — đánh điểm thường này thay vì quay vòng');
+            rushSkips = 0;
+          }
           // Gợi ý 10: Hạc Tiên gặp may — ô chọn trên bảng (mặc định bỏ qua);
           // bật mà còn dưới 5 phút cũng bỏ qua để kịp Tộc Trưởng.
           if (pt.id === 'yl_hac_tien_1') {
@@ -23389,7 +23540,9 @@ function runSchedule(runId) {
           if (pt.boss && hud.bossHoThe) { log('Yên Lãng Sơn: Tộc Trưởng đang được bia hộ thể — quay lại đổ nốt bia trước'); idx++; continue; }
           if (pt.bia && hud.biaLeft === 0) { doneIds[pt.id] = true; continue; }
           if (pt.tuanve && hud.ve === 0) { doneIds[pt.id] = true; continue; }
-          var budget = pt.boss ? 150000 : pt.bia ? 90000 : 45000;
+          // v2.0.75: Tĩnh Sơn Hổ máu 20.000 — ngân sách riêng YL_HO_BUDGET_MS
+          // (SỐ TẠM 150s như điểm boss), ngân sách điểm thường 45s không đủ.
+          var budget = pt.boss ? 150000 : pt.bia ? 90000 : pt.ho ? YL_HO_BUDGET_MS : 45000;
           snapshotCtx('yenlang', 'yen_lang_son', pt.tx, pt.ty, true, true, true); // v2.0.13: gục tại điểm thì hồi sinh tại chỗ, quay lại đúng điểm đánh tiếp
           var fr = await ylFightAtPoint(runId, pt, budget, { trucCo: trucCo });
           if (!alive(runId)) return 'map';
@@ -23407,6 +23560,7 @@ function runSchedule(runId) {
           } else {
             doneIds[pt.id] = true;
           }
+          rushSkips = 0;
           idx = YL_ROUTE.indexOf(pt) + 1;
           if (idx >= YL_ROUTE.length) idx = 0;
         }
@@ -28952,6 +29106,16 @@ function runSchedule(runId) {
     ylLinhKeLabelTagOf: ylLinhKeLabelTagOf,
     ylLinhKeDropWindow: ylLinhKeDropWindow,
     ylLinhKeTileFromBlit: ylLinhKeTileFromBlit,
+    ylMaLabelTagOf: ylMaLabelTagOf, // v2.0.75: thẻ chữ tên ma chiêu Tộc Trưởng (hàm thuần)
+    ylMaFresh: ylMaFresh, // v2.0.75: bản ghi ma chiêu tươi (3s)
+    ylMaDodgeDecide: ylMaDodgeDecide, // v2.0.75: quyết định né ma chiêu từ pha báo (hàm thuần)
+    ylUltBandDecide: ylUltBandDecide, // v2.0.75: quyết định né tuyệt chiêu Ma Bạo Diệt Thế dải 5–10% (hàm thuần)
+    ylThiKhoiTarget: ylThiKhoiTarget, // v2.0.75: mục tiêu là Thi Khôi boss gọi (hàm thuần)
+    ylBiaRushDecide: ylBiaRushDecide, // v2.0.75: dồn đổ bia theo đồng hồ tỉnh muộn 390s (hàm thuần)
+    YL_HO_BUDGET_MS: YL_HO_BUDGET_MS, // v2.0.75: ngân sách riêng Tĩnh Sơn Hổ (SỐ TẠM)
+    YL_ULT_BAND_PCT: YL_ULT_BAND_PCT, // v2.0.75: mốc % máu tuyệt chiêu
+    YL_WAKE_RUSH_SEC: YL_WAKE_RUSH_SEC, // v2.0.75: ngưỡng dồn bia trước mốc tỉnh (SỐ TẠM)
+    YL_MA_NAMES: YL_MA_NAMES, // v2.0.75: danh sách tên ma chiêu (MA.CHIEU mã client)
     ylSkillHoldDecide: ylSkillHoldDecide,
     ylHacTienGet: ylHacTienGet,
     ylHacTienSet: ylHacTienSet,
