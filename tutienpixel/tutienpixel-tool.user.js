@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.77
+// @version      2.0.78
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.77';
+    return '2.0.78';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -22293,6 +22293,92 @@ function runSchedule(runId) {
       banner: (($('#ct-banner') || {}).textContent || '').replace(/\s+/g, ' ').trim()
     };
   }
+  // ============ v2.0.78 (Bui duyệt 06:53 ngày 2026-12-02, nghiên cứu Vạn Hoang
+  // Chiến Trường mục 7 thiếu sót 1–8): đọc vòng bo để lái, mở rương lấy buff,
+  // quét tìm khóm Huyết Lan có hệ thống + giữ yên khi hái/mở, bụi ẩn khi máu
+  // thấp, tính 3 mạng/vòng bo 4, kiểm đủ 16 người mở bảng. Bằng chứng mã
+  // client ChienTruongUI: #ct-bo hiện "⚠ NGOÀI VÒNG BO · -X%/giây" + class
+  // 'ngoai' khi ngoài bo; "🌿 Đang ẩn · …" khi ẩn trong bụi; pha bo:
+  // "Vòng bo đầu hiện sau M:SS"/"Bo thu hẹp sau M:SS"/"Bo đang thu hẹp · còn
+  // M:SS"/"Vòng kế sau M:SS"/"Vòng cuối cùng"; #ct-mang = ♥×mạng còn;
+  // #ct-mo hiện khi ruongGan() && !c.mo, chữ: thao→"Hái Huyết Lan",
+  // vang→"Mở Rương Vàng", còn lại "Mở Rương"; đang mở/hái thì nút ẩn (c.mo).
+  // BO_GD bắt đầu co: 120/270/390/510/600/675s, bán kính đích ×R_MAX(1920px
+  // = 60 ô): .7/.45/.25/.12/.04/0; từ vòng bo 4 (LOAI_TU_GD=4) gục là loại.
+  var CT_BO_STARTS = [120, 270, 390, 510, 600, 675];
+  var CT_BO_FRAC = [0.7, 0.45, 0.25, 0.12, 0.04, 0];
+  var CT_CENTER = { tx: 64, ty: 64 };
+  var CT_R_TILES = 60;
+  var CT_OPEN_MS = 2600; // mở rương/hái 2s (RUONG_MO_MS) + đệm kiểm chứng
+  var CT_ABORT_DROP = 0.15; // SỐ TẠM: đang mở mà tụt >15% máu → bỏ, né địch
+  function ctParseBo(boText, ngoaiClass) {
+    var t = (boText || '').replace(/\s+/g, ' ').trim();
+    var sat = null;
+    var m = t.match(/-(\d+)%\/giây/);
+    if (m) sat = +m[1];
+    var phase = null;
+    if (/Vòng bo đầu hiện sau/.test(t)) phase = 'cho';
+    else if (/Bo thu hẹp sau/.test(t)) phase = 'dung';
+    else if (/Bo đang thu hẹp/.test(t)) phase = 'co';
+    else if (/Vòng kế sau/.test(t)) phase = 'ke';
+    else if (/Vòng cuối cùng/.test(t)) phase = 'cuoi';
+    return {
+      outside: !!ngoaiClass || /NGOÀI VÒNG BO/.test(t),
+      hidden: /Đang ẩn/.test(t),
+      phase: phase,
+      satPct: sat
+    };
+  }
+  function ctParseLives(mangText) {
+    var t = mangText || '';
+    var n = 0;
+    for (var i = 0; i < t.length; i++) if (t[i] === '♥') n++;
+    return n > 0 ? n : null;
+  }
+  function ctBoStageFromElapsed(sec) {
+    var st = 0;
+    for (var i = 0; i < CT_BO_STARTS.length; i++) if (sec >= CT_BO_STARTS[i]) st = i + 1;
+    return st;
+  }
+  function ctBoRadiusTiles(stage) {
+    if (stage <= 0) return CT_R_TILES;
+    var f = CT_BO_FRAC[Math.min(stage, CT_BO_FRAC.length) - 1];
+    return Math.round(f * CT_R_TILES);
+  }
+  function ctMoKind(text) {
+    var t = (text || '').replace(/\s+/g, ' ').trim();
+    if (/Hái Huyết Lan/i.test(t)) return 'hl';
+    if (/Rương Vàng/i.test(t)) return 'vang';
+    if (/Mở Rương/i.test(t)) return 'ruong';
+    return null;
+  }
+  function ctCautious(stage, lives) {
+    return stage >= 4 || (lives != null && lives <= 1);
+  }
+  // Điểm quét tìm rương/khóm trên đảo: lưới bước `step` ô trong bán kính đảo,
+  // xếp gần tâm trước (vào bo sớm, an toàn hơn khi bo co). Tâm bo thật lệch
+  // ngẫu nhiên từng trận (taoChuoiBo) — điểm quét chỉ là lưới phủ, vòng lặp
+  // vẫn kiểm #ct-mo + trạng thái ngoài bo từng bước.
+  function ctSweepPoints(step) {
+    step = step || 4;
+    var pts = [];
+    for (var y = CT_CENTER.ty - CT_R_TILES; y <= CT_CENTER.ty + CT_R_TILES; y += step) {
+      for (var x = CT_CENTER.tx - CT_R_TILES; x <= CT_CENTER.tx + CT_R_TILES; x += step) {
+        var dx = x - CT_CENTER.tx, dy = y - CT_CENTER.ty;
+        var d = Math.hypot(dx, dy);
+        if (d > CT_R_TILES - 2) continue;
+        pts.push({ tx: x, ty: y, d: d });
+      }
+    }
+    pts.sort(function (a, b) { return a.d - b.d; });
+    return pts;
+  }
+  function ctMoBtn() {
+    var b = $('#ct-mo');
+    if (!b || b.classList.contains('hidden')) return null;
+    var kind = ctMoKind(b.textContent || '');
+    return kind ? { btn: b, kind: kind } : null;
+  }
   function runChienTruong(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -22346,8 +22432,16 @@ function runSchedule(runId) {
         if (opts.regOnly && registered) { log('Chiến Trường: chỉ đăng kí theo nút Sự kiện — ghi danh xong, không tự đánh'); return 'registered'; }
       }
       // Chờ vào phòng chờ → chiến trường
+      // v2.0.78: bảng cần ≥16 người mới mở (NGUONG_MO_BANG=16) — qua giờ thả
+      // 5 phút mà chưa vào trận thì nhiều khả năng bảng không đủ người/không
+      // mở, dừng sớm thay vì chờ đủ 25 phút; ghi nguyên văn toast để đối chiếu.
       var waitT0 = Date.now();
       while (alive(runId) && !inMatch()) {
+        if (startMs != null && Date.now() > startMs + 5 * 60000) {
+          var tw = ctReadToast();
+          log('Chiến Trường: đã qua giờ thả ' + fmtTime(startMs) + ' hơn 5 phút mà chưa vào được trận — bảng có thể không đủ 16 người nên không mở' + (tw && tw.msg ? ' (toast: "' + tw.msg + '")' : '') + ' — dừng, suất sau Thứ Hai/Thứ Sáu 21:16');
+          return schedStop('Chiến Trường không mở (có thể chưa đủ 16 người)');
+        }
         if (Date.now() - waitT0 > 25 * 60000) { log('Chiến Trường: chờ 25 phút chưa vào được phòng chờ/trận — dừng'); return schedStop('không vào được Chiến Trường'); }
         setStatus('Chiến Trường: chờ vào trận…');
         await sleep(10000);
@@ -22358,8 +22452,18 @@ function runSchedule(runId) {
       setStatus('Chiến Trường: đang trong trận');
       await ensureCombatTrio(runId, 'Vạn Hoang Chiến Trường');
       var ctRot = skillRotation(runId, function () { return true; });
-      var dirs = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
-      var di = 0, tIn = Date.now(), lastBeatIn = 0, lowHpLogged = false, lastHasat = '', hlCount = 0, hlLastBao = '';
+      var tIn = Date.now(), lastBeatIn = 0, lowHpLogged = false, lastHasat = '', hlCount = 0, hlLastBao = '', chestCount = 0;
+      // v2.0.78: lái theo vòng bo + quét lưới tìm rương/khóm thay vì đi ngẫu nhiên.
+      var sweep = ctSweepPoints(4), sweepIdx = 0, visited = {};
+      var outsideLogged = false, cautiousLogged = false, hideTries = 0, lastStage = 0;
+      function ctStepToward(tx, ty) {
+        var p = readPos();
+        if (!p) { tapCanvas(0, -3 * (S.pxY || 32)); return false; }
+        var dx = tx - p.x, dy = ty - p.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) <= 1) return true;
+        tapCanvas(Math.sign(dx) * Math.min(3, Math.abs(dx)) * (S.pxX || 32), Math.sign(dy) * Math.min(3, Math.abs(dy)) * (S.pxY || 32));
+        return false;
+      }
       while (alive(runId)) {
         if (!inMatch()) break;
         if (Date.now() - tIn > 30 * 60000) { log('Chiến Trường: đã ở trong trận 30 phút — dừng'); break; }
@@ -22367,42 +22471,105 @@ function runSchedule(runId) {
         if (hud && hud.hasat && hud.hasat !== lastHasat) { lastHasat = hud.hasat; log('Chiến Trường: ' + hud.hasat + (hud.con ? ' · ' + hud.con : '') + (hud.bo ? ' · ' + hud.bo : '')); }
         if (isDowned()) { log('Chiến Trường: đang gục — chờ game xử lý (hồi sinh/loại)'); await sleep(5000); continue; }
         var hp = readHpPct();
-        if (hp != null && hp < 0.35 && !lowHpLogged) {
-          lowHpLogged = true;
-          log('Chiến Trường: Khí Huyết dưới 35% — tắt Auto theo luật dừng (giữa trận không rời được, anh tự lái tiếp nếu muốn)');
+        var boEl = $('#ct-bo');
+        var bo = ctParseBo(hud ? hud.bo : '', boEl ? boEl.classList.contains('ngoai') : false);
+        var lives = ctParseLives(hud ? hud.mang : '');
+        var stage = ctBoStageFromElapsed(Math.floor((Date.now() - tIn) / 1000));
+        if (stage !== lastStage) { lastStage = stage; log('Chiến Trường: vòng bo giai đoạn ' + stage + '/6 (bán kính đích ~' + ctBoRadiusTiles(stage) + ' ô' + (stage >= 4 ? ' — từ vòng bo 4 gục là bị loại' : '') + ')'); }
+        var cautious = ctCautious(stage, lives);
+        if (cautious && !cautiousLogged) {
+          cautiousLogged = true;
+          log('Chiến Trường: vào thế thận trọng cuối trận (' + (stage >= 4 ? 'vòng bo ' + stage : 'còn ' + lives + ' mạng') + ') — tắt Auto tránh PK, ưu tiên ở trong bo + ẩn bụi');
           await ensureAuto(runId, false);
         }
         if (Date.now() - lastBeatIn > 120000) {
           lastBeatIn = Date.now();
-          log('Chiến Trường: đang trong trận ' + Math.round((Date.now() - tIn) / 60000) + ' phút' + (hud ? ' (' + [hud.con, hud.mang, hud.hasat, hud.bo, hud.dem].filter(Boolean).join(' · ') + ')' : '') + ' — đã hái ' + hlCount + ' Vạn Hoang Huyết Lan');
+          log('Chiến Trường: đang trong trận ' + Math.round((Date.now() - tIn) / 60000) + ' phút' + (hud ? ' (' + [hud.con, hud.mang, hud.hasat, hud.bo, hud.dem].filter(Boolean).join(' · ') + ')' : '') + ' — đã hái ' + hlCount + ' Vạn Hoang Huyết Lan, đã mở ' + chestCount + ' rương');
         }
-        var hlBtn = ctHuyetLanBtn();
-        if (hlBtn) {
-          log('Chiến Trường: thấy khóm Vạn Hoang Huyết Lan kề bên — bấm Hái Huyết Lan');
-          pressDom(hlBtn);
-          await sleep(2000);
+        // (1) Rương/khóm kề bên: bấm mở/hái rồi ĐỨNG YÊN đủ 2s (nút ẩn khi đang mở).
+        var mo = ctMoBtn();
+        if (mo) {
+          var hpBefore = hp;
+          log('Chiến Trường: ' + (mo.kind === 'hl' ? 'thấy khóm Vạn Hoang Huyết Lan kề bên — bấm Hái Huyết Lan' : mo.kind === 'vang' ? 'thấy Rương Vàng kề bên — mở lấy buff' : 'thấy rương kề bên — mở lấy buff'));
+          pressDom(mo.btn);
+          var tOpen = Date.now(), aborted = false;
+          while (Date.now() - tOpen < CT_OPEN_MS && alive(runId)) {
+            await sleep(400);
+            var hpNow = readHpPct();
+            if (hpBefore != null && hpNow != null && hpBefore - hpNow > CT_ABORT_DROP) { aborted = true; break; }
+          }
+          if (aborted) {
+            log('Chiến Trường: đang ' + (mo.kind === 'hl' ? 'hái' : 'mở rương') + ' mà Khí Huyết tụt mạnh (địch đánh lén) — bỏ, né đi hướng khác');
+            tapCanvas(3 * (S.pxX || 32), 3 * (S.pxY || 32));
+            await sleep(2000);
+            continue;
+          }
           var bao = (($('#ct-bao') || {}).textContent || '').replace(/\s+/g, ' ').trim();
           var cap = readCaption();
-          if ((bao && bao !== hlLastBao && /Huyết Lan/i.test(bao)) || /Huyết Lan/i.test(cap || '')) {
-            hlCount++;
-            hlLastBao = bao;
-            log('Chiến Trường: đã hái Vạn Hoang Huyết Lan (tổng ' + hlCount + ' khóm kỳ này)' + (bao ? ' — "' + bao + '"' : ''));
+          if (mo.kind === 'hl') {
+            if ((bao && bao !== hlLastBao && /Huyết Lan/i.test(bao)) || /Huyết Lan/i.test(cap || '')) {
+              hlCount++;
+              hlLastBao = bao;
+              log('Chiến Trường: đã hái Vạn Hoang Huyết Lan (tổng ' + hlCount + ' khóm kỳ này)' + (bao ? ' — "' + bao + '"' : ''));
+            } else {
+              log('Chiến Trường: đã bấm Hái Huyết Lan (chưa đọc được xác nhận vào túi qua #ct-bao/caption — kiểm túi sau trận)');
+            }
           } else {
-            log('Chiến Trường: đã bấm Hái Huyết Lan (chưa đọc được xác nhận vào túi qua #ct-bao/caption — kiểm túi sau trận)');
+            chestCount++;
+            var buffTxt = (($('#ct-buff') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+            log('Chiến Trường: đã mở ' + (mo.kind === 'vang' ? 'Rương Vàng' : 'rương') + ' (tổng ' + chestCount + ' rương)' + (buffTxt ? ' — buff: ' + buffTxt : ''));
           }
           continue;
         }
-        var d = dirs[di++ % dirs.length];
-        tapCanvas(d[0] * 3 * (S.pxX || 32), d[1] * 3 * (S.pxY || 32));
-        await sleep(4000);
-        if (ctHuyetLanBtn()) continue;
-        await sleep(4000);
+        // (2) Ngoài vòng bo: lái về tâm đảo (64,64) tới khi vào trong bo.
+        if (bo.outside) {
+          if (!outsideLogged) { outsideLogged = true; log('Chiến Trường: đang NGOÀI VÒNG BO' + (bo.satPct != null ? ' (-' + bo.satPct + '%/giây)' : '') + ' — lái về tâm đảo vào bo ngay'); }
+          ctStepToward(CT_CENTER.tx, CT_CENTER.ty);
+          await sleep(1500);
+          continue;
+        }
+        outsideLogged = false;
+        // (3) Máu thấp: thử ẩn bụi (đứng yên 500ms trong bụi → ẩn tối đa 25s).
+        if (hp != null && hp < 0.35) {
+          if (!lowHpLogged) { lowHpLogged = true; log('Chiến Trường: Khí Huyết dưới 35% — tắt Auto, thử đứng yên ẩn bụi hồi máu'); await ensureAuto(runId, false); }
+          if (bo.hidden) {
+            setStatus('Chiến Trường: đang ẩn bụi hồi máu');
+            await sleep(3000);
+            continue;
+          }
+          if (hideTries < 3) {
+            hideTries++;
+            await sleep(2000);
+            var bo2 = ctParseBo((ctReadHud() || {}).bo || '', false);
+            if (bo2.hidden) { log('Chiến Trường: đã ẩn vào bụi — đứng yên chờ hồi máu (ẩn tối đa 25 giây)'); continue; }
+            log('Chiến Trường: đứng yên chưa ẩn được (chưa đúng bụi) — dịch vài ô thử lại (lần ' + hideTries + '/3)');
+            tapCanvas(2 * (S.pxX || 32), -2 * (S.pxY || 32));
+            await sleep(1500);
+            continue;
+          }
+          await sleep(2000);
+          continue;
+        }
+        lowHpLogged = false; hideTries = 0;
+        // (4) Quét lưới tìm rương/khóm: điểm kế trong bán kính bo ước tính.
+        var rEst = ctBoRadiusTiles(stage) + 6;
+        var target = null;
+        while (sweepIdx < sweep.length) {
+          var sp = sweep[sweepIdx++];
+          if (visited[sp.tx + ',' + sp.ty]) continue;
+          if (stage >= 1 && sp.d > rEst) continue;
+          target = sp; break;
+        }
+        if (!target) { sweepIdx = 0; visited = {}; await sleep(1000); continue; }
+        var arrived = ctStepToward(target.tx, target.ty);
+        if (arrived) visited[target.tx + ',' + target.ty] = 1;
+        await sleep(1500);
       }
       ctRot.stop();
       if (!alive(runId)) return;
       await ensureAuto(runId, false);
       var hudEnd = ctReadHud();
-      log('Chiến Trường: trận kết thúc' + (hudEnd && (hudEnd.hasat || hudEnd.banner) ? ' — ' + [hudEnd.hasat, hudEnd.banner].filter(Boolean).join(' · ') : '') + ' — đã hái ' + hlCount + ' Vạn Hoang Huyết Lan');
+      log('Chiến Trường: trận kết thúc' + (hudEnd && (hudEnd.hasat || hudEnd.banner) ? ' — ' + [hudEnd.hasat, hudEnd.banner].filter(Boolean).join(' · ') : '') + ' — đã hái ' + hlCount + ' Vạn Hoang Huyết Lan, đã mở ' + chestCount + ' rương');
       return schedStop('xong Chiến Trường');
     })();
   }
@@ -29560,6 +29727,13 @@ function runSchedule(runId) {
     evCollapsedSet: evCollapsedSet,
     vcPlanForLuong: vcPlanForLuong,
     vcParseNguLan: vcParseNguLan, // v2.0.77: phân tích chữ HUD .vc-nl (nl/tran)
+    ctParseBo: ctParseBo, // v2.0.78: phân tích chữ #ct-bo (ngoài bo/ẩn/pha bo)
+    ctParseLives: ctParseLives, // v2.0.78: đếm ♥ ở #ct-mang = mạng còn
+    ctBoStageFromElapsed: ctBoStageFromElapsed, // v2.0.78: giai đoạn bo theo giây trận
+    ctBoRadiusTiles: ctBoRadiusTiles, // v2.0.78: bán kính bo đích (ô) theo giai đoạn
+    ctMoKind: ctMoKind, // v2.0.78: loại nút #ct-mo (hl/vang/ruong)
+    ctCautious: ctCautious, // v2.0.78: thế thận trọng (vòng bo ≥4 hoặc còn 1 mạng)
+    ctSweepPoints: ctSweepPoints, // v2.0.78: điểm quét rương/khóm trên đảo
     vcCapHudDecision: vcCapHudDecision, // v2.0.77: quyết định trần từ HUD (capped/near/ok/unknown)
     vcReadNguLan: vcReadNguLan, // v2.0.77: đọc trần Ngư Lân từ HUD + dự báo còn bao nhiêu tới trần
     VC_NEAR_CAP_NL: VC_NEAR_CAP_NL,
