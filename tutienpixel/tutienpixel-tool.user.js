@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.64
+// @version      2.0.65
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.64';
+    return '2.0.65';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5269,16 +5269,48 @@ var ITEM_SLOT = {};
     var used = (f.huyetSacDay === day) ? (0 | f.huyetSacCount) : 0;
     return Math.max(0, hxLuotNgayOf(ri) - used);
   }
+  // v2.0.65 (Bui chốt 19:49 ngày 2026-12-01: "Nhận biết nhân vật trúc cơ khi
+  // đăng nhập tools tự kiểm tra nếu chưa đi huyết xích thì tính toán đi huyết
+  // xích + yên lãng"): Yên Lãng Sơn vào Lịch trình Trúc Cơ — lượt ngày theo mã
+  // client YenLang (LUOT_NGAY=3, LUOT_NGAY_TRUC_CO=2; cờ flags.yenLangDay/
+  // yenLangCount, day = ngày ISO giờ VN như Huyết Xích).
+  function ylLuotNgayOf(ri) { return isTrucCoUpRealm(ri) ? 2 : 3; }
+  function ylDailyLeftOf(flags, dayStr, luotNgay) { // hàm thuần (test offline)
+    if (!flags) return null;
+    var used = (flags.yenLangDay === dayStr) ? (0 | flags.yenLangCount) : 0;
+    return Math.max(0, luotNgay - used);
+  }
+  function ylDailyLeft(ri) {
+    var p = readLocal();
+    var f = p && p.flags;
+    if (!f) return null;
+    var day = new Date(Date.now() + 252e5).toISOString().slice(0, 10);
+    return ylDailyLeftOf(f, day, ylLuotNgayOf(ri));
+  }
+  // v2.0.65 (Bui chốt 19:49 + bổ sung 19:51 ngày 2026-12-01: "chưa câu cá hồ
+  // tây thì 23h30 phải đi câu. Câu trước 23h59" + "Luyện khí cũng áp dụng câu
+  // cá hồ tây"): khung chốt ngày câu Hồ Tây 23:30 — chưa câu hôm nay thì
+  // 23:30 phải đi câu, câu xong trước 23:59 (trước 00:00 sang ngày mới mất
+  // lượt cá của ngày). Áp cả Trúc Cơ lẫn Luyện Khí.
+  function ht2330Decision(nowMs, fishedToday, dayStartMs) { // hàm thuần (test offline)
+    var start = dayStartMs + (23 * 60 + 30) * 60000; // 23:30 VN
+    var end = dayStartMs + 24 * 3600000; // 00:00 ngày kế — câu trước 23:59
+    if (fishedToday) return { act: 'done', startMs: start, deadlineMs: end };
+    if (nowMs >= start && nowMs < end) return { act: 'go', startMs: start, deadlineMs: end };
+    return { act: 'wait', startMs: start, deadlineMs: end };
+  }
   function scanDailyDone(ri) {
     var dcD = readSeedDaily();
     var dcSt = readSeedState();
     var dcActive = !!(dcSt && dcSt.active);
     var hxLeft = hxDailyLeft(ri);
+    var ylLeft = ylDailyLeft(ri); // v2.0.65: lượt Yên Lãng Sơn hôm nay (cờ yenLangDay/yenLangCount)
     var vtN = vtVanCount();
     var gachaLeft = GACHA_FREE_POOLS.filter(function (p) { return !gachaFreeUsedToday(p.id) && !gachaPoolMaxed(p.id).maxed; }).length;
     return {
       dc: { left: dcD.left15, active: dcActive, done: dcD.left15 <= 0 && !dcActive },
       hx: { left: hxLeft, done: hxLeft != null && hxLeft <= 0 },
+      yl: { left: ylLeft, done: ylLeft != null && ylLeft <= 0 },
       vt: { count: vtN, done: vtN != null && vtN >= VANTIEU.luotVan },
       gacha: { leftPools: gachaLeft, done: gachaLeft <= 0 },
       fish: { capped: vcCapHitToday() },
@@ -5288,6 +5320,7 @@ var ITEM_SLOT = {};
   function scanDailyLogText(sc) {
     return 'Dược Công ' + (sc.dc.done ? 'đã xong (15/15)' : 'còn ' + sc.dc.left + '/15 lượt' + (sc.dc.active ? ' (đang giữ việc)' : '')) +
       ' · Huyết Xích ' + (sc.hx.left == null ? 'không đọc được lượt' : sc.hx.done ? 'đã hết lượt' : 'còn ' + sc.hx.left + ' lượt') +
+      ' · Yên Lãng Sơn ' + (sc.yl.left == null ? 'không đọc được lượt' : sc.yl.done ? 'đã hết lượt' : 'còn ' + sc.yl.left + ' lượt') +
       ' · Vận Tiêu ' + (sc.vt.count == null ? 'không đọc được' : sc.vt.count + '/' + VANTIEU.luotVan + ' chuyến' + (sc.vt.done ? ' (đã xong)' : '')) +
       ' · rút bí tịch ' + (sc.gacha.done ? 'đã xong (hết lượt miễn phí/max tủ)' : 'còn ' + sc.gacha.leftPools + ' tủ') +
       ' · câu cá ' + (sc.fish.capped ? 'đã kịch trần hôm nay' : 'chưa kịch trần') +
@@ -5340,6 +5373,7 @@ var ITEM_SLOT = {};
       scan: sc, ledger: lg,
       dc: pick(sc.dc.done, dcReadable, 'dc'),
       hx: pick(sc.hx.done, sc.hx.left != null, 'hx'),
+      yl: pick(sc.yl.done, sc.yl.left != null, 'yl'),
       vt: pick(sc.vt.done, sc.vt.count != null, 'vt'),
       gacha: pick(sc.gacha.done, gachaReadable, 'gacha'),
       ll: lg.ll ? { done: true, src: 'ghi nhận của tool (Lãm Làng 1 lượt/ngày cả tông)' } : { done: false, src: '' },
@@ -17326,7 +17360,8 @@ var ITEM_SLOT = {};
     { id: 'sukienngau', ten: 'Sự kiện ngẫu nhiên (Xổng Chuồng/Thương Đội)', lich: 'ngẫu nhiên, Thiên Đạo báo trên kênh Thế Giới — Xổng Chuồng: bầy 3 Xích Nhãn Ngưu + 3 Bạch Hổ Tuyết ở Rừng Trúc/Thảo Dược Cốc/Bãi Đá (báo trước 20s, có số khu); Thương Đội: khớp nguyên văn "Một Thương Đội sắp đi qua <map> - Khu N (S giây nữa), có Tiêu Sư hộ tống và Kiếp Tặc rình đường!" — đọc map/khu/đếm ngược, tới đúng khu chặn đoàn, hạ Tiêu Sư trước (v2.0.32) — lịch trình tự chen ngang đi đánh, xong quay lại việc dở (v1.99)', hasReg: false },
     { id: 'duoccong', ten: 'Việc Dược Công', lich: 'tối đa 15 lượt/ngày — qua 00:00 làm trước mọi việc khác', hasReg: false },
     { id: 'huyetxich', ten: 'Huyết Xích Cấm Địa', lich: '5 lượt/ngày (Luyện Khí), mỗi lượt 15 phút — lịch trình chạy sau khung Dược Công, số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại hôm nay)', hasReg: false },
-    { id: 'cauhotay', ten: 'Câu cá Hồ Tây qua đêm', lich: 'khung đêm 23:00–05:00 trong lịch treo Luyện Khí — câu thay farm (cần Luyện Khí Tầng 7+)', hasReg: false },
+    { id: 'yenlang', ten: 'Yên Lãng Sơn (Lịch trình Trúc Cơ)', lich: '2 lượt/ngày (Trúc Cơ, mã client YenLang LUOT_NGAY_TRUC_CO) — v2.0.65 (Bui chốt 19:49 ngày 2026-12-01): acc Trúc Cơ đăng nhập tự kiểm tra việc hôm nay, chưa đi Huyết Xích thì tính toán đi Huyết Xích + Yên Lãng Sơn (khung Yên Lãng chạy ngay sau khung Huyết Xích trong Lịch trình; tổ đội theo cài đặt tổ đội chung, Trúc Cơ cần đội 2 người); tắt tay được ở mục Sự kiện', hasReg: false },
+    { id: 'cauhotay', ten: 'Câu cá Hồ Tây qua đêm', lich: 'khung đêm 23:00–05:00 trong lịch treo Luyện Khí — câu thay farm (cần Luyện Khí Tầng 7+); v2.0.65 (Bui chốt 19:49 + 19:51 ngày 2026-12-01): chưa câu cá Hồ Tây hôm nay thì 23:30 phải đi câu, câu trước 23:59 — áp cả Trúc Cơ lẫn Luyện Khí', hasReg: false },
     { id: 'cauhotayngay', ten: 'Farm Phong Địa 10:50–12:00 (Trúc Cơ)', lich: '10:50–12:00 mỗi ngày trong lịch Trúc Cơ — qua Phong Địa farm bằng farmPhase như các khung farm khác (v2.0.48, Bui lệnh 11:24 ngày 2026-11-30; thay khung câu Hồ Tây 10:50 của v1.79); 11:00–12:00 giữ luật PK Chính Ma (đủ Auto+Chạy+Phi Hành, chết bấm về làng), 12:00 làm Vận Tiêu. Câu Hồ Tây vẫn dùng nút tay Câu cá Hồ Tây trên bảng', hasReg: false },
     { id: 'cauduoc', ten: 'Câu Linh Ngư ở Dược (Trúc Cơ)', lich: 'sau Đại Hội 13:16 trong lịch Trúc Cơ — câu ở Thảo Dược Cốc, 5 phút không ra Linh Ngư thì về Phong Địa farm (game không có trần Linh Ngư/ngày: tỷ lệ 5%/lượt câu)', hasReg: false },
     { id: 'cauhotaylk', ten: 'Câu Hồ Tây tới đủ cá (Luyện Khí)', lich: 'trong lịch Luyện Khí — farm ở Dược max trần Linh Thạch từ quái xong thì sang Hồ Tây câu tới khi game báo đủ cá trong ngày (cần Luyện Khí Tầng 7+)', hasReg: false },
@@ -19042,6 +19077,8 @@ function runSchedule(runId) {
         if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → 10:50–12:00 qua Phong Địa farm (v2.0.48, Bui lệnh 11:24 ngày 2026-11-30 — thay khung câu Hồ Tây 10:50 cũ; 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22/v2.0.23) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → câu Linh Ngư ở Dược (5 phút không ra thì về Phong Địa farm) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
+      var lastYlDay = null; // v2.0.65: khung Yên Lãng Sơn của Lịch trình Trúc Cơ (1 lần/ngày, chạy sau Huyết Xích)
+      var lastHt2330Day = null; // v2.0.65: khung chốt ngày câu Hồ Tây 23:30 (Trúc Cơ + Luyện Khí)
       var lastVtDay = null, lastVtTryAt = 0; // v2.0.49/v2.0.50: khung Vận Tiêu 12:00–12:45 (vtFrame) — ngày đã đủ chuyến/đã chốt dừng + mốc thử gần nhất (chống quay vòng khi nhận tiêu hụt)
       var nextBoss = null, nextPlan = null; // v1.87: boss ra sớm nhất + kế hoạch (bossFrame tính, các khung khác đọc để chặn deadline)
       var lastCbCycle = null; // v1.82: chu kỳ lượt Chiến Bảng (hồi 22:00 VN) đã làm trong phiên
@@ -19067,6 +19104,18 @@ function runSchedule(runId) {
       var today0 = vnDayStartMs(Date.now(), 0);
       if (dd0.dc.done) { lastDcDay = today0; log('Lịch trình: Dược Công đã làm hôm nay — bỏ qua khung Dược Công (nguồn: ' + dd0.dc.src + ')'); }
       if (dd0.hx.done) { lastHxDay = today0; log('Lịch trình: Huyết Xích đã làm hôm nay — bỏ qua khung Huyết Xích (nguồn: ' + dd0.hx.src + ')'); }
+      if (dd0.yl.done) { lastYlDay = today0; log('Lịch trình: Yên Lãng Sơn đã làm hôm nay — bỏ qua khung Yên Lãng Sơn (nguồn: ' + dd0.yl.src + ')'); }
+      // v2.0.65 (Bui chốt 19:49 + 19:51 ngày 2026-12-01): nhận biết Trúc Cơ khi
+      // đăng nhập → tự kiểm tra việc hôm nay: chưa đi Huyết Xích thì tính toán
+      // đi Huyết Xích + Yên Lãng Sơn; chưa câu cá Hồ Tây hôm nay thì 23:30 phải
+      // đi câu trước 23:59 (áp cả Luyện Khí).
+      if (isTrucCoUpRealm(riSched)) {
+        log('Lịch trình: nhận biết nhân vật Trúc Cơ (' + riSched.name + ') — kiểm tra việc hôm nay: ' +
+          (dd0.hx.done ? 'Huyết Xích đã xong' : 'chưa đi Huyết Xích → tính toán đi Huyết Xích + Yên Lãng Sơn') +
+          '; ' + (dd0.htDay.done ? 'câu cá Hồ Tây đã kịch trần hôm nay' : 'chưa câu cá Hồ Tây hôm nay → 23:30 phải đi câu, câu trước 23:59'));
+      } else if (lkMode) {
+        log('Lịch trình: nhân vật Luyện Khí (' + riSched.name + ') — ' + (dd0.htDay.done ? 'câu cá Hồ Tây đã kịch trần hôm nay' : 'chưa câu cá Hồ Tây hôm nay → 23:30 phải đi câu, câu trước 23:59 (v2.0.65, áp cả Luyện Khí)'));
+      }
       if (dd0.gacha.done) { lastGachaDay = today0; log('Lịch trình: rút bí tịch miễn phí đã làm hôm nay — bỏ qua khung rút bí tịch (nguồn: ' + dd0.gacha.src + ')'); }
       if (dd0.vt.done) { lastVtDay = today0; log('Lịch trình: Vận Tiêu đã làm hôm nay (đủ ' + VANTIEU.luotVan + ' chuyến) — bỏ qua suất Vận Tiêu (nguồn: ' + dd0.vt.src + ')'); }
       if (dd0.ll.done) { lastLlDay = today0; log('Lịch trình: Bí Cảnh Lãm Làng đã làm hôm nay — bỏ qua khung Lãm Làng (nguồn: ' + dd0.ll.src + ')'); }
@@ -19325,6 +19374,36 @@ function runSchedule(runId) {
         var hxLeftAfter = hxDailyLeft(readRealmInfo());
         if (hxLeftAfter == null || hxLeftAfter <= 0) dailyLedgerMark('hx');
         log('Lịch trình: xong khung Huyết Xích (' + hxRes + ') — quay lại vòng farm/sự kiện/boss' + (isTrucCoUpRealm(readRealmInfo()) ? ' — acc Trúc Cơ: farm Phong Địa (khu nhiều người hạng cao nhất) sau Huyết Xích' : ''));
+      }
+      // v2.0.65 (Bui chốt 19:49 ngày 2026-12-01): khung Yên Lãng Sơn của Lịch
+      // trình Trúc Cơ — chạy ngay sau khung Huyết Xích (chưa đi Huyết Xích thì
+      // tính toán đi Huyết Xích + Yên Lãng Sơn). Chỉ Trúc Cơ trở lên; Luyện Khí
+      // giữ nút tay Yên Lãng Sơn như cũ. Lượt ngày đọc từ trạng thái game (cờ
+      // yenLangDay/yenLangCount, Trúc Cơ 2 lượt/ngày) + sổ ghi nhận bền.
+      async function ylFrame() {
+        if (!evOn('yenlang', 'play')) return;
+        var today = vnDayStartMs(Date.now(), 0);
+        if (lastYlDay === today) return;
+        var riYl = readRealmInfo();
+        if (!isTrucCoUpRealm(riYl)) return; // chỉ lịch Trúc Cơ (Bui chốt 19:49)
+        var ylLeft0 = ylDailyLeft(riYl);
+        if (ylLeft0 != null && ylLeft0 <= 0) { log('Lịch trình: Yên Lãng Sơn hôm nay đã hết lượt (quét trạng thái thật cờ yenLangCount) — bỏ qua khung Yên Lãng Sơn'); lastYlDay = today; dailyLedgerMark('yl'); return; }
+        if (ylLeft0 == null && dailyLedgerDone('yl')) { log('Lịch trình: Yên Lãng Sơn đã làm hôm nay — bỏ qua khung Yên Lãng Sơn (nguồn: ghi nhận của tool, game không đọc được)'); lastYlDay = today; return; }
+        var hpYl = readHpPct();
+        if (hpYl != null && hpYl < 0.35) { log('Lịch trình: Khí Huyết dưới 35% (' + Math.round(hpYl * 100) + '%) — hoãn khung Yên Lãng Sơn'); return; }
+        // Sắp tới giờ sự kiện (<20 phút) thì hoãn như Huyết Xích — không chạy
+        // xuyên suất khóa cứng Côn Bằng/Vận Tiêu/Đại Hội.
+        var leadYl = evNextLeadMs(Date.now());
+        if (leadYl != null && leadYl - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadYl) + ') — hoãn khung Yên Lãng Sơn để không lỡ suất, làm sau sự kiện'); return; }
+        lastYlDay = today;
+        setStatus('Lịch trình: khung Yên Lãng Sơn');
+        setDoing('Yên Lãng Sơn (lịch Trúc Cơ — sau Huyết Xích)', scheduleNextText());
+        log('Lịch trình: vào khung Yên Lãng Sơn (acc Trúc Cơ — chưa đi Huyết Xích hôm nay thì tính toán đi Huyết Xích + Yên Lãng Sơn, Bui chốt 19:49 ngày 2026-12-01; Trúc Cơ ' + ylLuotNgayOf(riYl) + ' lượt/ngày, tổ đội theo cài đặt chung)');
+        var ylRes = await runYenLang(runId, { schedule: true });
+        if (!alive(runId)) return;
+        var ylLeftAfter = ylDailyLeft(readRealmInfo());
+        if (ylLeftAfter == null || ylLeftAfter <= 0) dailyLedgerMark('yl');
+        log('Lịch trình: xong khung Yên Lãng Sơn (' + ylRes + ') — quay lại vòng farm/sự kiện/boss');
       }
       // v1.80 (Bui chốt 23:12 ngày 2026-11-27): khung vườn + phá quan của lịch Luyện
       // Khí — tự lấy nguyên liệu đan cửa quan (BREAK_RULES theo tầng; LK7+ là Phá
@@ -19733,6 +19812,8 @@ function runSchedule(runId) {
       if (cb0 === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi vào Chiến Bảng — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
       await hxFrame();
       if (!alive(runId)) return;
+      await ylFrame(); // v2.0.65: Yên Lãng Sơn ngay sau Huyết Xích (lịch Trúc Cơ)
+      if (!alive(runId)) return;
       // Lựa chọn farm trên bảng
       var targetMap = ($('#ttpx-map') || {}).value || 'thanh_truc_lam';
       var dests = destinationsFor(targetMap);
@@ -19819,6 +19900,8 @@ function runSchedule(runId) {
           if (!alive(runId)) return;
           if (cbN === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi vào Chiến Bảng — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
           await hxFrame();
+          if (!alive(runId)) return;
+          await ylFrame(); // v2.0.65: Yên Lãng Sơn ngay sau Huyết Xích (lịch Trúc Cơ)
           if (!alive(runId)) return;
           continue;
         }
@@ -19914,6 +19997,13 @@ function runSchedule(runId) {
           await hxFrame();
           if (!alive(runId)) return;
           if (lastHxDay === vnDayStartMs(Date.now(), 0)) continue;
+        }
+        // v2.0.65: khung Yên Lãng Sơn còn chờ (bị hoãn vì sự kiện sắp tới giờ ở
+        // đầu phiên) thì làm ngay khi vòng rảnh — vẫn sau Huyết Xích + boss.
+        if (tcMode && evOn('yenlang', 'play') && lastYlDay !== vnDayStartMs(Date.now(), 0) && (lastHxDay === vnDayStartMs(Date.now(), 0) || !evOn('huyetxich', 'play'))) {
+          await ylFrame();
+          if (!alive(runId)) return;
+          if (lastYlDay === vnDayStartMs(Date.now(), 0)) continue;
         }
         // v1.99: sự kiện ngẫu nhiên Xổng Chuồng/Thương Đội vừa được Thiên Đạo
         // báo → chen ngang đi đánh (sau khung boss vì giờ boss chính xác hơn;
@@ -20012,6 +20102,32 @@ function runSchedule(runId) {
             // 'quest'/'none'/'nogain'/'event-soon': rơi xuống khung farm ở dưới
           }
         }
+        // v2.0.65 (Bui chốt 19:49 + bổ sung 19:51 ngày 2026-12-01): khung chốt
+        // ngày câu Hồ Tây 23:30 — chưa câu cá Hồ Tây hôm nay thì 23:30 phải đi
+        // câu, câu trước 23:59 (trước 00:00 sang ngày mới). Áp cả Trúc Cơ lẫn
+        // Luyện Khí. "Đã câu hôm nay" = game báo kịch trần cá/ngày
+        // (vcCapHitToday) hoặc sổ ghi nhận htDay, hoặc khung câu hôm nay đã chạy
+        // trong phiên (lastHtDay/lastHtLkDay). Bị chặn ở giờ xuất phát đi boss
+        // thì chưa đánh dấu xong khung ngày — săn boss xong vòng quay lại câu
+        // tiếp (vẫn trước 23:59 vì deadline khung = 00:00 ngày kế).
+        if ((tcMode || lkMode) && evOn('cauhotay', 'play') && lastHt2330Day !== vnDayStartMs(Date.now(), 0)) {
+          var ht23Now = Date.now(), ht23Day = vnDayStartMs(ht23Now, 0);
+          var ht23Fished = vcCapHitToday() || !!dailyLedgerDone('htDay') || lastHtDay === ht23Day || lastHtLkDay === ht23Day;
+          var ht23Dec = ht2330Decision(ht23Now, ht23Fished, ht23Day);
+          if (ht23Dec.act === 'go') {
+            var ht23Deadline = ht23Dec.deadlineMs, ht23BossCap = false;
+            if (nextPlan && nextPlan.departAt > ht23Now && nextPlan.departAt < ht23Deadline) { ht23Deadline = nextPlan.departAt; ht23BossCap = true; }
+            log('Lịch trình: 23:30 — hôm nay chưa câu cá Hồ Tây, phải đi câu ngay, câu trước 23:59 (khung tới ' + fmtTime(ht23Deadline) + (ht23BossCap ? ' — bị chặn ở giờ xuất phát đi boss ' + nextBoss.name + ', săn xong quay lại câu tiếp' : '') + ')');
+            setDoing('Câu cá Hồ Tây chốt ngày 23:30 (câu trước 23:59)', scheduleNextText());
+            var ht23Res = await runHoTay(runId, { schedule: true, deadlineMs: ht23Deadline });
+            if (!alive(runId)) return;
+            log('Lịch trình: xong khung câu Hồ Tây 23:30 (' + ht23Res + ') — tính lại vòng' + (ht23BossCap && ht23Res === 'deadline' ? ' (dừng câu để chen ngang săn boss, săn xong quay lại câu tiếp trước 23:59)' : ''));
+            if (ht23Res === 'Khí Huyết thấp') { log('Lịch trình: Khí Huyết dưới 35% khi câu Hồ Tây 23:30 — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
+            if (ht23Res === 'hôm nay câu đủ cá') { dailyLedgerMark('htDay'); lastHtDay = ht23Day; lastHtLkDay = ht23Day; } // v2.0.65: game xác nhận kịch trần mới ghi sổ htDay
+            if (!(ht23BossCap && ht23Res === 'deadline')) lastHt2330Day = ht23Day;
+            continue;
+          }
+        }
         // Farm tới mốc gần nhất: giờ xuất phát boss / giờ sự kiện kế / 15 phút trước 22:00 / tối đa 30 phút
         var now = Date.now();
         var deadline = now + 30 * 60000;
@@ -20026,6 +20142,13 @@ function runSchedule(runId) {
         // v1.34: chặn khung farm ở mốc 00:00 để qua ngày mới là làm Dược Công trước
         var nextMidnight = vnDayStartMs(now, 1);
         if (nextMidnight < deadline) { deadline = nextMidnight; why = 'tới 00:00 — qua ngày mới làm Dược Công trước'; }
+        // v2.0.65: chặn khung farm ở mốc 23:30 để vòng thức dậy đi câu Hồ Tây
+        // chốt ngày (chưa câu hôm nay — Trúc Cơ + Luyện Khí, câu trước 23:59)
+        if ((tcMode || lkMode) && evOn('cauhotay', 'play') && lastHt2330Day !== vnDayStartMs(now, 0)) {
+          var ht2330At = msAtVN(vnDayStartMs(now, 0), 23, 30);
+          var ht2330Fished = vcCapHitToday() || !!dailyLedgerDone('htDay') || lastHtDay === vnDayStartMs(now, 0) || lastHtLkDay === vnDayStartMs(now, 0);
+          if (!ht2330Fished && now < ht2330At && ht2330At < deadline) { deadline = ht2330At; why = 'tới 23:30 — đi câu cá Hồ Tây chốt ngày (câu trước 23:59)'; }
+        }
         // v1.79: chặn khung farm ở mốc khung giờ Trúc Cơ để vòng thức dậy chạy đúng khung
         if (tcMode) {
           var tcDay2 = vnDayStartMs(now, 0);
