@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.61
+// @version      2.0.62
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.61';
+    return '2.0.62';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -10427,6 +10427,71 @@ var ITEM_SLOT = {};
       why: 'luồng ' + luong.bacTen + ' tại ô (' + luong.tile.x + ',' + luong.tile.y + ') (quét màn hình — ô thật) → đứng ô bờ (' + best.shore[0] + ',' + best.shore[1] + '), thả lực ' + Math.round(best.luc * 100) + '% (giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' : 'ngoài 58px — ô bờ gần nhất có thể, phao vẫn gần dấu nhất') + '; điểm rơi cuối server quyết)'
     };
   }
+  // ============ v2.0.62 (Bui báo 19:10 ngày 2026-12-01: "Khi quét luồng cá
+  // mà không tự chọn vị trí phù hợp quăng cần đến luồng cá") ============
+  // Lỗi của các bản trước: kế hoạch quăng vào luồng chỉ áp cho luồng Giao/Yêu
+  // (vcPlanForLuong, ép lực ≥0,68 vùng Sâu — luồng gần bị quăng vượt dấu) và
+  // luồng quét màn hình khi vùng Tự động/đúng mục tiêu (vcExactStreamPlan);
+  // luồng Linh/Phàm từ thông báo server + chọn tay vùng (mặc định Xa) thì
+  // đứng yên ô hiện tại quăng mù lực cố định — quét thấy luồng mà không tự
+  // chọn vị trí. Nay vcStreamPlan dùng chung cho MỌI bậc luồng có vị trí:
+  // ô thật (quét màn hình) hoặc ô ước (vcLuongEstPos: vị trí lúc báo + hướng
+  // ×10 ô; "ngay gần đây" = quanh chỗ đứng lúc báo). Duyệt 62 ô bờ × lực
+  // 0,05–0,95 bằng vcDiemPhao (huongRa+diemPhao của game, tầm quăng
+  // tamQuang(luc)=56+194×luc px — đối chiếu QUANG_GAN=56/QUANG_XA=250 trong
+  // mã client), chọn (ô bờ, lực) cho điểm rơi dự đoán gần tâm luồng nhất —
+  // KHÔNG ép sàn vùng Sâu nên luồng ở vùng Gần/Giữa/Xa đều quăng trúng được
+  // (lệch ≤58px DAU_R là trúng dấu; điểm rơi cuối server quyết). Hòa lệch
+  // thì ô gần chỗ đứng hiện tại hơn (đỡ đi bộ). Ưu tiên bậc luồng vẫn do
+  // vcBestLuong quyết (Giao > Yêu > Linh > Phàm, cùng bậc gần nhất).
+  function vcStreamPlan(luong, curSpot) {
+    if (!luong) return null;
+    var tgt = luong.tile ? { x: luong.tile.x, y: luong.tile.y } : vcLuongEstPos(luong);
+    if (!tgt) return null;
+    var sx = tgt.x * VC_HO_PX + 16, sy = tgt.y * VC_HO_PX + 16;
+    var best = null;
+    for (var i = 0; i < CONBANG.shore.length; i++) {
+      var sh = CONBANG.shore[i];
+      var cx = sh[0] * VC_HO_PX + 16, cy = sh[1] * VC_HO_PX + 16;
+      var dir = vcHuongRa(cx, cy);
+      if (!dir) continue;
+      var walk = curSpot ? Math.hypot(sh[0] - curSpot[0], sh[1] - curSpot[1]) : 0;
+      for (var li = 5; li <= 95; li++) {
+        var luc = li / 100;
+        var land = vcDiemPhao(cx, cy, luc, dir);
+        if (!land) continue;
+        var err = Math.hypot(land.x - sx, land.y - sy);
+        if (!best || err < best.errPx - 0.001 || (Math.abs(err - best.errPx) <= 0.001 && walk < best.walk)) {
+          best = { shoreIdx: i, shore: sh, luc: luc, land: land, errPx: err, walk: walk };
+        }
+      }
+    }
+    if (!best) return null;
+    var zk = vcZoneKeyOfVungTen(vcVungOfLuc(best.luc));
+    var srcTxt = luong.tile ? 'quét màn hình — ô thật' : 'thông báo server — ước theo hướng báo';
+    return {
+      shoreIdx: best.shoreIdx, shore: best.shore, luc: best.luc, holdMs: Math.round(best.luc * 800),
+      distPx: vcTamQuang(best.luc), luong: luong, bac: luong.bac, bacTen: luong.bacTen,
+      errPx: best.errPx, land: best.land, hitMark: best.errPx <= 58, exact: !!luong.tile,
+      zoneKey: zk, zoneSrc: 'luồng ' + luong.bacTen + ' (' + srcTxt + ' — tự chọn vị trí quăng vào luồng)',
+      why: 'luồng ' + luong.bacTen + ' tại ô (' + tgt.x + ',' + tgt.y + ') (' + srcTxt + ') → tự chọn ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') trong ' + CONBANG.shore.length + ' ô bờ, thả lực ' + Math.round(best.luc * 100) + '% (vùng ' + VC_ZONES[zk].vungTen + ', giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' : 'ngoài 58px — ô bờ/lực gần dấu nhất có thể') + '; điểm rơi cuối server quyết)'
+    };
+  }
+  // v2.0.62: hiệu chỉnh nhịp thả lực (S.vcLucBias, đơn vị ms) — trước đây chỉ
+  // khai báo mà không dùng. Sau mỗi lượt quăng, so height% thanh lực lúc thả
+  // (hRead) với lực đích: thả sớm (hRead thấp hơn đích — trễ nhấn/thả) thì
+  // tăng thời gian giữ lượt sau, thả muộn thì giảm; giảm chấn 0,3, kẹp
+  // ±120ms. Chỉ học khi nhấn đã tới game (pha "luc" + height%>0). Hàm thuần.
+  function vcLucBiasNext(biasMs, targetLuc, hReadPct, phaLuc) {
+    var b = biasMs || 0;
+    if (phaLuc !== 'luc' || !(hReadPct > 0) || !(targetLuc > 0)) return b;
+    var errPct = targetLuc * 100 - hReadPct;
+    if (Math.abs(errPct) < 2) return b;
+    var next = b + (errPct / 100) * 800 * 0.3;
+    if (next > 120) next = 120;
+    if (next < -120) next = -120;
+    return Math.round(next);
+  }
   // ============ v2.0.46 (Bui lệnh 10:08 ngày 2026-11-30: "thêm phần câu cá
   // bay ra giữa hồ để xem các luồng cá rồi chọn vị trí phù hợp tính toán câu
   // được") ============
@@ -10584,37 +10649,30 @@ var ITEM_SLOT = {};
   // tuyệt đối → chọn tay Gần/Giữa/Xa → Tự động theo luồng. opts.conBang (chế độ Câu
   // Côn Bằng) giữ nguyên cách quăng cũ: móc Côn ở pha conRanh không liên quan lực
   // quăng (mã client vc.con không dùng luc) nên không áp chọn vùng.
+  // v2.0.62 (Bui báo 19:10 ngày 2026-12-01): có luồng cá còn tươi (MỌI bậc,
+  // ưu tiên Giao > Yêu > Linh > Phàm do vcBestLuong quyết) là tool TỰ CHỌN
+  // vị trí phù hợp (ô bờ trong 62 ô + lực theo điểm rơi của game,
+  // vcStreamPlan) quăng cần đến đúng luồng đó — thắng chọn tay vùng/mục
+  // tiêu. Không có luồng mới quay lại chọn tay vùng / Tự động như cũ.
   function vcPlanCast(curSpot, opts) {
     opts = opts || {};
     var luong = vcScanLuong();
-    if (opts.conBang) return vcPlanForLuong(luong, curSpot);
-    var zoneMode = vcZoneGet();
-    // v2.0.10 (Bui lệnh 03:02 + 03:03 ngày 2026-11-29): luồng quét màn hình có
-    // ô thật → tính CHÍNH XÁC ô bờ + lực quăng (vcExactStreamPlan, thuật toán
-    // điểm rơi của game) thay cho ước khoảng cách. Luồng Giao/Yêu thắng chọn
-    // tay vùng như luật v1.28; luồng Linh/Phàm chỉ đuổi khi vùng Tự động hoặc
-    // đúng bậc mục tiêu câu (luật chọn tay thắng của v1.35 giữ nguyên).
-    if (luong && luong.tile && luong.src === 'screen') {
-      var hiBac = (luong.bac === 'yeu' || luong.bac === 'giao');
-      var tgtNow = vcTargetGet();
-      if (hiBac || zoneMode === 'auto' || tgtNow === 'auto' || tgtNow === luong.bac) {
-        var ep = vcExactStreamPlan(luong, curSpot);
-        if (ep) return ep;
+    if (luong && (luong.tile || luong.fromPos)) {
+      var sp = vcStreamPlan(luong, curSpot);
+      if (sp) {
+        var zoneMode0 = vcZoneGet();
+        if (!opts.conBang && zoneMode0 !== 'auto' && sp.zoneKey !== zoneMode0) sp.why += ' — luồng thắng lựa chọn vùng ' + VC_ZONES[zoneMode0].ten + ' trên bảng (thấy luồng là tự chọn vị trí quăng vào luồng)';
+        return sp;
       }
     }
-    if (luong && (luong.fromPos || luong.tile) && (luong.bac === 'yeu' || luong.bac === 'giao')) {
-      var p = vcPlanForLuong(luong, curSpot);
-      p.zoneKey = 'xa';
-      p.zoneSrc = 'luồng ' + luong.bacTen + ' bậc cao' + (luong.src === 'screen' ? ' (quét màn hình)' : ' (thông báo server)');
-      if (zoneMode !== 'xa') p.why += ' — luồng bậc cao thắng lựa chọn vùng ' + VC_ZONES[zoneMode].ten + ' trên bảng';
-      return p;
-    }
+    if (opts.conBang) return vcPlanForLuong(luong, curSpot);
+    var zoneMode = vcZoneGet();
     if (zoneMode !== 'auto') {
       var z = VC_ZONES[zoneMode];
       return {
         shoreIdx: -1, shore: curSpot || null, luc: z.luc, holdMs: VC_CAST_HOLD_MS[zoneMode], distPx: vcTamQuang(z.luc), luong: null,
         bac: null, bacTen: null, errPx: null, zoneKey: zoneMode, zoneSrc: 'chọn tay vùng ' + z.ten,
-        why: 'vùng quăng ' + z.ten + ' (' + z.vungTen + ', lực ' + z.tu + '–' + z.den + ') theo lựa chọn trên bảng — thả lực ' + Math.round(z.luc * 100) + '%, phao rơi ~' + Math.round(vcTamQuang(z.luc)) + 'px' + (luong ? ' (luồng ' + luong.bacTen + ' bậc thấp còn tươi, chọn tay thắng nên không đuổi theo)' : '')
+        why: 'vùng quăng ' + z.ten + ' (' + z.vungTen + ', lực ' + z.tu + '–' + z.den + ') theo lựa chọn trên bảng — thả lực ' + Math.round(z.luc * 100) + '%, phao rơi ~' + Math.round(vcTamQuang(z.luc)) + 'px' + (luong ? ' (luồng ' + luong.bacTen + ' còn tươi nhưng không tính được vị trí quăng vào luồng)' : '')
       };
     }
     return vcPlanAutoZone(luong, curSpot);
@@ -10625,8 +10683,8 @@ var ITEM_SLOT = {};
   function vcNotePlanBac(plan) {
     var bac = plan && plan.bac ? plan.bac : null;
     if (bac === vcLastPlanBac) return;
-    if (bac) log('Câu: chuyển sang câu theo luồng bậc cao ' + plan.bacTen + ' — lần quăng này tự chọn ô bờ + lực vùng Sâu vào luồng đó');
-    else if (vcLastPlanBac) log('Câu: luồng bậc cao đã tan (quá 3 phút không báo lại) — quay lại vùng quăng theo lựa chọn trên bảng (' + VC_ZONES[vcZoneGet()].ten + ')');
+    if (bac) log('Câu: chuyển sang câu theo luồng ' + plan.bacTen + ' — lần quăng này tự chọn ô bờ + lực quăng vào luồng đó (v2.0.62)');
+    else if (vcLastPlanBac) log('Câu: luồng đã tan (quá 3 phút không báo lại) — quay lại vùng quăng theo lựa chọn trên bảng (' + VC_ZONES[vcZoneGet()].ten + ')');
     vcLastPlanBac = bac;
   }
   // v1.97: tỷ lệ bắt theo ô bờ lưu qua các phiên (localStorage) — phiên mới vẫn
@@ -10972,7 +11030,11 @@ var ITEM_SLOT = {};
       for (var bid in baitNow) if (baitNow[bid].selected) castMoi = bid;
       // Quăng theo v3: giữ nút cố định holdMs của kế hoạch (vùng: 136/408/680ms; luồng
       // Giao/Yêu: lực vào luồng ×800ms) ±15ms ngẫu nhiên rồi thả — không canh height%.
-      var holdMs = Math.max(60, (plan && plan.holdMs != null ? plan.holdMs : VC_CAST_HOLD_MS.xa) + vcRandInt(-15, 15));
+      // v2.0.62: cộng hiệu chỉnh nhịp thả lực đã học (S.vcLucBias ms, so
+      // height% lúc thả với lực đích ở các lượt trước) + kẹp ≤790ms để luôn
+      // thả ở sườn lên của sóng lực (đỉnh 800ms — giữ quá đỉnh lực tụt lại,
+      // vùng Sâu không đạt được như Bui từng báo).
+      var holdMs = Math.max(60, Math.min(790, (plan && plan.holdMs != null ? plan.holdMs : VC_CAST_HOLD_MS.xa) + (S.vcLucBias || 0) + vcRandInt(-15, 15)));
       var targetLuc = plan && plan.luc != null ? plan.luc : 0.85;
       var vungTen = plan && plan.zoneKey && VC_ZONES[plan.zoneKey].vungTen ? VC_ZONES[plan.zoneKey].vungTen : vcVungOfLuc(targetLuc);
       if (plan) log('Câu: quăng theo kế hoạch — ' + plan.why + (plan.zoneSrc ? ' [nguồn chọn vùng: ' + plan.zoneSrc + ']' : '') + '; giữ nút ' + holdMs + 'ms như v3 (lực đích ~' + Math.round(targetLuc * 100) + '%, vùng ' + vungTen + '), phao rơi cách bờ ~' + Math.round(vcTamQuang(targetLuc)) + 'px theo công thức client (điểm rơi cuối server quyết)');
@@ -10980,12 +11042,18 @@ var ITEM_SLOT = {};
       var pressT = Date.now();
       var pressed = vcPress();
       if (!pressed) log('Câu: gửi sự kiện nhấn giữ thất bại (PointerEvent lỗi hoặc nút đang giữ) — vẫn chờ hết thời gian giữ rồi thả, xem chẩn đoán lúc thả');
-      // Giữ nút đúng holdMs (kiểm tra dừng mỗi 50ms)
-      while (alive(runId) && Date.now() - pressT < holdMs) await sleep(Math.min(50, holdMs - (Date.now() - pressT)));
+      // Giữ nút đúng holdMs (kiểm tra dừng mỗi 50ms; 120ms cuối nhịp 10ms để
+      // thả sát lực đích — v2.0.62, nhịp 50ms cũ thả muộn tới ~50ms ≈ lệch
+      // lực 6% ≈ 12px)
+      while (alive(runId) && Date.now() - pressT < holdMs) { var _remHold = holdMs - (Date.now() - pressT); await sleep(Math.min(_remHold < 120 ? 10 : 50, _remHold)); }
       if (!alive(runId)) { vcRelease(); return { r: 'stopped' }; }
       var hRead = vcNutHeightPct(); // height% thanh lực game vẽ lúc thả — chỉ quan sát ghi nhật ký, không quyết thả (v3 thả theo giờ cố định)
       var phaLuc = vcPhase();
       vcRelease();
+      // v2.0.62: học hiệu chỉnh nhịp thả lực từ height% lúc thả (chỉ khi nhấn
+      // đã tới game) — lượt sau giữ nút bù đúng phần trễ/sớm hệ thống.
+      var _biasNext = vcLucBiasNext(S.vcLucBias || 0, targetLuc, hRead, phaLuc);
+      if (_biasNext !== (S.vcLucBias || 0)) { if (Math.abs(_biasNext - (S.vcLucBias || 0)) >= 5) log('Câu: hiệu chỉnh nhịp thả lực ' + (S.vcLucBias || 0) + 'ms → ' + _biasNext + 'ms (height% lúc thả ' + hRead + '% so với lực đích ~' + Math.round(targetLuc * 100) + '%)'); S.vcLucBias = _biasNext; }
       var heldMs = Date.now() - pressT;
       log('Đã quăng cần (mục tiêu ' + VC_TARGETS[vcTargetGet()].ten + ', vùng ' + vungTen + ', giữ ' + heldMs + 'ms như v3 — lực đích ~' + Math.round(targetLuc * 100) + '%, height% thanh lực lúc thả ' + hRead + '%, pha lúc thả "' + phaLuc + '", phao rơi cách bờ ~' + Math.round(vcTamQuang(targetLuc)) + 'px theo công thức client; điểm rơi cuối server quyết)');
       if (hRead <= 0 && phaLuc !== 'luc') log('Câu: CHẨN ĐOÁN — lúc thả thanh lực vẫn 0% và pha không vào "luc": handler giữ của game có thể không chạy với sự kiện tool gửi (hoặc chưa trong phiên câu) — xem pha sau thả');
@@ -27456,6 +27524,8 @@ function runSchedule(runId) {
     evCollapsedGet: evCollapsedGet,
     evCollapsedSet: evCollapsedSet,
     vcPlanForLuong: vcPlanForLuong,
+    vcStreamPlan: vcStreamPlan, // v2.0.62: tự chọn ô bờ + lực quăng vào luồng (mọi bậc)
+    vcLucBiasNext: vcLucBiasNext, // v2.0.62: hiệu chỉnh nhịp thả lực theo height% lúc thả
     VC_CAST_HOLD_MS: VC_CAST_HOLD_MS,
     VC_V3_CFG: VC_V3_CFG,
     vcV3: vcV3,
