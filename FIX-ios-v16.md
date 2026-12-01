@@ -29,6 +29,13 @@
   (v10), chạm nhẹ giữ phiên (v10).
 - Nâng version 2.4 (15) → 2.5 (16), tag release workflow `ios-v16-`.
 
+## Bản dựng
+
+- IPA: `TuTienPixel-2026-12-01-v16-unsigned.ipa` — 769.670 byte, md5 `4ab39d48f38239e5f146f3f0c40fb992`
+- Version 2.5 (16) trong project.pbxproj; GitHub Actions run 22 (commit `56ff985`) SUCCESS gồm cổng kiểm cấu trúc IPA (Info.plist + arm64), release `ios-v16-22`
+- Drive: https://drive.google.com/file/d/1LCGkii9mWlPBNUEizK0kRV4hJolc7g9E/view?usp=drivesdk (md5Checksum Drive khớp đĩa)
+- `ios-app.json` server tool đã lên build 16 (commit `7169094`, đối chiếu raw live)
+
 ## Cách kiểm lại trên iPhone thật
 
 Ký ESign cài đè → chạm nút "Cài đặt tổ đội" → nhập tên các nhân vật trong
