@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.65
+// @version      2.0.66
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.65';
+    return '2.0.66';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -9294,7 +9294,7 @@ var ITEM_SLOT = {};
     var rippleList = (typeof vcRippleMarksFresh === 'function') ? vcRippleMarksFresh() : [];
     for (var ri = 0; ri < rippleList.length; ri++) {
       var rm = rippleList[ri];
-      cands.push({ bac: rm.bac, bacTen: rm.bacTen, dirIdx: -1, dirText: 'tọa độ thật px(' + rm.px.x + ',' + rm.px.y + ')', raw: 'Luồng ' + rm.bacTen, fromPos: null, tile: rm.tile, px: rm.px, t0: rm.t0, src: 'ripple' });
+      cands.push({ bac: rm.bac, bacTen: rm.bacTen, dirIdx: -1, dirText: 'tọa độ thật px(' + rm.px.x + ',' + rm.px.y + ')', raw: 'Luồng ' + rm.bacTen, fromPos: null, tile: rm.tile, px: rm.px, t0: rm.t0, src: 'ripple', edge: !!rm.edge });
     }
     var best = null, bestDist = Infinity;
     var rank = function (b) { return b === 'giao' ? 4 : b === 'yeu' ? 3 : b === 'linh' ? 2 : 1; }; // v1.29: Giao > Yêu > Linh > Phàm
@@ -9416,9 +9416,17 @@ var ITEM_SLOT = {};
     if (!blit || !(cvW > 0) || !(cvH > 0) || !(pxTile > 0) || !centerTile) return null;
     var cx = blit.dx + blit.w / 2;
     var cy = blit.dy + blit.h / 2 + (VC_LABEL_U[bac] || 30) * pxTile / 32; // nhãn trên tâm dấu |U| px game (32px = 1 ô)
+    // v2.0.66: camera game KẸP BIÊN map (camX = kẹp(playerPx−vw/2, 0,
+    // mapW−vw)) nên tâm canvas không phải ô nhân vật khi đứng gần biên —
+    // tính cam theo đúng công thức game trong không gian px canvas hiển thị
+    // (pxTile = px canvas mỗi ô; map Hồ Tây 56×36 ô).
+    var mapWB = 56 * pxTile, mapHB = 36 * pxTile;
+    var ppX = (centerTile.x + 0.5) * pxTile, ppY = (centerTile.y + 0.5) * pxTile;
+    var camXB = mapWB <= cvW ? (mapWB - cvW) / 2 : Math.max(0, Math.min(mapWB - cvW, ppX - cvW / 2));
+    var camYB = mapHB <= cvH ? (mapHB - cvH) / 2 : Math.max(0, Math.min(mapHB - cvH, ppY - cvH / 2));
     return {
-      x: Math.max(0, Math.min(55, Math.round(centerTile.x + (cx - cvW / 2) / pxTile))),
-      y: Math.max(0, Math.min(35, Math.round(centerTile.y + (cy - cvH / 2) / pxTile)))
+      x: Math.max(0, Math.min(55, Math.floor((camXB + cx) / pxTile))),
+      y: Math.max(0, Math.min(35, Math.floor((camYB + cy) / pxTile)))
     };
   }
   function vcScreenRecord(tag, img, dx, dy, dw, dh, destCanvas) {
@@ -9483,14 +9491,23 @@ var ITEM_SLOT = {};
   var VC_RIPPLE_CELL_PX = 64; // ô gom cụm chấm vòng sóng (px thế giới)
   var VC_RIPPLE_MIN_PTS = 24; // số chấm tối thiểu trong cụm mới coi là dấu (số tạm)
   var VC_RIPPLE_FRESH_MS = 60000; // giữ tọa độ thật 60s sau lần thấy cuối (số tạm; dấu sống ~180s)
-  // Đổi điểm vẽ (px người dùng trên canvas game) → px thế giới (hàm thuần):
-  // tâm canvas = tâm ô camera (centerTile, số thực), 32px = 1 ô.
-  function vcRippleWorldPx(x, y, userW, userH, centerTile) {
-    if (!(userW > 0) || !(userH > 0) || !centerTile) return null;
-    return {
-      x: centerTile.x * 32 + 16 + (x - userW / 2),
-      y: centerTile.y * 32 + 16 + (y - userH / 2)
-    };
+  // Đổi điểm vẽ (px người dùng trên canvas đệm) → px thế giới (hàm thuần).
+  // v2.0.66: theo ĐÚNG công thức camera của game (Camera.update + clamp u()
+  // trong mã client): camX = mapW≤vw ? (mapW−vw)/2 : kẹp(playerPx−vw/2, 0,
+  // mapW−vw); điểm thế giới = cam + điểm vẽ (veDau vẽ tại v.x−camX). Bản cũ
+  // giả định tâm canvas = ô nhân vật — sai khi camera kẹp biên map (bờ bắc/
+  // nam Hồ Tây trên điện thoại dọc lệch ~100px, vượt bán kính dấu 58px) và
+  // khi camera còn đang damp đuổi theo nhân vật lúc di chuyển.
+  // playerTile: ô nhân vật (readPos); playerPx lấy tâm ô (±16px — nhân vật
+  // đứng yên lúc câu nên camera đã snap về đúng đích kẹp).
+  function vcRippleWorldPx(x, y, vw, vh, playerTile, mapWpx, mapHpx) {
+    if (!(vw > 0) || !(vh > 0) || !playerTile) return null;
+    var px = playerTile.x * 32 + 16, py = playerTile.y * 32 + 16;
+    var camX = (mapWpx > 0 && mapWpx <= vw) ? (mapWpx - vw) / 2 : Math.max(0, Math.min(Math.max(0, (mapWpx || 0) - vw), px - vw / 2));
+    var camY = (mapHpx > 0 && mapHpx <= vh) ? (mapHpx - vh) / 2 : Math.max(0, Math.min(Math.max(0, (mapHpx || 0) - vh), py - vh / 2));
+    if (!(mapWpx > 0)) camX = px - vw / 2;
+    if (!(mapHpx > 0)) camY = py - vh / 2;
+    return { x: camX + x, y: camY + y, camX: camX, camY: camY };
   }
   // Gom các ô chấm thành dấu (hàm thuần): cells = {key:{bac,sx,sy,n,lastSeen}}
   // → dấu {bac, bacTen, px:{x,y}, tile:{x,y}, t0, src:'ripple'}; ô kề nhau
@@ -9504,7 +9521,7 @@ var ITEM_SLOT = {};
       var c = cells[k];
       if (!c || now - c.lastSeen > freshMs) continue;
       var parts = k.split('|');
-      list.push({ bac: c.bac, cellX: +parts[1] || 0, cellY: +parts[2] || 0, sx: c.sx, sy: c.sy, n: c.n, lastSeen: c.lastSeen });
+      list.push({ bac: c.bac, cellX: +parts[1] || 0, cellY: +parts[2] || 0, sx: c.sx, sy: c.sy, n: c.n, lastSeen: c.lastSeen, minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY, edge: !!c.edge });
     }
     var merged = [];
     for (var i = 0; i < list.length; i++) {
@@ -9519,44 +9536,77 @@ var ITEM_SLOT = {};
       }
       if (hit) {
         hit.sx += m.sx; hit.sy += m.sy; hit.n += m.n;
+        if (m.minX != null && (hit.minX == null || m.minX < hit.minX)) hit.minX = m.minX;
+        if (m.maxX != null && (hit.maxX == null || m.maxX > hit.maxX)) hit.maxX = m.maxX;
+        if (m.minY != null && (hit.minY == null || m.minY < hit.minY)) hit.minY = m.minY;
+        if (m.maxY != null && (hit.maxY == null || m.maxY > hit.maxY)) hit.maxY = m.maxY;
+        hit.edge = hit.edge || m.edge;
         hit.cells.push([m.cellX, m.cellY]);
         if (m.lastSeen > hit.lastSeen) hit.lastSeen = m.lastSeen;
-      } else merged.push({ bac: m.bac, sx: m.sx, sy: m.sy, n: m.n, lastSeen: m.lastSeen, cells: [[m.cellX, m.cellY]] });
+      } else merged.push({ bac: m.bac, sx: m.sx, sy: m.sy, n: m.n, lastSeen: m.lastSeen, minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY, edge: m.edge, cells: [[m.cellX, m.cellY]] });
     }
     merged = merged.filter(function (g) { return g.n >= minPts; }).map(function (g) {
-      return { bac: g.bac, cx: g.sx / g.n, cy: g.sy / g.n, n: g.n, lastSeen: g.lastSeen };
+      // v2.0.66: tâm dấu = tâm HỘP BAO của vòng sóng ngoài (bán kính 58px) —
+      // chấm vòng trong + chấm hình cá gần tâm không kéo lệch như trọng tâm;
+      // hộp bao suy biến (<20px, chỉ thấy chấm trong) mới quay về trọng tâm.
+      var cenX = g.sx / g.n, cenY = g.sy / g.n, cx = cenX, cy = cenY, bw = 0, bh = 0;
+      if (g.minX != null && g.maxX != null && g.minY != null && g.maxY != null) {
+        bw = g.maxX - g.minX; bh = g.maxY - g.minY;
+        if (bw >= 20 && bh >= 20) { cx = (g.minX + g.maxX) / 2; cy = (g.minY + g.maxY) / 2; }
+      }
+      return { bac: g.bac, cx: cx, cy: cy, cenX: cenX, cenY: cenY, bw: bw, bh: bh, edge: !!g.edge, n: g.n, lastSeen: g.lastSeen };
     });
     return merged.map(function (m) {
       return {
         bac: m.bac, bacTen: VC_BAC_TEN2[m.bac] || m.bac,
         px: { x: Math.round(m.cx), y: Math.round(m.cy) },
         tile: { x: Math.max(0, Math.min(55, Math.floor(m.cx / 32))), y: Math.max(0, Math.min(35, Math.floor(m.cy / 32))) },
-        t0: m.lastSeen, src: 'ripple', pts: m.n
+        t0: m.lastSeen, src: 'ripple', pts: m.n, edge: m.edge,
+        spread: { w: Math.round(m.bw), h: Math.round(m.bh) },
+        cenDelta: Math.round(Math.hypot(m.cx - m.cenX, m.cy - m.cenY))
       };
     });
   }
   // Ghi 1 chấm vòng sóng (gọi từ vá fillRect; lấy mẫu 1/3 để nhẹ máy).
+  // v2.0.66: chấp nhận chấm vẽ trên CANVAS ĐỆM (buffer — nơi game vẽ thế
+  // giới, nhận diện qua lượt blit present() ở vá drawImage) lẫn canvas hiển
+  // thị; buffer chưa nhận diện được thì chấp nhận canvas cỡ khung nhìn
+  // (userW ≥200 như quét thanh máu Huyết Xích). Đổi tọa độ theo công thức
+  // camera kẹp biên của game; nhân vật đổi ô thì xóa cụm cũ (chấm ghi lúc
+  // đang di chuyển bị camera damp làm nhòe — chỉ chấm khi đứng yên mới tin).
   function vcRipplePoint(ctx, x, y, bac) {
     if (!S.vcScreenOn || !ctx || !ctx.canvas) return;
     if ((++S.vcRippleSeq) % 3 !== 0) return;
+    var cv = ctx.canvas;
+    if (!(cv.width > 0)) return;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var vw = cv.width / scale, vh = cv.height / scale;
     var gc = vcGameCanvasCached();
-    if (!gc || ctx.canvas !== gc) return;
+    var okCanvas = (gc && cv === gc) || (S._vcBufferCanvas && cv === S._vcBufferCanvas) || (!S._vcBufferCanvas && vw >= 200);
+    if (!okCanvas) return;
     var now = Date.now();
-    if (!S.vcRippleCenter || now - S.vcRippleCenterAt > 400) {
-      S.vcRippleCenter = camAnchor || readPos();
+    if (!S.vcRippleCenter || now - S.vcRippleCenterAt > 120) {
+      var pNow = readPos();
+      if (pNow && S.vcRippleCenter && (pNow.x !== S.vcRippleCenter.x || pNow.y !== S.vcRippleCenter.y)) S.vcRippleCells = {}; // đổi ô đứng → bỏ chấm cũ (camera đang đuổi)
+      if (pNow) S.vcRippleCenter = pNow;
       S.vcRippleCenterAt = now;
     }
     var center = S.vcRippleCenter;
     if (!center) return;
-    var scale = 1;
-    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
-    var wp = vcRippleWorldPx(x, y, gc.width / scale, gc.height / scale, center);
+    var wp = vcRippleWorldPx(x, y, vw, vh, center, VC_HO_W * 32, VC_HO_H * 32);
     if (!wp) return;
+    S.vcRippleCam = { camX: Math.round(wp.camX), camY: Math.round(wp.camY), vw: Math.round(vw), vh: Math.round(vh) };
     var key = bac + '|' + Math.floor(wp.x / VC_RIPPLE_CELL_PX) + '|' + Math.floor(wp.y / VC_RIPPLE_CELL_PX);
     var cells = S.vcRippleCells || (S.vcRippleCells = {});
     var c = cells[key];
-    if (!c || now - c.lastSeen > 3000) c = cells[key] = { bac: bac, sx: 0, sy: 0, n: 0, lastSeen: now };
+    if (!c || now - c.lastSeen > 3000) c = cells[key] = { bac: bac, sx: 0, sy: 0, n: 0, lastSeen: now, minX: wp.x, maxX: wp.x, minY: wp.y, maxY: wp.y, edge: false };
     c.sx += wp.x; c.sy += wp.y; c.n++; c.lastSeen = now;
+    if (wp.x < c.minX) c.minX = wp.x;
+    if (wp.x > c.maxX) c.maxX = wp.x;
+    if (wp.y < c.minY) c.minY = wp.y;
+    if (wp.y > c.maxY) c.maxY = wp.y;
+    if (x < 3 || x > vw - 3 || y < 3 || y > vh - 3) c.edge = true; // chấm sát mép khung nhìn — vòng sóng có thể bị cắt, tâm hộp bao kém tin
     // Dọn ô cũ để bảng không phình (chạy thưa).
     if (S.vcRippleSeq % 3000 === 0) {
       for (var k in cells) if (now - cells[k].lastSeen > VC_RIPPLE_FRESH_MS) delete cells[k];
@@ -9567,7 +9617,8 @@ var ITEM_SLOT = {};
     var marks = vcRippleCluster(S.vcRippleCells || {}, Date.now(), VC_RIPPLE_FRESH_MS, VC_RIPPLE_MIN_PTS);
     if (marks.length && Date.now() - (S.vcRippleLogAt || 0) > 15000) {
       S.vcRippleLogAt = Date.now();
-      log('Tọa độ luồng cá thật (vòng sóng dấu): ' + marks.map(function (m) { return m.bacTen + ' px(' + m.px.x + ',' + m.px.y + ') ô(' + m.tile.x + ',' + m.tile.y + ')'; }).join('; '));
+      var camTxt = S.vcRippleCam ? ' [camera cam(' + S.vcRippleCam.camX + ',' + S.vcRippleCam.camY + ') khung ' + S.vcRippleCam.vw + '×' + S.vcRippleCam.vh + ']' : '';
+      log('Tọa độ luồng cá thật (vòng sóng dấu): ' + marks.map(function (m) { return m.bacTen + ' px(' + m.px.x + ',' + m.px.y + ') ô(' + m.tile.x + ',' + m.tile.y + ') hộp ' + m.spread.w + '×' + m.spread.h + 'px' + (m.edge ? ' SÁT MÉP (kém tin)' : '') + (m.cenDelta > 20 ? ' lệch trọng tâm ' + m.cenDelta + 'px' : ''); }).join('; ') + camTxt);
     }
     return marks;
   }
@@ -9612,8 +9663,20 @@ var ITEM_SLOT = {};
   function hxBarTileFromRect(x, y, w, h, userW, userH, centerTile, mapW, mapH) {
     if (!(userW > 0) || !(userH > 0) || !centerTile) return null;
     var cx = x + w / 2, cy = y + h / 2 + HX_BAR_ABOVE_PX;
-    var tx = Math.round(centerTile.x + (cx - userW / 2) / 32);
-    var ty = Math.round(centerTile.y + (cy - userH / 2) / 32);
+    // v2.0.66: cùng lỗi giả định tâm canvas = ô nhân vật như câu cá — camera
+    // game kẹp biên map nên phải tính cam theo công thức game (biết kích
+    // thước map mới kẹp được; không biết thì giữ cách cũ).
+    var tx, ty;
+    if (mapW > 0 && mapH > 0) {
+      var ppX = centerTile.x * 32 + 16, ppY = centerTile.y * 32 + 16;
+      var camX = mapW * 32 <= userW ? (mapW * 32 - userW) / 2 : Math.max(0, Math.min(mapW * 32 - userW, ppX - userW / 2));
+      var camY = mapH * 32 <= userH ? (mapH * 32 - userH) / 2 : Math.max(0, Math.min(mapH * 32 - userH, ppY - userH / 2));
+      tx = Math.floor((camX + cx) / 32);
+      ty = Math.floor((camY + cy) / 32);
+    } else {
+      tx = Math.round(centerTile.x + (cx - userW / 2) / 32);
+      ty = Math.round(centerTile.y + (cy - userH / 2) / 32);
+    }
     if (mapW) tx = Math.max(0, Math.min(mapW - 1, tx));
     if (mapH) ty = Math.max(0, Math.min(mapH - 1, ty));
     return { x: tx, y: ty };
@@ -9996,6 +10059,19 @@ var ITEM_SLOT = {};
       if (typeof origStrokeText === 'function') Ctx.prototype.strokeText = function (text) { tagCanvas(this, text); return origStrokeText.apply(this, arguments); };
       Ctx.prototype.drawImage = function (img) {
         try {
+          // v2.0.66: nhận diện CANVAS ĐỆM (buffer) của Renderer — game vẽ thế
+          // giới vào buffer (không nằm trong DOM) rồi present() blit toàn bộ
+          // buffer lên canvas hiển thị mỗi khung hình (drawImage 9 tham số,
+          // rect nguồn = toàn bộ buffer, rect đích = toàn bộ display). Ghi
+          // canvas nguồn của lượt blit đó để vcRipplePoint chấp nhận chấm
+          // vòng sóng vẽ trên buffer (trước đây lọc theo canvas hiển thị nên
+          // chấm bị loại hết — nguồn tọa độ thật chết lặng từ v2.0.64).
+          if (img && img.tagName === 'CANVAS' && this.canvas && arguments.length === 9 &&
+              this.canvas === vcGameCanvasCached() &&
+              arguments[1] === 0 && arguments[2] === 0 && arguments[3] === img.width && arguments[4] === img.height &&
+              arguments[5] === 0 && arguments[6] === 0 && arguments[7] === this.canvas.width && arguments[8] === this.canvas.height) {
+            S._vcBufferCanvas = img;
+          }
           // v2.0.20: gắn thẻ canvas đệm nhỏ theo ảnh nguồn — sheet luống vườn
           // (khung sx cho giai đoạn cây) + icon Cổ Bích Mộc (prop Huyết Xích).
           if (this.canvas && this.canvas.width > 0 && this.canvas.width <= 80 && img && img.tagName === 'IMG' && img.src) {
@@ -10676,6 +10752,29 @@ var ITEM_SLOT = {};
       why: 'luồng ' + luong.bacTen + ' tại ' + (luong.px ? 'px (' + luong.px.x + ',' + luong.px.y + ') ô (' + tgt.x + ',' + tgt.y + ')' : 'ô (' + tgt.x + ',' + tgt.y + ')') + ' (' + srcTxt + ') → tự chọn ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') trong ' + CONBANG.shore.length + ' ô bờ, thả lực ' + Math.round(best.luc * 100) + '% (vùng ' + VC_ZONES[zk].vungTen + ', giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' : 'ngoài 58px — ô bờ/lực gần dấu nhất có thể') + '; điểm rơi cuối server quyết)'
     };
   }
+  // v2.0.66: lực quăng tốt nhất từ MỘT ô đứng cụ thể vào luồng (hàm thuần) —
+  // dùng để tính lại lực theo ô đứng THẬT ngay trước khi quăng: kế hoạch
+  // vcStreamPlan tính theo tâm ô bờ đích, nhưng game quăng từ px nhân vật
+  // thật và gotoShore chỉ dừng trong dung sai 1 ô — lệch ô đứng tới ~32px
+  // kéo điểm rơi lệch tương ứng, cộng dồn với sai số tâm dấu dễ vượt 58px.
+  function vcLucForShore(luong, tile) {
+    if (!luong || !tile) return null;
+    var tgt = luong.tile ? { x: luong.tile.x, y: luong.tile.y } : vcLuongEstPos(luong);
+    if (!tgt && !luong.px) return null;
+    var sx = luong.px ? luong.px.x : tgt.x * VC_HO_PX + 16, sy = luong.px ? luong.px.y : tgt.y * VC_HO_PX + 16;
+    var cx = tile.x * VC_HO_PX + 16, cy = tile.y * VC_HO_PX + 16;
+    var dir = vcHuongRa(cx, cy);
+    if (!dir) return null;
+    var best = null;
+    for (var li = 5; li <= 95; li++) {
+      var luc = li / 100;
+      var land = vcDiemPhao(cx, cy, luc, dir);
+      if (!land) continue;
+      var err = Math.hypot(land.x - sx, land.y - sy);
+      if (!best || err < best.errPx) best = { luc: luc, land: land, errPx: err };
+    }
+    return best;
+  }
   // v2.0.62: hiệu chỉnh nhịp thả lực (S.vcLucBias, đơn vị ms) — trước đây chỉ
   // khai báo mà không dùng. Sau mỗi lượt quăng, so height% thanh lực lúc thả
   // (hRead) với lực đích: thả sớm (hRead thấp hơn đích — trễ nhấn/thả) thì
@@ -11284,6 +11383,22 @@ var ITEM_SLOT = {};
       // vùng Sâu không đạt được như Bui từng báo).
       // v2.0.63: nạp bias đã học từ phiên trước (lưu bền) một lần mỗi phiên.
       if (!S.vcLucBiasLoaded) { S.vcLucBiasLoaded = true; S.vcLucBias = vcLucBiasLoad(); }
+      // v2.0.66: tính lại lực theo ô đứng THẬT ngay trước khi quăng + nhật ký
+      // đối chiếu tọa độ (dấu bắt được ↔ ô chọn ↔ điểm rơi dự đoán) để Bui
+      // kiểm chứng độ chuẩn xác của nguồn tọa độ thật.
+      if (plan && plan.luong) {
+        var _posNow = readPos();
+        if (_posNow) {
+          var _re = vcLucForShore(plan.luong, _posNow);
+          var _dauTxt = plan.luong.px ? 'px(' + plan.luong.px.x + ',' + plan.luong.px.y + ')' : (plan.luong.tile ? 'ô(' + plan.luong.tile.x + ',' + plan.luong.tile.y + ')' : 'ước hướng');
+          if (_re) {
+            log('Câu: đối chiếu tọa độ — dấu ' + plan.bacTen + ' tại ' + _dauTxt + ' [' + (plan.luong.src || 'ước') + (plan.luong.edge ? ', sát mép khung nhìn' : '') + '] · đứng thật ô(' + _posNow.x + ',' + _posNow.y + ')' + (plan.shore && (plan.shore[0] !== _posNow.x || plan.shore[1] !== _posNow.y) ? ' (kế hoạch ô(' + plan.shore[0] + ',' + plan.shore[1] + ') — tính lại lực theo ô thật)' : '') + ' · lực ' + Math.round(_re.luc * 100) + '% · điểm rơi dự đoán (' + _re.land.x + ',' + _re.land.y + ') lệch tâm dấu ~' + Math.round(_re.errPx) + 'px');
+            plan = Object.assign({}, plan, { luc: _re.luc, holdMs: Math.round(_re.luc * 800), land: _re.land, errPx: _re.errPx, hitMark: _re.errPx <= 58 });
+          } else {
+            log('Câu: đối chiếu tọa độ — dấu ' + plan.bacTen + ' tại ' + _dauTxt + ' · đứng thật ô(' + _posNow.x + ',' + _posNow.y + ') · không tính lại được lực từ ô này (không có hướng ra nước) — giữ lực kế hoạch ' + Math.round((plan.luc || 0) * 100) + '%');
+          }
+        }
+      }
       // v2.0.63: lượt quăng theo luồng (plan.luong) bỏ ngẫu nhiên ±15ms của v3
       // để lực thật sát lực đích quăng đúng luồng; lượt tự do giữ như v3.
       var holdMs = Math.max(60, Math.min(790, (plan && plan.holdMs != null ? plan.holdMs : VC_CAST_HOLD_MS.xa) + (S.vcLucBias || 0) + ((plan && plan.luong) ? 0 : vcRandInt(-15, 15))));
@@ -27899,6 +28014,9 @@ function runSchedule(runId) {
     evCollapsedSet: evCollapsedSet,
     vcPlanForLuong: vcPlanForLuong,
     vcStreamPlan: vcStreamPlan, // v2.0.62: tự chọn ô bờ + lực quăng vào luồng (mọi bậc)
+    vcLucForShore: vcLucForShore, // v2.0.66: tính lại lực theo ô đứng thật trước khi quăng
+    vcScreenTileFromBlit: vcScreenTileFromBlit, // v2.0.66: đổi blit nhãn → ô dấu theo camera kẹp biên
+    hxBarTileFromRect: hxBarTileFromRect, // v2.0.66: đổi thanh máu → ô theo camera kẹp biên
     vcLucBiasNext: vcLucBiasNext, // v2.0.62: hiệu chỉnh nhịp thả lực theo height% lúc thả
     vcLucFromHoldMs: vcLucFromHoldMs, // v2.0.63: lực theo sóng tam giác 1600ms của game
     vcHoldMsForLuc: vcHoldMsForLuc, // v2.0.63: thời gian giữ để đạt lực đích (sườn lên)
