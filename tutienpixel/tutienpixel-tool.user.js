@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.72
+// @version      2.0.73
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.72';
+    return '2.0.73';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -22628,6 +22628,15 @@ function runSchedule(runId) {
     { id: 'yl_hv_2', tx: 24, ty: 11, name: 'Hộ Vệ 2' },
     { id: 'yl_boss', tx: 20, ty: 10, name: 'Tộc Trưởng', boss: true }
   ];
+  // ============ v2.0.73 (Bui lệnh 05:40 ngày 2026-12-02: "Đánh đầu tiên ở
+  // trung tâm Xích Ngưu trước") ============
+  // Vào Yên Lãng Sơn đánh điểm trung tâm (Xích Ngưu) ĐẦU TIÊN, rồi mới tới
+  // các mục tiêu khác theo lộ trình/giai đoạn HUD như cũ. Điểm trung tâm =
+  // tâm Đài (vùng dai ty 20–34 trong mã sinh map client, tâm (20,27)).
+  // Đánh bằng ylFightAtPoint như mọi điểm: vòng quanh bán kính ~2 ô trong
+  // tầm skill (cờ kite), máu dưới 20% lùi 8 ô đả tọa trên 75% (v2.0.51/52).
+  var YL_CENTER_FIRST = { id: 'yl_center_xichnguu', tx: 20, ty: 27, name: 'Xích Ngưu (trung tâm)', kite: true };
+  function ylCenterFirstPoint() { return YL_CENTER_FIRST; }
   function ylRealmGroup(realm) {
     var id = realm && realm.realmId ? String(realm.realmId) : '';
     if (/^truc_co|^gia_dan|^ket_dan/.test(id)) return { key: 'truc_co', label: 'Trúc Cơ', needText: 'Trúc Cơ trở lên' };
@@ -23065,7 +23074,7 @@ function runSchedule(runId) {
       // v2.0.33 (lệnh Bui 15:52): vòng quanh mục tiêu áp cho cả bia + boss,
       // mọi cảnh giới — đánh trụ/boss chỉ di chuyển quanh, không về cổng.
       var skillW = ylSkillWatch(runId, function () { return readMapId() === 'yen_lang_son'; });
-      var kiteW = (pt.boss || pt.bia) ? ylBossKiteWatch(runId, pt, function () { return readMapId() === 'yen_lang_son'; }) : null;
+      var kiteW = (pt.boss || pt.bia || pt.kite) ? ylBossKiteWatch(runId, pt, function () { return readMapId() === 'yen_lang_son'; }) : null;
       try {
         var t0 = Date.now(), pausedMs = 0, hpRef = readHpPct(), fought = false, lastDropAt = 0;
         var hpSamples = [], lastCoolAt = 0, lowHpLogged = false;
@@ -23319,6 +23328,24 @@ function runSchedule(runId) {
       var tIn = Date.now(), lastStage = '', lastBia = '', lastPhase = '', idx = 0, round = 1;
       var doneIds = {}, timeoutCount = {}, thaoDone = false, hacTienLogged = false;
       try {
+        // v2.0.73 (Bui lệnh 05:40 ngày 2026-12-02): đánh trung tâm Xích Ngưu
+        // TRƯỚC khi vào lộ trình/giai đoạn — vào map tới điểm trung tâm đánh
+        // đầu tiên, xong mới tới các mục tiêu khác như cũ.
+        var hudC0 = ylHudState();
+        if (alive(runId) && readMapId() === 'yen_lang_son' && hudC0.boss !== 'dead') {
+          var cpt = ylCenterFirstPoint();
+          log('Yên Lãng Sơn: đánh trung tâm ' + cpt.name + ' trước (lệnh Bui 05:40 ngày 2026-12-02) — tới điểm trung tâm (' + cpt.tx + ',' + cpt.ty + ') đánh đầu tiên, xong mới vào lộ trình/giai đoạn như cũ');
+          snapshotCtx('yenlang', 'yen_lang_son', cpt.tx, cpt.ty, true, true, true); // gục tại điểm trung tâm thì hồi sinh tại chỗ
+          var cfr = await ylFightAtPoint(runId, cpt, 45000, { trucCo: trucCo });
+          if (!alive(runId)) return 'map';
+          if (cfr === 'map') { log('Yên Lãng Sơn: đã ra khỏi bí cảnh khi đánh trung tâm'); return 'map'; }
+          if (cfr === 'downed') {
+            log('Yên Lãng Sơn: nhân vật gục khi đánh trung tâm ' + cpt.name + ' — tự hồi sinh rồi vào lộ trình');
+            await handleDeath(runId);
+            if (!alive(runId)) return 'map';
+          }
+          log('Yên Lãng Sơn: xong điểm trung tâm (' + cfr + ') — vào lộ trình/giai đoạn như cũ');
+        }
         while (alive(runId) && readMapId() === 'yen_lang_son') {
           if (Date.now() - tIn > 13 * 60000) { log('Yên Lãng Sơn: đã ở trong bí cảnh 13 phút (một lượt 12 phút) — kết thúc lượt'); return 'timeout'; }
           // v2.0.33 (Bui lệnh 15:52): bỏ lùi + toạ hồi máu đầu vòng — Khí
@@ -28886,6 +28913,8 @@ function runSchedule(runId) {
     ylClassifyEnterError: ylClassifyEnterError,
     ylIsLeader: ylIsLeader,
     ylRoute: YL_ROUTE,
+    ylCenterFirst: YL_CENTER_FIRST,
+    ylCenterFirstPoint: ylCenterFirstPoint,
     ylRetreatDecide: ylRetreatDecide,
     khaoNghiemOpen: khaoNghiemOpen, // v2.0.53: canh Khảo Nghiệm
     knParseRemainSec: knParseRemainSec,
