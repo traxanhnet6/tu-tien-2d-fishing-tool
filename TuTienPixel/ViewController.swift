@@ -38,6 +38,9 @@ final class ViewController: UIViewController {
     private let locationButton = UIButton(type: .system)
     // v13 (lệnh Bui 07:33 ngày 2026-11-30): nút mở màn hình Tổ đội rùa.
     private let turtleButton = UIButton(type: .system)
+    // v16 (lệnh Bui 13:42 ngày 2026-12-01): nút mở màn hình Cài đặt tổ đội
+    // (cài đặt dùng chung cho Auto Farm/Lịch trình/tổ đội rùa/Yên Lãng/Huyết Xích).
+    private let partyButton = UIButton(type: .system)
     private var screenKeepOn = UserDefaults.standard.bool(forKey: "ttpx.screenKeepOn")
     private var savedBrightness: CGFloat = 0.5
     // v9: trạng thái tính năng mới. (v14: bỏ strongSave/pin mạnh cùng bóp khung hình.)
@@ -177,7 +180,9 @@ final class ViewController: UIViewController {
         locationButton.addTarget(self, action: #selector(toggleLocationKeepAlive), for: .touchUpInside)
         turtleButton.setTitle("Tổ đội rùa", for: .normal)
         turtleButton.addTarget(self, action: #selector(openTurtlePartySettings), for: .touchUpInside)
-        for b in [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton] {
+        partyButton.setTitle("Cài đặt tổ đội", for: .normal)
+        partyButton.addTarget(self, action: #selector(openPartySettings), for: .touchUpInside)
+        for b in [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton, partyButton] {
             b.titleLabel?.font = .systemFont(ofSize: 12)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.7
@@ -305,8 +310,9 @@ final class ViewController: UIViewController {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw3 + gap), y: 80, width: bw3, height: 34)
         }
         // v9 (lệnh 23:49 + 23:50): hàng nút thứ 4 — giữ màn hình sáng +
-        // giữ nền bằng vị trí. v13: thêm nút Tổ đội rùa.
-        let row4: [UIButton] = [screenOnButton, locationButton, turtleButton]
+        // giữ nền bằng vị trí. v13: thêm nút Tổ đội rùa. v16: thêm nút
+        // Cài đặt tổ đội (4 nút chia đều như cũ).
+        let row4: [UIButton] = [screenOnButton, locationButton, turtleButton, partyButton]
         let bw4 = (w - 16 - gap * CGFloat(row4.count - 1)) / CGFloat(row4.count)
         for (idx, btn) in row4.enumerated() {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw4 + gap), y: 118, width: bw4, height: 34)
@@ -602,6 +608,26 @@ final class ViewController: UIViewController {
                 cell.applyTurtleParty(names: names, role: role, zone: zone, start: true)
             }
             self.statusLabel.text = "Tổ đội rùa: đã áp cho \(self.cells.count) ô — tập hợp làng Khu 15"
+        }
+        present(vc, animated: true)
+    }
+
+    // v16 (lệnh Bui 13:42 ngày 2026-12-01): màn hình Cài đặt tổ đội —
+    // nhập tên thành viên (tối đa 5) + vai từng ô; Lưu áp xuống tool
+    // từng ô (ruaNamesSet/ruaRoleSet, không tự chạy chế độ nào). Tool
+    // đọc qua ruaPartyPlan() khi chạy Auto Farm/Lịch trình/tổ đội
+    // rùa/Yên Lãng/Huyết Xích (FIX-v2.0.58); ô tải lại tự áp lại cài
+    // đặt đã lưu (AccountWebView.didFinish).
+    @objc private func openPartySettings() {
+        let vc = PartySettingsViewController()
+        vc.modalPresentationStyle = .fullScreen
+        vc.onSave = { [weak self] names, roles in
+            guard let self = self else { return }
+            for cell in self.cells {
+                let role = cell.slotIndex < roles.count ? roles[cell.slotIndex] : "auto"
+                cell.applyPartySettings(names: names, role: role)
+            }
+            self.statusLabel.text = "Cài đặt tổ đội: đã áp cho \(self.cells.count) ô — tool đọc khi chạy Auto Farm/Lịch trình/tổ đội"
         }
         present(vc, animated: true)
     }

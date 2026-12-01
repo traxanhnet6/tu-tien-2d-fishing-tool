@@ -323,6 +323,20 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                 self?.applyKeyCode(saved)
             }
         }
+        // v16 (lệnh Bui 13:42 ngày 2026-12-01): cài đặt tổ đội đã lưu ở
+        // màn hình Cài đặt tổ đội (UserDefaults, dùng chung khóa với màn
+        // Tổ đội rùa) tự áp cho ô này khi trang tải xong — tool đọc qua
+        // ruaPartyPlan() khi chạy Auto Farm/Lịch trình/tổ đội rùa/Yên
+        // Lãng/Huyết Xích (FIX-v2.0.58). Chỉ áp tên + vai, không đổi khu
+        // farm rùa, không tự chạy chế độ nào. Chưa từng lưu thì bỏ qua
+        // (không ghi đè cài đặt tool đã có trong localStorage của ô).
+        if UserDefaults.standard.object(forKey: TurtlePartySettingsViewController.namesKey) != nil {
+            let names = PartySettingsViewController.savedNames
+            let role = PartySettingsViewController.savedRole(slotIndex)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                self?.applyPartySettings(names: names, role: role)
+            }
+        }
         // v8: native chốt cuối — quên scale đã áp rồi áp lại theo bề rộng ô
         // thật. v10: chốt lại khung nội bộ 1280 + transform + meta dự phòng.
         lastAppliedWidth = 0
@@ -676,6 +690,45 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                     self?.applyTurtleParty(names: names, role: safeRole, zone: safeZone,
                                            start: start, attemptsLeft: attemptsLeft - 1,
                                            completion: completion)
+                }
+            } else {
+                completion?(r)
+            }
+        }
+    }
+
+    /// v16 (lệnh Bui 13:42 ngày 2026-12-01): áp cài đặt tổ đội dùng chung
+    /// vào ô này qua cầu native — danh sách tên thành viên (tối đa 5 do
+    /// tool tự cắt) + vai (leader/member/auto). Tool lưu vào localStorage
+    /// (`ttpx_rua_names_v1`/`ttpx_rua_role_v1`) và đọc qua `ruaPartyPlan()`
+    /// khi chạy Auto Farm/Lịch trình/tổ đội rùa/Yên Lãng/Huyết Xích
+    /// (FIX-v2.0.58). Khác `applyTurtleParty`: không đổi khu farm rùa,
+    /// không tự chạy `startRua()` — chỉ lưu cài đặt. Tool chưa chạy thì
+    /// thử lại tối đa 6 lần cách 2s như applyTurtleParty.
+    func applyPartySettings(names: String, role: String,
+                            attemptsLeft: Int = 6, completion: ((String) -> Void)? = nil) {
+        let safeRole = ["leader", "member", "auto"].contains(role) ? role : "auto"
+        let namesJSON = (try? JSONSerialization.data(withJSONObject: [names]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let namesLiteral = String(namesJSON.dropFirst().dropLast())
+        let js = """
+        (function(){
+          try {
+            var a = window.__ttpxTool;
+            if (!a) return 'notool';
+            a.ruaNamesSet(\(namesLiteral));
+            a.ruaRoleSet('\(safeRole)');
+            return 'ok';
+          } catch(e){ return 'err'; }
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            let r = result as? String ?? "err"
+            if r == "notool" && attemptsLeft > 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    self?.applyPartySettings(names: names, role: safeRole,
+                                             attemptsLeft: attemptsLeft - 1,
+                                             completion: completion)
                 }
             } else {
                 completion?(r)
