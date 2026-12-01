@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.73
+// @version      2.0.74
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.73';
+    return '2.0.74';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -22628,15 +22628,10 @@ function runSchedule(runId) {
     { id: 'yl_hv_2', tx: 24, ty: 11, name: 'Hộ Vệ 2' },
     { id: 'yl_boss', tx: 20, ty: 10, name: 'Tộc Trưởng', boss: true }
   ];
-  // ============ v2.0.73 (Bui lệnh 05:40 ngày 2026-12-02: "Đánh đầu tiên ở
-  // trung tâm Xích Ngưu trước") ============
-  // Vào Yên Lãng Sơn đánh điểm trung tâm (Xích Ngưu) ĐẦU TIÊN, rồi mới tới
-  // các mục tiêu khác theo lộ trình/giai đoạn HUD như cũ. Điểm trung tâm =
-  // tâm Đài (vùng dai ty 20–34 trong mã sinh map client, tâm (20,27)).
-  // Đánh bằng ylFightAtPoint như mọi điểm: vòng quanh bán kính ~2 ô trong
-  // tầm skill (cờ kite), máu dưới 20% lùi 8 ô đả tọa trên 75% (v2.0.51/52).
-  var YL_CENTER_FIRST = { id: 'yl_center_xichnguu', tx: 20, ty: 27, name: 'Xích Ngưu (trung tâm)', kite: true };
-  function ylCenterFirstPoint() { return YL_CENTER_FIRST; }
+  // v2.0.74 (Bui đính chính 05:54 ngày 2026-12-02: "Lãm làng có xích ngưu"):
+  // điểm trung tâm Xích Ngưu của v2.0.73 đặt NHẦM map Yên Lãng Sơn — đã BỎ
+  // hẳn ở bản này, Yên Lãng Sơn quay về lộ trình/giai đoạn HUD như cũ;
+  // điểm trung tâm chuyển sang Bí Cảnh Lãm Làng (LL_CENTER_FIRST ở dưới).
   function ylRealmGroup(realm) {
     var id = realm && realm.realmId ? String(realm.realmId) : '';
     if (/^truc_co|^gia_dan|^ket_dan/.test(id)) return { key: 'truc_co', label: 'Trúc Cơ', needText: 'Trúc Cơ trở lên' };
@@ -23328,24 +23323,6 @@ function runSchedule(runId) {
       var tIn = Date.now(), lastStage = '', lastBia = '', lastPhase = '', idx = 0, round = 1;
       var doneIds = {}, timeoutCount = {}, thaoDone = false, hacTienLogged = false;
       try {
-        // v2.0.73 (Bui lệnh 05:40 ngày 2026-12-02): đánh trung tâm Xích Ngưu
-        // TRƯỚC khi vào lộ trình/giai đoạn — vào map tới điểm trung tâm đánh
-        // đầu tiên, xong mới tới các mục tiêu khác như cũ.
-        var hudC0 = ylHudState();
-        if (alive(runId) && readMapId() === 'yen_lang_son' && hudC0.boss !== 'dead') {
-          var cpt = ylCenterFirstPoint();
-          log('Yên Lãng Sơn: đánh trung tâm ' + cpt.name + ' trước (lệnh Bui 05:40 ngày 2026-12-02) — tới điểm trung tâm (' + cpt.tx + ',' + cpt.ty + ') đánh đầu tiên, xong mới vào lộ trình/giai đoạn như cũ');
-          snapshotCtx('yenlang', 'yen_lang_son', cpt.tx, cpt.ty, true, true, true); // gục tại điểm trung tâm thì hồi sinh tại chỗ
-          var cfr = await ylFightAtPoint(runId, cpt, 45000, { trucCo: trucCo });
-          if (!alive(runId)) return 'map';
-          if (cfr === 'map') { log('Yên Lãng Sơn: đã ra khỏi bí cảnh khi đánh trung tâm'); return 'map'; }
-          if (cfr === 'downed') {
-            log('Yên Lãng Sơn: nhân vật gục khi đánh trung tâm ' + cpt.name + ' — tự hồi sinh rồi vào lộ trình');
-            await handleDeath(runId);
-            if (!alive(runId)) return 'map';
-          }
-          log('Yên Lãng Sơn: xong điểm trung tâm (' + cfr + ') — vào lộ trình/giai đoạn như cũ');
-        }
         while (alive(runId) && readMapId() === 'yen_lang_son') {
           if (Date.now() - tIn > 13 * 60000) { log('Yên Lãng Sơn: đã ở trong bí cảnh 13 phút (một lượt 12 phút) — kết thúc lượt'); return 'timeout'; }
           // v2.0.33 (Bui lệnh 15:52): bỏ lùi + toạ hồi máu đầu vòng — Khí
@@ -23666,6 +23643,17 @@ function runSchedule(runId) {
     { id: 'll_tru_2', name: 'Tà Mạch Trụ Đông', tx: 34, ty: 6, gx: 34, gy: 9 }
   ];
   var LL_BOSS = { tx: 28, ty: 26, name: 'Hoàng Cửu Bảo · Tà Soái' };
+  // ============ v2.0.74 (Bui đính chính 05:54 ngày 2026-12-02: "Lãm làng
+  // có xích ngưu") ============
+  // Đánh Xích Ngưu ở TRUNG TÂM Lãm Làng TRƯỚC, rồi mới tới lồng/trụ/boss
+  // như v2.0.72. Đối chiếu mã client (lamLangQuai + ENEMY_DEFS): map
+  // lam_lang KHÔNG có quái tên "Xích Ngưu"; quái "Xích" ở trung tâm là
+  // Xích Ma Vương (type xich_ma, cấp 14, máu 4.200) tại (30,24) ngay cạnh
+  // Tế Đàn (28,26) — điểm trung tâm lấy đúng ô đó. Tool đánh theo tụt
+  // Khí Huyết như mọi điểm nên quái nào đứng ở trung tâm cũng đánh được;
+  // Xích Ngưu thật đứng ô khác thì đổi LL_CENTER_FIRST.tx/ty một chỗ.
+  var LL_CENTER_FIRST = { id: 'll_center_xichnguu', tx: 30, ty: 24, name: 'Xích Ngưu (trung tâm)' };
+  function llCenterFirstPoint() { return LL_CENTER_FIRST; }
   // ============ v2.0.72 (Bui duyệt 05:39 ngày 2026-12-02: sửa Bí Cảnh Lãm Làng
   // theo nghiên cứu NGHIEN-CUU-LAM-LANG-2026-12-02.md). Số tạm (PROVISIONAL)
   // trích từ hằng số mã client LamLang: MOC_DONG_TAM (Phá Thế ở 78%/46% máu
@@ -23690,6 +23678,7 @@ function runSchedule(runId) {
     truRangeTiles: 8,     // tầm trụ 220px ≈ 6,9 ô → ra 8 ô là ngoài tầm
     laoBacBudgetMs: 90000, // ngân sách đánh canh lồng Bắc (hạn huyết tế 150s)
     laoBudgetMs: 120000,   // ngân sách canh lồng Giữa/Nam như cũ
+    centerBudgetMs: 60000, // v2.0.74: ngân sách đánh Xích Ngưu trung tâm trước (PROVISIONAL)
     mocPhaThe: [78, 46],
     mocTranNhan: [62, 37]
   };
@@ -24159,7 +24148,7 @@ function runSchedule(runId) {
     return (async function () {
       brightAutoCheck();
       setStatus('Bí Cảnh Lãm Làng: đang trong bí cảnh');
-      var tIn = Date.now(), lastPhase = '', lastMenh = '', theChosen = false, tSongTuyen = 0;
+      var tIn = Date.now(), lastPhase = '', lastMenh = '', theChosen = false, tSongTuyen = 0, llCenterDone = false;
       while (alive(runId) && readMapId() === 'lam_lang') {
         if (Date.now() - tIn > 16 * 60000) { log('Bí Cảnh Lãm Làng: đã ở trong bí cảnh 16 phút (một lượt 15 phút) — kết thúc lượt'); return 'timeout'; }
         var phase = llPhase();
@@ -24204,6 +24193,23 @@ function runSchedule(runId) {
         // client LAO.huyetTeMs) — ngân sách đánh canh lồng co theo hạn còn
         // lại, ưu tiên lồng Bắc 150s không để trễ huyết tế (−10 Tông Mệnh).
         if (!tSongTuyen) { tSongTuyen = Date.now(); log('Bí Cảnh Lãm Làng: Song Tuyến bắt đầu tính giờ — hạn huyết tế Bắc 150s → Giữa 240s → Nam 330s, ưu tiên phá lồng Bắc trước'); }
+        // v2.0.74 (Bui đính chính 05:54 ngày 2026-12-02: "Lãm làng có xích
+        // ngưu"): đánh Xích Ngưu ở trung tâm TRƯỚC, rồi mới tới lồng/trụ/
+        // boss như v2.0.72. Chỉ đánh 1 lần ở đầu Song Tuyến (mốc tSongTuyen
+        // đã tính nên ngân sách lồng Bắc tự co theo thời gian đã trôi);
+        // vào muộn thẳng Quyết Chiến thì bỏ qua, lao vào đánh boss ngay.
+        if (!llCenterDone) {
+          llCenterDone = true;
+          var cpt = llCenterFirstPoint();
+          log('Bí Cảnh Lãm Làng: đánh trung tâm ' + cpt.name + ' trước (đính chính Bui 05:54 ngày 2026-12-02) — tới điểm trung tâm (' + cpt.tx + ',' + cpt.ty + ') đánh đầu tiên, xong mới tới lồng/trụ/boss như cũ');
+          var cfr = await llFightAtPoint(runId, cpt, LL2.centerBudgetMs);
+          if (!alive(runId)) return 'map';
+          if (cfr === 'map') return 'map';
+          if (cfr === 'hp') return 'hp';
+          if (cfr === 'phase') continue;
+          if (cfr === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; continue; }
+          log('Bí Cảnh Lãm Làng: xong điểm trung tâm (' + cfr + ') — tới lồng/trụ/boss như cũ');
+        }
         var laoDone = llLaoDone();
         var didWork = false;
         for (var li = 0; li < LL_LAO.length && alive(runId); li++) {
@@ -28913,8 +28919,8 @@ function runSchedule(runId) {
     ylClassifyEnterError: ylClassifyEnterError,
     ylIsLeader: ylIsLeader,
     ylRoute: YL_ROUTE,
-    ylCenterFirst: YL_CENTER_FIRST,
-    ylCenterFirstPoint: ylCenterFirstPoint,
+    llCenterFirst: LL_CENTER_FIRST,
+    llCenterFirstPoint: llCenterFirstPoint,
     ylRetreatDecide: ylRetreatDecide,
     khaoNghiemOpen: khaoNghiemOpen, // v2.0.53: canh Khảo Nghiệm
     knParseRemainSec: knParseRemainSec,
