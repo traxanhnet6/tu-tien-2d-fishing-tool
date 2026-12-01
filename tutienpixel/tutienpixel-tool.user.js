@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.76
+// @version      2.0.77
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.76';
+    return '2.0.77';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -9289,10 +9289,21 @@ var ITEM_SLOT = {};
     if (t === 'auto') vcV3ChonTuDong(null);
     var zk = vcKeyOfV3Zone(vcV3.vungHien);
     var z = VC_ZONES[zk];
+    var srcV3 = t === 'auto' ? 'Tự động theo tỷ lệ cắn (v3)' : 'vùng theo mục tiêu ' + VC_TARGETS[t].ten + ' (v3)';
+    // v2.0.77 (nghiên cứu mục 4 thiếu sót 2): vùng vẫn do v3 chọn theo tỷ
+    // lệ cắn/mục tiêu, nhưng (ô bờ, lực) chọn theo ĐỘ SÂU THẬT tại điểm
+    // rơi thay vì lực cố định tâm vùng tại ô hiện tại.
+    if (typeof vcDepthPlan === 'function') {
+      var dp3 = vcDepthPlan(zk, curSpot, srcV3 + ' — độ sâu thật tại điểm rơi');
+      if (dp3) {
+        dp3.why = 'vùng ' + z.ten + ' (' + z.vungTen + ') theo ' + (t === 'auto' ? 'tỷ lệ cắn tốt nhất đã quan sát (v3 Tự động)' : 'mục tiêu ' + VC_TARGETS[t].ten + ' (v3)') + (vcV3.choTimDuoc === vcV3.vungHien ? ' — đã tìm thấy chỗ (vùng vừa cắn)' : ' — đang tìm chỗ') + '; ' + dp3.why;
+        return dp3;
+      }
+    }
     return {
       shoreIdx: -1, shore: curSpot || null, luc: z.luc, holdMs: VC_CAST_HOLD_MS[zk], distPx: vcTamQuang(z.luc), luong: null,
       bac: null, bacTen: null, errPx: null, zoneKey: zk,
-      zoneSrc: t === 'auto' ? 'Tự động theo tỷ lệ cắn (v3)' : 'vùng theo mục tiêu ' + VC_TARGETS[t].ten + ' (v3)',
+      zoneSrc: srcV3,
       why: 'vùng ' + z.ten + ' (' + z.vungTen + ') theo ' + (t === 'auto' ? 'tỷ lệ cắn tốt nhất đã quan sát (v3 Tự động)' : 'mục tiêu ' + VC_TARGETS[t].ten + ' (v3)') + (vcV3.choTimDuoc === vcV3.vungHien ? ' — đã tìm thấy chỗ (vùng vừa cắn)' : ' — đang tìm chỗ') + ', giữ nút ' + VC_CAST_HOLD_MS[zk] + 'ms như v3, phao rơi ~' + Math.round(vcTamQuang(z.luc)) + 'px'
     };
   }
@@ -10841,6 +10852,53 @@ var ITEM_SLOT = {};
     }
     return last;
   }
+  // ============ v2.0.77 (nghiên cứu câu cá Hồ Tây mục 4 thiếu sót 2):
+  // chọn vùng theo ĐỘ SÂU THẬT tại điểm rơi khi không có dấu ============
+  // Các bản trước chọn vùng theo LỰC (Nông <0,34 / Giữa 0,34–0,68 / Sâu
+  // ≥0,68 của VUNG) — hai ô bờ cùng lực có thể cho điểm rơi độ sâu khác
+  // nhau (huongRa/diemPhao của game đi theo hướng nước sâu, tia có thể
+  // dừng sớm ở mép nông). Nay khi không có luồng: duyệt 62 ô bờ × lực
+  // 0,05–0,95 bằng vcDiemPhao, tính độ sâu thật tại điểm rơi bằng
+  // vcHoDepth (BFS doSau của client), chọn (ô bờ, lực) cho độ sâu điểm
+  // rơi nằm trong dải độ sâu của vùng đích (Nông <0,34 / Giữa 0,34–0,68 /
+  // Sâu ≥0,68 — cùng mốc số với VUNG nhưng áp lên độ sâu thật), gần tâm
+  // dải nhất; hòa thì ô gần chỗ đứng hiện tại hơn. Không ô nào vào đúng
+  // dải thì lấy độ sâu gần tâm dải nhất (ghi rõ trong nhật ký).
+  function vcDepthBandOf(depth) { return depth < 0.34 ? 'nong' : depth < 0.68 ? 'giua' : 'sau'; }
+  var VC_DEPTH_CENTER = { gan: 0.17, giua: 0.51, xa: 0.85 }; // tâm dải độ sâu theo vùng (khóa VC_ZONES)
+  function vcDepthPlan(zoneKey, curSpot, zoneSrc) {
+    var center = VC_DEPTH_CENTER[zoneKey];
+    if (center == null || !CONBANG || !CONBANG.shore) return null;
+    var wantBand = zoneKey === 'gan' ? 'nong' : zoneKey === 'giua' ? 'giua' : 'sau';
+    var best = null;
+    for (var i = 0; i < CONBANG.shore.length; i++) {
+      var sh = CONBANG.shore[i];
+      var cx = sh[0] * VC_HO_PX + 16, cy = sh[1] * VC_HO_PX + 16;
+      var dir = vcHuongRa(cx, cy);
+      if (!dir) continue;
+      var walk = curSpot ? Math.hypot(sh[0] - curSpot[0], sh[1] - curSpot[1]) : 0;
+      for (var li = 5; li <= 95; li++) {
+        var luc = li / 100;
+        var land = vcDiemPhao(cx, cy, luc, dir);
+        if (!land) continue;
+        var depth = vcHoDepth(Math.floor(land.x / VC_HO_PX), Math.floor(land.y / VC_HO_PX));
+        var inBand = vcDepthBandOf(depth) === wantBand;
+        var err = Math.abs(depth - center);
+        if (!best || (inBand && !best.inBand) || (inBand === best.inBand && (err < best.err - 0.0001 || (Math.abs(err - best.err) <= 0.0001 && walk < best.walk)))) {
+          best = { shoreIdx: i, shore: sh, luc: luc, land: land, depth: depth, inBand: inBand, err: err, walk: walk };
+        }
+      }
+    }
+    if (!best) return null;
+    var z = VC_ZONES[zoneKey];
+    return {
+      shoreIdx: best.shoreIdx, shore: best.shore, luc: best.luc, holdMs: Math.round(best.luc * 800),
+      distPx: vcTamQuang(best.luc), luong: null, bac: null, bacTen: null, errPx: null,
+      land: best.land, depth: best.depth, depthBand: vcDepthBandOf(best.depth),
+      zoneKey: zoneKey, zoneSrc: zoneSrc || ('độ sâu thật tại điểm rơi (vùng ' + z.ten + ')'),
+      why: 'không có luồng — chọn vùng ' + z.ten + ' (' + z.vungTen + ') theo ĐỘ SÂU THẬT tại điểm rơi: ô bờ (' + best.shore[0] + ',' + best.shore[1] + '), thả lực ' + Math.round(best.luc * 100) + '% (giữ ' + Math.round(best.luc * 800) + 'ms) → điểm rơi dự đoán (' + best.land.x + ',' + best.land.y + ')px, độ sâu ' + best.depth.toFixed(2) + ' (' + (best.inBand ? 'trong dải ' + z.vungTen : 'gần dải ' + z.vungTen + ' nhất có thể — không ô bờ/lực nào vào đúng dải') + '; độ sâu doSau BFS của game, điểm rơi cuối server quyết)'
+    };
+  }
   // Kế hoạch CHÍNH XÁC cho luồng có ô thật (quét màn hình): duyệt 62 ô bờ ×
   // lực 0,05–0,95 (bước 0,01) bằng vcDiemPhao, chọn (ô bờ, lực) cho điểm rơi
   // gần tâm ô luồng nhất; hòa thì ô gần chỗ đứng hiện tại hơn (đỡ đi bộ).
@@ -11077,6 +11135,44 @@ var ITEM_SLOT = {};
       return best;
     })();
   }
+  // ============ v2.0.77 (nghiên cứu câu cá Hồ Tây mục 4 thiếu sót 4):
+  // dấu sát mép màn hình — di chuyển bắt lại dấu ở giữa màn hình ============
+  // Dấu vòng sóng bị cắt ở mép khung nhìn (cờ edge từ v2.0.66) cho tâm hộp
+  // bao kém tin. Cách kiểm chứng lại: bay tới đúng ô dấu (camera căn giữa
+  // nhân vật theo công thức kẹp biên của game → dấu vào giữa màn hình),
+  // treo quan sát VC_SCOUT_HOVER_MS để vòng sóng ghi lại cụm không sát
+  // mép, rồi tính lại kế hoạch. Mỗi dấu (bậc + ô) chỉ kiểm chứng lại 1 lần
+  // mỗi phiên để không bay qua lại; kiểm chứng xong vẫn sát mép (dấu ở
+  // sát biên map, camera kẹp biên không đưa vào giữa được) thì dùng dấu
+  // sát mép như cũ (gắn cờ kém tin trong nhật ký).
+  function vcEdgeRecheckTile(luong) {
+    if (!luong || !luong.tile) return null;
+    return { x: luong.tile.x, y: luong.tile.y };
+  }
+  function vcEdgeRecheckKey(luong) {
+    var t = vcEdgeRecheckTile(luong);
+    return t ? (luong.bac + '|' + t.x + ',' + t.y) : null;
+  }
+  function vcRecheckEdgeMark(runId, luong) {
+    return (async function () {
+      var t = vcEdgeRecheckTile(luong);
+      if (!t) return null;
+      log('Dấu ' + luong.bacTen + ' sát mép màn hình (kém tin) — bay tới ô dấu (' + t.x + ',' + t.y + ') để dấu vào giữa màn hình, bắt lại tọa độ rồi mới quăng…');
+      setStatus('Bay bắt lại dấu cá ở giữa màn hình…');
+      await ensureAuto(runId, false);
+      await ensureRun(runId, true);
+      await ensureFly(runId, true);
+      await goToPath(runId, t.x, t.y, 1, 120000, 'ô dấu cá sát mép — bắt lại giữa màn hình');
+      if (!alive(runId)) return null;
+      vcScanLuong();
+      await sleep(VC_SCOUT_HOVER_MS);
+      if (!alive(runId)) return null;
+      var best = vcScanLuong();
+      if (best && best.src === 'ripple' && !best.edge) log('Bắt lại dấu giữa màn hình: ' + best.bacTen + ' px(' + best.px.x + ',' + best.px.y + ') ô(' + best.tile.x + ',' + best.tile.y + ') — không còn sát mép, tính lại kế hoạch quăng');
+      else log('Bắt lại dấu giữa màn hình: chưa thấy dấu không sát mép (dấu có thể ở sát biên map — camera kẹp biên không đưa vào giữa được, hoặc dấu đã tan) — dùng dấu hiện có như cũ');
+      return best;
+    })();
+  }
   // v1.28 (Bui 21:17): LUÔN quăng vùng Sâu nhất (VUNG sau = lực ≥0.68 theo mã client;
   // không có luồng bậc cao thì thả lực 0,85 — tâm vùng Sâu theo cách v3.1, v1.37).
   var VC_LUC_SAU_MIN = 0.68;
@@ -11190,6 +11286,16 @@ var ITEM_SLOT = {};
     var zoneMode = vcZoneGet();
     if (zoneMode !== 'auto') {
       var z = VC_ZONES[zoneMode];
+      // v2.0.77 (nghiên cứu mục 4 thiếu sót 2): không có luồng thì chọn
+      // (ô bờ, lực) theo ĐỘ SÂU THẬT tại điểm rơi thay vì lực cố định tâm
+      // vùng tại ô hiện tại; không tính được mới quay lại lực cố định cũ.
+      if (typeof vcDepthPlan === 'function') {
+        var dp = vcDepthPlan(zoneMode, curSpot, 'chọn tay vùng ' + z.ten + ' — độ sâu thật tại điểm rơi');
+        if (dp) {
+          if (luong) dp.why += ' (luồng ' + luong.bacTen + ' còn tươi nhưng không tính được vị trí quăng vào luồng)';
+          return dp;
+        }
+      }
       return {
         shoreIdx: -1, shore: curSpot || null, luc: z.luc, holdMs: VC_CAST_HOLD_MS[zoneMode], distPx: vcTamQuang(z.luc), luong: null,
         bac: null, bacTen: null, errPx: null, zoneKey: zoneMode, zoneSrc: 'chọn tay vùng ' + z.ten,
@@ -11754,6 +11860,51 @@ var ITEM_SLOT = {};
     for (var id in st) { any = true; if (st[id].count > 0) ok = true; }
     return any ? ok : true; // chưa đọc được nút mồi (chưa vào giao diện câu) thì không kết luận hết mồi
   }
+  // ============ v2.0.77 (Bui duyệt 06:22 ngày 2026-12-02, nghiên cứu câu cá
+  // Hồ Tây mục 4 thiếu sót 1): đọc trần Ngư Lân từ HUD ============
+  // Bằng chứng mã client (VanCanUI): HUD câu cá có ô .vc-nl (trong .vc-nl-o,
+  // title "Ngư Lân hôm nay") hiện chữ o.nl + (o.tran ? "/" + o.tran : "") —
+  // nl = Ngư Lân đã kiếm hôm nay, tran = trần Ngư Lân/ngày do server gửi
+  // trong gói tt/ket (o.nl=0|a.nl, o.tran=0|a.tran). Các bản trước chỉ biết
+  // kịch trần khi server từ chối quăng (du_ca, qua chuỗi denied 3 lượt) —
+  // nay đọc thẳng HUD: dự báo còn bao nhiêu tới trần, kịch trần (nl ≥ tran)
+  // thì dừng câu NGAY không cần quăng thử thêm lượt nào.
+  var VC_NEAR_CAP_NL = 80; // SỐ TẠM: còn ≤80 Ngư Lân (điểm 1 con Giao, PHO_QUA.giao=80) coi như gần trần
+  // Phân tích chữ HUD .vc-nl (hàm thuần): "123/456" → {nl,tran,left};
+  // "123" (chưa có tran) → {nl,tran:null,left:null}; chữ lạ → null.
+  function vcParseNguLan(text) {
+    var s = String(text == null ? '' : text).trim();
+    var m = s.match(/(\d[\d.]*)\s*(?:\/\s*(\d[\d.]*))?/);
+    if (!m) return null;
+    var nl = parseInt(m[1].replace(/\./g, ''), 10);
+    if (isNaN(nl)) return null;
+    var tran = (m[2] != null && m[2] !== '') ? parseInt(m[2].replace(/\./g, ''), 10) : null;
+    if (tran != null && isNaN(tran)) tran = null;
+    return { nl: nl, tran: tran, left: tran != null ? Math.max(0, tran - nl) : null };
+  }
+  // Quyết định trần từ số HUD (hàm thuần): 'capped' kịch trần (nl ≥ tran),
+  // 'near' gần trần (còn ≤ VC_NEAR_CAP_NL), 'ok' còn xa, 'unknown' chưa đọc được.
+  function vcCapHudDecision(o) {
+    if (!o || o.tran == null || !(o.tran > 0)) return 'unknown';
+    if (o.nl >= o.tran) return 'capped';
+    if (o.left != null && o.left <= VC_NEAR_CAP_NL) return 'near';
+    return 'ok';
+  }
+  // Đọc trần Ngư Lân từ HUD câu cá (.vc-nl); ghi nhật ký khi số đổi (dự báo
+  // còn bao nhiêu tới trần). Trả {nl,tran,left} hoặc null (HUD chưa hiện).
+  function vcReadNguLan() {
+    var e = $('.vc-nl');
+    if (!e) return null;
+    var o = vcParseNguLan(e.textContent || '');
+    if (!o) return null;
+    var key = o.nl + '/' + (o.tran == null ? '?' : o.tran);
+    if (S.vcNlSeen !== key) {
+      S.vcNlSeen = key;
+      var dec = vcCapHudDecision(o);
+      log('Câu Hồ Tây: Ngư Lân hôm nay ' + o.nl + (o.tran != null ? '/' + o.tran + ' — còn ' + o.left + ' Ngư Lân tới trần ngày' : ' (HUD chưa hiện trần)') + (dec === 'capped' ? ' — ĐÃ KỊCH TRẦN theo HUD game' : dec === 'near' ? ' — gần trần (còn ≤' + VC_NEAR_CAP_NL + '), ưu tiên luồng bậc cao' : ''));
+    }
+    return o;
+  }
   function runConBang(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -11848,6 +11999,11 @@ var ITEM_SLOT = {};
           continue;
         }
         if (Date.now() > targetWin.end + 60000) break; // đã qua khung Côn đích + 1 phút đệm — kết thúc phiên
+        // v2.0.77 (nghiên cứu mục 4 thiếu sót 1): HUD .vc-nl báo kịch trần
+        // (nl ≥ tran) thì chốt cờ như caption latch bên dưới — dừng quăng cá
+        // thường ngay, không chờ chuỗi quăng bị từ chối du_ca.
+        var nlHudC = vcReadNguLan();
+        if (nlHudC && vcCapHudDecision(nlHudC) === 'capped' && !S.vcCapAt) { S.vcCapAt = Date.now(); S.vcCapText = 'Ngư Lân ' + nlHudC.nl + '/' + nlHudC.tran + ' (HUD)'; }
         // v2.0.23 (Bui lệnh 11:29): caption latch báo kịch trần giữa phiên —
         // ghi nhớ ngày; còn xa khung Côn thì kết thúc khung chuyển việc khác,
         // gần/trong khung Côn thì chuyển sang chỉ chờ móc Côn.
@@ -12071,6 +12227,11 @@ var ITEM_SLOT = {};
         }
         var cap = readCaption();
         if ((cap && /đủ cá/.test(cap)) || S.vcCapAt) { vcCapMarkDay(); log('Câu cá Hồ Tây: game báo "' + (S.vcCapText || cap) + '" — kịch trần cá/ngày (du_ca), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
+        // v2.0.77 (nghiên cứu mục 4 thiếu sót 1): trần Ngư Lân đọc thẳng từ
+        // HUD .vc-nl (nl/tran do server gửi) — kịch trần theo HUD thì dừng
+        // câu NGAY, không cần chờ chuỗi quăng bị từ chối du_ca như cũ.
+        var nlHud = vcReadNguLan();
+        if (nlHud && vcCapHudDecision(nlHud) === 'capped') { vcCapMarkDay(); log('Câu cá Hồ Tây: HUD game báo Ngư Lân ' + nlHud.nl + '/' + nlHud.tran + ' — đã kịch trần cá/ngày, dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
         if (Date.now() - lastBeat >= 60000) {
           lastBeat = Date.now();
           var st = S.vcStats;
@@ -12136,6 +12297,22 @@ var ITEM_SLOT = {};
         if (castModeNow === 'luong' && !vcConOn() && !(plan && plan.luong)) {
           log('Chỉ quăng theo luồng cá: luồng vừa tan trước khi quăng — chưa quăng, chờ luồng kế');
           continue;
+        }
+        // v2.0.77 (nghiên cứu mục 4 thiếu sót 4): dấu vòng sóng sát mép màn
+        // hình (kém tin) → bay tới ô dấu bắt lại ở giữa màn hình rồi tính
+        // lại kế hoạch (mỗi dấu 1 lần/phiên; Côn đang trồi thì không bay đi).
+        if (plan && plan.luong && plan.luong.src === 'ripple' && plan.luong.edge && !vcConOn()) {
+          var eKey = vcEdgeRecheckKey(plan.luong);
+          if (eKey && S.vcEdgeRechecked !== eKey) {
+            S.vcEdgeRechecked = eKey;
+            await vcRecheckEdgeMark(runId, plan.luong);
+            if (!alive(runId)) return;
+            plan = vcPlanCast(spot);
+            if (castModeNow === 'luong' && !vcConOn() && !(plan && plan.luong)) {
+              log('Chỉ quăng theo luồng cá: sau khi bắt lại dấu giữa màn hình luồng đã tan — chưa quăng, chờ luồng kế');
+              continue;
+            }
+          }
         }
         vcNotePlanBac(plan);
         if (plan && plan.shore && (plan.shore[0] !== spot[0] || plan.shore[1] !== spot[1])) {
@@ -29382,6 +29559,15 @@ function runSchedule(runId) {
     evCollapsedGet: evCollapsedGet,
     evCollapsedSet: evCollapsedSet,
     vcPlanForLuong: vcPlanForLuong,
+    vcParseNguLan: vcParseNguLan, // v2.0.77: phân tích chữ HUD .vc-nl (nl/tran)
+    vcCapHudDecision: vcCapHudDecision, // v2.0.77: quyết định trần từ HUD (capped/near/ok/unknown)
+    vcReadNguLan: vcReadNguLan, // v2.0.77: đọc trần Ngư Lân từ HUD + dự báo còn bao nhiêu tới trần
+    VC_NEAR_CAP_NL: VC_NEAR_CAP_NL,
+    vcDepthBandOf: vcDepthBandOf, // v2.0.77: dải độ sâu thật tại điểm rơi
+    vcDepthPlan: vcDepthPlan, // v2.0.77: chọn (ô bờ, lực) theo độ sâu thật khi không có dấu
+    vcEdgeRecheckTile: vcEdgeRecheckTile, // v2.0.77: ô bay tới để bắt lại dấu sát mép ở giữa màn hình
+    vcEdgeRecheckKey: vcEdgeRecheckKey,
+    vcRecheckEdgeMark: vcRecheckEdgeMark,
     vcStreamPlan: vcStreamPlan, // v2.0.62: tự chọn ô bờ + lực quăng vào luồng (mọi bậc)
     vcLucForShore: vcLucForShore, // v2.0.66: tính lại lực theo ô đứng thật trước khi quăng
     vcScreenTileFromBlit: vcScreenTileFromBlit, // v2.0.66: đổi blit nhãn → ô dấu theo camera kẹp biên
