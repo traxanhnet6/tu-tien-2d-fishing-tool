@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.58
+// @version      2.0.59
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.58';
+    return '2.0.59';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -17077,6 +17077,122 @@ var ITEM_SLOT = {};
   }
   function msAtVN(dayStartMs, h, mi) { return dayStartMs + h * 3600000 + (mi || 0) * 60000; }
   function vnDow(dayStartMs) { return new Date(dayStartMs + 7 * 3600 * 1000).getUTCDay(); }
+  // ============ v2.0.59 (Bui lệnh 18:37 ngày 2026-12-01: "Phần tool game có
+  // phần chọn hẹn giờ cho các chức năng trong tool làm việc" + chốt 18:37–18:39:
+  // "săn boss + sự kiện + côn bằng luôn luôn bật làm" + "Chỉ có trong game chọn
+  // tắt mới tắt" + "Săn boss chỉ trúc cơ trở lên mới săn"): HẸN GIỜ theo từng
+  // chức năng — mỗi chức năng chính chọn được khung giờ chạy (giờ VN) + bật/tắt
+  // hẹn giờ, lưu bền ttpx_hengio_v1. Ngoài khung: chế độ chờ (đứng yên) tới
+  // khung kế, chỉ nút Dừng mới dừng hẳn. Hẹn giờ KHÔNG áp cho Săn Boss/Côn
+  // Bằng/Vận Tiêu/Đại Hội (luôn bật + khóa cứng đến giờ phải đi ngay — hẹn giờ
+  // không được phá khóa cứng, không tự tắt 3 nhóm săn boss/sự kiện/Côn Bằng);
+  // trong lúc chờ khung, canh boss nền + 3 sự kiện khóa cứng vẫn làm bình
+  // thường. Săn boss vẫn chỉ Trúc Cơ trở lên (cổng cảnh giới evOn('boss') giữ
+  // nguyên). Chỉ tắt tay trên bảng tool (ô sự kiện/cài đặt hiện có) mới tắt
+  // được các nhóm trên — hẹn giờ không đụng tới các ô đó.
+  var HT_KEY = 'ttpx_hengio_v1';
+  var HT_ALWAYS = { boss: true, conbang: true, vantieu: true, daihoi: true }; // hẹn giờ không áp — luôn bật theo chốt Bui 18:37–18:39 ngày 2026-12-01
+  function htParseHM(str) {
+    var m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(str == null ? '' : str));
+    if (!m) return null;
+    var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+    if (isNaN(h) || isNaN(mi) || h < 0 || h > 23 || mi < 0 || mi > 59) return null;
+    return h * 60 + mi;
+  }
+  function htFmtHM(min) {
+    var h = Math.floor(min / 60), mi = min % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+  }
+  function htVnMinOfDay(nowMs) {
+    var t = (nowMs + 7 * 3600000) % 86400000;
+    if (t < 0) t += 86400000;
+    return Math.floor(t / 60000);
+  }
+  // Trong khung [from, to): from<to khung thường; from>to khung qua đêm
+  // (vd 22:00–06:00); from===to coi như cả ngày.
+  function htInWindowMin(nowMin, fromMin, toMin) {
+    if (fromMin === toMin) return true;
+    if (fromMin < toMin) return nowMin >= fromMin && nowMin < toMin;
+    return nowMin >= fromMin || nowMin < toMin;
+  }
+  function htNextStartMs(nowMs, fromMin) {
+    var cand = vnDayStartMs(nowMs, 0) + fromMin * 60000;
+    if (cand <= nowMs) cand += 86400000;
+    return cand;
+  }
+  function htLoad() {
+    try {
+      var raw = localStorage.getItem(HT_KEY);
+      if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') return o; }
+    } catch (e) {}
+    return {};
+  }
+  function htSave(map) { try { localStorage.setItem(HT_KEY, JSON.stringify(map || {})); } catch (e) {} }
+  function htNorm(cfg) {
+    var c = cfg || {};
+    var f = htParseHM(c.from), t = htParseHM(c.to);
+    return { on: !!c.on, from: f == null ? '00:00' : htFmtHM(f), to: t == null ? '23:59' : htFmtHM(t) };
+  }
+  function htGet(mode) { return htNorm(htLoad()[mode]); }
+  function htSet(mode, cfg) {
+    var map = htLoad();
+    map[mode] = htNorm(cfg);
+    htSave(map);
+    return map[mode];
+  }
+  // Quyết định hẹn giờ (hàm thuần — cfgMap truyền vào để test offline):
+  // 'run' = chạy ngay (luôn bật / hẹn giờ tắt / đang trong khung / cấu hình
+  // hỏng thì chạy như cũ), 'wait' = ngoài khung, chờ tới nextStartMs.
+  function htDecision(mode, nowMs, cfgMap) {
+    if (HT_ALWAYS[mode]) return { action: 'run', reason: 'always' };
+    var cfg = htNorm(cfgMap ? cfgMap[mode] : null);
+    if (!cfg.on) return { action: 'run', reason: 'off' };
+    var f = htParseHM(cfg.from), t = htParseHM(cfg.to);
+    if (f == null || t == null) return { action: 'run', reason: 'badcfg' };
+    if (htInWindowMin(htVnMinOfDay(nowMs), f, t)) return { action: 'run', reason: 'in', from: cfg.from, to: cfg.to };
+    return { action: 'wait', reason: 'out', from: cfg.from, to: cfg.to, nextStartMs: htNextStartMs(nowMs, f) };
+  }
+  // Phiên chờ khung hẹn giờ: đứng yên chờ tới khung kế; trong lúc chờ canh
+  // boss nền (bgStart đã chạy ở startTool) + 3 sự kiện khóa cứng vẫn làm
+  // đúng giờ (chốt Bui 18:37–18:38: hẹn giờ không được tắt săn boss/sự kiện/
+  // Côn Bằng). Trả true khi tới khung (phiên còn sống), false khi phiên chết.
+  function henGioWaitJob(runId, mode, label) {
+    return (async function () {
+      var lastBeat = 0;
+      while (alive(runId)) {
+        var d = htDecision(mode, Date.now(), htLoad());
+        if (d.action === 'run') { log('Hẹn giờ: tới khung ' + label + ' (' + d.from + '–' + d.to + ' giờ VN) — bắt đầu chạy'); return true; }
+        var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
+        if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; continue; }
+        setStatus('Hẹn giờ: ' + label + ' chờ khung ' + d.from + '–' + d.to);
+        setDoing('Chờ khung hẹn giờ ' + label + ' (' + d.from + '–' + d.to + ')', 'săn boss + khóa cứng vẫn làm');
+        if (Date.now() - lastBeat >= 60000) {
+          lastBeat = Date.now();
+          log('Hẹn giờ: ' + label + ' ngoài khung ' + d.from + '–' + d.to + ' (giờ VN) — còn ' + fmtCountdown(d.nextStartMs - Date.now()) + ' tới khung kế; săn boss + sự kiện khóa cứng (Côn Bằng/Vận Tiêu/Đại Hội) vẫn làm trong lúc chờ; chỉ nút Dừng mới dừng hẳn');
+        }
+        await sleep(5000);
+      }
+      return false;
+    })();
+  }
+  // Canh hết khung giữa chừng: việc chính đang chạy mà ra khỏi khung hẹn giờ
+  // thì dừng mềm phiên (stopToolRun) — kế hoạch 'hengio' trong softStopPlan
+  // hẹn chạy lại, startTool sẽ vào phiên chờ khung (boss/khóa cứng vẫn làm).
+  // Không cắt khi việc chính chưa chạy (phiên chờ khung/tù/Khảo Nghiệm), khi
+  // đang tù, hoặc khi đang tới lượt sự kiện khóa cứng.
+  function htWatchStart(runId, mode) {
+    htWatchStop();
+    if (HT_ALWAYS[mode]) return;
+    S.htWatchIv = setInterval(function () {
+      if (!alive(runId) || !S.htMainRunning) return;
+      var d = htDecision(mode, Date.now(), htLoad());
+      if (d.action !== 'wait') return;
+      if (prisonState().jailed) return;
+      if (hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null).length) return;
+      stopToolRun(runId, 'hết khung hẹn giờ của ' + modeLabel(mode) + ' (' + d.from + '–' + d.to + ' giờ VN)');
+    }, 10000);
+  }
+  function htWatchStop() { if (S.htWatchIv) { clearInterval(S.htWatchIv); S.htWatchIv = null; } }
   // v1.82 (Bui lệnh 06:50 ngày 2026-11-28): chu kỳ lượt Chiến Bảng — lượt khiêu
   // chiến hồi lúc 22:00 VN (runChienBang đọc luotCon từ bảng .cbx-luot), nên mốc
   // "đã làm Chiến Bảng chu kỳ này" tính từ 22:00 gần nhất, không phải 00:00.
@@ -25731,9 +25847,18 @@ function runSchedule(runId) {
     var r = String(reason || '');
     return r === 'người chơi bấm Dừng' || r === 'CDP';
   }
-  function softStopPlan(reason, mode, hasQueue) {
+  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap) {
     var r = String(reason || '');
     if (hasQueue) return { kind: 'queue', delayMs: 2000 };
+    // v2.0.59: hết khung hẹn giờ giữa chừng — hẹn chạy lại đúng chế độ; trễ
+    // tối đa 30s để phiên mới vào ngay chế độ chờ khung (canh boss + sự kiện
+    // khóa cứng vẫn làm trong lúc chờ), không ngủ dài tới khung kế.
+    if (/hết khung hẹn giờ/.test(r)) {
+      var hdNow = nowMs || Date.now();
+      var hd = htDecision(mode, hdNow, cfgMap || htLoad());
+      var hdDelay = hd.action === 'wait' ? Math.min(Math.max(5000, hd.nextStartMs - hdNow), 30000) : 5000;
+      return { kind: 'hengio', mode: mode, delayMs: hdDelay };
+    }
     if (/^(xong|đã |boss .* không hồi sinh)/.test(r) && !/Khí Huyết|lỗi|kẹt/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
     // v2.0.23 (Bui lệnh 11:29 + 11:30): kịch trần cá/ngày hoặc chưa đủ cấp/cảnh
     // giới cho việc vừa chạy thì coi như xong việc — chuyển Lịch trình làm việc
@@ -25763,6 +25888,7 @@ function runSchedule(runId) {
     var userStop = isUserStopReason(reason);
     S.running = false; S.runId++;
     bgStop(); // v2.0.9: dừng nhịp nền song song cùng phiên
+    htWatchStop(); // v2.0.59: dừng canh hẹn giờ cùng phiên
     stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; // v1.51: dừng canh Auto cùng phiên
     kaStop(); // v1.74: dừng giữ trang sống cùng phiên (tắt âm thanh + nhả khóa màn hình)
     randEventWatchStop(); // v1.99: dừng theo dõi thông báo Thiên Đạo cùng phiên
@@ -25819,6 +25945,10 @@ function runSchedule(runId) {
         }
         setTimeout(hpPoll, 5000);
       })();
+    } else if (plan.kind === 'hengio') {
+      log('Hẹn giờ: ' + (reason || '') + ' — vào chế độ chờ khung (săn boss + sự kiện khóa cứng vẫn làm trong lúc chờ), tới khung kế tự chạy lại ' + modeLabel(stoppedMode) + '. Chỉ nút Dừng mới dừng tool');
+      setStatus('Hẹn giờ: chờ khung kế của ' + modeLabel(stoppedMode) + '…');
+      setTimeout(restartNow, plan.delayMs);
     } else {
       log('Không tự dừng (lệnh Bui 10:56): ' + (reason || '') + ' — ' + Math.round(plan.delayMs / 1000) + 's nữa tự chạy lại ' + modeLabel(stoppedMode) + '. Chỉ nút Dừng mới dừng tool');
       setStatus('Tự chạy lại sau ' + Math.round(plan.delayMs / 1000) + 's…');
@@ -25891,6 +26021,24 @@ function runSchedule(runId) {
     var p = readPos(), m = readMapId();
     var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'covat' ? 'Cổ Vật Đáy Hồ' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : mode === 'giftcode' ? 'Nhập Gift Code' : 'Dược Công';
     log('Bắt đầu ' + modeName + ' (tool v' + TOOL_VERSION + ') — map: ' + (m || '?') + ', vị trí: ' + (p ? '(' + p.x + ',' + p.y + ')' : '?'));
+    // v2.0.59: hẹn giờ theo chức năng — ngoài khung thì vào phiên chờ khung
+    // (đứng yên; canh boss nền + sự kiện khóa cứng vẫn làm), tới khung tự chạy
+    // lại đúng chế độ. Săn Boss/Côn Bằng/Vận Tiêu/Đại Hội luôn bật, hẹn giờ
+    // không áp (HT_ALWAYS — chốt Bui 18:37–18:39 ngày 2026-12-01).
+    htWatchStart(runId, mode);
+    var htD0 = htDecision(mode, Date.now(), htLoad());
+    if (htD0.action === 'wait') {
+      log('Hẹn giờ: ' + modeName + ' ngoài khung ' + htD0.from + '–' + htD0.to + ' (giờ VN) — chờ tới ' + htD0.from + ' mới chạy; săn boss + sự kiện khóa cứng vẫn làm trong lúc chờ; chỉ nút Dừng mới dừng hẳn');
+      setStatus('Hẹn giờ: ' + modeName + ' chờ khung ' + htD0.from + '–' + htD0.to);
+      henGioWaitJob(runId, mode, modeName).then(function (go) {
+        if (!go || !alive(runId)) return;
+        S.running = false; S.runId++;
+        bgStop();
+        if (S.modeQueue.length) { log('Hẹn giờ: tới khung ' + modeName + ' nhưng có hàng đợi — chạy chế độ kế trong hàng đợi trước'); queueAdvance(); }
+        else startTool(mode);
+      });
+      return;
+    }
     var job;
     // v2.0.54 (Bui lệnh 00:36 ngày 2026-12-01): chế độ Đi farm đã gộp vào Auto
     // Farm — không còn nhánh 'farm' riêng, mọi đường đi farm qua Auto Farm.
@@ -25965,7 +26113,8 @@ function runSchedule(runId) {
       if (!alive(runId)) return;
       await preflight(runId, mode);
       if (!alive(runId)) return;
-      return await mainJob;
+      S.htMainRunning = true; // v2.0.59: canh hẹn giờ chỉ cắt khung khi việc chính đang chạy thật
+      try { return await mainJob; } finally { S.htMainRunning = false; }
     })();
     var jobStartedAt = Date.now();
     job.then(function () {
@@ -26424,6 +26573,18 @@ function runSchedule(runId) {
           '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác khi đang chạy sẽ xếp hàng chạy tiếp.</div>' +
           '<div id="ttpx-queue" style="margin-top:3px">Hàng đợi chế độ: trống</div></div>' +
         '<div id="ttpx-events" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px"></div>' +
+        // v2.0.59 (Bui lệnh 18:37 ngày 2026-12-01): mục Hẹn giờ theo từng chức
+        // năng — bật/tắt + khung giờ chạy (giờ VN), lưu bền ttpx_hengio_v1.
+        // Săn Boss/Côn Bằng/Vận Tiêu/Đại Hội luôn bật (chốt 18:37–18:39) nên
+        // chỉ hiện ghi chú, không có ô hẹn giờ.
+        '<div id="ttpx-hengio-opts" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px">' +
+          '<b>Hẹn giờ chạy chức năng (giờ VN)</b>' +
+          '<div id="ttpx-ht-always" style="display:none;color:#b9d6c7;margin-top:3px">Chức năng này LUÔN BẬT theo chốt của anh (săn boss/sự kiện/Côn Bằng luôn làm; Vận Tiêu/Đại Hội là khóa cứng đến giờ phải đi ngay) — hẹn giờ không áp, chỉ tắt khi anh tự chọn tắt trên bảng.</div>' +
+          '<div id="ttpx-ht-ctl" style="margin-top:3px">' +
+            '<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-ht-on"> Chỉ chạy trong khung giờ:</label>' +
+            '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Từ</span><input type="time" id="ttpx-ht-from" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><span>đến</span><input type="time" id="ttpx-ht-to" style="flex:1;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"></div>' +
+            '<div id="ttpx-ht-status" style="margin-top:3px;color:#b9d6c7"></div>' +
+          '</div></div>' +
         '<pre id="ttpx-log" style="margin:6px 0 0;white-space:pre-wrap;word-break:break-word;color:#b9d6c7;font-size:11px;max-height:90px;overflow:hidden"></pre>' +
       '</div>';
     document.body.appendChild(d);
@@ -26606,6 +26767,37 @@ function runSchedule(runId) {
         if (st) st.textContent = on ? '● Đang chạy' : 'Chưa chạy';
       }
       fab.textContent = S.running ? 'Tool ●' : 'Tool';
+      // v2.0.59: dòng trạng thái hẹn giờ cập nhật theo giờ thật (2s/lần cùng nhịp ô chức năng)
+      if (htDetailMode && !HT_ALWAYS[htDetailMode]) {
+        var hsEl = $('#ttpx-ht-status');
+        if (hsEl) { var hsTxt = htStatusText(htDetailMode); if (hsEl.textContent !== hsTxt) hsEl.textContent = hsTxt; }
+      }
+    }
+    // v2.0.59: mục Hẹn giờ trên bảng — hiện theo chức năng đang mở chi tiết;
+    // chức năng luôn bật (HT_ALWAYS) chỉ hiện ghi chú, không có ô hẹn giờ.
+    var htDetailMode = null;
+    function htStatusText(mode) {
+      var cfg = htGet(mode);
+      if (!cfg.on) return 'Hẹn giờ: TẮT — chức năng chạy mọi giờ như cũ.';
+      var d = htDecision(mode, Date.now(), htLoad());
+      if (d.action === 'run') return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang TRONG khung, chạy bình thường.';
+      return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang NGOÀI khung, bấm chạy sẽ chờ tới ' + cfg.from + '; săn boss + khóa cứng vẫn làm trong lúc chờ.';
+    }
+    function htRenderFor(mode) {
+      htDetailMode = mode;
+      var alwaysEl = $('#ttpx-ht-always'), ctlEl = $('#ttpx-ht-ctl');
+      if (!alwaysEl || !ctlEl) return;
+      var always = !!HT_ALWAYS[mode];
+      alwaysEl.style.display = always ? '' : 'none';
+      ctlEl.style.display = always ? 'none' : '';
+      if (always) return;
+      var cfg = htGet(mode);
+      var onEl = $('#ttpx-ht-on'), fromEl = $('#ttpx-ht-from'), toEl = $('#ttpx-ht-to');
+      if (onEl) onEl.checked = cfg.on;
+      if (fromEl) fromEl.value = cfg.from;
+      if (toEl) toEl.value = cfg.to;
+      var stEl = $('#ttpx-ht-status');
+      if (stEl) stEl.textContent = htStatusText(mode);
     }
     function ttpxShowGrid() {
       $('#ttpx-grid').style.display = 'grid';
@@ -26629,6 +26821,7 @@ function runSchedule(runId) {
       $('#ttpx-hx-opts').style.display = (mode === 'huyet' || mode === 'schedule') ? '' : 'none';
       $('#ttpx-yl-opts').style.display = (mode === 'yenlang' || mode === 'schedule') ? '' : 'none';
       $('#ttpx-rua-opts').style.display = (mode === 'rua' || mode === 'autofarm') ? '' : 'none'; // v2.0.27: cài đặt treo rùa tổ đội; v2.0.58: Auto Farm dùng chung cài đặt này nên hiện cả ở chi tiết Auto Farm
+      htRenderFor(mode); // v2.0.59: mục Hẹn giờ theo chức năng đang mở
       var btns = document.querySelectorAll('#ttpx-fnbtns button');
       for (var i = 0; i < btns.length; i++) {
         btns[i].style.display = (btns[i].getAttribute('data-mode') === mode) ? '' : 'none';
@@ -26779,6 +26972,17 @@ function runSchedule(runId) {
     }
     // v2.0.44: điểm mời nhau tổ đội rùa đã cố định một ô (11,21) làng Khu 15
     // cho mọi acc — bỏ ô chọn điểm hẹn trên bảng.
+    // v2.0.59: ô Hẹn giờ — đổi là lưu bền ngay theo chức năng đang mở chi tiết.
+    ['#ttpx-ht-on', '#ttpx-ht-from', '#ttpx-ht-to'].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.addEventListener('change', function () {
+        if (!htDetailMode || HT_ALWAYS[htDetailMode]) return;
+        var cfg = htSet(htDetailMode, { on: $('#ttpx-ht-on').checked, from: $('#ttpx-ht-from').value, to: $('#ttpx-ht-to').value });
+        log('Hẹn giờ ' + modeLabel(htDetailMode) + ': ' + (cfg.on ? 'BẬT — chỉ chạy trong khung ' + cfg.from + '–' + cfg.to + ' (giờ VN); ngoài khung chờ tới khung kế (săn boss + khóa cứng vẫn làm trong lúc chờ)' : 'TẮT — chạy mọi giờ như cũ'));
+        htRenderFor(htDetailMode);
+      });
+    });
     $('#ttpx-ht').addEventListener('click', function () { startTool('huthien'); });
     $('#ttpx-ll').addEventListener('click', function () { startTool('lamlang'); });
     $('#ttpx-tl').addEventListener('click', function () { startTool('tamlo'); }); // v2.0.0 mục 4
@@ -26893,6 +27097,11 @@ function runSchedule(runId) {
     ruaRallySet: ruaRallySet,
     ruaRallyPoint: ruaRallyPoint,
     ruaMissingNames: ruaMissingNames,
+    htSet: htSet, // v2.0.59: hẹn giờ theo chức năng — app APK/IPA/PC áp cài đặt qua cầu này
+    htGet: htGet,
+    htAll: htLoad,
+    htDecision: htDecision,
+    HT_ALWAYS: HT_ALWAYS,
     hxTimePlan: hxTimePlan,
     dodgeDropHit: dodgeDropHit,
     hxBossFirstPlan: hxBossFirstPlan,
