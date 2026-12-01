@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.70
+// @version      2.0.71
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.70';
+    return '2.0.71';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -14917,35 +14917,183 @@ var ITEM_SLOT = {};
       return false;
     })();
   }
+  // ============ v2.0.71 (Bui lệnh 00:20 ngày 2026-12-02 "Làm đi" — làm chắc
+  // phần vết nứt xuất hiện ở map ngoài) ============
+  // Cơ chế thật (mã client VetNut/VetNutUI, bundle game.47d71f2431cb.js):
+  // server gửi gói vetnut act:"st", nut={map, ten, x, y, den, so, toiDa};
+  // toast #vn-toast hiện ở MỌI map khi có nut và now < nut.den; nút Vào chỉ
+  // bật khi ≤72px (TAM_VAO=72, tuongTac nhận tới 80px); cửa vào 10 phút
+  // (MO_CUA_MS=600000) mở 22:00 VN (GIO_CO_DINH=1320), TOI_DA=169; toast thu
+  // gọn được thành #vn-toast-pill (localStorage pntt.vetNutToastMin). Tọa độ
+  // x,y do server gửi nằm trong closure — tool không đọc trực tiếp được nên
+  // vẫn quét tiểu đồ + lưới như cũ, chỉ làm chắc: pill thu gọn, bấm Vào có
+  // thử lại + quét lại, ngân sách theo đồng hồ đóng cửa, kiểm còn đúng map
+  // khi quét, kiểm đủ suất, kiểm lại điều kiện ở 3 mốc, chờ toast có hạn,
+  // khớp tên map nới lỏng, tiểu đồ nhiều cụm.
+  var VN_OUT = {
+    enterTries: 3,        // số lần bấm Vào tối đa mỗi lượt quét (PROVISIONAL)
+    enterWaitMs: 10000,   // chờ #vn-hud sau mỗi lần bấm Vào (PROVISIONAL)
+    scanStopMs: 60000,    // còn <60s tới đóng cửa thì dừng quét (PROVISIONAL)
+    candTimeoutMs: 25000, // timeout mỗi ứng viên tiểu đồ/điểm quét (PROVISIONAL, giảm từ 60s)
+    maxMiniClusters: 5,   // tối đa 5 cụm tím phân biệt trên tiểu đồ (PROVISIONAL)
+    clusterSepPx: 5,      // cụm cách nhau ≥5px tiểu đồ mới tính riêng (PROVISIONAL)
+    waitStopMinuteVN: 1335, // 22:15 giờ VN — quá giờ này toast chưa hiện thì dừng chờ (PROVISIONAL: cửa 10 phút + đệm 5 phút)
+    maxMapRecover: 3      // số lần quay về map vết nứt khi lệch map lúc quét (PROVISIONAL)
+  };
+  // Phân tích đồng hồ đóng cửa #vn-toast-clock "m:ss" (có thể "h:mm:ss")
+  // thành ms còn lại; không đọc được → null (hàm thuần).
+  function vnParseClockMs(text) {
+    var s = String(text || '').trim();
+    var m = s.match(/(?:(\d+):)?(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    return ((m[1] ? +m[1] * 3600 : 0) + (+m[2]) * 60 + (+m[3])) * 1000;
+  }
+  // Phân tích "so/toiDa" trong #vn-toast-sub ("<tên map> · <số>/169 người")
+  // → {so, toiDa} hoặc null (hàm thuần).
+  function vnParseSoToiDa(sub) {
+    var m = String(sub || '').match(/(\d+)\s*\/\s*(\d+)/);
+    if (!m) return null;
+    return { so: +m[1], toiDa: +m[2] };
+  }
+  function vnSlotsFull(so, toiDa) {
+    return so != null && toiDa != null && toiDa > 0 && so >= toiDa;
+  }
+  // Khớp tên map từ nut.ten (hàm thuần): đúng tên → chứa tên (dài trước) →
+  // "Thung Lũng"/"Long Uyên" → nới lỏng "Thung"/"Long" (v2.0.71: nut.ten do
+  // server gửi, nhiều khả năng là "Thung Lũng"/"Long Uyên Cốc" theo
+  // MapData.name). Không khớp → null.
+  function vnMapIdFromTen(ten, name2id) {
+    var t = String(ten || '').trim();
+    if (!t) return null;
+    var map = name2id || {};
+    if (map[t]) return map[t];
+    var names = Object.keys(map).sort(function (x, y) { return y.length - x.length; });
+    for (var i = 0; i < names.length; i++) if (t.indexOf(names[i]) >= 0) return map[names[i]];
+    if (/Thung Lũng/.test(t)) return 'thach_phong_thung_lung';
+    if (/Long Uyên/.test(t)) return 'long_uyen';
+    if (/Thung/.test(t)) return 'thach_phong_thung_lung';
+    if (/Long/.test(t)) return 'long_uyen';
+    return null;
+  }
+  // Lý do chặn vào theo chữ #vn-toast-msg (hàm thuần): trả null khi được
+  // vào, hoặc {key, stop, log} để runVetNut dừng đúng lý do. Kiểm ở 3 mốc:
+  // lúc toast hiện, sau khi tới map/trước khi quét, trước khi bấm Vào.
+  function vnEntryBlockReason(msg, ticketPrice) {
+    var s = String(msg || '');
+    var price = ticketPrice != null ? ticketPrice : 300;
+    if (/đã vào lượt này/.test(s)) return { key: 'da-vao', stop: 'đã vào Vết Nứt', log: 'Hôm nay đã vào lượt Vết Nứt này rồi — dừng' };
+    if (/Hư Không Lệnh/.test(s)) return { key: 'thieu-ve', stop: 'thiếu Hư Không Lệnh', log: 'Chưa có Hư Không Lệnh — mua ở Hồng Tỷ (' + price + ' Linh Thạch/vé) rồi bấm lại Khe Nứt' };
+    if (/Luyện Khí tầng 13/.test(s)) return { key: 'chua-du-cap', stop: 'chưa đủ cảnh giới', log: 'Chưa đủ cảnh giới vào Vết Nứt (cần Luyện Khí tầng 13 trở lên) — dừng' };
+    return null;
+  }
+  // Ngân sách quét theo đồng hồ đóng cửa (hàm thuần): clockMs null (không
+  // đọc được đồng hồ) → vẫn quét; còn < scanStopMs → dừng quét.
+  function vnScanBudgetOk(clockMs) {
+    if (clockMs == null) return true;
+    return clockMs >= VN_OUT.scanStopMs;
+  }
+  // Timeout mỗi ứng viên (hàm thuần): mặc định candTimeoutMs; đồng hồ còn
+  // ít thì co lại để không vượt ngân sách quét (tối thiểu 5s); dưới ngân
+  // sách → 0 (dừng quét).
+  function vnCandidateTimeoutMs(clockMs) {
+    if (clockMs == null) return VN_OUT.candTimeoutMs;
+    if (clockMs < VN_OUT.scanStopMs) return 0;
+    return Math.max(5000, Math.min(VN_OUT.candTimeoutMs, clockMs - VN_OUT.scanStopMs));
+  }
+  // Quyết định bấm lại Vào (hàm thuần): đã vào → 'done'; sắp đóng cửa →
+  // 'stop'; không còn đứng sát hoặc hết lượt bấm → 'rescan'; còn lại →
+  // 'press'.
+  function vnEnterDecision(triesDone, atRift, entered, clockMs) {
+    if (entered) return 'done';
+    if (clockMs != null && clockMs < VN_OUT.scanStopMs) return 'stop';
+    if (!atRift) return 'rescan';
+    if (triesDone >= VN_OUT.enterTries) return 'rescan';
+    return 'press';
+  }
+  // Toast có tính là đang hiện không (hàm thuần): toast mở HOẶC pill thu gọn
+  // đang hiện kèm đồng hồ pill (v2.0.71).
+  function vnToastVisibleCalc(toastHidden, pillHidden, pillClock) {
+    if (!toastHidden) return true;
+    return !pillHidden && !!String(pillClock || '').trim();
+  }
+  // Đã qua mốc dừng chờ 22:15 giờ VN chưa (hàm thuần): tính theo phút trong
+  // ngày giờ VN của nowMs.
+  function vnPastWaitDeadline(nowMs) {
+    var vn = new Date(nowMs + 7 * 3600 * 1000);
+    var minute = vn.getUTCHours() * 60 + vn.getUTCMinutes();
+    return minute > VN_OUT.waitStopMinuteVN;
+  }
+  // Cụm tím trên tiểu đồ (hàm thuần): lấy tối đa maxMiniClusters cụm phân
+  // biệt (tâm cách nhau ≥ clusterSepPx), xếp theo điểm giảm dần. best =
+  // mảng điểm tím theo pixel (cw×ch). Trả [{x, y, score, count}].
+  function vnMiniClusters(best, cw, ch) {
+    var out = [];
+    if (!best || !(cw > 0 && ch > 0) || best.length < cw * ch) return out;
+    var maxS = -1;
+    for (var j = 0; j < cw * ch; j++) if (best[j] > maxS) maxS = best[j];
+    if (maxS < 25) return out;
+    var thr = Math.max(25, maxS * 0.6);
+    var cands = [];
+    for (var idx = 0; idx < cw * ch; idx++) if (best[idx] >= thr) cands.push(idx);
+    cands.sort(function (a, b) { return best[b] - best[a]; });
+    for (var ci = 0; ci < cands.length && out.length < VN_OUT.maxMiniClusters; ci++) {
+      var px = cands[ci] % cw, py = Math.floor(cands[ci] / cw);
+      var near = false;
+      for (var oi = 0; oi < out.length; oi++) {
+        var dx = px - out[oi].x, dy = py - out[oi].y;
+        if (Math.sqrt(dx * dx + dy * dy) < VN_OUT.clusterSepPx) { near = true; break; }
+      }
+      if (near) continue;
+      var sx = 0, sy = 0, cnt = 0;
+      for (var yy = Math.max(0, py - 12); yy <= Math.min(ch - 1, py + 12); yy++) {
+        for (var xx = Math.max(0, px - 12); xx <= Math.min(cw - 1, px + 12); xx++) {
+          if (best[yy * cw + xx] >= thr) { sx += xx; sy += yy; cnt++; }
+        }
+      }
+      if (!cnt) continue;
+      out.push({ x: sx / cnt, y: sy / cnt, score: best[cands[ci]], count: cnt });
+    }
+    return out;
+  }
   function readVetNutToast() {
     var toast = $('#vn-toast');
     if (!toast) return null;
     var sub = (($('#vn-toast-sub') || {}).textContent || '').trim();
     var clock = (($('#vn-toast-clock') || {}).textContent || '').trim();
+    var pill = $('#vn-toast-pill');
     var pillClock = (($('#vn-toast-pill-clock') || {}).textContent || '').trim();
     var msg = (($('#vn-toast-msg') || {}).textContent || '').trim();
     var act = $('#vn-toast-act');
-    var mapId = null;
     var ten = sub.split(' · ')[0].trim();
-    if (ten) {
-      if (NAME2ID[ten]) mapId = NAME2ID[ten];
-      else {
-        var names = Object.keys(NAME2ID).sort(function (x, y) { return y.length - x.length; });
-        for (var i = 0; i < names.length; i++) if (ten.indexOf(names[i]) >= 0) { mapId = NAME2ID[names[i]]; break; }
-      }
-      // v2.0.42: dự phòng theo từ khóa — khe nứt chỉ hiện ở đúng 2 map
-      // (VetNut.NOI = thach_phong_thung_lung + long_uyen) nên khớp từ khóa là an toàn.
-      if (!mapId) {
-        if (/Thung Lũng/.test(ten)) mapId = 'thach_phong_thung_lung';
-        else if (/Long Uyên/.test(ten)) mapId = 'long_uyen';
-      }
-    }
+    // v2.0.42 + v2.0.71: khớp tên map 3 lớp + nới lỏng cuối (vnMapIdFromTen).
+    var mapId = vnMapIdFromTen(ten, NAME2ID);
+    var toastHidden = toast.classList.contains('hidden');
+    var pillHidden = !pill || pill.classList.contains('hidden');
+    var pillVisible = !pillHidden && !!pillClock;
+    var slots = vnParseSoToiDa(sub);
     return {
-      visible: !toast.classList.contains('hidden'),
+      // v2.0.71: toast thu gọn thành pill vẫn tính là đang hiện.
+      visible: vnToastVisibleCalc(toastHidden, pillHidden, pillClock),
+      collapsed: toastHidden && pillVisible,
+      pill: pill, pillVisible: pillVisible,
       sub: sub, ten: ten, mapId: mapId,
-      clock: clock || pillClock, msg: msg,
+      clock: clock || pillClock, clockMs: vnParseClockMs(clock || pillClock),
+      so: slots ? slots.so : null, toiDa: slots ? slots.toiDa : null,
+      msg: msg,
       actDisabled: act ? !!act.disabled : true, act: act
     };
+  }
+  // Mở rộng toast đang thu gọn thành pill (v2.0.71): bấm pill rồi đọc lại.
+  function vnExpandToast(runId) {
+    return (async function () {
+      var t = readVetNutToast();
+      if (!t || !t.collapsed || !t.pill) return t;
+      log('Khe Nứt: toast đang thu gọn thành pill — bấm pill để mở rộng');
+      pressDom(t.pill);
+      await sleep(600);
+      if (!alive(runId)) return t;
+      return readVetNutToast();
+    })();
   }
   function vnAtRift(t) {
     return !!t && (t.msg.indexOf('Đứng sát vết nứt') >= 0 || !t.actDisabled);
@@ -15018,19 +15166,21 @@ var ITEM_SLOT = {};
       if (f < 7) await sleep(200);
     }
     if (!frames) return [];
-    var maxS = -1, maxI = -1;
-    for (var j = 0; j < best.length; j++) if (best[j] > maxS) { maxS = best[j]; maxI = j; }
-    if (maxS < 25 || maxI < 0) { log('Khe Nứt: quét tiểu đồ ' + frames + ' khung không thấy dấu tím của khe nứt (điểm tím cao nhất ' + Math.round(maxS) + ')'); return []; }
-    var mx = maxI % cw, my = Math.floor(maxI / cw);
-    var thr = Math.max(25, maxS * 0.6), sx = 0, sy = 0, cnt = 0;
-    for (var yy = Math.max(0, my - 12); yy <= Math.min(ch - 1, my + 12); yy++) {
-      for (var xx = Math.max(0, mx - 12); xx <= Math.min(cw - 1, mx + 12); xx++) {
-        if (best[yy * cw + xx] >= thr) { sx += xx; sy += yy; cnt++; }
-      }
-    }
-    if (!cnt) return [];
-    var cands = vnMiniTileCandidates(sx / cnt, sy / cnt, cw, ch, m.w, m.h, p.x, p.y);
-    log('Khe Nứt: quét tiểu đồ thấy dấu tím khe nứt (điểm ' + Math.round(maxS) + ', ' + cnt + ' pixel) — ô ứng viên: ' + cands.map(function (c) { return '(' + c.tx + ',' + c.ty + ')×' + c.zoom; }).join(' '));
+    // v2.0.71: lấy tối đa 5 cụm tím phân biệt (cách nhau ≥5px) xếp theo điểm
+    // giảm dần thay vì chỉ cụm cực đại toàn cục — dấu tím có thể lẫn vật tím
+    // khác trên tiểu đồ, thử lần lượt từng cụm rồi mới quét lưới.
+    var clusters = vnMiniClusters(best, cw, ch);
+    if (!clusters.length) { log('Khe Nứt: quét tiểu đồ ' + frames + ' khung không thấy dấu tím của khe nứt'); return []; }
+    var cands = [], seenTile = {};
+    clusters.forEach(function (cl, ci) {
+      vnMiniTileCandidates(cl.x, cl.y, cw, ch, m.w, m.h, p.x, p.y).forEach(function (c) {
+        var k = c.tx + ',' + c.ty;
+        if (seenTile[k]) return;
+        seenTile[k] = 1;
+        cands.push({ tx: c.tx, ty: c.ty, zoom: c.zoom, cluster: ci, score: cl.score });
+      });
+    });
+    log('Khe Nứt: quét tiểu đồ thấy ' + clusters.length + ' cụm tím (điểm ' + clusters.map(function (c) { return Math.round(c.score); }).join('/') + ') — ô ứng viên: ' + cands.map(function (c) { return '(' + c.tx + ',' + c.ty + ')×' + c.zoom; }).join(' '));
     return cands;
   }
   // Điểm quét tìm vết nứt: lưới 3 ô (96px) trên ô bay được — vòng nhận diện 72px nên không lọt khe.
@@ -15067,17 +15217,23 @@ var ITEM_SLOT = {};
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
       await ensureFly(runId, true);
-      // 1) Canh toast: chưa hiện thì chờ (mở 22:00 giờ VN mỗi tối)
+      // 1) Canh toast: chưa hiện thì chờ (mở 22:00 giờ VN mỗi tối). v2.0.71:
+      // toast thu gọn thành pill vẫn tính là đang hiện; chờ có hạn — qua
+      // 22:15 giờ VN (PROVISIONAL) mà toast chưa hiện thì dừng, không chờ vô hạn.
       var toast = readVetNutToast();
       if ((!toast || !toast.visible) && opts.schedule) return 'notyet';
       if (!toast || !toast.visible) {
         var waitMs = vnNextOpenMs(Date.now());
-        log('Vết nứt chưa hiện — mở lúc 22:00 giờ VN, còn khoảng ' + Math.round(waitMs / 60000) + ' phút. Tool canh toast mỗi 20s…');
+        log('Vết nứt chưa hiện — mở lúc 22:00 giờ VN, còn khoảng ' + Math.round(waitMs / 60000) + ' phút. Tool canh toast mỗi 20s (dừng chờ sau 22:15 giờ VN)…');
         setStatus('Khe Nứt: chờ vết nứt hiện (22:00)');
         var lastBeat = 0;
         while (alive(runId)) {
           toast = readVetNutToast();
           if (toast && toast.visible) break;
+          if (vnPastWaitDeadline(Date.now())) {
+            log('Khe Nứt: đã qua 22:15 giờ VN mà toast vết nứt chưa hiện — dừng chờ (cửa vào 22:00–22:10 đã qua; bấm Khe Nứt lại tối mai)');
+            return vnStop('chờ vết nứt quá 22:15');
+          }
           if (Date.now() - lastBeat > 300000) {
             lastBeat = Date.now();
             log('Khe Nứt: vẫn chờ — còn khoảng ' + Math.round(vnNextOpenMs(Date.now()) / 60000) + ' phút tới 22:00');
@@ -15086,68 +15242,122 @@ var ITEM_SLOT = {};
         }
         if (!alive(runId)) return;
       }
+      if (toast && toast.collapsed) toast = await vnExpandToast(runId);
+      if (!alive(runId)) return;
       log('Vết nứt đã hiện: ' + toast.sub + ' — đóng cửa sau ' + (toast.clock || '?') + ' — "' + toast.msg + '"');
-      // 2) Kiểm điều kiện vào theo chữ toast
-      if (/đã vào lượt này/.test(toast.msg)) { log('Hôm nay đã vào lượt Vết Nứt này rồi — dừng'); return vnStop('đã vào Vết Nứt'); }
-      if (/Hư Không Lệnh/.test(toast.msg)) { log('Chưa có Hư Không Lệnh — mua ở Hồng Tỷ (' + VETNUT.ticketPrice + ' Linh Thạch/vé) rồi bấm lại Khe Nứt'); return vnStop('thiếu Hư Không Lệnh'); }
-      if (/Luyện Khí tầng 13/.test(toast.msg)) { log('Chưa đủ cảnh giới vào Vết Nứt (cần Luyện Khí tầng 13 trở lên) — dừng'); return vnStop('chưa đủ cảnh giới'); }
-      if (!toast.mapId) { log('Không nhận diện được map vết nứt từ toast: "' + toast.sub + '" — dừng'); return vnStop('không rõ map vết nứt'); }
+      // 2) Kiểm điều kiện vào theo chữ toast + đủ suất (v2.0.71)
+      var vnBlock = vnEntryBlockReason(toast.msg, VETNUT.ticketPrice);
+      if (vnBlock) { log(vnBlock.log); return vnStop(vnBlock.stop); }
+      if (vnSlotsFull(toast.so, toast.toiDa)) { log('Khe Nứt: đã đủ ' + toast.so + '/' + toast.toiDa + ' người (đủ 169 người) — dừng, không đi quét'); return vnStop('đã đủ suất Vết Nứt'); }
+      if (!toast.mapId) { log('Không nhận diện được map vết nứt từ toast: "' + toast.sub + '" (nguyên văn sub) — dừng'); return vnStop('không rõ map vết nứt'); }
       // 3) Tới map đang sáng
       setStatus('Khe Nứt: tới ' + (MAPS[toast.mapId] ? MAPS[toast.mapId].name : toast.mapId) + '…');
       if (!(await gotoWorkMap(runId, toast.mapId, 'tới map vết nứt'))) return vnStop('không tới được map vết nứt');
       if (!alive(runId)) return;
-      // 4) Quét map tìm vết nứt (đọc toast-msg khi đứng sát)
-      toast = readVetNutToast();
-      if (!toast || !toast.visible) { log('Vết nứt đã khép trước khi tới nơi — dừng'); return vnStop('vết nứt đã khép'); }
-      var found = vnAtRift(toast);
-      // v2.0.42 (Bui lệnh 21:11): quét màn hình (tiểu đồ) xem khe nứt ở đâu →
-      // di chuyển tới đó → kiểm chứng đứng sát bằng toast. Không quét được
-      // mới quay về quét lưới toàn map như cũ.
-      if (!found) {
-        var miniCands = await vnScanMinimap(runId, toast.mapId);
-        for (var mi = 0; mi < miniCands.length && !found; mi++) {
+      // 4) Quét map tìm vết nứt (đọc toast-msg khi đứng sát) + 5) bấm Vào có
+      // thử lại (v2.0.71): ngân sách theo đồng hồ đóng cửa, kiểm còn đúng map
+      // mỗi điểm quét, kiểm lại điều kiện + đủ suất trước khi quét và trước
+      // khi bấm; bấm hụt hết lượt thì quay lại quét (tối đa 2 lượt quét)
+      // thay vì dừng hẳn. Ứng viên tiểu đồ đi trước, quét lưới sau.
+      var vnMapIdOut = toast.mapId;
+      var vnRecover = 0;
+      var entered = false;
+      async function vnOutChecks(where) {
+        var t = readVetNutToast();
+        if (!t || !t.visible) return { stop: 'vết nứt đã khép', log: 'Vết nứt đã khép ' + where + ' — dừng' };
+        var b = vnEntryBlockReason(t.msg, VETNUT.ticketPrice);
+        if (b) return { stop: b.stop, log: b.log };
+        if (vnSlotsFull(t.so, t.toiDa)) return { stop: 'đã đủ suất Vết Nứt', log: 'Khe Nứt: đã đủ ' + t.so + '/' + t.toiDa + ' người (đủ 169 người) ' + where + ' — dừng' };
+        if (!vnScanBudgetOk(t.clockMs)) return { stop: 'sắp đóng cửa Vết Nứt', log: 'Khe Nứt: đồng hồ đóng cửa còn ' + Math.round(t.clockMs / 1000) + 's (<60s) ' + where + ' — dừng quét' };
+        return { toast: t };
+      }
+      async function vnEnsureOnMap(where) {
+        var cur = readMapId();
+        if (!cur || cur === vnMapIdOut) return true;
+        if (vnRecover >= VN_OUT.maxMapRecover) { log('Khe Nứt: lệch map quá ' + VN_OUT.maxMapRecover + ' lần ' + where + ' (đang ở ' + cur + ', cần ' + vnMapIdOut + ') — dừng'); return false; }
+        vnRecover++;
+        log('Khe Nứt: đang ở map ' + cur + ' thay vì map vết nứt ' + vnMapIdOut + ' ' + where + ' — quay về map vết nứt (lần ' + vnRecover + '/' + VN_OUT.maxMapRecover + ')');
+        return await gotoWorkMap(runId, vnMapIdOut, 'quay về map vết nứt');
+      }
+      for (var scanRound = 0; scanRound < 2 && !entered; scanRound++) {
+        if (scanRound > 0) log('Khe Nứt: bấm Vào chưa vào được — quay lại quét tìm vết nứt (lượt quét ' + (scanRound + 1) + ')');
+        var chk0 = await vnOutChecks('trước khi quét');
+        if (chk0.stop) { log(chk0.log); return vnStop(chk0.stop); }
+        toast = chk0.toast;
+        var found = vnAtRift(toast);
+        // v2.0.42 (Bui lệnh 21:11): quét màn hình (tiểu đồ) xem khe nứt ở đâu →
+        // di chuyển tới đó → kiểm chứng đứng sát bằng toast. Không quét được
+        // mới quay về quét lưới toàn map như cũ.
+        if (!found) {
+          var miniCands = await vnScanMinimap(runId, vnMapIdOut);
+          for (var mi = 0; mi < miniCands.length && !found; mi++) {
+            if (!alive(runId)) return;
+            var chkM = await vnOutChecks('trong lúc tới điểm tiểu đồ');
+            if (chkM.stop) { log(chkM.log); return vnStop(chkM.stop); }
+            toast = chkM.toast;
+            if (!(await vnEnsureOnMap('trước điểm tiểu đồ'))) return vnStop('lệch map vết nứt');
+            if (!alive(runId)) return;
+            log('Khe Nứt: tiểu đồ chỉ khe nứt ở ô (' + miniCands[mi].tx + ',' + miniCands[mi].ty + ') (phóng ×' + miniCands[mi].zoom + ') — di chuyển tới đó');
+            try { await goToPath(runId, miniCands[mi].tx, miniCands[mi].ty, 1, vnCandidateTimeoutMs(toast.clockMs), 'điểm khe nứt trên tiểu đồ'); }
+            catch (e) { if (!alive(runId)) throw e; continue; }
+            toast = readVetNutToast();
+            if (vnAtRift(toast)) { found = true; log('Khe Nứt: đã đứng sát khe nứt theo điểm tiểu đồ — chuẩn bị nhấn Vào'); }
+          }
+          if (!found && miniCands.length) log('Khe Nứt: điểm tiểu đồ chưa đứng sát được — quay về quét lưới toàn map');
+        }
+        if (!found) {
+          var pts = vnSweepPoints(vnMapIdOut);
+          var p0 = readPos();
+          if (p0) pts.sort(function (a, b) { return (Math.abs(a.tx - p0.x) + Math.abs(a.ty - p0.y)) - (Math.abs(b.tx - p0.x) + Math.abs(b.ty - p0.y)); });
+          log('Khe Nứt: quét ' + pts.length + ' điểm trên ' + (MAPS[vnMapIdOut] ? MAPS[vnMapIdOut].name : vnMapIdOut) + ' tìm vết nứt…');
+          for (var i = 0; i < pts.length && !found; i++) {
+            if (!alive(runId)) return;
+            var chkS = await vnOutChecks('trong lúc quét');
+            if (chkS.stop) { log(chkS.log); return vnStop(chkS.stop); }
+            toast = chkS.toast;
+            if (!(await vnEnsureOnMap('trước điểm quét'))) return vnStop('lệch map vết nứt');
+            if (!alive(runId)) return;
+            try { await goToPath(runId, pts[i].tx, pts[i].ty, 1, vnCandidateTimeoutMs(toast.clockMs), 'điểm quét vết nứt'); }
+            catch (e) { if (!alive(runId)) throw e; continue; }
+            toast = readVetNutToast();
+            if (vnAtRift(toast)) found = true;
+          }
+        }
+        if (!found) { log('Khe Nứt: quét hết map mà chưa đứng sát vết nứt (toast: "' + (toast ? toast.msg : '') + '") — dừng'); return vnStop('không tìm thấy vết nứt'); }
+        // 5) Vào phó bản bằng nút "Vào" của toast — bấm có thử lại (v2.0.71):
+        // kiểm lại đứng sát + điều kiện + đủ suất trước mỗi lần bấm, chờ
+        // #vn-hud tối đa ~10s mỗi lần, tối đa 3 lần trong cửa.
+        log('Đã đứng sát vết nứt — bấm Vào…');
+        setStatus('Khe Nứt: đang vào phó bản…');
+        var tries = 0;
+        while (!entered) {
           if (!alive(runId)) return;
           toast = readVetNutToast();
-          if (!toast || !toast.visible) { log('Vết nứt đã khép trong lúc tới điểm tiểu đồ — dừng'); return vnStop('vết nứt đã khép'); }
-          log('Khe Nứt: tiểu đồ chỉ khe nứt ở ô (' + miniCands[mi].tx + ',' + miniCands[mi].ty + ') (phóng ×' + miniCands[mi].zoom + ') — di chuyển tới đó');
-          try { await goToPath(runId, miniCands[mi].tx, miniCands[mi].ty, 1, 60000, 'điểm khe nứt trên tiểu đồ'); }
-          catch (e) { if (!alive(runId)) throw e; continue; }
-          toast = readVetNutToast();
-          if (vnAtRift(toast)) { found = true; log('Khe Nứt: đã đứng sát khe nứt theo điểm tiểu đồ — chuẩn bị nhấn Vào'); }
-        }
-        if (!found && miniCands.length) log('Khe Nứt: điểm tiểu đồ chưa đứng sát được — quay về quét lưới toàn map');
-      }
-      if (!found) {
-        var pts = vnSweepPoints(toast.mapId);
-        var p0 = readPos();
-        if (p0) pts.sort(function (a, b) { return (Math.abs(a.tx - p0.x) + Math.abs(a.ty - p0.y)) - (Math.abs(b.tx - p0.x) + Math.abs(b.ty - p0.y)); });
-        log('Khe Nứt: quét ' + pts.length + ' điểm trên ' + (MAPS[toast.mapId] ? MAPS[toast.mapId].name : toast.mapId) + ' tìm vết nứt…');
-        for (var i = 0; i < pts.length && !found; i++) {
+          if (!toast || !toast.visible) { log('Vết nứt đã khép trước khi bấm Vào — dừng'); return vnStop('vết nứt đã khép'); }
+          var vnBlock2 = vnEntryBlockReason(toast.msg, VETNUT.ticketPrice);
+          if (vnBlock2) { log(vnBlock2.log); return vnStop(vnBlock2.stop); }
+          if (vnSlotsFull(toast.so, toast.toiDa)) { log('Khe Nứt: đã đủ ' + toast.so + '/' + toast.toiDa + ' người (đủ 169 người) — dừng, không bấm Vào'); return vnStop('đã đủ suất Vết Nứt'); }
+          var dec = vnEnterDecision(tries, vnAtRift(toast), false, toast.clockMs);
+          if (dec === 'stop') { log('Khe Nứt: đồng hồ đóng cửa còn ' + Math.round(toast.clockMs / 1000) + 's (<60s) — dừng, không bấm Vào nữa'); return vnStop('sắp đóng cửa Vết Nứt'); }
+          if (dec === 'rescan') { log('Khe Nứt: ' + (vnAtRift(toast) ? 'bấm Vào ' + tries + ' lần chưa vào được' : 'không còn đứng sát vết nứt') + ' — quay lại quét'); break; }
+          if (toast.collapsed) toast = await vnExpandToast(runId);
           if (!alive(runId)) return;
-          toast = readVetNutToast();
-          if (!toast || !toast.visible) { log('Vết nứt đã khép trong lúc quét — dừng'); return vnStop('vết nứt đã khép'); }
-          try { await goToPath(runId, pts[i].tx, pts[i].ty, 1, 60000, 'điểm quét vết nứt'); }
-          catch (e) { if (!alive(runId)) throw e; continue; }
-          toast = readVetNutToast();
-          if (vnAtRift(toast)) found = true;
+          if (!toast || !toast.act) { log('Khe Nứt: không thấy nút Vào (#vn-toast-act) — quay lại quét'); break; }
+          pressDom(toast.act);
+          tries++;
+          log('Khe Nứt: đã bấm Vào (lần ' + tries + '/' + VN_OUT.enterTries + ') — chờ vào phó bản tối đa ' + Math.round(VN_OUT.enterWaitMs / 1000) + 's');
+          entered = await waitFor(function () {
+            var h = $('#vn-hud');
+            return (h && !h.classList.contains('hidden')) ? true : null;
+          }, VN_OUT.enterWaitMs, 'vào Vết Nứt');
+          if (!alive(runId)) return;
+          if (!entered) {
+            var t2 = readVetNutToast();
+            log('Chưa vào được Vết Nứt sau ' + Math.round(VN_OUT.enterWaitMs / 1000) + 's (lần bấm ' + tries + ') — toast: "' + (t2 ? t2.msg : '(không thấy toast)') + '"');
+          }
         }
       }
-      if (!found) { log('Khe Nứt: quét hết map mà chưa đứng sát vết nứt (toast: "' + (toast ? toast.msg : '') + '") — dừng'); return vnStop('không tìm thấy vết nứt'); }
-      // 5) Vào phó bản bằng nút "Vào" của toast
-      log('Đã đứng sát vết nứt — bấm Vào…');
-      setStatus('Khe Nứt: đang vào phó bản…');
-      toast = readVetNutToast();
-      if (toast && toast.act) pressDom(toast.act);
-      var entered = await waitFor(function () {
-        var h = $('#vn-hud');
-        return (h && !h.classList.contains('hidden')) ? true : null;
-      }, 30000, 'vào Vết Nứt');
-      if (!alive(runId)) return;
-      if (!entered) {
-        var t2 = readVetNutToast();
-        log('Chưa vào được Vết Nứt sau 30s — toast: "' + (t2 ? t2.msg : '(không thấy toast)') + '"');
-        return vnStop('chưa vào được Vết Nứt');
-      }
+      if (!entered) return vnStop('chưa vào được Vết Nứt');
       log('Đã vào Vết Nứt Không Gian — bật Bay + Chạy + Auto farm quái trong mê cung; bật Map sáng (mê cung tối tầm nhìn 192px — lọc sáng để nhìn thấy quái/hòm trong vùng tối)');
       setMapBright(true);
       setStatus('Khe Nứt: đang farm trong phó bản');
@@ -28751,6 +28961,12 @@ function runSchedule(runId) {
     vnMiniPurpleScore: vnMiniPurpleScore,
     vnMiniTileCandidates: vnMiniTileCandidates,
     vnScanMinimap: vnScanMinimap,
+    VN_OUT: VN_OUT, // v2.0.71
+    vnParseClockMs: vnParseClockMs, vnParseSoToiDa: vnParseSoToiDa, vnSlotsFull: vnSlotsFull,
+    vnMapIdFromTen: vnMapIdFromTen, vnEntryBlockReason: vnEntryBlockReason,
+    vnScanBudgetOk: vnScanBudgetOk, vnCandidateTimeoutMs: vnCandidateTimeoutMs, vnEnterDecision: vnEnterDecision,
+    vnToastVisibleCalc: vnToastVisibleCalc, vnPastWaitDeadline: vnPastWaitDeadline, vnMiniClusters: vnMiniClusters,
+    vnAtRift: vnAtRift, vnExpandToast: vnExpandToast,
     bosses: BOSSES,
     bossById: bossById,
     bossPlan: bossPlan,
