@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.59
+// @version      2.0.60
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.59';
+    return '2.0.60';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -17090,6 +17090,17 @@ var ITEM_SLOT = {};
   // thường. Săn boss vẫn chỉ Trúc Cơ trở lên (cổng cảnh giới evOn('boss') giữ
   // nguyên). Chỉ tắt tay trên bảng tool (ô sự kiện/cài đặt hiện có) mới tắt
   // được các nhóm trên — hẹn giờ không đụng tới các ô đó.
+  // v2.0.60 (Bui chốt 18:45 ngày 2026-12-01: "Hẹn giờ không bật thì làm theo
+  // lịch trình"): hẹn giờ TẮT (mặc định) thì chức năng KHÔNG còn chạy mọi giờ
+  // như v2.0.59 — bấm chức năng tay khi hẹn giờ tắt thì tool chuyển sang chạy
+  // Lịch trình (chức năng đó chạy theo lịch tuần của Lịch trình), nhật ký ghi
+  // rõ lý do + cách chạy riêng (bật hẹn giờ + đặt khung; 00:00–23:59 = chạy
+  // mọi giờ như cũ). Diễn giải này áp cho mọi chế độ ngoài 4 nhóm luôn bật
+  // (HT_ALWAYS) và ngoài chính Lịch trình (Lịch trình hẹn giờ tắt vẫn chạy
+  // lịch tuần như cũ; hẹn giờ bật thì áp khung cho cả khối như v2.0.59).
+  // Đang chạy riêng (hẹn giờ bật, trong khung) mà tắt hẹn giờ giữa chừng →
+  // dừng mềm chuyển Lịch trình; đang chờ khung mà tắt hẹn giờ → rời phiên chờ
+  // chuyển Lịch trình. Chờ Bui xác nhận diễn giải (xem FIX-v2.0.60.md).
   var HT_KEY = 'ttpx_hengio_v1';
   var HT_ALWAYS = { boss: true, conbang: true, vantieu: true, daihoi: true }; // hẹn giờ không áp — luôn bật theo chốt Bui 18:37–18:39 ngày 2026-12-01
   function htParseHM(str) {
@@ -17141,12 +17152,18 @@ var ITEM_SLOT = {};
     return map[mode];
   }
   // Quyết định hẹn giờ (hàm thuần — cfgMap truyền vào để test offline):
-  // 'run' = chạy ngay (luôn bật / hẹn giờ tắt / đang trong khung / cấu hình
-  // hỏng thì chạy như cũ), 'wait' = ngoài khung, chờ tới nextStartMs.
+  // 'run' = chạy ngay (luôn bật / đang trong khung / cấu hình hỏng thì chạy
+  // như cũ / chính Lịch trình khi hẹn giờ tắt), 'wait' = ngoài khung, chờ tới
+  // nextStartMs, 'schedule' = hẹn giờ TẮT (v2.0.60, chốt Bui 18:45 ngày
+  // 2026-12-01 "Hẹn giờ không bật thì làm theo lịch trình") — chức năng không
+  // chạy riêng mọi giờ nữa, chuyển sang chạy Lịch trình.
   function htDecision(mode, nowMs, cfgMap) {
     if (HT_ALWAYS[mode]) return { action: 'run', reason: 'always' };
     var cfg = htNorm(cfgMap ? cfgMap[mode] : null);
-    if (!cfg.on) return { action: 'run', reason: 'off' };
+    if (!cfg.on) {
+      if (mode === 'schedule') return { action: 'run', reason: 'off' }; // chính Lịch trình: hẹn giờ tắt = chạy lịch tuần như cũ
+      return { action: 'schedule', reason: 'off-schedule' };
+    }
     var f = htParseHM(cfg.from), t = htParseHM(cfg.to);
     if (f == null || t == null) return { action: 'run', reason: 'badcfg' };
     if (htInWindowMin(htVnMinOfDay(nowMs), f, t)) return { action: 'run', reason: 'in', from: cfg.from, to: cfg.to };
@@ -17155,13 +17172,16 @@ var ITEM_SLOT = {};
   // Phiên chờ khung hẹn giờ: đứng yên chờ tới khung kế; trong lúc chờ canh
   // boss nền (bgStart đã chạy ở startTool) + 3 sự kiện khóa cứng vẫn làm
   // đúng giờ (chốt Bui 18:37–18:38: hẹn giờ không được tắt săn boss/sự kiện/
-  // Côn Bằng). Trả true khi tới khung (phiên còn sống), false khi phiên chết.
+  // Côn Bằng). Trả true khi tới khung (phiên còn sống), false khi phiên chết,
+  // 'schedule' khi người chơi tắt hẹn giờ giữa lúc chờ (v2.0.60: hẹn giờ tắt
+  // → chuyển Lịch trình).
   function henGioWaitJob(runId, mode, label) {
     return (async function () {
       var lastBeat = 0;
       while (alive(runId)) {
         var d = htDecision(mode, Date.now(), htLoad());
         if (d.action === 'run') { log('Hẹn giờ: tới khung ' + label + ' (' + d.from + '–' + d.to + ' giờ VN) — bắt đầu chạy'); return true; }
+        if (d.action === 'schedule') { log('Hẹn giờ: ' + label + ' đã tắt hẹn giờ trong lúc chờ khung → chuyển Lịch trình (chốt Bui 18:45 ngày 2026-12-01)'); return 'schedule'; }
         var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
         if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; continue; }
         setStatus('Hẹn giờ: ' + label + ' chờ khung ' + d.from + '–' + d.to);
@@ -17186,10 +17206,14 @@ var ITEM_SLOT = {};
     S.htWatchIv = setInterval(function () {
       if (!alive(runId) || !S.htMainRunning) return;
       var d = htDecision(mode, Date.now(), htLoad());
-      if (d.action !== 'wait') return;
+      if (d.action !== 'wait' && d.action !== 'schedule') return;
       if (prisonState().jailed) return;
       if (hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null).length) return;
-      stopToolRun(runId, 'hết khung hẹn giờ của ' + modeLabel(mode) + ' (' + d.from + '–' + d.to + ' giờ VN)');
+      // v2.0.60: đang chạy riêng mà người chơi tắt hẹn giờ → dừng mềm chuyển
+      // Lịch trình (kế hoạch 'done' trong softStopPlan qua chữ 'chuyển Lịch
+      // trình'); hết khung như cũ → vào phiên chờ khung.
+      if (d.action === 'schedule') stopToolRun(runId, 'hẹn giờ của ' + modeLabel(mode) + ' đã tắt — chuyển Lịch trình (chốt Bui 18:45 ngày 2026-12-01)');
+      else stopToolRun(runId, 'hết khung hẹn giờ của ' + modeLabel(mode) + ' (' + d.from + '–' + d.to + ' giờ VN)');
     }, 10000);
   }
   function htWatchStop() { if (S.htWatchIv) { clearInterval(S.htWatchIv); S.htWatchIv = null; } }
@@ -25859,6 +25883,10 @@ function runSchedule(runId) {
       var hdDelay = hd.action === 'wait' ? Math.min(Math.max(5000, hd.nextStartMs - hdNow), 30000) : 5000;
       return { kind: 'hengio', mode: mode, delayMs: hdDelay };
     }
+    // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01): hẹn giờ bị tắt giữa chừng →
+    // coi như xong việc, chuyển Lịch trình chạy tiếp (không chạy lại chế độ
+    // riêng — startTool cũng sẽ chuyển Lịch trình, nhánh này đi thẳng cho rõ).
+    if (/chuyển Lịch trình/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
     if (/^(xong|đã |boss .* không hồi sinh)/.test(r) && !/Khí Huyết|lỗi|kẹt/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
     // v2.0.23 (Bui lệnh 11:29 + 11:30): kịch trần cá/ngày hoặc chưa đủ cấp/cảnh
     // giới cho việc vừa chạy thì coi như xong việc — chuyển Lịch trình làm việc
@@ -25981,6 +26009,14 @@ function runSchedule(runId) {
       // v2.0.9: chế độ chính loại trừ nhau — bấm chế độ khác khi đang chạy thì
       // xếp hàng chạy tiếp sau lượt hiện tại (thay vì bắt bấm Dừng trước).
       if (mode === S.mode) { log(modeLabel(mode) + ' đang chạy rồi — không xếp hàng trùng'); return; }
+      // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01: "Hẹn giờ không bật thì làm
+      // theo lịch trình"): đang chạy Lịch trình mà bấm chức năng có hẹn giờ
+      // TẮT → chức năng đó chạy theo Lịch trình nên giữ nguyên phiên Lịch
+      // trình đang chạy, không dừng/khởi động lại vô ích.
+      if (S.mode === 'schedule' && htDecision(mode, Date.now(), htLoad()).action === 'schedule') {
+        log('Hẹn giờ: ' + modeLabel(mode) + ' chưa bật hẹn giờ → chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01) — Lịch trình đang chạy sẵn, giữ nguyên phiên. Muốn chạy riêng chức năng này ngoài lịch thì mở chi tiết, bật "Chỉ chạy trong khung giờ" và đặt khung (00:00–23:59 = chạy mọi giờ như cũ)');
+        return;
+      }
       // v2.0.37: đang chạy Lịch trình mà bấm công cụ khác → dừng Lịch trình
       // ngay, chạy công cụ đó luôn (không xếp hàng).
       if (scheduleSwitchNow(S.mode, mode)) {
@@ -26025,8 +26061,22 @@ function runSchedule(runId) {
     // (đứng yên; canh boss nền + sự kiện khóa cứng vẫn làm), tới khung tự chạy
     // lại đúng chế độ. Săn Boss/Côn Bằng/Vận Tiêu/Đại Hội luôn bật, hẹn giờ
     // không áp (HT_ALWAYS — chốt Bui 18:37–18:39 ngày 2026-12-01).
+    // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01: "Hẹn giờ không bật thì làm theo
+    // lịch trình"): hẹn giờ TẮT thì không chạy riêng mọi giờ nữa — chuyển
+    // sang chạy Lịch trình (chức năng đó chạy theo lịch tuần). Hẹn giờ BẬT
+    // giữ nguyên v2.0.59 (trong khung chạy, ngoài khung chờ khung).
     htWatchStart(runId, mode);
     var htD0 = htDecision(mode, Date.now(), htLoad());
+    if (htD0.action === 'schedule') {
+      log('Hẹn giờ: ' + modeName + ' chưa bật hẹn giờ → chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01: "Hẹn giờ không bật thì làm theo lịch trình") — chức năng này chạy theo lịch tuần của Lịch trình, không chạy riêng mọi giờ nữa. Muốn chạy riêng ngoài lịch thì mở chi tiết, bật "Chỉ chạy trong khung giờ" và đặt khung (00:00–23:59 = chạy mọi giờ như cũ). Săn boss + sự kiện khóa cứng vẫn làm theo Lịch trình; chỉ nút Dừng mới dừng hẳn');
+      setStatus('Hẹn giờ tắt — chạy theo Lịch trình');
+      htWatchStop();
+      S.running = false; S.runId++;
+      bgStop();
+      if (S.modeQueue.length) { log('Hẹn giờ: có hàng đợi — chạy chế độ kế trong hàng đợi trước'); queueAdvance(); }
+      else startTool('schedule');
+      return;
+    }
     if (htD0.action === 'wait') {
       log('Hẹn giờ: ' + modeName + ' ngoài khung ' + htD0.from + '–' + htD0.to + ' (giờ VN) — chờ tới ' + htD0.from + ' mới chạy; săn boss + sự kiện khóa cứng vẫn làm trong lúc chờ; chỉ nút Dừng mới dừng hẳn');
       setStatus('Hẹn giờ: ' + modeName + ' chờ khung ' + htD0.from + '–' + htD0.to);
@@ -26035,6 +26085,7 @@ function runSchedule(runId) {
         S.running = false; S.runId++;
         bgStop();
         if (S.modeQueue.length) { log('Hẹn giờ: tới khung ' + modeName + ' nhưng có hàng đợi — chạy chế độ kế trong hàng đợi trước'); queueAdvance(); }
+        else if (go === 'schedule') startTool('schedule'); // v2.0.60: tắt hẹn giờ giữa lúc chờ → Lịch trình
         else startTool(mode);
       });
       return;
@@ -26778,7 +26829,10 @@ function runSchedule(runId) {
     var htDetailMode = null;
     function htStatusText(mode) {
       var cfg = htGet(mode);
-      if (!cfg.on) return 'Hẹn giờ: TẮT — chức năng chạy mọi giờ như cũ.';
+      // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01): hẹn giờ tắt = chạy theo Lịch trình.
+      if (!cfg.on) return mode === 'schedule'
+        ? 'Hẹn giờ: TẮT — Lịch trình chạy theo lịch tuần như cũ.'
+        : 'Hẹn giờ: TẮT — chức năng này chạy theo Lịch trình (không chạy riêng mọi giờ nữa). Bật hẹn giờ + đặt khung nếu muốn chạy riêng trong khung giờ chọn (00:00–23:59 = mọi giờ).';
       var d = htDecision(mode, Date.now(), htLoad());
       if (d.action === 'run') return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang TRONG khung, chạy bình thường.';
       return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang NGOÀI khung, bấm chạy sẽ chờ tới ' + cfg.from + '; săn boss + khóa cứng vẫn làm trong lúc chờ.';
@@ -26979,7 +27033,7 @@ function runSchedule(runId) {
       el.addEventListener('change', function () {
         if (!htDetailMode || HT_ALWAYS[htDetailMode]) return;
         var cfg = htSet(htDetailMode, { on: $('#ttpx-ht-on').checked, from: $('#ttpx-ht-from').value, to: $('#ttpx-ht-to').value });
-        log('Hẹn giờ ' + modeLabel(htDetailMode) + ': ' + (cfg.on ? 'BẬT — chỉ chạy trong khung ' + cfg.from + '–' + cfg.to + ' (giờ VN); ngoài khung chờ tới khung kế (săn boss + khóa cứng vẫn làm trong lúc chờ)' : 'TẮT — chạy mọi giờ như cũ'));
+        log('Hẹn giờ ' + modeLabel(htDetailMode) + ': ' + (cfg.on ? 'BẬT — chỉ chạy trong khung ' + cfg.from + '–' + cfg.to + ' (giờ VN); ngoài khung chờ tới khung kế (săn boss + khóa cứng vẫn làm trong lúc chờ)' : 'TẮT — chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01); muốn chạy riêng thì bật hẹn giờ + đặt khung'));
         htRenderFor(htDetailMode);
       });
     });
