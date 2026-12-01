@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.57
+// @version      2.0.58
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.57';
+    return '2.0.58';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4698,6 +4698,33 @@ var ITEM_SLOT = {};
     if (!zoneOn) return 'hiện tại (ô "Farm theo khu" không tích — farm như mặc định)';
     return tc ? 'của tông ★ (chưa có khu tông thì khu nhiều người hạng cao nhất)' : 'vắng người nhất';
   }
+  // v2.0.58 (Bui lệnh 13:42 ngày 2026-12-01: "Auto Farm tự động đến khu mời
+  // tổ đội như farm rùa" + "Phân tổ đội như trong tổ đội rùa"): Auto Farm dùng
+  // CHUNG cài đặt tổ đội hiện có (ruaPartyPlan — vai đội trưởng/đội viên/tự
+  // động + danh sách tên tối đa 5, cùng cài đặt với tổ đội rùa/Yên Lãng/Huyết
+  // Xích, không tạo cài đặt trùng). Có tên thành viên trong danh sách thì Auto
+  // Farm tới điểm mời nhau cố định ô (11,21) làng Khu 15 lập đội trước, đủ đội
+  // mới qua khu farm; danh sách trống thì farm một mình như cũ. Các hàm thuần
+  // dưới đây quyết định 3 trạng thái: 'solo' (không tổ đội), 'ready' (đội đã
+  // đủ mọi tên — bỏ qua pha tập hợp), 'rally' (phải tới điểm mời nhau).
+  function autoFarmPartyActive(plan) { return !!(plan && plan.names && plan.names.length); }
+  function autoFarmPartyReady(plan, ps, memberNamesObj) {
+    if (!autoFarmPartyActive(plan)) return false;
+    if (!ps || !ps.inParty || !(ps.count >= 2)) return false;
+    return ruaMissingNames(plan.names, memberNamesObj).length === 0;
+  }
+  function autoFarmPartyDecision(plan, ps, memberNamesObj) {
+    if (!autoFarmPartyActive(plan)) return 'solo';
+    return autoFarmPartyReady(plan, ps, memberNamesObj) ? 'ready' : 'rally';
+  }
+  function autoFarmPartyRoleText(role) {
+    return role === 'leader' ? 'ĐỘI TRƯỞNG (tự mời theo danh sách tên)' : role === 'member' ? 'CHỈ ĐỘI VIÊN (không mời ai, chờ acc khác mời + tự chấp nhận)' : 'TỰ ĐỘNG (mời người gần + tự chấp nhận như cũ)';
+  }
+  function autoFarmMemberNameSet() {
+    var st = {};
+    partyMembersDetail().forEach(function (m) { if (m.name) st[m.name] = true; });
+    return st;
+  }
   function runAutoFarm(runId) {
     return (async function () {
       log('Auto Farm: farm theo cảnh giới — Luyện Khí ở Thảo Dược Cốc, Trúc Cơ trở lên ở Phong Địa; đọc lại cảnh giới mỗi khung 10 phút, phá quan giữa phiên tự chuyển điểm farm; ô "Farm theo khu" đang ' + (farmZoneOn() ? 'TÍCH (chọn khu theo luật: Phong Địa khu tông ★/khu nhiều người, map khác khu ít người)' : 'KHÔNG TÍCH (farm như mặc định — không chọn khu, farm ngay khu hiện tại)'));
@@ -4769,6 +4796,32 @@ var ITEM_SLOT = {};
         var hLeadAf = hardNextLeadMs(Date.now(), weekEventsAround(Date.now()));
         if (hLeadAf && hLeadAf < deadline) deadline = hLeadAf;
         setDoing('Auto Farm — ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + ' (cảnh giới ' + (ri ? ri.name : '?') + ') tới ' + fmtTime(deadline).slice(0, 5));
+        // v2.0.58 (Bui lệnh 13:42 ngày 2026-12-01: "Auto Farm tự động đến khu
+        // mời tổ đội như farm rùa" + "Phân tổ đội như trong tổ đội rùa"): có
+        // cài đặt tổ đội (danh sách tên thành viên dùng chung với tổ đội rùa/
+        // Yên Lãng/Huyết Xích qua ruaPartyPlan) thì tới điểm mời nhau cố định
+        // ô (11,21) làng Khu 15 lập đội TRƯỚC, đủ đội mới qua khu farm (vai
+        // đội trưởng mời theo tên tối đa 5 / đội viên chờ mời / tự động, tự
+        // chấp nhận lời mời — cùng cơ chế tổ đội rùa). Đội đã đủ sẵn thì bỏ
+        // qua pha tập hợp. Danh sách tên trống thì farm một mình như cũ.
+        var afPlan = ruaPartyPlan();
+        var afParty = autoFarmPartyActive(afPlan);
+        if (afParty) {
+          var afDec = autoFarmPartyDecision(afPlan, partyStatus(), autoFarmMemberNameSet());
+          if (afDec === 'ready') {
+            log('Auto Farm tổ đội: đội đã lập sẵn đủ cả ' + afPlan.names.length + ' tên trong danh sách (' + partyStatusText() + ') — bỏ qua pha tập hợp ở điểm mời nhau, qua khu farm luôn; dồn đánh chung một con tại điểm farm');
+          } else {
+            log('Auto Farm tổ đội: có cài đặt tổ đội (vai = ' + autoFarmPartyRoleText(afPlan.role) + '; danh sách tên: ' + afPlan.names.join(', ') + ') — tới điểm mời nhau cố định ô (11,21) làng Khu 15 lập đội trước, đủ đội mới qua khu farm');
+            var afRally = await autoFarmRally(runId, afPlan, deadline);
+            if (!alive(runId)) return;
+            if (afRally === 'hardev') { log('Auto Farm: tới giờ sự kiện khóa cứng trong lúc tập hợp tổ đội — đi làm ngay rồi quay lại tập hợp/farm'); continue; }
+            if (afRally === 'jailed') { log('Auto Farm: nhân vật bị bắt ngồi tù trong lúc tập hợp tổ đội — chờ hết tù rồi tập hợp tiếp'); continue; }
+            if (afRally === 'deadline') { log('Auto Farm: hết khung farm trong lúc chờ đủ đội — khung sau tập hợp tiếp'); continue; }
+            if (afRally === 'unreachable') log('Auto Farm tổ đội: không tới được điểm mời nhau — farm một mình khung này (vẫn tự chấp nhận lời mời + mời lại tại điểm farm nếu gặp đội)');
+            else log('Auto Farm tổ đội: đã đủ đội (' + partyStatusText() + ') — qua khu farm, dồn đánh chung một con tại điểm farm');
+            setDoing('Auto Farm — ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (dest ? ' — ' + dest.label : '') + ' (cảnh giới ' + (ri ? ri.name : '?') + ', tổ đội ' + partyStatusText() + ') tới ' + fmtTime(deadline).slice(0, 5));
+          }
+        }
         // v2.0.55 (Bui lệnh 00:44 ngày 2026-12-01): ô "Farm theo khu" TÍCH thì
         // chọn khu NGAY ở đầu khung, trước khi farm — tới map farm, đọc bảng
         // khu, chọn khu đúng cảnh giới (Phong Địa khu của tông ★ qua
@@ -4804,7 +4857,7 @@ var ITEM_SLOT = {};
             if (!alive(runId)) return;
           }
         }
-        var fr = await farmPhase(runId, targetMap, dest, preZone, deadline, { emptyZone: !tc && farmZoneOn(), noZoneSelect: !farmZoneOn(), zonePicked: !!preZone, hardWatch: true }); // v2.0.54: ô "Farm theo khu" không tích → farmPhase bỏ chọn khu, farm khu hiện tại; v2.0.55: khu đã chọn theo cảnh giới ở đầu khung → farmPhase dùng luôn; v2.0.56: hardWatch cắt khung farm khi tới giờ khóa cứng + standStill đứng yên bật Auto tự farm (lệnh 12:54)
+        var fr = await farmPhase(runId, targetMap, dest, preZone, deadline, { emptyZone: !tc && farmZoneOn(), noZoneSelect: !farmZoneOn(), zonePicked: !!preZone, hardWatch: true, partyFocus: afParty, partyPlan: afParty ? afPlan : null }); // v2.0.58: partyFocus = dồn đánh chung một con + tự chấp nhận/mời lại tại điểm farm khi Auto Farm có tổ đội // v2.0.54: ô "Farm theo khu" không tích → farmPhase bỏ chọn khu, farm khu hiện tại; v2.0.55: khu đã chọn theo cảnh giới ở đầu khung → farmPhase dùng luôn; v2.0.56: hardWatch cắt khung farm khi tới giờ khóa cứng + standStill đứng yên bật Auto tự farm (lệnh 12:54)
         if (!alive(runId)) return;
         if (fr === 'hardev') { log('Auto Farm: tới giờ sự kiện khóa cứng — đi làm ngay rồi quay lại farm'); continue; }
         if (fr === 'hp') { log('Auto Farm: Khí Huyết dưới 35% khi farm — dừng'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
@@ -11648,6 +11701,79 @@ var ITEM_SLOT = {};
   function ruaPartyFull(names, memberNamesObj) {
     return !!(names && names.length) && ruaMissingNames(names, memberNamesObj).length === 0;
   }
+  // v2.0.58: pha tập hợp tổ đội cho Auto Farm — cùng cơ chế điểm mời nhau cố
+  // định của tổ đội rùa (v2.0.44: làng Chân Núi Tản Viên Khu 15, ô neo (11,21)
+  // cạnh NPC Vạn Bảo Phường, tới đúng ô dung sai 0 rồi mới mời). Vai đội
+  // trưởng mời theo danh sách tên, đội viên chỉ chờ + tự chấp nhận, tự động
+  // mời người gần + tự chấp nhận. Có danh sách tên thì chờ ĐỦ mọi tên mới trả
+  // 'ready' (không hết giờ bỏ đi như tổ đội rùa); tới giờ sự kiện khóa cứng
+  // (Côn Bằng/Vận Tiêu/Đại Hội) thì trả 'hardev', hết khung farm trả
+  // 'deadline', bị bắt tù trả 'jailed' — vòng Auto Farm xử lý rồi tập hợp tiếp.
+  // Không tới được điểm mời nhau thì trả 'unreachable' (vòng gọi farm một
+  // mình khung này, khung sau thử tập hợp lại).
+  function autoFarmRally(runId, plan, deadlineMs) {
+    return (async function () {
+      var pt = plan.rallyPt || RUA_RALLY_POINT;
+      setStatus('Auto Farm — tới điểm mời nhau lập tổ đội: ' + pt.label);
+      log('Auto Farm tổ đội: tới điểm mời nhau cố định — ' + pt.label + ' (' + (MAPS[pt.map] ? MAPS[pt.map].name : pt.map) + ' ' + pt.tx + ',' + pt.ty + '); vai = ' + autoFarmPartyRoleText(plan.role) + '; danh sách tên (' + plan.names.length + '/' + RUA_NAMES_MAX + '): ' + plan.names.join(', '));
+      await ensureAuto(runId, false);
+      await ensureRun(runId, true);
+      await ensureFly(runId, true);
+      if (!(await gotoWorkMap(runId, pt.map, 'điểm mời nhau tổ đội Auto Farm'))) { log('Auto Farm tổ đội: không tới được điểm mời nhau — farm một mình khung này, khung sau thử tập hợp lại'); return 'unreachable'; }
+      if (pt.zone) {
+        log('Auto Farm tổ đội: điểm mời nhau cố định ở làng — vào Khu ' + pt.zone + ' để tổ đội (ô neo cạnh NPC Vạn Bảo Phường)');
+        var zOk = await ensureZone(runId, pt.map, pt.zone);
+        if (!alive(runId)) return 'deadline';
+        if (!zOk) {
+          log('Auto Farm tổ đội: chưa vào được Khu ' + pt.zone + ' — thử đổi khu lại một lần nữa');
+          await sleep(3000);
+          if (!alive(runId)) return 'deadline';
+          zOk = await ensureZone(runId, pt.map, pt.zone);
+          if (!alive(runId)) return 'deadline';
+        }
+        log(zOk ? 'Auto Farm tổ đội: đã ở Khu ' + pt.zone + ' của làng — tới ô neo cố định (' + pt.tx + ',' + pt.ty + ') cạnh NPC Vạn Bảo Phường lập đội' : 'Auto Farm tổ đội: không đổi được Khu ' + pt.zone + ' của làng — lập đội ở khu hiện tại (acc ở khu khác sẽ không thấy acc này)');
+      }
+      try {
+        await goToPath(runId, pt.tx, pt.ty, 0, 180000, 'ô mời nhau cố định (' + pt.tx + ',' + pt.ty + ')');
+      } catch (eGo) {
+        if (!alive(runId)) return 'deadline';
+        log('Auto Farm tổ đội: chưa đứng đúng ô cố định (' + pt.tx + ',' + pt.ty + ') (' + eGo.message + ') — tới sát ô (dung sai 1) rồi lập đội');
+        await goToPath(runId, pt.tx, pt.ty, 1, 60000, 'sát ô mời nhau cố định (' + pt.tx + ',' + pt.ty + ')');
+      }
+      if (!alive(runId)) return 'deadline';
+      await ensureAuto(runId, false); // đứng yên ở điểm mời nhau, không tự chạy đánh quái
+      log('Auto Farm tổ đội: có danh sách ' + plan.names.length + ' tên — chờ ĐỦ mọi tên vào đội ở làng rồi mới qua khu farm (không hết giờ bỏ đi; tới giờ sự kiện khóa cứng thì đi làm sự kiện rồi quay lại tập hợp)');
+      var invitedAt = {}, lastBeat = 0;
+      while (alive(runId)) {
+        if (deadlineMs && Date.now() >= deadlineMs) { log('Auto Farm tổ đội: hết khung farm trong lúc chờ đủ đội ở điểm mời nhau — khung sau tập hợp tiếp'); return 'deadline'; }
+        if (prisonState().jailed) { log('Auto Farm tổ đội: nhân vật bị bắt ngồi tù trong lúc tập hợp — chờ hết tù rồi tập hợp tiếp'); return 'jailed'; }
+        var hdR = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
+        if (hdR.length) { log('KHÓA CỨNG: tới giờ ' + hdR[0].ten + ' suất ' + fmtTime(hdR[0].startMs) + ' trong lúc tập hợp tổ đội — đi làm sự kiện ngay, xong quay lại tập hợp'); return 'hardev'; }
+        var pNow = readPos();
+        if (pNow && (pNow.x !== pt.tx || pNow.y !== pt.ty)) {
+          try { await goToPath(runId, pt.tx, pt.ty, 0, 30000, 'quay lại ô mời nhau cố định (' + pt.tx + ',' + pt.ty + ')'); } catch (eRe) { if (!alive(runId)) return 'deadline'; }
+          if (!alive(runId)) return 'deadline';
+        }
+        if (partyInviteVisible() && partyAcceptInvite()) {
+          await sleep(1500);
+          log('Tổ đội: sau khi chấp nhận ở điểm mời nhau — ' + partyStatusText());
+        }
+        if (!alive(runId)) return 'deadline';
+        if (autoFarmPartyReady(plan, partyStatus(), autoFarmMemberNameSet())) { log('Auto Farm tổ đội: đủ cả ' + plan.names.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — qua khu farm'); return 'ready'; }
+        if (plan.role !== 'member' && partyStatus().count < 6) {
+          await partyInviteNearby(runId, invitedAt, 40000, null, plan.nameFilter);
+          if (!alive(runId)) return 'deadline';
+          if (autoFarmPartyReady(plan, partyStatus(), autoFarmMemberNameSet())) { log('Auto Farm tổ đội: đủ cả ' + plan.names.length + ' tên trong danh sách đã vào đội (' + partyStatusText() + ') — qua khu farm'); return 'ready'; }
+        }
+        if (Date.now() - lastBeat >= 30000) {
+          lastBeat = Date.now();
+          log('Auto Farm tổ đội: đang chờ ở điểm mời nhau ' + pt.label + ' — ' + partyStatusText() + (plan.role === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời)' : '') + '; còn thiếu: ' + ruaMissingNames(plan.names, autoFarmMemberNameSet()).join(', ') + ' — chờ đủ mới qua khu farm' + (partyStatus().count >= 6 ? ' (đội đã 6/6 mà vẫn thiếu tên trong danh sách — có người ngoài danh sách trong đội?)' : ''));
+        }
+        await sleep(1500);
+      }
+      return 'deadline';
+    })();
+  }
   // v2.0.30: đọc số khu từ tin chát tổ đội của tổ trưởng ("Khu 3", "khu 15",
   // "Khu3" đều nhận). Trả số khu 1–20 hoặc null.
   function partyChatParseZone(text) {
@@ -16653,11 +16779,13 @@ var ITEM_SLOT = {};
       await goToPath(runId, d.tx, d.ty, 1, 180000, d.label);
       snapshotCtx('farm', targetMap, d.tx, d.ty, !noAuto, true, true);
       log('Lịch trình: đang farm tại ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — ' + d.label + ' (tới ' + fmtTime(deadlineMs) + ')');
+      if (opts.partyFocus) log('Dồn đánh chung: Auto Farm có tổ đội — cả đội cùng điểm farm ' + d.label + ' (' + d.tx + ',' + d.ty + '), bật đủ Chạy + Auto đánh + Phi Hành đánh chung một con; tự chấp nhận lời mời đội trong lúc farm, đội trưởng/tự động mời lại tên còn thiếu tại điểm farm, lệch điểm farm thì quay lại đúng điểm để cả đội không tản');
       var lastCrowdCheck = Date.now();
       var lastBreakCheapCheck = 0; // v2.0.23: nhịp kiểm rẻ đủ điều kiện phá quan trong khung farm (15s/lần)
       var lastStoneCheck = 0; // v1.80: kiểm trần Linh Thạch từ quái mỗi 15s khi farm tới max trần (lịch Luyện Khí)
       var lastBossToastCheck = 0; // v2.0.6 mục 1: nhịp đọc thông báo boss trong khung farm (15s/lần)
       var lastHardCheck = 0; // v2.0.56: nhịp kiểm giờ sự kiện khóa cứng trong khung farm (5s/lần)
+      var lastPartyInviteAt = 0, partyInvitedAtF = {}; // v2.0.58: nhịp mời lại tại điểm farm khi có tổ đội (dồn đánh chung)
       while (alive(runId)) {
         if (Date.now() >= deadlineMs) return 'deadline';
         await sleep(1500);
@@ -16764,6 +16892,32 @@ var ITEM_SLOT = {};
           log('Lịch trình: đã tránh PK — bật lại Chạy+Phi Hành+Auto rồi quay lại điểm farm');
           await farmReadyNow('khung farm lịch trình sau tránh PK');
           try { await goToPath(runId, d.tx, d.ty, 1, 120000, d.label); } catch (e) { if (!alive(runId)) throw e; }
+        }
+        // v2.0.58: Auto Farm có tổ đội (opts.partyFocus) — tự chấp nhận lời
+        // mời đội trong lúc farm; đội trưởng/tự động mời lại tên còn thiếu
+        // tại điểm farm mỗi 60s; lệch xa điểm farm (>3 ô, Auto đuổi quái) thì
+        // quay lại đúng điểm farm để cả đội dồn đánh chung một con, không tản.
+        if (opts.partyFocus) {
+          if (partyInviteVisible() && partyAcceptInvite()) {
+            await sleep(1500);
+            log('Tổ đội: sau khi chấp nhận trong lúc farm — ' + partyStatusText());
+            if (!alive(runId)) return 'deadline';
+          }
+          var pfPlan = opts.partyPlan || null;
+          if (pfPlan && pfPlan.role !== 'member' && partyStatus().count < 6 && Date.now() - lastPartyInviteAt >= 60000) {
+            var pfMissing = ruaMissingNames(pfPlan.names, autoFarmMemberNameSet());
+            if (pfMissing.length) {
+              lastPartyInviteAt = Date.now();
+              log('Auto Farm tổ đội: còn thiếu ' + pfMissing.join(', ') + ' — quét mời lại tại điểm farm');
+              await partyInviteNearby(runId, partyInvitedAtF, 20000, null, pfPlan.nameFilter);
+              if (!alive(runId)) return 'deadline';
+            }
+          }
+          var pfPos = readPos();
+          if (pfPos && (Math.abs(pfPos.x - d.tx) > 3 || Math.abs(pfPos.y - d.ty) > 3)) {
+            try { await goToPath(runId, d.tx, d.ty, 1, 60000, d.label + ' (dồn đánh chung)'); } catch (ePf) { if (!alive(runId)) throw ePf; }
+            if (!alive(runId)) return 'deadline';
+          }
         }
         // v2.0.23 (Bui báo 11:37 ngày 2026-11-29: đủ nguyên liệu vẫn chưa tự
         // luyện đan): khung farm của Lịch trình nay cũng làm việc nhà trong
@@ -26169,7 +26323,7 @@ function runSchedule(runId) {
         '<select id="ttpx-dest" style="' + selStyle + '"></select>' +
         '<select id="ttpx-zone" style="' + selStyle + '">' + zoneOpts + '</select></div>' +
         // v2.0.54 (Bui lệnh 00:36 ngày 2026-12-01): ô tích Farm theo khu của Auto Farm (lưu bền)
-        '<div id="ttpx-autofarm-opts" style="margin-top:6px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-farmzone"> Farm theo khu (tích: Phong Địa khu tông ★/khu nhiều người, map khác khu ít người · không tích: farm khu hiện tại như mặc định)</label></div>' +
+        '<div id="ttpx-autofarm-opts" style="margin-top:6px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-farmzone"> Farm theo khu (tích: Phong Địa khu tông ★/khu nhiều người, map khác khu ít người · không tích: farm khu hiện tại như mặc định)</label><div style="margin-top:4px;color:#b9d6c7">Tổ đội Auto Farm dùng chung cài đặt ở mục bên dưới (vai + tên thành viên, cùng với Tổ đội farm rùa): có tên thì tự tới điểm mời nhau (11,21) làng Khu 15 lập đội rồi mới farm, dồn đánh chung một con; trống thì farm một mình như cũ.</div></div>' +
         '<div id="ttpx-boss-opts"><select id="ttpx-boss" style="' + selStyle + '">' + bossOpts + '</select></div>' +
         '<div id="ttpx-fnbtns" style="display:flex;gap:6px;flex-wrap:wrap">' +
           '<button id="ttpx-autofarm" data-mode="autofarm" style="flex:1;background:#2a7a3a;color:#fff;border:0;border-radius:6px;padding:4px">Auto Farm</button>' +
@@ -26474,7 +26628,7 @@ function runSchedule(runId) {
       // v1.69: ô chọn mời tổ đội + số người của Huyết Xích / Yên Lãng Sơn
       $('#ttpx-hx-opts').style.display = (mode === 'huyet' || mode === 'schedule') ? '' : 'none';
       $('#ttpx-yl-opts').style.display = (mode === 'yenlang' || mode === 'schedule') ? '' : 'none';
-      $('#ttpx-rua-opts').style.display = (mode === 'rua') ? '' : 'none'; // v2.0.27: cài đặt treo rùa tổ đội
+      $('#ttpx-rua-opts').style.display = (mode === 'rua' || mode === 'autofarm') ? '' : 'none'; // v2.0.27: cài đặt treo rùa tổ đội; v2.0.58: Auto Farm dùng chung cài đặt này nên hiện cả ở chi tiết Auto Farm
       var btns = document.querySelectorAll('#ttpx-fnbtns button');
       for (var i = 0; i < btns.length; i++) {
         btns[i].style.display = (btns[i].getAttribute('data-mode') === mode) ? '' : 'none';
@@ -26765,6 +26919,10 @@ function runSchedule(runId) {
     KN_RELOG_MS: KN_RELOG_MS,
     farmZoneOn: farmZoneOn, // v2.0.54: ô tích Farm theo khu của Auto Farm
     autoFarmZoneRuleText: autoFarmZoneRuleText, // v2.0.55: luật chọn khu theo cảnh giới (hàm thuần)
+    autoFarmPartyActive: autoFarmPartyActive, // v2.0.58: Auto Farm có cài đặt tổ đội? (hàm thuần)
+    autoFarmPartyReady: autoFarmPartyReady, // v2.0.58: đội đã đủ mọi tên? (hàm thuần)
+    autoFarmPartyDecision: autoFarmPartyDecision, // v2.0.58: solo/ready/rally (hàm thuần)
+    autoFarmPartyRoleText: autoFarmPartyRoleText, // v2.0.58: chữ vai tổ đội (hàm thuần)
     farmZoneSet: farmZoneSet,
     FARM_ZONE_KEY: FARM_ZONE_KEY,
     ylRetreatTile: ylRetreatTile,
