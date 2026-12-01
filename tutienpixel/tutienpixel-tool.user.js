@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.75
+// @version      2.0.76
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.75';
+    return '2.0.76';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -226,7 +226,7 @@
   dam_lay_boss:{name:"Vùng Trung Tâm — Đầm Lầy",w:40,h:30,spawn:[2,14],anchor:[3,14],anchorLabel:"điểm trống",enemies:3,farm:null,farmCluster:{tx:10,ty:22,count:1,name:"Xích Tinh Mãng"},monsterPoints:[{name:"U Minh Cự Mãng · Yêu Thú Cấp 2",tx:20,ty:23,boss:true},{name:"Xích Tinh Mãng",tx:10,ty:22,boss:false},{name:"Xích Tinh Mãng",tx:30,ty:22,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:0,ty:14,to:"mach_dat_dong"},{tx:0,ty:15,to:"mach_dat_dong"}]},
   bai_da_hang_gio:{name:"Bãi Đá",w:40,h:30,spawn:[3,28],anchor:[3,27],anchorLabel:"điểm trống",enemies:17,farm:null,farmCluster:{tx:22,ty:13,count:10,name:"Nhện Ngọc Con · Yêu Thú Cấp 1"},monsterPoints:[{name:"Xuyên Sơn Giáp",tx:5,ty:22,boss:false},{name:"Nhện Bạch Ngọc · Yêu Thú Cấp 5",tx:21,ty:11,boss:true},{name:"Nhện Ngọc Con · Yêu Thú Cấp 1",tx:19,ty:10,boss:false},{name:"duoc_nong",tx:22,ty:17,boss:false},{name:"thuong_nhan",tx:21,ty:12,boss:false},{name:"Tiêu Sư",tx:20,ty:12,boss:false},{name:"son_tac",tx:10,ty:25,boss:false},{name:"Kiếp Tặc",tx:20,ty:14,boss:false}],bossBoards:[],npcs:[],signs:[[5,26],[18,12]],portals:[{tx:0,ty:27,to:"tan_vien"},{tx:0,ty:28,to:"tan_vien"},{tx:19,ty:10,to:"mo_linh_thach"},{tx:20,ty:10,to:"mo_linh_thach"},{tx:21,ty:10,to:"mo_linh_thach"},{tx:22,ty:10,to:"mo_linh_thach"},{tx:23,ty:10,to:"mo_linh_thach"},{tx:24,ty:10,to:"mo_linh_thach"},{tx:9,ty:0,to:"dong_mach_ngam"},{tx:10,ty:0,to:"dong_mach_ngam"},{tx:11,ty:0,to:"dong_mach_ngam"}]},
   mo_linh_thach:{name:"Mỏ Linh Thạch",w:40,h:30,spawn:[3,13],anchor:[3,13],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[[4,11],[33,14]],portals:[{tx:1,ty:13,to:"bai_da_hang_gio"},{tx:1,ty:14,to:"bai_da_hang_gio"},{tx:38,ty:16,to:"thach_phong_thung_lung"},{tx:38,ty:17,to:"thach_phong_thung_lung"}]},
-  thach_phong_thung_lung:{name:"Thung Lũng",w:40,h:30,spawn:[3,27],anchor:[4,27],anchorLabel:"điểm trống",enemies:4,farm:null,farmCluster:{tx:33,ty:2,count:3,name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1"},monsterPoints:[{name:"Linh Hổ Trấn Sơn · Yêu Thú Cấp 4",tx:33,ty:5,boss:true},{name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1",tx:29,ty:4,boss:false}],bossBoards:[{tx:5,ty:27,bossMap:"thach_phong_thung_lung"}],npcs:[],signs:[],portals:[{tx:1,ty:27,to:"mo_linh_thach"},{tx:38,ty:2,to:"bat_quai_thach_phan"}]},
+  thach_phong_thung_lung:{name:"Thung Lũng",w:40,h:30,spawn:[3,27],anchor:[4,27],anchorLabel:"điểm trống",enemies:4,farm:null,farmCluster:{tx:33,ty:2,count:3,name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1"},monsterPoints:[{name:"Linh Hổ Trấn Sơn · Yêu Thú Cấp 4",tx:30,ty:8,boss:true},{name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1",tx:29,ty:4,boss:false}],bossBoards:[{tx:5,ty:27,bossMap:"thach_phong_thung_lung"}],npcs:[],signs:[],portals:[{tx:1,ty:27,to:"mo_linh_thach"},{tx:38,ty:2,to:"bat_quai_thach_phan"}]},
   long_uyen:{name:"Long Uyên Cốc",w:40,h:30,spawn:[2,14],anchor:[24,5],anchorLabel:"cạnh NPC Lão Đạo Hành Cước",enemies:null,farm:null,farmCluster:{tx:15,ty:7,count:1,name:"Xích Lân Long Tích"},monsterPoints:[{name:"Xích Lân Long Tích",tx:15,ty:7,boss:false}],bossBoards:[{tx:7,ty:17,bossMap:"long_uyen"}],npcs:[{id:"lao_dao_hang_cave",name:"Lão Đạo Hành Cước",tx:25,ty:5}],signs:[],portals:[{tx:0,ty:14,to:"thanh_truc_lam"},{tx:0,ty:15,to:"thanh_truc_lam"},{tx:22,ty:4,to:"hang_dong_co"}]},
   hu_thien_1:{name:"Sỹ Sách Điện · Dược Viên",w:60,h:40,spawn:[7,20],anchor:[7,20],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:59,ty:19,to:"hu_thien_2"},{tx:59,ty:20,to:"hu_thien_2"},{tx:59,ty:21,to:"hu_thien_2"}]},
   hu_thien_2:{name:"Sỹ Sách Điện · Băng Hỏa Trận",w:52,h:36,spawn:[4,18],anchor:[4,18],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:0,ty:17,to:"hu_thien_1"},{tx:0,ty:18,to:"hu_thien_1"},{tx:0,ty:19,to:"hu_thien_1"},{tx:51,ty:17,to:"hu_thien_3"},{tx:51,ty:18,to:"hu_thien_3"},{tx:51,ty:19,to:"hu_thien_3"}]},
@@ -418,13 +418,72 @@
   // trong bosses-runtime.json) để dọn lúc tiến vào. Giao Long: Chủ Nhật (THU:0),
   // sống 2 giờ, map thien_dao_khuyet (58,11), Yêu Thú Cấp 8 — chỉ săn khi Trúc Cơ
   // trở lên (mặc định tool chọn, dưới Trúc Cơ ghi rõ bỏ qua).
+  // v2.0.76 (Bui duyệt 06:11 ngày 2026-12-02, nghiên cứu boss thế giới):
+  // phanThan = map có phân thân 8 khu (CONFIG.PHAN_THAN.BAN_DO trong mã client:
+  // long_uyen/thach_phong_thung_lung/bai_da_hang_gio/mo_linh_thach); ultR = bán
+  // kính tuyệt chiêu (px) để né đủ xa; ultPct = mốc % máu trên của dải tuyệt
+  // chiêu để né sớm (Xích Long Thiên Hỏa Diệt Thế 5–10% r=280; Linh Hổ Hổ Vương
+  // Diệt Sát 5–10% r=150; Nhện Bạch Ngọc Phệ Thiên 12–22% r=170; Ma Báo Bạo Kích
+  // r=230 — không theo mốc máu, ultPct giữ mặc định 11).
   var BOSSES = [
-    { id: 'xich_long', type: 'than_thu_xich_long', name: 'Thần Thú Xích Long', short: 'Xích Long', cap: 'Yêu Thú Cấp 3', map: 'long_uyen', tx: 27, ty: 14, kind: 'cycle', respawnSec: 10800, value: 55, guards: [{ name: 'Xích Nhẫn Ngưu', tx: 24, ty: 16 }, { name: 'Xích Nhẫn Ngưu', tx: 29, ty: 17 }, { name: 'Xích Nhẫn Ngưu', tx: 31, ty: 12 }] },
-    { id: 'linh_ho', type: 'linh_ho_tran_son', name: 'Linh Hổ Trấn Sơn', short: 'Linh Hổ', cap: 'Yêu Thú Cấp 4', map: 'thach_phong_thung_lung', tx: 30, ty: 8, kind: 'cycle', respawnSec: 18000, value: 60, guards: [{ name: 'Bạch Hổ Tuyết', tx: 27, ty: 8 }, { name: 'Bạch Hổ Tuyết', tx: 33, ty: 8 }, { name: 'Bạch Hổ Tuyết', tx: 30, ty: 10 }] },
-    { id: 'nhen_bach_ngoc', type: 'nhen_bach_ngoc', name: 'Nhện Bạch Ngọc', short: 'Nhện Bạch Ngọc', cap: 'Yêu Thú Cấp 5', map: 'bai_da_hang_gio', tx: 21, ty: 11, kind: 'cycle', respawnSec: 28800, value: 40, guards: [{ name: 'Nhện Ngọc Con', tx: 19, ty: 10 }, { name: 'Nhện Ngọc Con', tx: 24, ty: 11 }, { name: 'Nhện Ngọc Con', tx: 22, ty: 13 }] },
-    { id: 'ma_bao', type: 'song_duc_ma_bao', name: 'Song Dực Ma Báo', short: 'Ma Báo', cap: 'Yêu Thú Cấp 6', map: 'mo_linh_thach', tx: 20, ty: 26, kind: 'daily', winStart: 11, winEnd: 21, liveSec: 7200, value: 100, guards: [{ name: 'Ngân Mao Hồng', tx: 17, ty: 25 }, { name: 'Ngân Mao Hồng', tx: 23, ty: 25 }, { name: 'Ngân Mao Hồng', tx: 20, ty: 24 }] },
-    { id: 'giao_long', type: 'giao_long', name: 'Giao Long', short: 'Giao Long', cap: 'Yêu Thú Cấp 8', map: 'thien_dao_khuyet', tx: 58, ty: 11, kind: 'weekly', dow: 0, liveSec: 7200, value: 120, guards: [] }
+    { id: 'xich_long', type: 'than_thu_xich_long', name: 'Thần Thú Xích Long', short: 'Xích Long', cap: 'Yêu Thú Cấp 3', map: 'long_uyen', tx: 27, ty: 14, kind: 'cycle', respawnSec: 10800, value: 55, phanThan: true, ultR: 280, ultPct: 10, guards: [{ name: 'Xích Nhẫn Ngưu', tx: 24, ty: 16 }, { name: 'Xích Nhẫn Ngưu', tx: 29, ty: 17 }, { name: 'Xích Nhẫn Ngưu', tx: 31, ty: 12 }] },
+    { id: 'linh_ho', type: 'linh_ho_tran_son', name: 'Linh Hổ Trấn Sơn', short: 'Linh Hổ', cap: 'Yêu Thú Cấp 4', map: 'thach_phong_thung_lung', tx: 30, ty: 8, kind: 'cycle', respawnSec: 18000, value: 60, phanThan: true, ultR: 150, ultPct: 10, guards: [{ name: 'Bạch Hổ Tuyết', tx: 27, ty: 8 }, { name: 'Bạch Hổ Tuyết', tx: 33, ty: 8 }, { name: 'Bạch Hổ Tuyết', tx: 30, ty: 10 }] },
+    { id: 'nhen_bach_ngoc', type: 'nhen_bach_ngoc', name: 'Nhện Bạch Ngọc', short: 'Nhện Bạch Ngọc', cap: 'Yêu Thú Cấp 5', map: 'bai_da_hang_gio', tx: 21, ty: 11, kind: 'cycle', respawnSec: 28800, value: 40, phanThan: true, ultR: 170, ultPct: 22, guards: [{ name: 'Nhện Ngọc Con', tx: 19, ty: 10 }, { name: 'Nhện Ngọc Con', tx: 24, ty: 11 }, { name: 'Nhện Ngọc Con', tx: 22, ty: 13 }] },
+    { id: 'ma_bao', type: 'song_duc_ma_bao', name: 'Song Dực Ma Báo', short: 'Ma Báo', cap: 'Yêu Thú Cấp 6', map: 'mo_linh_thach', tx: 20, ty: 26, kind: 'daily', winStart: 11, winEnd: 21, liveSec: 7200, value: 100, phanThan: true, ultR: 230, ultPct: 11, guards: [{ name: 'Ngân Mao Hồng', tx: 17, ty: 25 }, { name: 'Ngân Mao Hồng', tx: 23, ty: 25 }, { name: 'Ngân Mao Hồng', tx: 20, ty: 24 }] },
+    { id: 'giao_long', type: 'giao_long', name: 'Giao Long', short: 'Giao Long', cap: 'Yêu Thú Cấp 8', map: 'thien_dao_khuyet', tx: 58, ty: 11, kind: 'weekly', dow: 0, liveSec: 7200, value: 120, ultR: 160, ultPct: 11, guards: [] }
   ];
+  // v2.0.76: số ô cần lùi khi né tuyệt chiêu = bán kính tuyệt chiêu đổi sang ô
+  // (ô = 32px), tối thiểu 5 ô như né cũ — Xích Long 280px → 9 ô, Nhện 170px →
+  // 6 ô, Ma Báo 230px → 8 ô, Linh Hổ 150px → 5 ô. Hàm thuần để kiểm offline.
+  function bossUltTiles(boss) {
+    var r = (boss && boss.ultR) || 160;
+    return Math.max(5, Math.ceil(r / 32));
+  }
+  // v2.0.76: mốc % máu boss bắt đầu né tuyệt chiêu (cận trên dải tuyệt chiêu
+  // trong mã client) — Nhện 22% (tuyệt chiêu 12–22%), Xích Long/Linh Hổ 10%
+  // (5–10%); boss không khai thì 11 như mốc cũ. Hàm thuần.
+  function bossUltPctOf(boss) {
+    return (boss && boss.ultPct != null) ? boss.ultPct : 11;
+  }
+  // v2.0.76: hạng đông của ô khu trên bảng khu (KhuUI gắn class theo số người
+  // so với trần khu: đầy "day" > đông "dong" > vắng "vang" > không class).
+  // Khu có boss thường đông người nhất (người chơi dồn vào khu có boss) — dùng
+  // để chọn/kiểm khu phân thân. Hàm thuần.
+  function bossShardDensRank(cls) {
+    var c = ' ' + (cls || '') + ' ';
+    if (c.indexOf(' day ') >= 0) return 3;
+    if (c.indexOf(' dong ') >= 0) return 2;
+    if (c.indexOf(' vang ') >= 0) return 1;
+    return 0;
+  }
+  // v2.0.76: chọn khu đông nhất trong danh sách ô khu đọc từ bảng khu
+  // (cells = [{khu, dens}]), bỏ các khu đã thử (exclude = [khu...]); hòa hạng
+  // đông thì khu số nhỏ hơn thắng. Trả số khu hoặc null. Hàm thuần.
+  function bossShardPick(cells, exclude) {
+    if (!cells || !cells.length) return null;
+    var ex = {};
+    (exclude || []).forEach(function (k) { ex[k] = true; });
+    var best = null;
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i];
+      if (!c || c.khu == null || ex[c.khu]) continue;
+      if (!best || c.dens > best.dens || (c.dens === best.dens && c.khu < best.khu)) best = c;
+    }
+    return best ? best.khu : null;
+  }
+  // v2.0.76: mốc dự phòng Giao Long — Chủ Nhật ~22:51 giờ VN (Vết Nứt mở
+  // 22:00 + lượt ~41 phút + Hòm nổ + 10 phút sau Hòm (SAU_HOM_MS=600000 trong
+  // GiaoLongLich của mã client) ≈ 22:51). Hôm nay là Chủ Nhật (VN) mà chưa qua
+  // mốc + 2 giờ sống thì lấy hôm nay, quá rồi thì Chủ Nhật tuần sau. Hàm thuần
+  // theo giờ VN (UTC+7 cố định như client).
+  function giaoLongFallbackMs(nowMs) {
+    var dayStart = vnDayStartMs(nowMs, 0);
+    var dowVN = new Date(nowMs + 7 * 3600000).getUTCDay(); // 0 = Chủ Nhật
+    var diff = (0 - dowVN + 7) % 7;
+    var cand = msAtVN(dayStart + diff * 86400000, 22, 51);
+    if (cand + 2 * 3600000 <= nowMs) cand += 7 * 86400000;
+    return cand;
+  }
   function bossById(id) {
     for (var i = 0; i < BOSSES.length; i++) if (BOSSES[i].id === id) return BOSSES[i];
     return null;
@@ -758,11 +817,15 @@
       source = 'khung giờ ' + boss.winStart + ':00–' + boss.winEnd + ':00 (giờ ra ngẫu nhiên trong khung, canh từ đầu khung)';
     } else if (boss.kind === 'weekly') {
       // v1.94 (gợi ý mục 9): Giao Long Chủ Nhật — giờ ra cụ thể do server quyết
-      // ("Chủ Nhật · sau Hòm Vết Nứt"), không có giờ cố định trong client. Chưa
-      // có tín hiệu Hoạt Động chắc chắn thì spawnAt chỉ là đầu ngày Chủ Nhật kế
-      // và hdUnknown=true (không đi chờ mò).
-      spawnAt = nextWeeklyDayStart(boss, nowMs, false);
-      source = 'Chủ Nhật (giờ ra do server quyết — chỉ đi khi Hoạt Động báo đang/sắp xuất hiện)';
+      // ("Chủ Nhật · sau Hòm Vết Nứt"), không có giờ cố định trong client.
+      // v2.0.76 (nghiên cứu boss thế giới mục 7): chưa có tín hiệu Hoạt Động
+      // chắc chắn thì dùng mốc dự phòng Chủ Nhật ~22:51 giờ VN (22:00 Vết Nứt
+      // + lượt ~41 phút + 10 phút sau Hòm nổ) làm giờ xuất phát dự phòng —
+      // trong cửa sổ tối Chủ Nhật (mốc − 3 giờ tới mốc + 2 giờ sống) thì cho
+      // xuất phát theo mốc dự phòng thay vì chờ Hoạt Động (hdUnknown=false ở
+      // dưới); ngoài cửa sổ vẫn hdUnknown=true (không đi chờ mò).
+      spawnAt = giaoLongFallbackMs(nowMs);
+      source = 'mốc dự phòng Chủ Nhật ~22:51 giờ VN (10 phút sau Hòm Vết Nứt nổ — giờ ra do server quyết, Hoạt Động chưa cho tín hiệu chắc chắn)';
     }
     var travelMs = estimateTravelMs(curMap, boss.map, boss.id); // v2.0.6 mục 9: ưu tiên số đo riêng của boss này
     // v2.0.28 (Bui lệnh 12:50 ngày 2026-11-29): có mặt tại điểm boss TRƯỚC giờ
@@ -773,7 +836,12 @@
     // chắc chắn (chưa có dữ liệu server) và game chưa báo boss đã xuất hiện →
     // hdUnknown: nơi gọi KHÔNG được đi chờ mò, phải đọc lại Hoạt Động vòng sau.
     var dayState = bossDailyDayState(boss, hd);
-    var hdUnknown = (boss.kind === 'daily' || boss.kind === 'weekly') && dayState === 'unknown' && !(toast && toast.bossId === boss.id && toast.alive);
+    // v2.0.76: Giao Long trong cửa sổ mốc dự phòng tối Chủ Nhật (mốc ~22:51
+    // trừ 3 giờ tới mốc + thời gian sống 2 giờ) thì được xuất phát theo mốc
+    // dự phòng dù Hoạt Động chưa cho tín hiệu — tối Chủ Nhật tool đang làm
+    // Khe Nứt 22:00 có thể trễ nhịp đọc Hoạt Động, mốc dự phòng cứu nhịp đó.
+    var fbWindow = boss.kind === 'weekly' && spawnAt != null && nowMs >= spawnAt - 3 * 3600000 && nowMs <= spawnAt + (boss.liveSec || 7200) * 1000;
+    var hdUnknown = (boss.kind === 'daily' || boss.kind === 'weekly') && dayState === 'unknown' && !(toast && toast.bossId === boss.id && toast.alive) && !fbWindow;
     return { spawnAt: spawnAt, source: source, travelMs: travelMs, departAt: departAt, hdUnknown: hdUnknown, dayState: dayState };
   }
   // v1.68 (Bui lệnh 20:14 ngày 2026-11-27: "Săn boss phải kiểm tra boss nào đã bị hạ
@@ -3333,6 +3401,50 @@ var ITEM_SLOT = {};
       }
       log('Không mở lại được bảng khu để kiểm chứng trong hạn 15s — coi như đã chọn Khu ' + want);
       return true;
+    })();
+  }
+  // v2.0.76 (nghiên cứu boss thế giới mục 1): chọn/kiểm khu phân thân có boss
+  // khi đi săn. Cơ chế thật (mã client CONFIG.PHAN_THAN): 4 map boss lớn bị
+  // chia 8 khu phân thân (SO_MANH=8, mỗi mảnh 60 người, mở trước giờ ra 180s,
+  // đóng sau 120s); boss ở khu nào do server quyết, client không ghi — bảng
+  // khu (KhuUI) chỉ hiện hạng đông từng khu (class day/dong/vang). Khu có
+  // boss thường đông người nhất (người chơi dồn vào) → mở bảng khu đọc hạng
+  // đông, chọn khu đông nhất chưa thử (bossShardPick) rồi đổi qua ensureZone.
+  // Map không có bảng khu trong mã client (long_uyen, thach_phong_thung_lung
+  // không có prop khu_board) thì không đổi khu được — ghi rõ, ở khu hiện tại.
+  // Trả số khu đã chọn (khu hiện tại nếu đã đông nhất) hoặc null.
+  function bossPickShardKhu(runId, boss, exclude) {
+    return (async function () {
+      if (!boss || !boss.phanThan) return null;
+      var m = MAPS[boss.map];
+      var signs = (m && m.signs) || [];
+      if (!signs.length) {
+        log('Săn boss ' + boss.name + ': map ' + (m ? m.name : boss.map) + ' không có bảng khu (mã client không đặt bảng khu ở map này) — không đổi khu phân thân được, kiểm boss tại khu hiện tại');
+        return null;
+      }
+      var board = signs[0];
+      setStatus('Săn boss ' + boss.name + ': tới bảng khu kiểm khu phân thân đông nhất…');
+      await standNextTo(runId, board[0], board[1], 'bảng khu (săn boss)');
+      if (!alive(runId)) return null;
+      await ensureFly(runId, false);
+      if (!(await openKhuPanel(runId, 12000))) { log('Săn boss ' + boss.name + ': không mở được bảng khu — ở khu hiện tại'); return null; }
+      await sleep(500);
+      var cells = [];
+      document.querySelectorAll('#khu-panel .khu-o[data-khu]').forEach(function (el) {
+        var k = parseInt(el.getAttribute('data-khu') || '', 10);
+        if (!isNaN(k)) cells.push({ khu: k, dens: bossShardDensRank(el.className || '') });
+      });
+      var cur = readCurrentZone();
+      var pick = bossShardPick(cells, exclude || []);
+      closeKhuPanel();
+      await sleep(500);
+      if (pick == null) { log('Săn boss ' + boss.name + ': bảng khu không đọc được ô khu nào — ở khu hiện tại'); return null; }
+      log('Săn boss ' + boss.name + ': bảng khu có ' + cells.length + ' khu, khu hiện tại ' + (cur == null ? 'không rõ' : cur) + ' — khu đông nhất chưa thử là Khu ' + pick + ' (khu có boss thường đông người nhất)');
+      if (cur === pick) { log('Săn boss ' + boss.name + ': đã ở Khu ' + pick + ' (khu đông nhất) — giữ nguyên'); return pick; }
+      var ok = await ensureZone(runId, boss.map, pick);
+      if (!alive(runId)) return null;
+      log('Săn boss ' + boss.name + ': ' + (ok ? 'đã sang Khu ' + pick + ' kiểm boss' : 'không đổi được sang Khu ' + pick + ' — kiểm boss tại khu hiện tại'));
+      return ok ? pick : null;
     })();
   }
 
@@ -8288,6 +8400,7 @@ var ITEM_SLOT = {};
         deadline = (plan.spawnAt != null ? plan.spawnAt : arriveAt) + 30 * 60000;
       }
       var hpStart = readHpPct(), hpMin = hpStart, fought = false, lastDropAt = 0, announced = false, steppedIn = false; // v1.80: steppedIn = đã từ điểm chờ lệch tiến vào điểm boss khi boss ra
+      var steppedInAt = 0, lastCong = null; // v2.0.76: mốc tiến vào (kiểm khu phân thân) + lần đọc Công Boss gần nhất (ghi cuối trận)
       var rot = null; // bấm kỹ năng theo nhịp khi đã giao chiến (v1.14)
       var fmWatch = null, congDuLogged = false, congLastLog = 0; // v1.60: trận pháp + canh Công Boss
       // v1.84 (Bui lệnh 07:05 ngày 2026-11-28: né vòng đỏ boss): prevHpIter = Khí
@@ -8332,14 +8445,14 @@ var ITEM_SLOT = {};
           var dropNow = hpDropAmt(prevHpIter, hp);
           var tgt = readTargetInfo();
           var tgtIsBoss = !!(tgt && tgt.name && (tgt.name.indexOf(boss.short || boss.name) >= 0 || tgt.name.indexOf(boss.name) >= 0));
-          var dodgeWhy = null;
+          var dodgeWhy = null, dodgeTiles = 5; // v2.0.76: né phản ứng giữ 5 ô; né theo mốc tuyệt chiêu lùi đủ xa theo bán kính tuyệt chiêu của boss
           if (dodgeDropHit(hpSamplesB, Date.now())) dodgeWhy = 'Khí Huyết tụt mạnh ' + Math.round(dropNow * 100) + '% trong nhịp gần nhất — đòn diện rộng của boss vừa trúng';
-          else if (tgtIsBoss && tgt.pct != null && tgt.pct <= 11 && !tcWarned) { tcWarned = true; dodgeWhy = 'boss còn ' + tgt.pct + '% máu — vào mốc tuyệt chiêu (5–10%, gồng 3s bán kính 280px)'; }
-          else if (tgtIsBoss && tgt.pct != null && tgt.pct <= 26 && !ltWarned) { ltWarned = true; dodgeWhy = 'boss còn ' + tgt.pct + '% máu — vào mốc Lưu Tinh (20–25%, thiên thạch rơi khắp map)'; }
+          else if (tgtIsBoss && tgt.pct != null && tgt.pct <= bossUltPctOf(boss) && !tcWarned) { tcWarned = true; dodgeTiles = bossUltTiles(boss); dodgeWhy = 'boss còn ' + tgt.pct + '% máu — vào mốc tuyệt chiêu (mốc né ≤' + bossUltPctOf(boss) + '%, bán kính ' + ((boss && boss.ultR) || 160) + 'px — lùi ' + dodgeTiles + ' ô)'; }
+          else if (tgtIsBoss && tgt.pct != null && tgt.pct <= 26 && !ltWarned) { ltWarned = true; dodgeTiles = bossUltTiles(boss); dodgeWhy = 'boss còn ' + tgt.pct + '% máu — vào mốc Lưu Tinh (20–25%, thiên thạch rơi khắp map)'; }
           if (dodgeWhy) {
             log('Né vòng đỏ boss ' + boss.name + ': ' + dodgeWhy + ' — lùi ra xa vùng sát thương, giữ tầm skill');
             dodgeCdUntil = Date.now() + 2500; // v2.0.1: hồi né 2,5s (cũ 4s)
-            try { await bossDodgeBurst(runId, boss.map, boss.tx, boss.ty, 'boss ' + boss.name, true); } catch (e) { if (!alive(runId)) throw e; }
+            try { await bossDodgeBurst(runId, boss.map, boss.tx, boss.ty, 'boss ' + boss.name, true, dodgeTiles); } catch (e) { if (!alive(runId)) throw e; }
             if (!alive(runId)) return finish('none');
             hp = readHpPct();
           }
@@ -8363,6 +8476,7 @@ var ITEM_SLOT = {};
         if (!fought && (await pkCheck(runId, {}))) return finish('pk');
         // v1.60: canh ngưỡng Công Boss qua HUD #boss-cong-hud + caption đủ điều kiện
         var cong = readBossCong();
+        if (cong) lastCong = cong; // v2.0.76: nhớ lần đọc gần nhất để ghi % trúng cuối trận (HUD có thể tắt ngay khi boss gục)
         // v1.94 (gợi ý mục 4): Công Boss báo XA (st-xa) = đứng quá xa, sát thương
         // không được tính → tiến lại điểm boss ngay (hồi 10s tránh tiến liên tục);
         // xa lặp ≥3 lần thì ghi rõ để Bui xem.
@@ -8381,6 +8495,10 @@ var ITEM_SLOT = {};
         // (vật rơi hết hạn 180s). Tín hiệu 30s cũ giữ làm dự phòng khi HUD không hiện.
         if (fought && cong && cong.st === 'guc') {
           log('Boss ' + boss.name + ' đã gục lúc ' + fmtTime(Date.now()) + ' (HUD Công Boss báo st-guc)' + (congDuLogged ? ' — đã đủ ngưỡng Công Boss' : ' — chưa thấy đủ ngưỡng Công Boss'));
+          // v2.0.76 (nghiên cứu mục 4): ghi % trúng Công Boss cuối trận — số để
+          // phán trận đông người/đổi khu phân thân có hiệu quả không.
+          var congF1 = readBossCong() || lastCong;
+          if (congF1) log('Công Boss cuối trận ' + boss.name + ': sát thương ' + (congF1.dmg || '?') + ', trúng ' + (congF1.ch || '?') + ', trạng thái ' + (congF1.st || '?') + (congDuLogged ? ' (đã đủ ngưỡng nhận đồ)' : ' (chưa đủ ngưỡng)'));
           await bossBitichSweep(runId, boss, lastFightPos); // v2.0.6 mục 6: quét nhặt quanh xác boss cho MỌI boss (trước thiếu Nhện Bạch Ngọc)
           return finish('dead');
         }
@@ -8392,7 +8510,7 @@ var ITEM_SLOT = {};
         // báo game hoặc tới giờ ra theo Hoạt Động) thì tiến vào điểm boss đánh;
         // trận bàn đặt tại điểm boss qua formationWatch 'boss' khi giao chiến.
         if (!fought && !steppedIn && (announced || (plan.spawnAt != null && Date.now() >= plan.spawnAt))) {
-          steppedIn = true;
+          steppedIn = true; steppedInAt = Date.now(); // v2.0.76: mốc tiến vào để kiểm khu phân thân có boss không
           // v1.94 (gợi ý mục 6, mặc định tool chọn): dọn hộ vệ lúc tiến vào trước
           // khi dồn boss — đi qua từng ô hộ vệ cho Auto hạ (tối đa ~30s tổng);
           // boss đang bị hạ nhanh (HUD mục tiêu hiện boss còn <70% máu) thì bỏ
@@ -8439,8 +8557,20 @@ var ITEM_SLOT = {};
         }
         if (fought && Date.now() - lastDropAt > 30000) {
           log('Boss ' + boss.name + ' đã gục hoặc biến mất lúc ' + fmtTime(Date.now()) + ' (Khí Huyết đứng yên 30s sau giao chiến)' + (congDuLogged ? ' — đã đủ ngưỡng Công Boss' : ' — chưa thấy đủ ngưỡng Công Boss'));
+          // v2.0.76 (nghiên cứu mục 4): ghi % trúng Công Boss cuối trận.
+          var congF2 = readBossCong() || lastCong;
+          if (congF2) log('Công Boss cuối trận ' + boss.name + ': sát thương ' + (congF2.dmg || '?') + ', trúng ' + (congF2.ch || '?') + ', trạng thái ' + (congF2.st || '?') + (congDuLogged ? ' (đã đủ ngưỡng nhận đồ)' : ' (chưa đủ ngưỡng)'));
           await bossBitichSweep(runId, boss, lastFightPos); // v2.0.6 mục 6: quét nhặt quanh xác boss cho MỌI boss (trước thiếu Nhện Bạch Ngọc)
           return finish('dead');
+        }
+        // v2.0.76 (nghiên cứu mục 1): map boss phân thân 8 khu — boss đã ra
+        // (thông báo game) + đã tiến vào điểm boss mà quá 90s (SỐ TẠM) vẫn
+        // không giao chiến → nghi khu hiện tại không có boss (boss ở khu phân
+        // thân khác do server quyết) → trả 'khu' để nơi gọi đổi sang khu đông
+        // kế tiếp thử lại, thay vì chờ hết hạn ở sai khu.
+        if (boss.phanThan && steppedIn && !fought && announced && steppedInAt && Date.now() - steppedInAt > 90000) {
+          log('Boss ' + boss.name + ' đã ra mà tiến vào điểm boss 90s vẫn không giao chiến — nghi khu hiện tại không có boss (phân thân 8 khu) — đổi khu thử lại');
+          return finish('khu');
         }
         if (Date.now() > deadline) {
           log('Chờ tại điểm boss ' + boss.name + ' tới ' + fmtTime(deadline) + ' mà chưa giao chiến — boss chưa ra hoặc đã bị hạ bởi người khác');
@@ -8664,6 +8794,14 @@ var ITEM_SLOT = {};
         await ensureRun(runId, true);
         await ensureFly(runId, true);
         if (!(await gotoWorkMap(runId, boss.map, 'canh boss ' + boss.name))) { log('Căn giờ Boss: không tới được map boss — vòng kế thử lại'); await sleep(10000); continue; }
+        // v2.0.76: map boss phân thân 8 khu — tới map thì kiểm/chọn khu đông
+        // nhất (khu có boss thường đông người nhất) trước khi tới điểm chờ.
+        var triedKhuM = [];
+        if (boss.phanThan) {
+          var pkM0 = await bossPickShardKhu(runId, boss, triedKhuM);
+          if (!alive(runId)) throw new Error('đã dừng');
+          if (pkM0 != null) triedKhuM.push(pkM0);
+        }
         // v2.0.6 (gợi ý căn giờ boss mục 5, Bui lệnh 02:14 ngày 2026-11-29):
         // nhánh boss đơn cũng đứng chờ LỆCH điểm boss 3 ô như bossCycleOnce
         // (v1.80) — bản cũ đi thẳng tới điểm boss đứng chờ, boss ra ngay tại chỗ
@@ -8683,6 +8821,23 @@ var ITEM_SLOT = {};
         await ensureCombatTrio(runId, 'vị trí boss ' + boss.name);
         var fought = await bossWaitFight(runId, boss, plan);
         if (fought === 'hp') { log('Khí Huyết dưới 35% khi canh boss — dừng'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
+        // v2.0.76: bossWaitFight trả 'khu' (boss đã ra mà 90s không giao chiến
+        // — nghi sai khu phân thân) → đổi sang khu đông kế tiếp chưa thử, tối
+        // đa 3 khu; hết khu thử được thì coi như lượt 'none'.
+        var khuTriesM = 0;
+        while (fought === 'khu' && khuTriesM < 2) {
+          khuTriesM++;
+          var pkMN = await bossPickShardKhu(runId, boss, triedKhuM);
+          if (!alive(runId)) throw new Error('đã dừng');
+          if (pkMN == null) { log('Căn giờ Boss: không đổi được khu phân thân khác cho ' + boss.name + ' — kết thúc lượt canh này'); break; }
+          triedKhuM.push(pkMN);
+          var waitPtMK = bossWaitPoint(boss);
+          await goToPath(runId, waitPtMK.tx, waitPtMK.ty, 1, 180000, 'điểm chờ boss (khu mới)');
+          await ensureCombatTrio(runId, 'vị trí boss ' + boss.name + ' (khu ' + pkMN + ')');
+          fought = await bossWaitFight(runId, boss, plan);
+          if (fought === 'hp') { log('Khí Huyết dưới 35% khi canh boss — dừng'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
+        }
+        if (fought === 'khu') fought = 'none';
         if (fought === 'map') {
           // v1.54: lệch map khi canh boss thì quay về điểm boss canh tiếp, không dừng
           if (await recoverToMap(runId, boss.map, 'canh boss ' + boss.name)) {
@@ -8691,6 +8846,7 @@ var ITEM_SLOT = {};
             await ensureCombatTrio(runId, 'vị trí boss ' + boss.name + ' sau lệch map');
             fought = await bossWaitFight(runId, boss, plan);
             if (fought === 'hp') { log('Khí Huyết dưới 35% khi canh boss — dừng'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
+            if (fought === 'khu') fought = 'none'; // v2.0.76: sau lệch map không thử thêm khu nữa trong lượt này
           } else { log('Căn giờ Boss: không quay về được điểm boss — vòng kế thử lại'); }
         }
         if (fought === 'pk') log('Đã tránh PK khi canh boss — vòng kế sẽ quay lại điểm boss');
@@ -16310,21 +16466,25 @@ var ITEM_SLOT = {};
   // bán kính ~5 ô (ngoài vành/baoKich), chờ ngắn rồi trả quyền cho vòng đánh
   // quay lại tầm skill. checkXa=true (boss thế giới): HUD Công Boss báo xa thì
   // cắt ngắn né để sát thương còn được tính.
-  function bossDodgeBurst(runId, mapId, bossTx, bossTy, label, checkXa) {
+  // v2.0.76: thêm tham số tiles (số ô lùi, mặc định 5 như cũ) — né tuyệt chiêu
+  // boss thế giới lùi đủ xa theo bán kính tuyệt chiêu (bossUltTiles: Xích Long
+  // 280px → 9 ô, Nhện 170px → 6 ô, Ma Báo 230px → 8 ô).
+  function bossDodgeBurst(runId, mapId, bossTx, bossTy, label, checkXa, tiles) {
     return (async function () {
+      var nTiles = (tiles != null && tiles > 0) ? tiles : 5;
       var p = readPos();
       if (!p) return;
       var dx = p.x - bossTx, dy = p.y - bossTy;
       if (!dx && !dy) { dx = 1; dy = 0; }
       var len = Math.max(Math.abs(dx), Math.abs(dy)) || 1;
-      var tx = bossTx + Math.round(dx / len * 5), ty = bossTy + Math.round(dy / len * 5);
+      var tx = bossTx + Math.round(dx / len * nTiles), ty = bossTy + Math.round(dy / len * nTiles);
       var gf = null;
       try { gf = gridFor(mapId, true); } catch (e) {}
       if (gf) {
         var free = nearestGridFree(gf, tx, ty, 3, null);
         if (free) { tx = free.x; ty = free.y; }
       }
-      log('Né vòng đỏ (' + label + '): lùi ra (' + tx + ',' + ty + ') cách điểm boss ~5 ô — ngoài vùng sát thương, xong quay lại tầm skill');
+      log('Né vòng đỏ (' + label + '): lùi ra (' + tx + ',' + ty + ') cách điểm boss ~' + nTiles + ' ô — ngoài vùng sát thương, xong quay lại tầm skill');
       try { await goToTile(runId, tx, ty, 1, 8000); } catch (e) { if (!alive(runId)) throw e; }
       var t0 = Date.now();
       // v1.89 bổ sung (Bui báo 13:28 ngày 2026-11-28: "bay ra xa quá không xả
@@ -17851,6 +18011,14 @@ var ITEM_SLOT = {};
       await ensureRun(runId, true);
       await ensureFly(runId, true);
       if (!(await gotoWorkMap(runId, boss.map, 'canh boss ' + boss.name + ' (lịch trình)'))) return 'map';
+      // v2.0.76: map boss phân thân 8 khu — tới map thì kiểm/chọn khu đông
+      // nhất (khu có boss thường đông người nhất) trước khi tới điểm chờ.
+      var triedKhu = [];
+      if (boss.phanThan) {
+        var pk0 = await bossPickShardKhu(runId, boss, triedKhu);
+        if (!alive(runId)) return 'map';
+        if (pk0 != null) triedKhu.push(pk0);
+      }
       // v1.80 (Bui lệnh 23:15): không đứng trực tiếp tại điểm boss hồi sinh — đứng
       // lệch 3 ô chờ (bossWaitPoint), boss ra mới tiến vào điểm boss đánh.
       var waitPt = bossWaitPoint(boss);
@@ -17869,6 +18037,23 @@ var ITEM_SLOT = {};
       snapshotCtx('boss', boss.map, boss.tx, boss.ty, true, true, true);
       var fought = await bossWaitFight(runId, boss, plan || { spawnAt: null });
       if (fought === 'hp') return 'hp';
+      // v2.0.76: bossWaitFight trả 'khu' (boss đã ra mà 90s không giao chiến —
+      // nghi sai khu phân thân) → đổi sang khu đông kế tiếp chưa thử, tối đa
+      // 3 khu; hết khu thử được thì coi như lượt 'none' (boss chưa ra/bị hạ).
+      var khuTries = 0;
+      while (fought === 'khu' && khuTries < 2) {
+        khuTries++;
+        var pkN = await bossPickShardKhu(runId, boss, triedKhu);
+        if (!alive(runId)) return 'map';
+        if (pkN == null) { log('Săn boss ' + boss.name + ': không đổi được khu phân thân khác — kết thúc lượt canh này'); break; }
+        triedKhu.push(pkN);
+        var waitPtK = bossWaitPoint(boss);
+        await goToPath(runId, waitPtK.tx, waitPtK.ty, 1, 180000, 'điểm chờ boss (khu mới)');
+        await ensureCombatTrio(runId, 'vị trí boss ' + boss.name + ' (lịch trình, khu ' + pkN + ')');
+        fought = await bossWaitFight(runId, boss, plan || { spawnAt: null });
+        if (fought === 'hp') return 'hp';
+      }
+      if (fought === 'khu') fought = 'none';
       if (fought === 'map') {
         // v1.54: lệch map khi canh boss thì quay về điểm boss canh tiếp
         if (await recoverToMap(runId, boss.map, 'canh boss ' + boss.name + ' (lịch trình)')) {
@@ -17877,6 +18062,7 @@ var ITEM_SLOT = {};
           await ensureCombatTrio(runId, 'vị trí boss ' + boss.name + ' (lịch trình) sau lệch map');
           fought = await bossWaitFight(runId, boss, plan || { spawnAt: null });
           if (fought === 'hp') return 'hp';
+          if (fought === 'khu') fought = 'none'; // v2.0.76: sau lệch map không thử thêm khu nữa trong lượt này
         } else return 'map';
       }
       // v1.82 (tối ưu săn boss): mốc chu kỳ chỉ cập nhật khi thật sự chứng kiến
@@ -29312,6 +29498,9 @@ function runSchedule(runId) {
     countItem: countItem, countYeuDanCap3Plus: countYeuDanCap3Plus,
     STONE_DAY_CAP_V180: STONE_DAY_CAP_V180, stoneDayCapFor: stoneDayCapFor, ngayVNClient: ngayVNClient, stoneTodayFromState: stoneTodayFromState, readStoneDay: readStoneDay,
     bossWaitPoint: bossWaitPoint, BOSSES: BOSSES,
+    bossUltTiles: bossUltTiles, bossUltPctOf: bossUltPctOf, // v2.0.76
+    bossShardDensRank: bossShardDensRank, bossShardPick: bossShardPick, bossPickShardKhu: bossPickShardKhu, // v2.0.76
+    giaoLongFallbackMs: giaoLongFallbackMs, // v2.0.76
     listMissingConditions: listMissingConditions, missingIngredients: missingIngredients,
     plotStatusFromState: plotStatusFromState, gardenSummary: gardenSummary, readyPlotIdsFromState: readyPlotIdsFromState, gardenHarvestAllReady: gardenHarvestAllReady,
     seedMenuGateChoice: seedMenuGateChoice, turnInNpcForStage: turnInNpcForStage, allObjsDone: allObjsDone, pillUnlocked: pillUnlocked, waterUnlocked: waterUnlocked,
