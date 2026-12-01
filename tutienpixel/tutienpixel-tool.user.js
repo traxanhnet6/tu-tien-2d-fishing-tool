@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.68
+// @version      2.0.69
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.68';
+    return '2.0.69';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -14617,6 +14617,119 @@ var ITEM_SLOT = {};
   // (đã nhúng vào WALK_GRIDS; cửa đá D/A + cầu B coi như đi qua được vì mở theo tiến
   // trình) + tour cố định spawn → boss 5 lỗ → Hòm Hư Không tính bằng BFS trên lưới thật.
   var VN_TOURS = {"vet_nut_1": {"ten": "Thạch Cung Hồi Lang", "spawn": [79, 118], "chest": [78, 10], "stops": [{"to": "boss0", "tile": [18, 64], "cells": 158}, {"to": "boss1", "tile": [41, 66], "cells": 176}, {"to": "boss2", "tile": [66, 65], "cells": 59}, {"to": "boss3", "tile": [90, 66], "cells": 50}, {"to": "boss4", "tile": [113, 69], "cells": 47}, {"to": "hom", "tile": [78, 10], "cells": 99}], "totalCells": 589, "directCells": 134}, "vet_nut_2": {"ten": "Băng Kính Trận", "spawn": [48, 118], "chest": [78, 10], "stops": [{"to": "boss0", "tile": [14, 60], "cells": 93}, {"to": "boss1", "tile": [34, 59], "cells": 46}, {"to": "boss2", "tile": [65, 65], "cells": 54}, {"to": "boss3", "tile": [81, 68], "cells": 46}, {"to": "boss4", "tile": [100, 73], "cells": 43}, {"to": "hom", "tile": [78, 10], "cells": 110}], "totalCells": 392, "directCells": 143}, "vet_nut_3": {"ten": "Huyết Lâm", "spawn": [85, 118], "chest": [55, 10], "stops": [{"to": "boss0", "tile": [25, 72], "cells": 107}, {"to": "boss1", "tile": [44, 72], "cells": 68}, {"to": "boss2", "tile": [59, 71], "cells": 47}, {"to": "boss3", "tile": [94, 61], "cells": 74}, {"to": "boss4", "tile": [115, 62], "cells": 45}, {"to": "hom", "tile": [55, 10], "cells": 113}], "totalCells": 454, "directCells": 143}, "vet_nut_4": {"ten": "Phù Đảo Lôi Trì", "spawn": [80, 118], "chest": [72, 10], "stops": [{"to": "boss0", "tile": [12, 73], "cells": 130}, {"to": "boss1", "tile": [43, 68], "cells": 97}, {"to": "boss2", "tile": [65, 66], "cells": 29}, {"to": "boss3", "tile": [90, 66], "cells": 74}, {"to": "boss4", "tile": [111, 70], "cells": 40}, {"to": "hom", "tile": [72, 10], "cells": 100}], "totalCells": 470, "directCells": 129}, "vet_nut_5": {"ten": "Cửu Khúc Xoáy Ốc", "spawn": [67, 118], "chest": [78, 10], "stops": [{"to": "boss0", "tile": [21, 60], "cells": 105}, {"to": "boss1", "tile": [42, 62], "cells": 74}, {"to": "boss2", "tile": [61, 61], "cells": 71}, {"to": "boss3", "tile": [91, 67], "cells": 49}, {"to": "boss4", "tile": [110, 70], "cells": 73}, {"to": "hom", "tile": [78, 10], "cells": 107}], "totalCells": 479, "directCells": 148}};
+  // v2.0.69 (Bui lệnh 23:41 ngày 2026-12-01 "Khi thông báo cổng nào mở được đi
+  // lên cổng đó vào hòm khe nứt"): cơ chế cổng theo mã client (VetNut.CONC =
+  // 5 cổng Kim/Mộc/Thủy/Hỏa/Thổ Môn; VetNutUI): mỗi cửa đá ở Sảnh (y=112) có
+  // một Hộ Môn — hạ con nào mở cửa ấy ("X đã mở!"); boss gian giữa từng lối
+  // gục thì cả bản biết lối "thông" hay "cụt" ("X: lối thông!"/"X: ngõ cụt");
+  // Cửa Ấn (y=16) ba người đứng ba trụ cùng lúc thì vỡ — cửa thật mở vào Phòng
+  // Hòm ("Cửa Ấn X đã mở!"), cửa giả vỡ ra bầy quái, lối ấy cụt. Server gửi
+  // thông báo qua #vn-banner (kieu mo/thong/hom/cut) + #vn-bao; trạng thái 5
+  // cổng hiện ở #vn-lo (.vn-loc: thong=✓, cut=✗, gac=⚔ Hộ Môn còn canh, ?=chưa
+  // biết). Ô cửa từng cổng trích từ thuật toán sinh map (cuaSanh/cuaAn, chạy
+  // lại trong Node ngày 2026-12-01) — cổng k = lỗ k = boss stop k của VN_TOURS.
+  var VN_GATE_NAMES = ['Kim Môn', 'Mộc Môn', 'Thủy Môn', 'Hỏa Môn', 'Thổ Môn'];
+  var VN_GATES = {
+    vet_nut_1: { door: [[67,112],[73,112],[79,112],[85,112],[91,112]], seal: [[54,16],[65,16],[78,16],[90,16],[102,16]] },
+    vet_nut_2: { door: [[36,112],[42,112],[48,112],[54,112],[60,112]], seal: [[51,16],[64,16],[79,16],[93,16],[107,16]] },
+    vet_nut_3: { door: [[73,112],[79,112],[85,112],[91,112],[97,112]], seal: [[28,16],[43,16],[55,16],[68,16],[81,16]] },
+    vet_nut_4: { door: [[68,112],[74,112],[80,112],[86,112],[92,112]], seal: [[47,16],[59,16],[72,16],[85,16],[99,16]] },
+    vet_nut_5: { door: [[55,112],[61,112],[67,112],[73,112],[79,112]], seal: [[53,16],[66,16],[78,16],[91,16],[102,16]] }
+  };
+  // Phân tích 1 dòng thông báo cổng (chữ server gửi, mẫu trong VetNutHuongDan):
+  // "X đã mở!" (cửa đá Sảnh), "X: lối thông!", "X: ngõ cụt", "Cửa Ấn X đã mở!".
+  // Trả {gate:0..4, kind:'cuaMo'|'thong'|'cut'|'anMo'} hoặc null.
+  function vnParseGateBao(text) {
+    var s = String(text || '');
+    var m = s.match(/Cửa Ấn\s+(Kim|Mộc|Thủy|Hỏa|Thổ)\s*Môn\s*đã mở/);
+    if (m) return { gate: VN_GATE_NAMES.indexOf(m[1] + ' Môn'), kind: 'anMo' };
+    m = s.match(/(Kim|Mộc|Thủy|Hỏa|Thổ)\s*Môn\s*:\s*lối thông/);
+    if (m) return { gate: VN_GATE_NAMES.indexOf(m[1] + ' Môn'), kind: 'thong' };
+    m = s.match(/(Kim|Mộc|Thủy|Hỏa|Thổ)\s*Môn\s*:\s*ngõ cụt/);
+    if (m) return { gate: VN_GATE_NAMES.indexOf(m[1] + ' Môn'), kind: 'cut' };
+    m = s.match(/(Kim|Mộc|Thủy|Hỏa|Thổ)\s*Môn\s*đã mở/);
+    if (m) return { gate: VN_GATE_NAMES.indexOf(m[1] + ' Môn'), kind: 'cuaMo' };
+    return null;
+  }
+  // Đọc trạng thái 5 cổng từ #vn-lo (VetNutUI vẽ: class thong/cut/gac + icon
+  // ✓/✗/⚔/?). Trả mảng 5 phần tử 'thong'|'cut'|'gac'|'?' hoặc null nếu chưa có.
+  function vnReadGateStates() {
+    var lo = $('#vn-lo');
+    if (!lo) return null;
+    var spans = lo.querySelectorAll('.vn-loc');
+    if (!spans || spans.length < 5) return null;
+    var out = [];
+    for (var i = 0; i < 5; i++) {
+      var sp = spans[i], cls = sp.className || '', tx = sp.textContent || '';
+      if (cls.indexOf('thong') >= 0 || tx.indexOf('✓') >= 0) out.push('thong');
+      else if (cls.indexOf('cut') >= 0 || tx.indexOf('✗') >= 0) out.push('cut');
+      else if (cls.indexOf('gac') >= 0 || tx.indexOf('⚔') >= 0) out.push('gac');
+      else out.push('?');
+    }
+    return out;
+  }
+  // Đọc chữ thông báo cổng hiện có: #vn-banner (strong+small) + các dòng #vn-bao.
+  function vnReadGateBaoTexts() {
+    var texts = [];
+    var b = $('#vn-banner');
+    if (b && !b.classList.contains('hidden')) {
+      var st = ((b.querySelector('strong') || {}).textContent || '').trim();
+      var sm = ((b.querySelector('small') || {}).textContent || '').trim();
+      if (st) texts.push(st);
+      if (sm) texts.push(sm);
+    }
+    var bao = $('#vn-bao');
+    if (bao) {
+      var kids = bao.children || [];
+      for (var i = 0; i < kids.length; i++) {
+        var t = (kids[i].textContent || '').trim();
+        if (t) texts.push(t);
+      }
+      if (!kids.length) {
+        var all = (bao.textContent || '').trim();
+        if (all) texts.push(all);
+      }
+    }
+    return texts;
+  }
+  // Quyết định cổng (thuần, để test offline): states = vnReadGateStates(),
+  // baoList = [{gate,kind}...] đã phân tích. Cổng lên Hòm = cổng có Cửa Ấn mở
+  // (anMo) trước, rồi tới lối thông (thong); lối cụt (cut) bị bỏ qua trong tour.
+  function vnGatePlan(states, baoList) {
+    var cut = {}, thong = {}, anMo = {}, cuaMo = {};
+    (states || []).forEach(function (s, i) {
+      if (s === 'cut') cut[i] = 1;
+      else if (s === 'thong') thong[i] = 1;
+    });
+    (baoList || []).forEach(function (b) {
+      if (!b || b.gate < 0) return;
+      if (b.kind === 'cut') cut[b.gate] = 1;
+      else if (b.kind === 'thong') thong[b.gate] = 1;
+      else if (b.kind === 'anMo') anMo[b.gate] = 1;
+      else if (b.kind === 'cuaMo') cuaMo[b.gate] = 1;
+    });
+    var chestGate = null;
+    for (var i = 0; i < 5; i++) if (anMo[i] && !cut[i]) { chestGate = i; break; }
+    if (chestGate == null) for (var j = 0; j < 5; j++) if (thong[j] && !cut[j]) { chestGate = j; break; }
+    return {
+      chestGate: chestGate,
+      cut: Object.keys(cut).map(Number),
+      thong: Object.keys(thong).map(Number),
+      anMo: Object.keys(anMo).map(Number),
+      cuaMo: Object.keys(cuaMo).map(Number)
+    };
+  }
+  // Tuyến lên Hòm qua 1 cổng: cửa đá Sảnh → boss lỗ → Cửa Ấn → Hòm Hư Không.
+  function vnGateRoute(mapId, gate) {
+    var g = VN_GATES[mapId], t = VN_TOURS[mapId];
+    if (!g || !t || gate < 0 || gate > 4) return null;
+    return [
+      { to: 'cua', tile: g.door[gate], label: 'cửa ' + VN_GATE_NAMES[gate] },
+      { to: 'boss' + gate, tile: t.stops[gate].tile, label: 'boss ' + VN_GATE_NAMES[gate] },
+      { to: 'an', tile: g.seal[gate], label: 'Cửa Ấn ' + VN_GATE_NAMES[gate] },
+      { to: 'hom', tile: t.chest, label: 'Hòm Hư Không' }
+    ];
+  }
   // Nhận diện map Vết Nứt hiện tại: 5 map cùng tên hiển thị nên khớp ô spawn lúc mới vào
   // (spawn tx mỗi map khác nhau: 79/48/85/80/67, ty=118). Trả id map hoặc null.
   function vnDetectMap() {
@@ -14913,7 +15026,9 @@ var ITEM_SLOT = {};
       if (vnTour) log('Khe Nứt: nhận diện map ' + vnMapId + ' (' + vnTour.ten + ') — đi đường cố định: spawn (' + vnTour.spawn.join(',') + ') → boss 5 lỗ → Hòm (' + vnTour.chest.join(',') + '), tổng ' + vnTour.totalCells + ' ô');
       else log('Khe Nứt: chưa nhận diện được map theo ô spawn — dự phòng di chuyển đổi hướng như cũ');
       var vnRot = skillRotation(runId, function () { return true; });
-      var vnHpLast = readHpPct(), vnBaoLast = '', tIn = Date.now(), lastBeatIn = 0;
+      var vnHpLast = readHpPct(), vnBaoLast = '', vnBannerLast = '', tIn = Date.now(), lastBeatIn = 0;
+      // v2.0.69: trạng thái cổng tích lũy từ #vn-lo + thông báo banner/#vn-bao.
+      var vnBaoSeen = {}, vnGateDone = {}, vnGateLogKey = '';
       var vnStopIdx = 0, vnDirs = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]], vnDi = 0;
       function vnBeat() {
         if (Date.now() - lastBeatIn > 120000) {
@@ -14924,6 +15039,9 @@ var ITEM_SLOT = {};
         }
         var bao = (($('#vn-bao') || {}).textContent || '').trim();
         if (bao && bao !== vnBaoLast) { vnBaoLast = bao; log('Khe Nứt: thông báo "' + bao + '"'); }
+        var bn = $('#vn-banner');
+        var bnTx = bn && !bn.classList.contains('hidden') ? (((bn.querySelector('strong') || {}).textContent || '') + ' ' + ((bn.querySelector('small') || {}).textContent || '')).trim() : '';
+        if (bnTx && bnTx !== vnBannerLast) { vnBannerLast = bnTx; log('Khe Nứt: banner "' + bnTx + '"'); }
       }
       async function vnCombatPause() {
         var hp = readHpPct();
@@ -14943,8 +15061,52 @@ var ITEM_SLOT = {};
         vnBeat();
         if (await vnCombatPause()) continue;
         if (Date.now() - tIn > 45 * 60 * 1000) { log('Khe Nứt: đã ở trong phó bản 45 phút — dừng'); break; }
+        // v2.0.69 (Bui lệnh 23:41): thông báo cổng nào mở/lối nào thông thì đi
+        // lên đúng cổng đó vào Hòm; lối cụt bỏ qua trong tour.
+        var vnGatePlanNow = null;
+        if (vnTour) {
+          var baoListNow = [];
+          vnReadGateBaoTexts().forEach(function (tx) {
+            var pb = vnParseGateBao(tx);
+            if (pb) {
+              baoListNow.push(pb);
+              var bk = pb.kind + ':' + pb.gate;
+              if (!vnBaoSeen[bk]) { vnBaoSeen[bk] = 1; log('Khe Nứt: thông báo cổng — ' + VN_GATE_NAMES[pb.gate] + ' (' + pb.kind + '): "' + tx + '"'); }
+            }
+          });
+          vnGatePlanNow = vnGatePlan(vnReadGateStates(), baoListNow);
+          var gk = JSON.stringify(vnGatePlanNow);
+          if (gk !== vnGateLogKey) {
+            vnGateLogKey = gk;
+            log('Khe Nứt: trạng thái cổng — thông: [' + vnGatePlanNow.thong.map(function (i) { return VN_GATE_NAMES[i]; }).join(', ') + '], cụt: [' + vnGatePlanNow.cut.map(function (i) { return VN_GATE_NAMES[i]; }).join(', ') + '], Cửa Ấn mở: [' + vnGatePlanNow.anMo.map(function (i) { return VN_GATE_NAMES[i]; }).join(', ') + ']' + (vnGatePlanNow.chestGate != null ? ' → lên Hòm qua ' + VN_GATE_NAMES[vnGatePlanNow.chestGate] : ''));
+          }
+          if (vnGatePlanNow.chestGate != null && !vnGateDone[vnGatePlanNow.chestGate]) {
+            var cg = vnGatePlanNow.chestGate;
+            var route = vnGateRoute(vnMapId, cg);
+            log('Khe Nứt: cổng ' + VN_GATE_NAMES[cg] + ' đã mở/thông — đi lên cổng đó vào Hòm Hư Không');
+            var routeOk = true;
+            for (var ri = 0; ri < route.length; ri++) {
+              if (!alive(runId)) break;
+              if (isDowned()) { routeOk = false; break; }
+              setStatus('Khe Nứt: qua ' + VN_GATE_NAMES[cg] + ' tới ' + route[ri].label + ' (' + route[ri].tile.join(',') + ')');
+              var okR = await vnGoTo(runId, vnMapId, route[ri].tile[0], route[ri].tile[1], route[ri].label);
+              if (!alive(runId)) break;
+              if (okR) { log('Khe Nứt: đã tới ' + route[ri].label + ' — đứng yên 15s cho Auto + kỹ năng'); await sleep(15000); vnHpLast = readHpPct(); }
+              else { log('Khe Nứt: chưa tới được ' + route[ri].label + ' — đi tiếp điểm kế của tuyến cổng'); }
+            }
+            vnGateDone[cg] = 1;
+            continue;
+          }
+        }
         if (vnTour && vnStopIdx < vnTour.stops.length) {
           var stop = vnTour.stops[vnStopIdx];
+          // v2.0.69: bỏ qua boss của lối đã báo cụt.
+          var stopGate = stop.to.indexOf('boss') === 0 ? +stop.to.slice(4) : -1;
+          if (stopGate >= 0 && vnGatePlanNow && vnGatePlanNow.cut.indexOf(stopGate) >= 0) {
+            log('Khe Nứt: ' + VN_GATE_NAMES[stopGate] + ' là ngõ cụt — bỏ qua boss lỗ này, đi điểm kế');
+            vnStopIdx++;
+            continue;
+          }
           var label = stop.to === 'hom' ? 'Hòm Hư Không' : 'boss lỗ ' + (+stop.to.slice(4) + 1);
           setStatus('Khe Nứt: đường cố định tới ' + label + ' (' + stop.tile.join(',') + ')');
           var okStop = await vnGoTo(runId, vnMapId, stop.tile[0], stop.tile[1], label);
@@ -28341,6 +28503,9 @@ function runSchedule(runId) {
     classifyObjective: classifyObjective,
     vetnut: VETNUT,
     readVetNutToast: readVetNutToast,
+    VN_GATES: VN_GATES, VN_GATE_NAMES: VN_GATE_NAMES, // v2.0.69
+    vnParseGateBao: vnParseGateBao, vnReadGateStates: vnReadGateStates,
+    vnReadGateBaoTexts: vnReadGateBaoTexts, vnGatePlan: vnGatePlan, vnGateRoute: vnGateRoute,
     vnNextOpenMs: vnNextOpenMs,
     vnSweepPoints: vnSweepPoints,
     vnTicketPlan: vnTicketPlan,
