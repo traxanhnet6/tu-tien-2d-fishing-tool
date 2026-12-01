@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.60
+// @version      2.0.61
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.60';
+    return '2.0.61';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4334,6 +4334,35 @@ var ITEM_SLOT = {};
     try { log('Chặn nhấp 2 chạm Safari: đã bật (touch-action manipulation + chặn dblclick/nhấp đúp cùng chỗ/pinch ngoài bảng tool) — bấm nút + lái chạm của tool không bị ảnh hưởng'); } catch (e) {}
   }
   try { dtInstall(); } catch (e) {} // v1.96: lỗi ở đây không được làm chết cả script trước khi hiện nút Tool
+
+  // ============ v2.0.61: người tự lái nhân vật → Lịch trình tắt (chốt Bui 19:05 ngày 2026-12-01) ============
+  // Chạm/phím THẬT (isTrusted — sự kiện tổng hợp của tool không qua đây)
+  // ngoài bảng tool trong lúc Lịch trình đang chạy = người chơi đang tự lái
+  // → công tắc Lịch trình tự TẮT (lưu bền), Lịch trình dừng mềm vào phiên
+  // chờ thao tác tay (không tự hạ cánh — người chơi tự lái), tool không
+  // giành quyền lái nữa. Trừ: ô nhập/chữ đang gõ, và lúc bảng Khảo Nghiệm
+  // đang mở (người chơi gõ mã — Lịch trình đã tự chờ sẵn). Săn boss + 3 sự
+  // kiện khóa cứng vẫn làm trong phiên chờ tay; chỉ nút Dừng mới dừng hẳn.
+  var MD = { installed: false };
+  function manualDriveInstall() {
+    if (MD.installed) return;
+    MD.installed = true;
+    function onManual(e) {
+      if (!e.isTrusted) return; // sự kiện tổng hợp của tool không tính là thao tác tay
+      if (!S.running || S.mode !== 'schedule') return; // chỉ giành quyền khi Lịch trình đang chạy
+      var t = e.target;
+      if (t && t.closest && t.closest('#ttpx-panel')) return; // thao tác trên bảng tool xử lý ở nút bấm
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')) return; // đang gõ chữ (chat/ô nhập)
+      if (t && t.isContentEditable) return;
+      try { if (khaoNghiemOpen()) return; } catch (err) {} // đang gõ mã Khảo Nghiệm — không tính là lái
+      schedSetOn(false, 'người chơi tự lái nhân vật trong lúc Lịch trình đang chạy — làm theo người ấn (chốt Bui 19:05 ngày 2026-12-01)');
+      stopTool('người chơi thao tác tay — tắt Lịch trình, làm theo người ấn (chốt Bui 19:05 ngày 2026-12-01)', true);
+    }
+    document.addEventListener('keydown', onManual, true);
+    document.addEventListener('pointerdown', onManual, true);
+    document.addEventListener('touchstart', onManual, { capture: true, passive: true });
+  }
+  try { manualDriveInstall(); } catch (e) {}
 
   // ============ Phi Hành (ngự kiếm) ============
   // Nút #btn-fly bind pointerdown (Input.pressFlyToggle). v1.32: game gắn/bỏ class
@@ -16182,6 +16211,13 @@ var ITEM_SLOT = {};
   function scheduleAutoOnAtUnlock() {
     if (S.scheduleAutoStarted) return;
     S.scheduleAutoStarted = true;
+    // v2.0.61 (chốt Bui 19:06 ngày 2026-12-01): công tắc Lịch trình đang TẮT
+    // (người chơi tự tắt, lưu bền) thì mở khoá KHÔNG tự bật Lịch trình —
+    // tool chờ thao tác tay; người chơi bật lại công tắc khi muốn chạy lịch.
+    if (!schedOnGet()) {
+      log('Mở khoá xong: công tắc Lịch trình đang TẮT (người chơi tự tắt) — không tự bật Lịch trình; bấm chức năng trên bảng tool để chạy theo người ấn, hoặc bật lại công tắc Lịch trình khi muốn chạy lịch');
+      return;
+    }
     if (S.running || (S.modeQueue && S.modeQueue.length)) {
       log('Mở khoá xong: tool đang chạy chế độ khác — không tự bật Lịch trình chen ngang (lệnh 11:15 chỉ áp khi chưa chạy gì)');
       return;
@@ -16372,7 +16408,7 @@ var ITEM_SLOT = {};
   }
   // Hàng đợi chế độ chính (nhóm loại trừ nhau): tên hiển thị + dòng trạng thái trên bảng.
   function modeLabel(mode) {
-    var names = { autofarm: 'Auto Farm', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', covat: 'Cổ Vật Đáy Hồ', gachafree: 'Rút bí tịch miễn phí', giftcode: 'Nhập Gift Code', duoccong: 'Dược Công' };
+    var names = { autofarm: 'Auto Farm', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', covat: 'Cổ Vật Đáy Hồ', gachafree: 'Rút bí tịch miễn phí', giftcode: 'Nhập Gift Code', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
     return names[mode] || mode;
   }
   function renderQueueLine() {
@@ -17151,17 +17187,63 @@ var ITEM_SLOT = {};
     htSave(map);
     return map[mode];
   }
+  // ============ v2.0.61: công tắc Lịch trình + thao tác tay thắng Lịch trình ============
+  // Bui chốt 19:05 ngày 2026-12-01: "Tools do người thao tác thì lịch trình
+  // phải tắt làm theo thao tác của người ấn"; chốt thêm 19:06: "Người chơi
+  // có thể tuỳ chỉnh tắt bật lịch trình". Cơ chế (diễn giải chờ Bui xác nhận,
+  // xem FIX-v2.0.61.md):
+  // - Công tắc Lịch trình trên bảng tool, lưu bền (ttpx_sched_on_v1), mặc
+  //   định BẬT (chưa từng lưu = bật, giữ hành vi v2.0.60).
+  // - Công tắc BẬT: mở khoá tự bật Lịch trình; việc tay xong tự về Lịch
+  //   trình; hẹn giờ tắt ở đường tự động (hàng đợi/tự chạy lại) → Lịch trình
+  //   (chốt 18:45). Nhưng NGƯỜI ẤN nút chức năng thì luôn chạy đúng chức năng
+  //   đó ngay (thao tác tay thắng — chốt 19:05 thắng diễn giải v2.0.60 cho
+  //   đường bấm tay).
+  // - Đang chạy Lịch trình mà người thao tác (ấn nút chức năng khác, hoặc tự
+  //   lái nhân vật bằng chạm/phím thật ngoài bảng tool) → công tắc tự TẮT,
+  //   Lịch trình dừng, tool làm theo người ấn; người chơi bật lại công tắc
+  //   (hoặc bấm nút Lịch trình) khi muốn — không tự bật lại theo giờ.
+  // - Công tắc TẮT: không tự bật Lịch trình khi mở khoá; hẹn giờ tắt → chạy
+  //   riêng như v2.0.59; việc tay xong → phiên "chờ thao tác tay" (nhân vật
+  //   đứng yên theo người lái, canh boss nền + 3 sự kiện khóa cứng vẫn làm
+  //   đúng giờ — chỉ nút Dừng mới dừng hẳn).
+  var SCHED_ON_KEY = 'ttpx_sched_on_v1';
+  function schedOnParse(raw) { // hàm thuần: chưa lưu/hỏng → BẬT (mặc định như v2.0.60)
+    if (raw == null) return true;
+    var s = String(raw).trim().toLowerCase();
+    if (s === '0' || s === 'false' || s === 'off') return false;
+    if (s === '1' || s === 'true' || s === 'on') return true;
+    return true;
+  }
+  function schedOnGet() {
+    try { return schedOnParse(localStorage.getItem(SCHED_ON_KEY)); } catch (e) { return true; }
+  }
+  function schedRenderToggle() {
+    var el = $('#ttpx-sched-on');
+    if (el) el.checked = schedOnGet();
+  }
+  function schedSetOn(on, why) {
+    try { localStorage.setItem(SCHED_ON_KEY, on ? '1' : '0'); } catch (e) {}
+    schedRenderToggle();
+    if (why) log('Công tắc Lịch trình: ' + (on ? 'BẬT' : 'TẮT') + ' — ' + why);
+  }
   // Quyết định hẹn giờ (hàm thuần — cfgMap truyền vào để test offline):
   // 'run' = chạy ngay (luôn bật / đang trong khung / cấu hình hỏng thì chạy
   // như cũ / chính Lịch trình khi hẹn giờ tắt), 'wait' = ngoài khung, chờ tới
   // nextStartMs, 'schedule' = hẹn giờ TẮT (v2.0.60, chốt Bui 18:45 ngày
   // 2026-12-01 "Hẹn giờ không bật thì làm theo lịch trình") — chức năng không
   // chạy riêng mọi giờ nữa, chuyển sang chạy Lịch trình.
-  function htDecision(mode, nowMs, cfgMap) {
+  // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): tham số schedOn —
+  // công tắc Lịch trình TẮT (schedOn === false) thì hẹn giờ tắt = chạy riêng
+  // như v2.0.59 (reason 'off-manual'), không chuyển Lịch trình nữa. Không
+  // truyền schedOn (undefined) = coi như BẬT, giữ nguyên hành vi v2.0.60 cho
+  // test/app cũ.
+  function htDecision(mode, nowMs, cfgMap, schedOn) {
     if (HT_ALWAYS[mode]) return { action: 'run', reason: 'always' };
     var cfg = htNorm(cfgMap ? cfgMap[mode] : null);
     if (!cfg.on) {
       if (mode === 'schedule') return { action: 'run', reason: 'off' }; // chính Lịch trình: hẹn giờ tắt = chạy lịch tuần như cũ
+      if (schedOn === false) return { action: 'run', reason: 'off-manual' }; // v2.0.61: công tắc Lịch trình tắt → chạy riêng theo người ấn
       return { action: 'schedule', reason: 'off-schedule' };
     }
     var f = htParseHM(cfg.from), t = htParseHM(cfg.to);
@@ -17179,7 +17261,7 @@ var ITEM_SLOT = {};
     return (async function () {
       var lastBeat = 0;
       while (alive(runId)) {
-        var d = htDecision(mode, Date.now(), htLoad());
+        var d = htDecision(mode, Date.now(), htLoad(), schedOnGet());
         if (d.action === 'run') { log('Hẹn giờ: tới khung ' + label + ' (' + d.from + '–' + d.to + ' giờ VN) — bắt đầu chạy'); return true; }
         if (d.action === 'schedule') { log('Hẹn giờ: ' + label + ' đã tắt hẹn giờ trong lúc chờ khung → chuyển Lịch trình (chốt Bui 18:45 ngày 2026-12-01)'); return 'schedule'; }
         var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
@@ -17189,6 +17271,33 @@ var ITEM_SLOT = {};
         if (Date.now() - lastBeat >= 60000) {
           lastBeat = Date.now();
           log('Hẹn giờ: ' + label + ' ngoài khung ' + d.from + '–' + d.to + ' (giờ VN) — còn ' + fmtCountdown(d.nextStartMs - Date.now()) + ' tới khung kế; săn boss + sự kiện khóa cứng (Côn Bằng/Vận Tiêu/Đại Hội) vẫn làm trong lúc chờ; chỉ nút Dừng mới dừng hẳn');
+        }
+        await sleep(5000);
+      }
+      return false;
+    })();
+  }
+  // v2.0.61: phiên "chờ thao tác tay" — Lịch trình đã TẮT (người thao tác /
+  // người chơi tắt công tắc): nhân vật đứng yên theo người lái, tool không
+  // giành quyền lái; canh boss nền (bgStart chạy cùng phiên) + 3 sự kiện
+  // khóa cứng vẫn làm đúng giờ (chốt 18:37–18:39: chỉ tắt khi Bui chọn tắt
+  // trên bảng tool) — tới giờ khóa cứng tool chen ngang làm xong rồi quay
+  // lại chờ tay. Phiên chỉ kết thúc khi người chơi bấm chức năng khác / bật
+  // lại Lịch trình / bấm Dừng (Dừng mới dừng hẳn cả khóa cứng).
+  function manualIdleJob(runId) {
+    return (async function () {
+      var lastBeat = 0;
+      while (alive(runId)) {
+        var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
+        if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; continue; }
+        var hunted = await maybeBossInterrupt(runId, 'chờ thao tác tay');
+        if (!alive(runId)) return false;
+        if (hunted) continue;
+        setStatus('Lịch trình TẮT — chờ thao tác tay');
+        setDoing('Chờ thao tác tay (Lịch trình tắt)', 'săn boss + khóa cứng vẫn làm · bật lại công tắc Lịch trình khi muốn chạy lịch');
+        if (Date.now() - lastBeat >= 60000) {
+          lastBeat = Date.now();
+          log('Chờ thao tác tay: Lịch trình đang TẮT — anh tự lái/bấm chức năng trên bảng tool; săn boss + sự kiện khóa cứng (Côn Bằng/Vận Tiêu/Đại Hội) vẫn làm đúng giờ; bật lại công tắc Lịch trình khi muốn chạy lịch; chỉ nút Dừng mới dừng hẳn');
         }
         await sleep(5000);
       }
@@ -17205,7 +17314,7 @@ var ITEM_SLOT = {};
     if (HT_ALWAYS[mode]) return;
     S.htWatchIv = setInterval(function () {
       if (!alive(runId) || !S.htMainRunning) return;
-      var d = htDecision(mode, Date.now(), htLoad());
+      var d = htDecision(mode, Date.now(), htLoad(), schedOnGet());
       if (d.action !== 'wait' && d.action !== 'schedule') return;
       if (prisonState().jailed) return;
       if (hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null).length) return;
@@ -25871,27 +25980,34 @@ function runSchedule(runId) {
     var r = String(reason || '');
     return r === 'người chơi bấm Dừng' || r === 'CDP';
   }
-  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap) {
+  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap, schedOn) {
     var r = String(reason || '');
     if (hasQueue) return { kind: 'queue', delayMs: 2000 };
+    // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): người thao tác tay /
+    // tắt công tắc Lịch trình → vào phiên chờ thao tác tay (boss + khóa cứng
+    // vẫn làm), không tự chạy lại Lịch trình — người chơi bật lại khi muốn.
+    if (/thao tác tay.*tắt Lịch trình|tắt công tắc Lịch trình/.test(r)) return { kind: 'manualidle', mode: 'manualidle', delayMs: 2000 };
+    var donePlan = schedOn === false
+      ? { kind: 'manualidle', mode: 'manualidle', delayMs: 5000 } // công tắc Lịch trình tắt: xong việc tay → chờ thao tác tay, không về Lịch trình
+      : { kind: 'done', mode: 'schedule', delayMs: 5000 };
     // v2.0.59: hết khung hẹn giờ giữa chừng — hẹn chạy lại đúng chế độ; trễ
     // tối đa 30s để phiên mới vào ngay chế độ chờ khung (canh boss + sự kiện
     // khóa cứng vẫn làm trong lúc chờ), không ngủ dài tới khung kế.
     if (/hết khung hẹn giờ/.test(r)) {
       var hdNow = nowMs || Date.now();
-      var hd = htDecision(mode, hdNow, cfgMap || htLoad());
+      var hd = htDecision(mode, hdNow, cfgMap || htLoad(), schedOn);
       var hdDelay = hd.action === 'wait' ? Math.min(Math.max(5000, hd.nextStartMs - hdNow), 30000) : 5000;
       return { kind: 'hengio', mode: mode, delayMs: hdDelay };
     }
     // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01): hẹn giờ bị tắt giữa chừng →
     // coi như xong việc, chuyển Lịch trình chạy tiếp (không chạy lại chế độ
     // riêng — startTool cũng sẽ chuyển Lịch trình, nhánh này đi thẳng cho rõ).
-    if (/chuyển Lịch trình/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
-    if (/^(xong|đã |boss .* không hồi sinh)/.test(r) && !/Khí Huyết|lỗi|kẹt/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
+    if (/chuyển Lịch trình/.test(r)) return donePlan;
+    if (/^(xong|đã |boss .* không hồi sinh)/.test(r) && !/Khí Huyết|lỗi|kẹt/.test(r)) return donePlan;
     // v2.0.23 (Bui lệnh 11:29 + 11:30): kịch trần cá/ngày hoặc chưa đủ cấp/cảnh
     // giới cho việc vừa chạy thì coi như xong việc — chuyển Lịch trình làm việc
     // khác ngay, không chạy lại cùng chế độ vô ích.
-    if (/kịch trần|đủ cá|chưa đủ cảnh giới|chưa đủ cấp/.test(r)) return { kind: 'done', mode: 'schedule', delayMs: 5000 };
+    if (/kịch trần|đủ cá|chưa đủ cảnh giới|chưa đủ cấp/.test(r)) return donePlan;
     if (/Khí Huyết/.test(r)) return { kind: 'hp', mode: mode, delayMs: 0 };
     if (/không tiến triển|chưa tự làm được|kẹt|quá số vòng|lỗi lặp lại|không đọc được|mất dữ liệu|chưa vào được|chưa có món|chờ giờ|lệch map|chưa tới giai đoạn/.test(r)) return { kind: 'stuck', mode: mode, delayMs: 60000 };
     return { kind: 'other', mode: mode, delayMs: 15000 };
@@ -25944,7 +26060,7 @@ function runSchedule(runId) {
     // Dừng mềm: lên lịch tự chạy lại (token restartSeq — người chơi bấm Dừng
     // hoặc bấm chạy chế độ khác trong lúc chờ là hủy lượt tự chạy lại này).
     var seq = S.restartSeq;
-    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0);
+    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0, Date.now(), null, schedOnGet());
     function restartNow() {
       if (seq !== S.restartSeq || S.running) return;
       if (plan.kind === 'queue') { queueAdvance(); return; }
@@ -25955,6 +26071,13 @@ function runSchedule(runId) {
       log('Không tự dừng (lệnh Bui 10:56): lượt ' + modeLabel(stoppedMode) + ' kết thúc (' + (reason || '') + ') — ' + (qDelay > 0 ? Math.round(qDelay / 1000) + 's nữa' : 'ngay bây giờ') + ' chạy chế độ kế trong hàng đợi: ' + modeLabel(S.modeQueue[0]) + '. Chỉ nút Dừng mới dừng tool');
       setStatus(qDelay > 0 ? 'Tự chạy tiếp chế độ kế sau ' + Math.round(qDelay / 1000) + 's…' : 'Chạy tiếp chế độ kế ngay…');
       setTimeout(restartNow, qDelay);
+    } else if (plan.kind === 'manualidle') {
+      // v2.0.61: Lịch trình tắt (thao tác tay/công tắc tắt) — vào phiên chờ
+      // thao tác tay: boss + khóa cứng vẫn làm, người chơi bật lại Lịch
+      // trình khi muốn. Chỉ nút Dừng mới dừng hẳn.
+      log('Lịch trình TẮT (' + (reason || '') + ') — vào phiên chờ thao tác tay: anh tự lái/bấm chức năng; săn boss + sự kiện khóa cứng vẫn làm đúng giờ; bật lại công tắc Lịch trình khi muốn chạy lịch. Chỉ nút Dừng mới dừng tool');
+      setStatus('Lịch trình tắt — chờ thao tác tay…');
+      setTimeout(restartNow, plan.delayMs);
     } else if (plan.kind === 'done') {
       log('Không tự dừng (lệnh Bui 10:56): đã xong việc (' + (reason || '') + ') — 5s nữa chuyển Lịch trình chạy tiếp. Chỉ nút Dừng mới dừng tool');
       setStatus('Xong việc — tự chuyển Lịch trình sau 5s…');
@@ -26004,25 +26127,31 @@ function runSchedule(runId) {
   function queueDelayMs(stoppedMode, planDelayMs) {
     return stoppedMode === 'schedule' ? 0 : planDelayMs;
   }
-  function startTool(mode) {
+  function startTool(mode, opts) {
+    var manualPress = !!(opts && opts.manual); // v2.0.61: người ấn nút trên bảng tool (thao tác tay)
     if (S.running) {
       // v2.0.9: chế độ chính loại trừ nhau — bấm chế độ khác khi đang chạy thì
       // xếp hàng chạy tiếp sau lượt hiện tại (thay vì bắt bấm Dừng trước).
       if (mode === S.mode) { log(modeLabel(mode) + ' đang chạy rồi — không xếp hàng trùng'); return; }
-      // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01: "Hẹn giờ không bật thì làm
-      // theo lịch trình"): đang chạy Lịch trình mà bấm chức năng có hẹn giờ
-      // TẮT → chức năng đó chạy theo Lịch trình nên giữ nguyên phiên Lịch
-      // trình đang chạy, không dừng/khởi động lại vô ích.
-      if (S.mode === 'schedule' && htDecision(mode, Date.now(), htLoad()).action === 'schedule') {
-        log('Hẹn giờ: ' + modeLabel(mode) + ' chưa bật hẹn giờ → chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01) — Lịch trình đang chạy sẵn, giữ nguyên phiên. Muốn chạy riêng chức năng này ngoài lịch thì mở chi tiết, bật "Chỉ chạy trong khung giờ" và đặt khung (00:00–23:59 = chạy mọi giờ như cũ)');
+      // v2.0.61: đang ở phiên chờ thao tác tay mà bấm chức năng → chạy ngay
+      // chức năng đó (phiên chờ không tự kết thúc nên không xếp hàng).
+      if (S.mode === 'manualidle') {
+        log('Chờ thao tác tay: người chơi bấm ' + modeLabel(mode) + ' — chạy ngay theo người ấn');
+        stopTool('người chơi bấm Dừng');
+        startTool(mode, opts);
         return;
       }
-      // v2.0.37: đang chạy Lịch trình mà bấm công cụ khác → dừng Lịch trình
-      // ngay, chạy công cụ đó luôn (không xếp hàng).
+      // v2.0.37 + v2.0.61 (chốt Bui 19:05 ngày 2026-12-01: "Tools do người
+      // thao tác thì lịch trình phải tắt làm theo thao tác của người ấn"):
+      // đang chạy Lịch trình mà người ấn công cụ khác → Lịch trình TẮT
+      // (công tắc tự tắt, lưu bền), chạy đúng công cụ người ấn luôn — không
+      // xếp hàng, không giữ phiên Lịch trình như v2.0.60. Người chơi bật
+      // lại công tắc Lịch trình (hoặc bấm nút Lịch trình) khi muốn chạy lịch.
       if (scheduleSwitchNow(S.mode, mode)) {
-        log('Chuyển chế độ ngay (lệnh Bui 19:44): dừng Lịch trình, chạy ' + modeLabel(mode) + ' luôn — không xếp hàng chờ Lịch trình nhả');
+        schedSetOn(false, 'người chơi ấn ' + modeLabel(mode) + ' trong lúc Lịch trình đang chạy — làm theo người ấn (chốt Bui 19:05 ngày 2026-12-01)');
+        log('Thao tác tay thắng Lịch trình (chốt Bui 19:05): dừng Lịch trình, chạy ' + modeLabel(mode) + ' luôn theo người ấn — công tắc Lịch trình đã TẮT, bật lại trên bảng tool khi muốn chạy lịch');
         stopTool('người chơi bấm Dừng');
-        startTool(mode);
+        startTool(mode, opts);
         return;
       }
       if (S.modeQueue.indexOf(mode) >= 0) { log(modeLabel(mode) + ' đã có trong hàng đợi — không xếp trùng'); return; }
@@ -26046,6 +26175,7 @@ function runSchedule(runId) {
       return;
     }
     S.running = true; S.mode = mode; var runId = ++S.runId;
+    if (mode === 'schedule') schedSetOn(true); // v2.0.61: chạy Lịch trình (bấm nút/tự bật) = công tắc Lịch trình BẬT
     S.restartSeq = (S.restartSeq || 0) + 1; // v2.0.38: phiên mới bắt đầu là hủy mọi lượt tự chạy lại đang chờ của phiên trước (kể cả lượt khôi phục 10s sau lỗi) — bấm công cụ nào thì công cụ đó chạy, phiên cũ không hồi sinh chen ngang
     statsSnapshot(); updateStatsLine(); // v2.0.0 mục 26: chụp mốc thống kê phiên
     startAutoWatchdog(); // v1.51: canh Auto tự tắt trong suốt phiên chạy
@@ -26056,6 +26186,7 @@ function runSchedule(runId) {
     S.flySpeedChecked = false; S.flyRetryDone = false; // kiểm chứng bay lại từ đầu mỗi phiên
     var p = readPos(), m = readMapId();
     var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'covat' ? 'Cổ Vật Đáy Hồ' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : mode === 'giftcode' ? 'Nhập Gift Code' : 'Dược Công';
+    if (mode === 'manualidle') modeName = 'Chờ thao tác tay (Lịch trình tắt)';
     log('Bắt đầu ' + modeName + ' (tool v' + TOOL_VERSION + ') — map: ' + (m || '?') + ', vị trí: ' + (p ? '(' + p.x + ',' + p.y + ')' : '?'));
     // v2.0.59: hẹn giờ theo chức năng — ngoài khung thì vào phiên chờ khung
     // (đứng yên; canh boss nền + sự kiện khóa cứng vẫn làm), tới khung tự chạy
@@ -26065,8 +26196,17 @@ function runSchedule(runId) {
     // lịch trình"): hẹn giờ TẮT thì không chạy riêng mọi giờ nữa — chuyển
     // sang chạy Lịch trình (chức năng đó chạy theo lịch tuần). Hẹn giờ BẬT
     // giữ nguyên v2.0.59 (trong khung chạy, ngoài khung chờ khung).
-    htWatchStart(runId, mode);
-    var htD0 = htDecision(mode, Date.now(), htLoad());
+    if (mode !== 'manualidle') htWatchStart(runId, mode); // phiên chờ thao tác tay không có hẹn giờ
+    var htD0 = mode === 'manualidle' ? { action: 'run', reason: 'manualidle' } : htDecision(mode, Date.now(), htLoad(), schedOnGet());
+    // v2.0.61 (chốt Bui 19:05 ngày 2026-12-01): người ẤN nút chức năng thì
+    // chạy đúng chức năng đó ngay, kể cả khi hẹn giờ tắt + công tắc Lịch
+    // trình đang bật — thao tác tay thắng đường chuyển Lịch trình của
+    // v2.0.60 (đường tự động: hàng đợi/tự chạy lại vẫn theo chốt 18:45).
+    // Hẹn giờ BẬT ngoài khung vẫn chờ khung như cũ (người chơi đã tự đặt khung).
+    if (htD0.action === 'schedule' && manualPress) {
+      log('Thao tác tay (chốt Bui 19:05): người chơi ấn ' + modeName + ' — chạy ngay theo người ấn, không chuyển Lịch trình dù hẹn giờ đang tắt');
+      htD0 = { action: 'run', reason: 'manual' };
+    }
     if (htD0.action === 'schedule') {
       log('Hẹn giờ: ' + modeName + ' chưa bật hẹn giờ → chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01: "Hẹn giờ không bật thì làm theo lịch trình") — chức năng này chạy theo lịch tuần của Lịch trình, không chạy riêng mọi giờ nữa. Muốn chạy riêng ngoài lịch thì mở chi tiết, bật "Chỉ chạy trong khung giờ" và đặt khung (00:00–23:59 = chạy mọi giờ như cũ). Săn boss + sự kiện khóa cứng vẫn làm theo Lịch trình; chỉ nút Dừng mới dừng hẳn');
       setStatus('Hẹn giờ tắt — chạy theo Lịch trình');
@@ -26093,7 +26233,9 @@ function runSchedule(runId) {
     var job;
     // v2.0.54 (Bui lệnh 00:36 ngày 2026-12-01): chế độ Đi farm đã gộp vào Auto
     // Farm — không còn nhánh 'farm' riêng, mọi đường đi farm qua Auto Farm.
-    if (mode === 'autofarm') {
+    if (mode === 'manualidle') {
+      job = manualIdleJob(runId); // v2.0.61: chờ thao tác tay (boss + khóa cứng vẫn làm)
+    } else if (mode === 'autofarm') {
       job = runAutoFarm(runId); // v2.0.34: Auto Farm theo cảnh giới (LK→Dược, Trúc Cơ→Phong Địa)
     } else if (mode === 'fishing') {
       job = runFishing(runId);
@@ -26552,6 +26694,10 @@ function runSchedule(runId) {
           '<button id="ttpx-tl" data-mode="tamlo" style="flex:1;background:#6f2a4a;color:#fff;border:0;border-radius:6px;padding:4px">Tam Lộ</button>' +
           '<button id="ttpx-cv" data-mode="covat" style="flex:1;background:#1f5a6f;color:#fff;border:0;border-radius:6px;padding:4px">Cổ Vật Đáy Hồ</button>' +
           '<button id="ttpx-gc" data-mode="giftcode" style="flex:1;background:#2a6f6f;color:#fff;border:0;border-radius:6px;padding:4px">Nhập Gift Code</button></div>' +
+        // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): công tắc Lịch trình
+        // — người chơi tự bật/tắt, lưu bền; người thao tác tay (ấn chức năng
+        // khác/tự lái) thì công tắc tự tắt, tool làm theo người ấn.
+        '<div id="ttpx-sched-opts" style="margin-top:6px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-sched-on" checked> Lịch trình (tích: tool tự chạy lịch tuần, việc tay xong tự về Lịch trình · bỏ tích: tắt Lịch trình, tool làm theo thao tác tay của anh — săn boss + Côn Bằng/Vận Tiêu/Đại Hội vẫn luôn làm, chỉ nút Dừng mới dừng hẳn)</label></div>' +
         '<div id="ttpx-hx-opts" style="margin-top:6px">' +
           '<div style="display:flex;gap:6px;align-items:center"><span>Huyết Xích — cách vào:</span>' +
           '<select id="ttpx-hx-mode" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
@@ -26830,10 +26976,14 @@ function runSchedule(runId) {
     function htStatusText(mode) {
       var cfg = htGet(mode);
       // v2.0.60 (chốt Bui 18:45 ngày 2026-12-01): hẹn giờ tắt = chạy theo Lịch trình.
+      // v2.0.61 (chốt 19:05 + 19:06): người ẤN nút thì chạy ngay chức năng đó;
+      // công tắc Lịch trình tắt thì hẹn giờ tắt = chạy riêng như cũ.
       if (!cfg.on) return mode === 'schedule'
         ? 'Hẹn giờ: TẮT — Lịch trình chạy theo lịch tuần như cũ.'
-        : 'Hẹn giờ: TẮT — chức năng này chạy theo Lịch trình (không chạy riêng mọi giờ nữa). Bật hẹn giờ + đặt khung nếu muốn chạy riêng trong khung giờ chọn (00:00–23:59 = mọi giờ).';
-      var d = htDecision(mode, Date.now(), htLoad());
+        : (schedOnGet()
+          ? 'Hẹn giờ: TẮT — anh ấn nút là chạy ngay chức năng này (thao tác tay thắng Lịch trình); đường tự động (hàng đợi/tự chạy lại) thì chạy theo Lịch trình. Bật hẹn giờ + đặt khung nếu muốn chỉ chạy trong khung giờ chọn.'
+          : 'Hẹn giờ: TẮT + công tắc Lịch trình TẮT — chức năng này chạy riêng theo người ấn như cũ.');
+      var d = htDecision(mode, Date.now(), htLoad(), schedOnGet());
       if (d.action === 'run') return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang TRONG khung, chạy bình thường.';
       return 'Hẹn giờ: BẬT ' + cfg.from + '–' + cfg.to + ' (giờ VN) — đang NGOÀI khung, bấm chạy sẽ chờ tới ' + cfg.from + '; săn boss + khóa cứng vẫn làm trong lúc chờ.';
     }
@@ -26924,27 +27074,48 @@ function runSchedule(runId) {
     // xuất hiện đúng 1 lần ở dòng HTML) — bấm vào không gọi startTool('autofarm')
     // nên runAutoFarm chưa từng chạy qua đường nút bảng; 3 lần sửa đọc cảnh giới
     // trước (v2.0.34/35/36) đều sửa trong runAutoFarm mà nút không gọi tới.
-    $('#ttpx-autofarm').addEventListener('click', function () { startTool('autofarm'); });
-    $('#ttpx-dc').addEventListener('click', function () { startTool('dc'); });
-    $('#ttpx-fish').addEventListener('click', function () { startTool('fishing'); });
-    $('#ttpx-conbang').addEventListener('click', function () { startTool('conbang'); });
-    $('#ttpx-hotay').addEventListener('click', function () { startTool('hotay'); });
-    $('#ttpx-rua').addEventListener('click', function () { startTool('rua'); });
-    $('#ttpx-hx').addEventListener('click', function () { startTool('huyet'); });
-    $('#ttpx-bossbtn').addEventListener('click', function () { startTool('boss'); });
-    $('#ttpx-quest').addEventListener('click', function () { startTool('quest'); });
-    $('#ttpx-vn').addEventListener('click', function () { startTool('vetnut'); });
-    $('#ttpx-sched').addEventListener('click', function () { startTool('schedule'); });
-    $('#ttpx-caycap').addEventListener('click', function () { startTool('caycap'); });
-    $('#ttpx-gather').addEventListener('click', function () { startTool('gather'); });
-    $('#ttpx-dh').addEventListener('click', function () { startTool('daihoi'); });
-    $('#ttpx-ct').addEventListener('click', function () { startTool('chientruong'); });
-    $('#ttpx-ssd').addEventListener('click', function () { startTool('sysach'); });
-    $('#ttpx-vt').addEventListener('click', function () { startTool('vantieu'); });
-    $('#ttpx-cb').addEventListener('click', function () { startTool('chienbang'); });
-    $('#ttpx-tmc').addEventListener('click', function () { startTool('tongmonchien'); });
-    $('#ttpx-tm').addEventListener('click', function () { startTool('tamma'); });
-    $('#ttpx-yl').addEventListener('click', function () { startTool('yenlang'); });
+    $('#ttpx-autofarm').addEventListener('click', function () { startTool('autofarm', { manual: true }); });
+    $('#ttpx-dc').addEventListener('click', function () { startTool('dc', { manual: true }); });
+    $('#ttpx-fish').addEventListener('click', function () { startTool('fishing', { manual: true }); });
+    $('#ttpx-conbang').addEventListener('click', function () { startTool('conbang', { manual: true }); });
+    $('#ttpx-hotay').addEventListener('click', function () { startTool('hotay', { manual: true }); });
+    $('#ttpx-rua').addEventListener('click', function () { startTool('rua', { manual: true }); });
+    $('#ttpx-hx').addEventListener('click', function () { startTool('huyet', { manual: true }); });
+    $('#ttpx-bossbtn').addEventListener('click', function () { startTool('boss', { manual: true }); });
+    $('#ttpx-quest').addEventListener('click', function () { startTool('quest', { manual: true }); });
+    $('#ttpx-vn').addEventListener('click', function () { startTool('vetnut', { manual: true }); });
+    $('#ttpx-sched').addEventListener('click', function () { startTool('schedule', { manual: true }); });
+    // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): công tắc Lịch trình —
+    // người chơi tự bật/tắt, lưu bền. Bật lại: đang chờ thao tác tay hoặc
+    // chưa chạy gì thì chạy Lịch trình ngay; đang chạy việc tay thì việc tay
+    // xong tự về Lịch trình. Tắt: đang chạy Lịch trình thì dừng vào phiên
+    // chờ thao tác tay (boss + khóa cứng vẫn làm).
+    var schedOnChk = $('#ttpx-sched-on');
+    if (schedOnChk) {
+      schedOnChk.checked = schedOnGet();
+      schedOnChk.addEventListener('change', function () {
+        if (schedOnChk.checked) {
+          schedSetOn(true, 'người chơi bật lại công tắc Lịch trình (chốt Bui 19:06 ngày 2026-12-01)');
+          if (S.mode === 'manualidle') { stopTool('người chơi bấm Dừng'); startTool('schedule'); }
+          else if (!S.running) startTool('schedule');
+          else log('Công tắc Lịch trình BẬT — việc tay đang chạy xong sẽ tự về Lịch trình');
+        } else {
+          schedSetOn(false, 'người chơi tắt công tắc Lịch trình — làm theo thao tác tay (chốt Bui 19:06 ngày 2026-12-01)');
+          if (S.mode === 'schedule') stopTool('người chơi tắt công tắc Lịch trình — làm theo thao tác tay (chốt Bui 19:06 ngày 2026-12-01)', true);
+          else log('Công tắc Lịch trình TẮT — tool làm theo thao tác tay; việc tay xong sẽ chờ thao tác tay (boss + khóa cứng vẫn làm)');
+        }
+      });
+    }
+    $('#ttpx-caycap').addEventListener('click', function () { startTool('caycap', { manual: true }); });
+    $('#ttpx-gather').addEventListener('click', function () { startTool('gather', { manual: true }); });
+    $('#ttpx-dh').addEventListener('click', function () { startTool('daihoi', { manual: true }); });
+    $('#ttpx-ct').addEventListener('click', function () { startTool('chientruong', { manual: true }); });
+    $('#ttpx-ssd').addEventListener('click', function () { startTool('sysach', { manual: true }); });
+    $('#ttpx-vt').addEventListener('click', function () { startTool('vantieu', { manual: true }); });
+    $('#ttpx-cb').addEventListener('click', function () { startTool('chienbang', { manual: true }); });
+    $('#ttpx-tmc').addEventListener('click', function () { startTool('tongmonchien', { manual: true }); });
+    $('#ttpx-tm').addEventListener('click', function () { startTool('tamma', { manual: true }); });
+    $('#ttpx-yl').addEventListener('click', function () { startTool('yenlang', { manual: true }); });
     var ylSizeSel = $('#ttpx-yl-size');
     if (ylSizeSel) {
       var ylSaved = ylWantSizeGet();
@@ -27037,11 +27208,11 @@ function runSchedule(runId) {
         htRenderFor(htDetailMode);
       });
     });
-    $('#ttpx-ht').addEventListener('click', function () { startTool('huthien'); });
-    $('#ttpx-ll').addEventListener('click', function () { startTool('lamlang'); });
-    $('#ttpx-tl').addEventListener('click', function () { startTool('tamlo'); }); // v2.0.0 mục 4
-    $('#ttpx-cv').addEventListener('click', function () { startTool('covat'); }); // v2.0.0 mục 14
-    $('#ttpx-gc').addEventListener('click', function () { startTool('giftcode'); });
+    $('#ttpx-ht').addEventListener('click', function () { startTool('huthien', { manual: true }); });
+    $('#ttpx-ll').addEventListener('click', function () { startTool('lamlang', { manual: true }); });
+    $('#ttpx-tl').addEventListener('click', function () { startTool('tamlo', { manual: true }); }); // v2.0.0 mục 4
+    $('#ttpx-cv').addEventListener('click', function () { startTool('covat', { manual: true }); }); // v2.0.0 mục 14
+    $('#ttpx-gc').addEventListener('click', function () { startTool('giftcode', { manual: true }); });
     $('#ttpx-run').addEventListener('click', function () { manualRunToggle(); });
     $('#ttpx-fly').addEventListener('click', function () { manualFlyToggle(); });
     $('#ttpx-bright').addEventListener('click', function () { manualBrightToggle(); });
@@ -27151,6 +27322,8 @@ function runSchedule(runId) {
     ruaRallySet: ruaRallySet,
     ruaRallyPoint: ruaRallyPoint,
     ruaMissingNames: ruaMissingNames,
+    schedOnGet: schedOnGet, // v2.0.61: công tắc Lịch trình (lưu bền) — app đọc/áp qua cầu này
+    schedSetOn: schedSetOn,
     htSet: htSet, // v2.0.59: hẹn giờ theo chức năng — app APK/IPA/PC áp cài đặt qua cầu này
     htGet: htGet,
     htAll: htLoad,
