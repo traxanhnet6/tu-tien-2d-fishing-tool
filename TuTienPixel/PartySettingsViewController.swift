@@ -22,10 +22,31 @@ import UIKit
 /// tải lại tự áp lại (AccountWebView.didFinish). Săn Boss / Côn Bằng /
 /// Vận Tiêu / Đại Hội luôn bật theo chốt Bui 18:37–18:39 ngày
 /// 2026-12-01 — chỉ hiện ghi chú, hẹn giờ không áp (HT_ALWAYS của tool).
+/// Một khung giờ hẹn giờ (chung hoặc riêng theo cảnh giới).
+struct HenGioWin {
+    var on: Bool
+    var from: String
+    var to: String
+}
+
 struct HenGioCfg {
     var on: Bool
     var from: String
     var to: String
+    /// v18: khung riêng Luyện Khí (lk) / Trúc Cơ (tc) — tích (on) để áp
+    /// dụng thay khung chung cho nhân vật đúng cảnh giới (tool v2.0.67).
+    var lk: HenGioWin
+    var tc: HenGioWin
+
+    init(on: Bool, from: String, to: String,
+         lk: HenGioWin = HenGioWin(on: false, from: "00:00", to: "23:59"),
+         tc: HenGioWin = HenGioWin(on: false, from: "00:00", to: "23:59")) {
+        self.on = on
+        self.from = from
+        self.to = to
+        self.lk = lk
+        self.tc = tc
+    }
 }
 
 final class PartySettingsViewController: UIViewController {
@@ -48,7 +69,7 @@ final class PartySettingsViewController: UIViewController {
         ("schedule", "Lịch trình"),
         ("fishing", "Câu cá"),
         ("hotay", "Câu cá Hồ Tây"),
-        ("duoccong", "Dược Công"),
+        ("dc", "Dược Công"),
         ("huyet", "Huyết Xích"),
         ("yenlang", "Yên Lãng Sơn"),
         ("rua", "Tổ đội farm rùa"),
@@ -92,10 +113,18 @@ final class PartySettingsViewController: UIViewController {
         if let raw = UserDefaults.standard.string(forKey: henGioKey),
            let data = raw.data(using: .utf8),
            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: [String: Any]] {
+            func win(_ v: Any?) -> HenGioWin {
+                let c = v as? [String: Any] ?? [:]
+                return HenGioWin(on: (c["on"] as? NSNumber)?.boolValue ?? false,
+                                 from: normHM(c["from"] as? String ?? "", fallback: "00:00"),
+                                 to: normHM(c["to"] as? String ?? "", fallback: "23:59"))
+            }
             for (mode, cfg) in obj {
                 out[mode] = HenGioCfg(on: (cfg["on"] as? NSNumber)?.boolValue ?? false,
                                       from: normHM(cfg["from"] as? String ?? "", fallback: "00:00"),
-                                      to: normHM(cfg["to"] as? String ?? "", fallback: "23:59"))
+                                      to: normHM(cfg["to"] as? String ?? "", fallback: "23:59"),
+                                      lk: win(cfg["lk"]),
+                                      tc: win(cfg["tc"]))
             }
         }
         return out
@@ -104,6 +133,10 @@ final class PartySettingsViewController: UIViewController {
     private var henGioSwitches: [String: UISwitch] = [:]
     private var henGioFromFields: [String: UITextField] = [:]
     private var henGioToFields: [String: UITextField] = [:]
+    // v18: khung riêng theo cảnh giới — khóa "\(mode)|lk" / "\(mode)|tc".
+    private var henGioRealmSwitches: [String: UISwitch] = [:]
+    private var henGioRealmFromFields: [String: UITextField] = [:]
+    private var henGioRealmToFields: [String: UITextField] = [:]
 
     /// Tên đã lưu (dùng chung với màn hình Tổ đội rùa).
     static var savedNames: String {
@@ -255,7 +288,7 @@ final class PartySettingsViewController: UIViewController {
         stack.addArrangedSubview(htTitle)
 
         let htIntro = UILabel()
-        htIntro.text = "Bật từng chức năng để chỉ chạy trong khung giờ Từ–đến (giờ VN). Ngoài khung, chức năng chờ tới khung kế (săn boss + Côn Bằng/Vận Tiêu/Đại Hội vẫn làm trong lúc chờ). Hẹn giờ tắt thì chức năng không chạy riêng — làm theo Lịch trình (riêng Lịch trình tắt hẹn giờ là chạy lịch tuần như cũ)."
+        htIntro.text = "Bật từng chức năng để chỉ chạy trong khung giờ Từ–đến (giờ VN). Ngoài khung, chức năng chờ tới khung kế (săn boss + Côn Bằng/Vận Tiêu/Đại Hội vẫn làm trong lúc chờ). Mỗi chức năng còn có khung riêng Luyện Khí / Trúc Cơ — bật để áp dụng cho nhân vật đúng cảnh giới (thắng khung chung), không bật thì dùng khung chung. Hẹn giờ tắt thì chức năng không chạy riêng — làm theo Lịch trình (riêng Lịch trình tắt hẹn giờ là chạy lịch tuần như cũ)."
         htIntro.textColor = UIColor(white: 0.85, alpha: 1)
         htIntro.font = .systemFont(ofSize: 15)
         htIntro.numberOfLines = 0
@@ -319,6 +352,44 @@ final class PartySettingsViewController: UIViewController {
             row.addArrangedSubview(dash)
             row.addArrangedSubview(toField)
             stack.addArrangedSubview(row)
+
+            // v18: khung riêng theo cảnh giới — Luyện Khí / Trúc Cơ, tích
+            // để áp dụng thay khung chung cho nhân vật đúng cảnh giới
+            // (tool v2.0.67 đọc theo cảnh giới; không tích thì chung).
+            for (rk, rlabel) in [("lk", "Luyện Khí:"), ("tc", "Trúc Cơ:")] {
+                let sub = rk == "lk" ? cfg.lk : cfg.tc
+                let srow = UIStackView()
+                srow.axis = .horizontal
+                srow.spacing = 8
+                srow.alignment = .center
+                srow.layoutMargins = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 0)
+                srow.isLayoutMarginsRelativeArrangement = true
+
+                let slabel = UILabel()
+                slabel.text = rlabel
+                slabel.textColor = UIColor(white: 0.85, alpha: 1)
+                slabel.font = .systemFont(ofSize: 14)
+                srow.addArrangedSubview(slabel)
+
+                let ssw = UISwitch()
+                ssw.isOn = sub.on
+                ssw.accessibilityLabel = "Khung \(rlabel) \(mode.label)"
+                srow.addArrangedSubview(ssw)
+                henGioRealmSwitches["\(mode.id)|\(rk)"] = ssw
+
+                let sFrom = timeField(sub.from, "00:00")
+                let sTo = timeField(sub.to, "23:59")
+                henGioRealmFromFields["\(mode.id)|\(rk)"] = sFrom
+                henGioRealmToFields["\(mode.id)|\(rk)"] = sTo
+
+                let sdash = UILabel()
+                sdash.text = "–"
+                sdash.textColor = .white
+                srow.addArrangedSubview(sFrom)
+                srow.addArrangedSubview(sdash)
+                srow.addArrangedSubview(sTo)
+                stack.addArrangedSubview(srow)
+            }
         }
 
         let htNote = UILabel()
@@ -350,11 +421,20 @@ final class PartySettingsViewController: UIViewController {
         var henGio: [String: HenGioCfg] = [:]
         var jsonObj: [String: [String: Any]] = [:]
         for mode in Self.henGioModes where !Self.henGioAlways.contains(mode.id) {
+            func realmWin(_ rk: String) -> HenGioWin {
+                HenGioWin(on: henGioRealmSwitches["\(mode.id)|\(rk)"]?.isOn ?? false,
+                          from: Self.normHM(henGioRealmFromFields["\(mode.id)|\(rk)"]?.text ?? "", fallback: "00:00"),
+                          to: Self.normHM(henGioRealmToFields["\(mode.id)|\(rk)"]?.text ?? "", fallback: "23:59"))
+            }
             let cfg = HenGioCfg(on: henGioSwitches[mode.id]?.isOn ?? false,
                                 from: Self.normHM(henGioFromFields[mode.id]?.text ?? "", fallback: "00:00"),
-                                to: Self.normHM(henGioToFields[mode.id]?.text ?? "", fallback: "23:59"))
+                                to: Self.normHM(henGioToFields[mode.id]?.text ?? "", fallback: "23:59"),
+                                lk: realmWin("lk"),
+                                tc: realmWin("tc"))
             henGio[mode.id] = cfg
-            jsonObj[mode.id] = ["on": cfg.on, "from": cfg.from, "to": cfg.to]
+            jsonObj[mode.id] = ["on": cfg.on, "from": cfg.from, "to": cfg.to,
+                                "lk": ["on": cfg.lk.on, "from": cfg.lk.from, "to": cfg.lk.to],
+                                "tc": ["on": cfg.tc.on, "from": cfg.tc.from, "to": cfg.tc.to]]
         }
         if let data = try? JSONSerialization.data(withJSONObject: jsonObj),
            let text = String(data: data, encoding: .utf8) {

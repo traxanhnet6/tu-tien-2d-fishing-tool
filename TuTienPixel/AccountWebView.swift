@@ -759,7 +759,11 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                      attemptsLeft: Int = 6, completion: ((String) -> Void)? = nil) {
         var obj: [String: [String: Any]] = [:]
         for (mode, cfg) in configs where !PartySettingsViewController.henGioAlways.contains(mode) {
-            obj[mode] = ["on": cfg.on, "from": cfg.from, "to": cfg.to]
+            // v18: kèm khung riêng Luyện Khí/Trúc Cơ (tool v2.0.67 đọc theo
+            // cảnh giới nhân vật; tích mới áp dụng, không tích thì chung).
+            obj[mode] = ["on": cfg.on, "from": cfg.from, "to": cfg.to,
+                         "lk": ["on": cfg.lk.on, "from": cfg.lk.from, "to": cfg.lk.to],
+                         "tc": ["on": cfg.tc.on, "from": cfg.tc.from, "to": cfg.tc.to]]
         }
         let mapJSON = (try? JSONSerialization.data(withJSONObject: obj))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
