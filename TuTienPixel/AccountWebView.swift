@@ -312,15 +312,18 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                 self?.tryAutoLogin()
             }
         }
-        // v12 (lệnh Bui 00:43 ngày 2026-11-30): mã mở khóa đã nhập ở màn
-        // hình chính (lưu UserDefaults) tự áp cho ô này khi trang tải xong
-        // — ô mới dựng/tải lại không phải nhập lại. Ô đã mở khóa thì JS
-        // trả "already" và không bấm gì thêm; tool vẫn tự kiểm mã với
-        // server như thường (mã sai/đã đổi ngày thì tool vẫn khóa).
-        if let saved = UserDefaults.standard.string(forKey: "ttpx.keyCode"),
-           AccountWebView.normalizeKeyCode(saved).count == 6 {
+        // v12 (lệnh Bui 00:43 ngày 2026-11-30) + v22 (lệnh 15:11 ngày
+        // 2026-12-02): mã mở khóa đã nhập ở tầng app (lưu UserDefaults
+        // `ttpx.keycode.v1`, đọc dự phòng khóa cũ `ttpx.keyCode`) tự áp
+        // lại cho ô này mỗi lần trang tải xong — ô mới dựng/tải lại/dựng
+        // lại do cập nhật tool đều không phải nhập lại (như hẹn giờ v17).
+        // Ô đã mở khóa thì JS trả "already" và không bấm gì thêm; tool
+        // vẫn tự kiểm mã với server như thường (mã sai/đã đổi ngày thì
+        // tool vẫn khóa và poll ở applyKeyCode báo "wrong").
+        let savedKey = AccountWebView.savedKeyCode()
+        if savedKey.count == 6 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                self?.applyKeyCode(saved)
+                self?.applyKeyCode(savedKey)
             }
         }
         // v16 (lệnh Bui 13:42 ngày 2026-12-01): cài đặt tổ đội đã lưu ở
@@ -793,7 +796,27 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         }
     }
 
-    // MARK: - v12: mã mở khóa tool nhập từ màn hình chính (lệnh Bui 00:43 ngày 2026-11-30)
+    // MARK: - v12/v22: mã mở khóa tool nhập từ màn hình chính (lệnh Bui 00:43 ngày 2026-11-30; nâng cấp v22 lệnh 15:11 ngày 2026-12-02)
+
+    /// Khóa lưu bền mã khóa ở tầng app (UserDefaults). v22 đổi sang
+    /// `ttpx.keycode.v1`; vẫn đọc dự phòng khóa cũ `ttpx.keyCode` của
+    /// v12–v21 để nâng cấp không mất mã đã nhập, và ghi cả hai khi lưu.
+    static let keyCodeKey = "ttpx.keycode.v1"
+    static let legacyKeyCodeKey = "ttpx.keyCode"
+
+    /// Mã khóa đã lưu ở tầng app (đã chuẩn hóa), "" nếu chưa nhập.
+    static func savedKeyCode() -> String {
+        let raw = UserDefaults.standard.string(forKey: keyCodeKey)
+            ?? UserDefaults.standard.string(forKey: legacyKeyCodeKey) ?? ""
+        return normalizeKeyCode(raw)
+    }
+
+    /// Lưu mã khóa ở tầng app (cả khóa mới v22 lẫn khóa cũ v12).
+    static func saveKeyCode(_ code: String) {
+        let safe = normalizeKeyCode(code)
+        UserDefaults.standard.set(safe, forKey: keyCodeKey)
+        UserDefaults.standard.set(safe, forKey: legacyKeyCodeKey)
+    }
 
     /// Chuẩn hóa mã khóa như tool (keyNorm): bỏ khoảng trắng, viết hoa,
     /// chỉ giữ chữ/số, đúng 6 ký tự mới hợp lệ.
@@ -802,29 +825,44 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         return String(filtered.prefix(6))
     }
 
-    /// Áp mã mở khóa vào ô này bằng đúng cơ chế mã khóa sẵn có của tool:
-    /// dựng bảng tool nếu chưa có (`__ttpxTool.buildPanel()`), điền ô
-    /// `#ttpx-key-input` rồi bấm nút `#ttpx-key-unlock` — tool tự tải
-    /// key.txt từ server tool qua cầu native (GM_xmlhttpRequest →
-    /// ttpxNative), so khớp mã ngày, đúng thì tự lưu localStorage
-    /// `ttpx_key_v1` kèm ngày VN. Native không tự phán đúng/sai.
-    /// Tool chưa chạy/bảng chưa dựng được → thử lại tối đa 6 lần cách 2s.
-    /// completion nhận: "clicked" (đã bấm mở khóa), "already" (ô đã mở
-    /// khóa — tool disable ô nhập khi keyUnlocked), "notool"/"nopanel"/"err".
+    /// v22: áp mã mở khóa vào ô này theo đúng cơ chế mã khóa của tool
+    /// (đối chiếu mã tool 2.0.90): (a) ghi trước localStorage
+    /// `ttpx_key_v1` = {"key": mã, "day": đầu ngày VN} với day tính đúng
+    /// công thức `vnDayStartMs` của tool (Date.UTC(y,m,d) − 7h, y/m/d từ
+    /// giờ VN) — tool chưa chạy/bảng chưa dựng thì lần `keyVerifySaved()`
+    /// kế tiếp vẫn tự kiểm mã đã ghi với key.txt trên server; (b) bảng
+    /// tool đang khóa thì điền `#ttpx-key-input` + bấm `#ttpx-key-unlock`
+    /// để tool kiểm ngay (tải key.txt qua cầu native GM_xmlhttpRequest →
+    /// ttpxNative). Sau khi bấm, native poll `#ttpx-key-status` mỗi 1s
+    /// (tối đa 15s) tới khi tool báo kết quả thật: "Đã mở khóa…" (đúng),
+    /// "Mã sai…"/"…không còn khớp…" (sai/hết hạn — xóa mã đã ghi ở (a)
+    /// như `keyClear()` của tool), "Không tải được…" (lỗi mạng — giữ mã
+    /// đã ghi như tool giữ mã đã nhớ khi fetch lỗi). Native không tự phán
+    /// đúng/sai, chỉ đọc chữ tool vẽ. Tool chưa chạy/bảng chưa dựng được
+    /// → thử lại tối đa 6 lần cách 2s (mã ở (a) đã ghi nên không mất).
+    /// completion nhận: "unlocked" (tool đã mở khóa), "already" (ô đã mở
+    /// khóa từ trước — tool disable ô nhập khi keyUnlocked), "wrong" (mã
+    /// sai hoặc đã hết hạn/đổi ngày), "neterr" (không tải được mã ngày),
+    /// "timeout" (poll hết 15s chưa thấy kết quả), "stored" (đã ghi
+    /// localStorage nhưng tool chưa sẵn sàng để bấm), "err".
     func applyKeyCode(_ code: String, attemptsLeft: Int = 6, completion: ((String) -> Void)? = nil) {
         let safe = Self.normalizeKeyCode(code)
         guard safe.count == 6 else { completion?("err"); return }
         let js = """
         (function(){
           try {
+            var code = '\(safe)';
+            var vn = new Date(Date.now() + 7 * 3600 * 1000);
+            var day = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), 0, 0, 0) - 7 * 3600 * 1000;
+            try { localStorage.setItem('ttpx_key_v1', JSON.stringify({ key: code, day: day })); } catch(e){}
             var a = window.__ttpxTool;
-            if (!a) return 'notool';
+            if (!a) return 'stored-notool';
             if (!document.querySelector('#ttpx-panel')) { try { a.buildPanel(); } catch(e){} }
             var inp = document.querySelector('#ttpx-key-input');
             var btn = document.querySelector('#ttpx-key-unlock');
-            if (!inp || !btn) return 'nopanel';
+            if (!inp || !btn) return 'stored-nopanel';
             if (inp.disabled) return 'already';
-            inp.value = '\(safe)';
+            inp.value = code;
             inp.dispatchEvent(new Event('input', {bubbles:true}));
             inp.dispatchEvent(new Event('change', {bubbles:true}));
             btn.click();
@@ -833,15 +871,59 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         })()
         """
         webView.evaluateJavaScript(js) { [weak self] result, _ in
-            let r = result as? String ?? "err"
-            if (r == "notool" || r == "nopanel") && attemptsLeft > 1 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    self?.applyKeyCode(safe, attemptsLeft: attemptsLeft - 1, completion: completion)
+            guard let self = self else { completion?("err"); return }
+            switch result as? String ?? "err" {
+            case "clicked":
+                // Đã bấm Mở khóa — tool đang tải key.txt để kiểm; poll
+                // trạng thái thật tới khi có kết quả (tối đa 15s).
+                self.pollKeyStatus(triesLeft: 15, completion: completion)
+            case "already":
+                completion?("already")
+            case "stored-notool", "stored-nopanel":
+                if attemptsLeft > 1 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                        self?.applyKeyCode(safe, attemptsLeft: attemptsLeft - 1, completion: completion)
+                    }
+                } else {
+                    // Mã đã ghi ở localStorage — tool tự kiểm khi chạy.
+                    completion?("stored")
                 }
-            } else {
-                completion?(r)
+            default:
+                completion?("err")
             }
         }
+    }
+
+    /// v22: poll `#ttpx-key-status` mỗi 1s sau khi bấm Mở khóa. Chỉ các
+    /// chữ kết quả thật của tool mới kết thúc poll ("Đã mở khóa…" /
+    /// "Mã sai…" / "…không còn khớp…" / "Không tải được…"); các chữ trung
+    /// gian ("Đang kiểm tra…", "Đang khóa…") thì poll tiếp. Mã sai/hết
+    /// hạn thì xóa mã đã ghi trước ở localStorage (như `keyClear()` của
+    /// tool) để lượt tải sau không kiểm lại mã sai; lỗi mạng thì giữ mã.
+    private func pollKeyStatus(triesLeft: Int, completion: ((String) -> Void)?) {
+        readKeyStatus { [weak self] text in
+            guard let self = self else { completion?("err"); return }
+            if text.contains("Đã mở khóa") {
+                completion?("unlocked")
+            } else if text.contains("Mã sai") || text.contains("không còn khớp") {
+                self.clearStoredKeyCode()
+                completion?("wrong")
+            } else if text.contains("Không tải được") {
+                completion?("neterr")
+            } else if triesLeft > 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    self?.pollKeyStatus(triesLeft: triesLeft - 1, completion: completion)
+                }
+            } else {
+                completion?("timeout")
+            }
+        }
+    }
+
+    /// Xóa mã đã ghi trước ở localStorage `ttpx_key_v1` (khi tool báo mã
+    /// sai/hết hạn) — cùng hành vi `keyClear()` của tool.
+    private func clearStoredKeyCode() {
+        webView.evaluateJavaScript("try { localStorage.removeItem('ttpx_key_v1'); } catch(e){}", completionHandler: nil)
     }
 
     /// Đọc trạng thái mã khóa của ô từ chữ tool vẽ ở `#ttpx-key-status`

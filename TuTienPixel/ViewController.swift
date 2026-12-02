@@ -21,8 +21,15 @@ final class ViewController: UIViewController {
     private let proxyButton = UIButton(type: .system)
     // v12 (lệnh Bui 00:43 ngày 2026-11-30): nút nhập mã mở khóa tool ngay
     // trên thanh trên màn hình chính + hiện trạng thái đã mở/chưa.
+    // v22 (lệnh Bui 15:11 ngày 2026-12-02): nút Mã khóa chuyển xuống
+    // hàng nút thứ 4 cạnh nút Hẹn giờ/Cài đặt tổ đội; mã lưu bền
+    // UserDefaults `ttpx.keycode.v1` (đọc dự phòng khóa cũ v12), áp
+    // xuống từng ô qua applyKeyCode (ghi localStorage + bấm mở khóa +
+    // poll trạng thái), dòng trạng thái app báo chưa nhập/đã áp N ô/
+    // mã sai hoặc hết hạn.
     private let keyButton = UIButton(type: .system)
     private var keyUnlocked = false
+    private var keyStatusLine = "Mã khóa: chưa nhập mã"
     private let statusLabel = UILabel()
     private let bubbleButton = UIButton(type: .custom)
     // v9: hàng nút thứ 3 (10 tính năng Bui chọn 23:45 ngày 2026-11-29).
@@ -163,15 +170,18 @@ final class ViewController: UIViewController {
         proxyButton.addTarget(self, action: #selector(openProxySettings), for: .touchUpInside)
         topBar.addSubview(proxyButton)
 
-        // v12 (lệnh Bui 00:43 ngày 2026-11-30): nhập mã mở khóa tool ngay
-        // bên ngoài (thanh trên) — chạm là hiện hộp nhập mã 6 ký tự, áp
-        // cho mọi ô; tiêu đề nút hiện trạng thái đã mở khóa/chưa.
+        // v12 (lệnh Bui 00:43 ngày 2026-11-30) + v22 (lệnh 15:11 ngày
+        // 2026-12-02): nhập mã mở khóa tool ngay bên ngoài (thanh trên,
+        // hàng nút thứ 4 cạnh Hẹn giờ/Cài đặt tổ đội) — chạm là hiện hộp
+        // nhập mã 6 ký tự, lưu bền + áp cho mọi ô; tiêu đề nút hiện
+        // trạng thái đã mở khóa/chưa.
         keyButton.addTarget(self, action: #selector(openKeyEntry), for: .touchUpInside)
         topBar.addSubview(keyButton)
         updateKeyButton()
 
-        // Hàng nút thứ 2 chữ nhỏ hơn để vừa 6 nút trên màn hẹp.
-        for b in [minimizeButton, pipButton, updateButton, reloadButton, proxyButton, keyButton] {
+        // Hàng nút thứ 2 chữ nhỏ hơn để vừa 5 nút trên màn hẹp (v22: nút
+        // Mã khóa chuyển xuống hàng 4 cạnh Hẹn giờ).
+        for b in [minimizeButton, pipButton, updateButton, reloadButton, proxyButton] {
             b.titleLabel?.font = .systemFont(ofSize: 14)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.8
@@ -198,7 +208,7 @@ final class ViewController: UIViewController {
         // v21: nút Hẹn giờ riêng (như APK) — mở thẳng mục Hẹn giờ.
         henGioButton.setTitle("Hẹn giờ", for: .normal)
         henGioButton.addTarget(self, action: #selector(openHenGioSettings), for: .touchUpInside)
-        for b in [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton, partyButton, henGioButton] {
+        for b in [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton, partyButton, henGioButton, keyButton] {
             b.titleLabel?.font = .systemFont(ofSize: 12)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.7
@@ -305,10 +315,11 @@ final class ViewController: UIViewController {
         let w = view.bounds.width
         countControl.frame = CGRect(x: 8, y: 6, width: min(240, w - 16), height: 30)
         statusLabel.frame = CGRect(x: 256, y: 6, width: max(0, w - 264), height: 30)
-        // Hàng nút thứ 2 (6 nút) chia theo tỉ lệ để vừa mọi bề rộng màn.
+        // Hàng nút thứ 2 (5 nút; v22 nút Mã khóa chuyển xuống hàng 4)
+        // chia theo tỉ lệ để vừa mọi bề rộng màn.
         let rowButtons: [(UIButton, CGFloat)] = [
             (minimizeButton, 64), (pipButton, 72), (updateButton, 92),
-            (reloadButton, 50), (proxyButton, 48), (keyButton, 76)
+            (reloadButton, 50), (proxyButton, 48)
         ]
         let gap: CGFloat = 4
         let totalWeight = rowButtons.reduce(CGFloat(0)) { $0 + $1.1 }
@@ -328,8 +339,9 @@ final class ViewController: UIViewController {
         // v9 (lệnh 23:49 + 23:50): hàng nút thứ 4 — giữ màn hình sáng +
         // giữ nền bằng vị trí. v13: thêm nút Tổ đội rùa. v16: thêm nút
         // Cài đặt tổ đội (4 nút chia đều như cũ). v21: thêm nút Hẹn giờ
-        // riêng như APK (5 nút chia đều).
-        let row4: [UIButton] = [screenOnButton, locationButton, turtleButton, partyButton, henGioButton]
+        // riêng như APK (5 nút chia đều). v22: thêm nút Mã khóa cạnh
+        // Hẹn giờ/Cài đặt tổ đội (6 nút chia đều).
+        let row4: [UIButton] = [screenOnButton, locationButton, turtleButton, partyButton, henGioButton, keyButton]
         let bw4 = (w - 16 - gap * CGFloat(row4.count - 1)) / CGFloat(row4.count)
         for (idx, btn) in row4.enumerated() {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw4 + gap), y: 118, width: bw4, height: 34)
@@ -475,14 +487,19 @@ final class ViewController: UIViewController {
         present(vc, animated: true)
     }
 
-    // MARK: - v12: mã mở khóa tool ngay trên màn hình chính (lệnh Bui 00:43 ngày 2026-11-30)
+    // MARK: - v12/v22: mã mở khóa tool ở tầng app (lệnh Bui 00:43 ngày 2026-11-30; v22 lệnh 15:11 ngày 2026-12-02)
 
-    /// Nút "Mã khóa" trên thanh trên: chạm là hiện hộp nhập mã 6 ký tự
-    /// (điền sẵn mã đã lưu nếu có). Bấm Mở khóa → lưu mã ở native
-    /// (UserDefaults) rồi áp cho MỌI ô qua đúng cơ chế mã khóa của tool
-    /// (điền #ttpx-key-input + bấm #ttpx-key-unlock; tool tự tải key.txt
-    /// từ server tool qua cầu native để kiểm, đúng thì tự nhớ trong ngày).
-    /// Mã sai thì tool vẫn khóa và dòng trạng thái của tool báo rõ.
+    /// Nút "Mã khóa" trên thanh trên (hàng 4 cạnh Hẹn giờ/Cài đặt tổ
+    /// đội): chạm là hiện hộp nhập mã 6 ký tự (điền sẵn mã đã lưu nếu
+    /// có). Bấm Mở khóa → lưu mã bền ở tầng app (UserDefaults
+    /// `ttpx.keycode.v1`, ghi kèm khóa cũ `ttpx.keyCode`) rồi áp cho
+    /// MỌI ô qua `applyKeyCode` (ghi localStorage `ttpx_key_v1` đúng
+    /// ngày VN + điền #ttpx-key-input + bấm #ttpx-key-unlock + poll
+    /// #ttpx-key-status; tool tự tải key.txt từ server tool qua cầu
+    /// native để kiểm). Đếm kết quả từng ô rồi báo trên dòng trạng thái
+    /// app: đã áp cho N ô / mã sai hoặc hết hạn — nhập mã mới / chưa tải
+    /// được mã ngày. Mã này chỉ là mã khóa tool, không liên quan mật
+    /// khẩu game. Ô tải lại tự áp lại mã đã lưu (AccountWebView.didFinish).
     @objc private func openKeyEntry() {
         let alert = UIAlertController(
             title: "Mã mở khóa tool",
@@ -490,7 +507,7 @@ final class ViewController: UIViewController {
             preferredStyle: .alert)
         alert.addTextField { tf in
             tf.placeholder = "Mã khóa 6 ký tự"
-            tf.text = UserDefaults.standard.string(forKey: "ttpx.keyCode") ?? ""
+            tf.text = AccountWebView.savedKeyCode()
             tf.autocapitalizationType = .allCharacters
             tf.autocorrectionType = .no
             tf.font = .systemFont(ofSize: 20, weight: .bold)
@@ -501,29 +518,79 @@ final class ViewController: UIViewController {
             guard let self = self else { return }
             let code = AccountWebView.normalizeKeyCode(alert.textFields?[0].text ?? "")
             guard code.count == 6 else {
-                self.statusLabel.text = "Mã khóa phải gồm đúng 6 ký tự (chữ/số) — chưa áp"
+                self.keyStatusLine = "Mã khóa: phải gồm đúng 6 ký tự (chữ/số) — chưa áp"
+                self.updateStatus()
                 return
             }
-            UserDefaults.standard.set(code, forKey: "ttpx.keyCode")
-            self.statusLabel.text = "Đang áp mã khóa cho \(self.cells.count) ô — tool tự kiểm với server…"
-            for cell in self.cells { cell.applyKeyCode(code) }
-            // Tool kiểm mã qua mạng (tải key.txt) nên chờ vài giây rồi đọc
-            // lại trạng thái thật từ bảng tool để hiện lên nút.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-                self?.refreshKeyStatus()
+            AccountWebView.saveKeyCode(code)
+            let total = self.cells.count
+            self.keyStatusLine = "Mã khóa: đang áp cho \(total) ô — tool tự kiểm với server…"
+            self.updateStatus()
+            // Đếm kết quả từng ô (applyKeyCode poll trạng thái thật của
+            // tool) rồi chốt dòng trạng thái app theo kết quả thật.
+            var done = 0, opened = 0, wrong = 0, neterr = 0, stored = 0
+            for cell in self.cells {
+                cell.applyKeyCode(code) { [weak self] r in
+                    guard let self = self else { return }
+                    done += 1
+                    switch r {
+                    case "unlocked", "already": opened += 1
+                    case "wrong": wrong += 1
+                    case "neterr": neterr += 1
+                    case "stored": stored += 1
+                    default: break
+                    }
+                    guard done >= total else { return }
+                    if wrong > 0 {
+                        self.keyUnlocked = false
+                        self.keyStatusLine = "Mã khóa: mã sai hoặc hết hạn — nhập mã mới của hôm nay"
+                    } else if opened > 0 {
+                        self.keyUnlocked = true
+                        self.keyStatusLine = "Mã khóa: đã áp cho \(opened) ô — tool đã mở khóa hôm nay"
+                    } else if neterr > 0 {
+                        self.keyStatusLine = "Mã khóa: chưa tải được mã ngày từ server — thử lại sau"
+                    } else if stored > 0 {
+                        self.keyStatusLine = "Mã khóa: đã lưu, sẽ tự áp khi ô tải xong (\(stored) ô)"
+                    } else {
+                        self.keyStatusLine = "Mã khóa: chưa rõ kết quả — xem bảng tool trong ô"
+                    }
+                    self.updateKeyButton()
+                    self.updateStatus()
+                }
             }
         })
         present(alert, animated: true)
     }
 
     /// Đọc trạng thái mã khóa thật từ bảng tool trong ô (chữ ở
-    /// #ttpx-key-status do tool vẽ) — "Đã mở khóa..." là đã mở. Đọc ô đầu
-    /// tiên có bảng; chưa ô nào có bảng thì giữ trạng thái cũ.
+    /// #ttpx-key-status do tool vẽ) — "Đã mở khóa..." là đã mở. Thử lần
+    /// lượt các ô tới khi có ô trả chữ (bảng đã dựng); chưa ô nào có
+    /// bảng thì giữ trạng thái cũ. Cập nhật cả nút lẫn dòng trạng thái
+    /// app (chưa nhập mã / đã áp / mã sai hoặc hết hạn).
     private func refreshKeyStatus() {
-        guard let cell = cells.first else { return }
-        cell.readKeyStatus { [weak self] text in
-            guard let self = self, !text.isEmpty else { return }
+        refreshKeyStatus(from: 0)
+    }
+
+    private func refreshKeyStatus(from index: Int) {
+        guard cells.indices.contains(index) else { return }
+        cells[index].readKeyStatus { [weak self] text in
+            guard let self = self else { return }
+            if text.isEmpty {
+                self.refreshKeyStatus(from: index + 1)
+                return
+            }
             self.keyUnlocked = text.contains("Đã mở khóa")
+            if text.contains("Đã mở khóa") {
+                self.keyStatusLine = "Mã khóa: đã áp cho \(self.cells.count) ô — tool đã mở khóa hôm nay"
+            } else if text.contains("Mã sai") || text.contains("không còn khớp") {
+                self.keyStatusLine = "Mã khóa: mã sai hoặc hết hạn — nhập mã mới của hôm nay"
+            } else if text.contains("Không tải được") {
+                self.keyStatusLine = "Mã khóa: chưa tải được mã ngày từ server — thử lại sau"
+            } else if text.contains("Đang kiểm tra") {
+                self.keyStatusLine = "Mã khóa: đang kiểm tra mã với server…"
+            } else if AccountWebView.savedKeyCode().isEmpty {
+                self.keyStatusLine = "Mã khóa: chưa nhập mã"
+            }
             self.updateKeyButton()
         }
     }
@@ -786,10 +853,11 @@ final class ViewController: UIViewController {
     }
 
     private func updateStatus() {
-        // v12: trạng thái mã khóa trên nút thanh trên đọc theo nhịp 5s
-        // (cùng nhịp statusTimer) từ bảng tool thật.
+        // v12/v22: trạng thái mã khóa trên nút + dòng trạng thái app đọc
+        // theo nhịp 5s (cùng nhịp statusTimer) từ bảng tool thật:
+        // chưa nhập mã / đã áp cho N ô / mã sai hoặc hết hạn.
         refreshKeyStatus()
-        var text = "Tool v\(ToolManager.shared.toolVersion) · \(cellCount) ô"
+        var text = "Tool v\(ToolManager.shared.toolVersion) · \(cellCount) ô · \(keyStatusLine)"
         let proxied = ProxyStore.enabledSlots()
         if !proxied.isEmpty {
             text += " · Proxy: " + proxied.map { "ô\($0 + 1)" }.joined(separator: ",")
