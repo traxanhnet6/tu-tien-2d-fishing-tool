@@ -658,15 +658,53 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         webView.evaluateJavaScript(tapJS, completionHandler: nil)
     }
 
-    /// v10 (lệnh Bui 00:03 ngày 2026-11-30): bảng chọn nhanh chế độ tool —
-    /// gọi hàm bắt đầu chế độ của tool trong ô này qua cầu native
-    /// (`window.__ttpxTool.startX()` do tool phơi ra ở page world).
-    /// apiName là tên hàm trong __ttpxApi (vd "startSchedule").
-    func startToolMode(apiName: String) {
-        let safe = apiName.filter { $0.isLetter || $0.isNumber }
-        guard !safe.isEmpty else { return }
-        let js = "try { var a = window.__ttpxTool; if (a && typeof a.\(safe) === 'function') { a.\(safe)(); 'ok'; } else { 'noapi'; } } catch(e) { 'err'; }"
+    /// v10 (lệnh Bui 00:03 ngày 2026-11-30) + v23 (Bui báo 17:02 ngày
+    /// 2026-12-02 "Không thấy vận tiêu trong phím nổi"): áp chế độ
+    /// tool vào ô này qua cầu native. Ưu tiên hàm api của tool
+    /// (`window.__ttpxTool.startX()` do tool phơi ra ở page world);
+    /// chế độ không có hàm api (Vận Tiêu và 10 chế độ khác — tool chỉ
+    /// có nút trên bảng, bấm nút mới gọi `startTool(mode)`) thì đi
+    /// đường bấm nút như PC/APK: chưa có nút thì `buildPanel()` dựng
+    /// bảng rồi `document.querySelector(btn).click()`. Selector nút
+    /// phải khớp `^#ttpx-[a-z0-9-]+$` mới được chèn vào JS (chặn
+    /// chèn mã lạ); tên api chỉ giữ chữ/số như cũ.
+    func startToolMode(item: ToolModeItem) {
+        let safeApi = item.api.filter { $0.isLetter || $0.isNumber }
+        let safeBtn = Self.isValidPanelButtonSelector(item.btn) ? item.btn : ""
+        guard !safeApi.isEmpty || !safeBtn.isEmpty else { return }
+        let js = """
+        (function(){
+          try {
+            var t = window.__ttpxTool;
+            var api = \(Self.jsonString(safeApi));
+            var btn = \(Self.jsonString(safeBtn));
+            if (t && api && typeof t[api] === 'function') { t[api](); return 'ok-api'; }
+            if (btn) {
+              var el = document.querySelector(btn);
+              if (!el && t && typeof t.buildPanel === 'function') { t.buildPanel(); el = document.querySelector(btn); }
+              if (el) { el.click(); return 'ok-btn'; }
+              return 'nobtn';
+            }
+            return 'noapi';
+          } catch(e){ return 'err'; }
+        })()
+        """
         webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    /// Kiểm selector nút bảng tool khớp `^#ttpx-[a-z0-9-]+$` trước
+    /// khi chèn vào JS (v23) — chỉ id nút thật của bảng tool mới qua.
+    private static func isValidPanelButtonSelector(_ s: String) -> Bool {
+        guard s.hasPrefix("#ttpx-"), s.count > 6 else { return false }
+        return s.dropFirst(6).allSatisfy { ($0.isLowercase && $0.isLetter) || $0.isNumber || $0 == "-" }
+    }
+
+    /// Đường gọi cũ theo tên api (v10) — giữ tương thích: tra mục đầy
+    /// đủ trong ToolModes (có cả btn dự phòng) rồi áp như trên.
+    func startToolMode(apiName: String) {
+        let item = ToolModes.all.first { $0.api == apiName }
+            ?? ToolModeItem(mode: "", api: apiName, btn: "", short: "", full: "")
+        startToolMode(item: item)
     }
 
     /// v13 (lệnh Bui 07:33 + 07:34 ngày 2026-11-30): áp cài đặt tổ đội

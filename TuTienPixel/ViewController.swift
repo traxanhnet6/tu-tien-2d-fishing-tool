@@ -86,10 +86,10 @@ final class ViewController: UIViewController {
         toolMenu.frame = view.bounds
         toolMenu.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         toolMenu.slotCountProvider = { [weak self] in self?.cells.count ?? 4 }
-        toolMenu.onApply = { [weak self] api, slots in
+        toolMenu.onApply = { [weak self] item, slots in
             guard let self = self else { return }
             for i in slots where self.cells.indices.contains(i) {
-                self.cells[i].startToolMode(apiName: api)
+                self.cells[i].startToolMode(item: item)
             }
         }
         view.addSubview(toolMenu)
