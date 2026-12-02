@@ -54,6 +54,14 @@ final class PartySettingsViewController: UIViewController {
     /// hẹn giờ từng chức năng theo mã mode của tool)
     var onSave: ((String, [String], [String: HenGioCfg]) -> Void)?
 
+    /// v21 (lệnh Bui 15:04 ngày 2026-12-02: nút Hẹn giờ riêng như APK):
+    /// mở từ nút Hẹn giờ trên thanh trên thì cuộn thẳng tới mục Hẹn giờ
+    /// và đổi tiêu đề thanh đầu thành "Hẹn giờ". Lưu vẫn dùng chung
+    /// onSave (áp tổ đội + hẹn giờ xuống tool từng ô).
+    var startAtHenGio = false
+    private weak var henGioAnchor: UIView?
+    private var didScrollToHenGio = false
+
     private let namesView = UITextView()
     private var roleControls: [UISegmentedControl] = []
     private let scroll = UIScrollView()
@@ -177,7 +185,7 @@ final class PartySettingsViewController: UIViewController {
         header.addSubview(saveButton)
 
         let headerTitle = UILabel()
-        headerTitle.text = "Cài đặt tổ đội · Hẹn giờ"
+        headerTitle.text = startAtHenGio ? "Hẹn giờ" : "Cài đặt tổ đội · Hẹn giờ"
         headerTitle.textColor = .white
         headerTitle.font = .systemFont(ofSize: 16, weight: .bold)
         headerTitle.textAlignment = .center
@@ -286,6 +294,7 @@ final class PartySettingsViewController: UIViewController {
         htTitle.textColor = .white
         htTitle.font = .systemFont(ofSize: 18, weight: .bold)
         stack.addArrangedSubview(htTitle)
+        henGioAnchor = htTitle
 
         let htIntro = UILabel()
         htIntro.text = "Bật từng chức năng để chỉ chạy trong khung giờ Từ–đến (giờ VN). Ngoài khung, chức năng chờ tới khung kế (săn boss + Côn Bằng/Vận Tiêu/Đại Hội vẫn làm trong lúc chờ). Mỗi chức năng còn có khung riêng Luyện Khí / Trúc Cơ — bật để áp dụng cho nhân vật đúng cảnh giới (thắng khung chung), không bật thì dùng khung chung. Hẹn giờ tắt thì chức năng không chạy riêng — làm theo Lịch trình (riêng Lịch trình tắt hẹn giờ là chạy lịch tuần như cũ)."
@@ -398,6 +407,20 @@ final class PartySettingsViewController: UIViewController {
         htNote.font = .systemFont(ofSize: 14)
         htNote.numberOfLines = 0
         stack.addArrangedSubview(htNote)
+    }
+
+    /// v21: mở từ nút Hẹn giờ riêng → cuộn thẳng tới mục Hẹn giờ (một
+    /// lần, sau khi bố cục xong). Mở từ nút Cài đặt tổ đội thì giữ
+    /// nguyên ở đầu màn hình như cũ.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard startAtHenGio, !didScrollToHenGio,
+              let anchor = henGioAnchor, let stack = anchor.superview else { return }
+        didScrollToHenGio = true
+        view.layoutIfNeeded()
+        let targetY = stack.frame.origin.y + anchor.frame.origin.y - 8
+        let maxY = max(0, scroll.contentSize.height - scroll.bounds.height)
+        scroll.setContentOffset(CGPoint(x: 0, y: min(max(0, targetY), maxY)), animated: false)
     }
 
     @objc private func dismissKeyboard() {

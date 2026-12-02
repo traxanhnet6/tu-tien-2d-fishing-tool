@@ -41,6 +41,11 @@ final class ViewController: UIViewController {
     // v16 (lệnh Bui 13:42 ngày 2026-12-01): nút mở màn hình Cài đặt tổ đội
     // (cài đặt dùng chung cho Auto Farm/Lịch trình/tổ đội rùa/Yên Lãng/Huyết Xích).
     private let partyButton = UIButton(type: .system)
+    // v21 (lệnh Bui 15:04 ngày 2026-12-02: "Thêm nút hẹn giờ như trong
+    // bản apk"): nút Hẹn giờ riêng trên thanh trên như APK — mở thẳng
+    // mục Hẹn giờ (khung giờ Từ–đến + khung riêng Luyện Khí/Trúc Cơ từng
+    // chức năng, áp xuống tool qua htSet) trong màn hình Cài đặt tổ đội.
+    private let henGioButton = UIButton(type: .system)
     private var screenKeepOn = UserDefaults.standard.bool(forKey: "ttpx.screenKeepOn")
     private var savedBrightness: CGFloat = 0.5
     // v9: trạng thái tính năng mới. (v14: bỏ strongSave/pin mạnh cùng bóp khung hình.)
@@ -190,7 +195,10 @@ final class ViewController: UIViewController {
         turtleButton.addTarget(self, action: #selector(openTurtlePartySettings), for: .touchUpInside)
         partyButton.setTitle("Cài đặt tổ đội", for: .normal)
         partyButton.addTarget(self, action: #selector(openPartySettings), for: .touchUpInside)
-        for b in [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton, partyButton] {
+        // v21: nút Hẹn giờ riêng (như APK) — mở thẳng mục Hẹn giờ.
+        henGioButton.setTitle("Hẹn giờ", for: .normal)
+        henGioButton.addTarget(self, action: #selector(openHenGioSettings), for: .touchUpInside)
+        for b in [shotButton, freezeButton, rotateButton, loginButton, nameButton, keepAliveButton, screenOnButton, locationButton, turtleButton, partyButton, henGioButton] {
             b.titleLabel?.font = .systemFont(ofSize: 12)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.7
@@ -319,8 +327,9 @@ final class ViewController: UIViewController {
         }
         // v9 (lệnh 23:49 + 23:50): hàng nút thứ 4 — giữ màn hình sáng +
         // giữ nền bằng vị trí. v13: thêm nút Tổ đội rùa. v16: thêm nút
-        // Cài đặt tổ đội (4 nút chia đều như cũ).
-        let row4: [UIButton] = [screenOnButton, locationButton, turtleButton, partyButton]
+        // Cài đặt tổ đội (4 nút chia đều như cũ). v21: thêm nút Hẹn giờ
+        // riêng như APK (5 nút chia đều).
+        let row4: [UIButton] = [screenOnButton, locationButton, turtleButton, partyButton, henGioButton]
         let bw4 = (w - 16 - gap * CGFloat(row4.count - 1)) / CGFloat(row4.count)
         for (idx, btn) in row4.enumerated() {
             btn.frame = CGRect(x: 8 + CGFloat(idx) * (bw4 + gap), y: 118, width: bw4, height: 34)
@@ -665,6 +674,30 @@ final class ViewController: UIViewController {
                 cell.applyHenGio(configs: henGio)
             }
             self.statusLabel.text = "Cài đặt tổ đội · Hẹn giờ: đã áp cho \(self.cells.count) ô — tool đọc khi chạy Auto Farm/Lịch trình/tổ đội"
+        }
+        present(vc, animated: true)
+    }
+
+    // v21 (lệnh Bui 15:04 ngày 2026-12-02: "Thêm nút hẹn giờ như trong
+    // bản apk"): nút Hẹn giờ riêng trên thanh trên — mở màn hình Cài
+    // đặt tổ đội nhưng cuộn thẳng tới mục Hẹn giờ (khung giờ Từ–đến +
+    // khung riêng Luyện Khí/Trúc Cơ từng chức năng, cùng bộ cài đặt
+    // hẹn giờ của tool v2.0.67+). Lưu áp xuống tool từng ô qua htSet
+    // (cầu native applyHenGio); ô tải lại tự áp lại cài đặt đã lưu
+    // (AccountWebView.didFinish). Giống APK: chỉ áp cài đặt, không tự
+    // chạy chế độ nào.
+    @objc private func openHenGioSettings() {
+        let vc = PartySettingsViewController()
+        vc.startAtHenGio = true
+        vc.modalPresentationStyle = .fullScreen
+        vc.onSave = { [weak self] names, roles, henGio in
+            guard let self = self else { return }
+            for cell in self.cells {
+                let role = cell.slotIndex < roles.count ? roles[cell.slotIndex] : "auto"
+                cell.applyPartySettings(names: names, role: role)
+                cell.applyHenGio(configs: henGio)
+            }
+            self.statusLabel.text = "Hẹn giờ: đã áp cho \(self.cells.count) ô — ngoài khung chức năng chờ tới khung kế"
         }
         present(vc, animated: true)
     }
