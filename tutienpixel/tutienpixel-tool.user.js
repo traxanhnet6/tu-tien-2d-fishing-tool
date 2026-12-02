@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.83
+// @version      2.0.84
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.83';
+    return '2.0.84';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -19613,51 +19613,11 @@ var ITEM_SLOT = {};
     mapGiao: 'bat_quai_thach_phan', npcGiao: { id: 'huyet_anh_khach', name: 'Bảnh Tiên Sinh', tx: 10, ty: 29 },
     route: ['thanh_truc_lam', 'tan_vien', 'bai_da_hang_gio', 'mo_linh_thach', 'thach_phong_thung_lung', 'bat_quai_thach_phan']
   };
-  // v2.0.82 (nghiên cứu Vận Tiêu 2026-12-02, theo mã client): 3 map vùng cướp
-  // (Bãi Đá/Mỏ/Thung Lũng) — 3 map còn lại trên tuyến (Rừng Trúc/Tản Viên/Thành
-  // Thăng Long) là map cấm cướp, an toàn. 4 hạng xe: Trắng 900 máu, Lục 1.350,
-  // Đỏ 2.016, Vàng 3.240 (tốc xe 90%/87%/78%/74% — xe càng quý càng chậm).
-  // v2.0.83 (Bui lệnh 08:31 ngày 2026-12-02: "Tất cả cá tiêu đều phải giữ"):
-  // MỌI hạng xe đều giữ (keep: true cả 4 hạng) — bỏ hẳn điều kiện bỏ xe
-  // Trắng/Lục khi Khí Huyết dưới 50% của v2.0.82.
-  var VT_ROBBERY_MAPS = { bai_da_hang_gio: true, mo_linh_thach: true, thach_phong_thung_lung: true };
-  var VT_TIERS_V2082 = [
-    { tier: 'Vàng', hp: 3240, keep: true }, { tier: 'Đỏ', hp: 2016, keep: true },
-    { tier: 'Lục', hp: 1350, keep: true }, { tier: 'Trắng', hp: 900, keep: true }
-  ];
-  function vtTierInfo(hangText) {
-    var t = String(hangText || '');
-    for (var i = 0; i < VT_TIERS_V2082.length; i++) {
-      if (t.indexOf(VT_TIERS_V2082[i].tier) >= 0) return { tier: VT_TIERS_V2082[i].tier, hp: VT_TIERS_V2082[i].hp, keep: VT_TIERS_V2082[i].keep };
-    }
-    return { tier: null, hp: 0, keep: false };
-  }
-  // Đọc hạn chuyến từ chữ HUD ".vt-han" ("5:32", "5 phút 32 giây", "332 giây") → giây; không đọc được → null.
-  function vtParseHan(text) {
-    var t = String(text || '').trim();
-    if (!t) return null;
-    var m = t.match(/(\d+)\s*:\s*(\d{1,2})/);
-    if (m) return (+m[1]) * 60 + (+m[2]);
-    m = t.match(/(\d+)\s*phút(?:\s*(\d+)\s*giây)?/);
-    if (m) return (+m[1]) * 60 + (m[2] ? +m[2] : 0);
-    m = t.match(/(\d+)\s*giây/);
-    if (m) return +m[1];
-    m = t.match(/^(\d+)$/);
-    if (m) return +m[1];
-    return null;
-  }
-  // Phí nhận tiêu theo mã client: chuyến 1–3 là 400 Linh Thạch, chuyến 4–6 là 1.000.
-  function vtFeeForTrip(vanCount) {
-    return (vanCount || 0) >= VANTIEU.luotRe ? VANTIEU.phiThem : VANTIEU.phi;
-  }
-  // Quyết giữ/bỏ xe khi bị cướp đánh. v2.0.82: xe Đỏ/Vàng đánh trả giữ xe;
-  // xe Trắng/Lục mà Khí Huyết dưới 50% thì bỏ xe rút lui. v2.0.83 (Bui lệnh
-  // 08:31 ngày 2026-12-02: "Tất cả cá tiêu đều phải giữ"): mọi hạng xe
-  // (Trắng/Lục/Đỏ/Vàng) đều đánh trả giữ xe — không bỏ xe khi Khí Huyết thấp.
-  function vtKeepCartDecision(tier, hpPct, hanSec) {
-    if (!tier) return 'hold';
-    return 'fight';
-  }
+  // v2.0.84 (Bui lệnh 12:48 ngày 2026-12-02: "Phần vận tiêu không được như bản
+  // trước bản trước vận tiêu ok hơn"): gỡ toàn bộ sửa Vận Tiêu của v2.0.82/83
+  // (đọc hạng xe + quyết đánh trả/bỏ xe, canh hạn chuyến, kiểm phí 400/1.000,
+  // qua nhanh vùng cướp) — quay về hành vi Vận Tiêu của v2.0.81. Bản v2.0.81
+  // vốn không có nhánh bỏ xe nên khớp lệnh Bui 08:31 "tất cả tiêu đều phải giữ".
   function vtVnHour(nowMs) { return new Date((nowMs || Date.now()) + 7 * 3600000).getUTCHours(); }
   function vtHud() {
     var h = $('#van-tieu-hud');
@@ -19665,7 +19625,6 @@ var ITEM_SLOT = {};
     return {
       visible: !h.hidden,
       hang: ((h.querySelector('.vt-hang') || {}).textContent || '').trim(),
-      han: ((h.querySelector('.vt-han') || {}).textContent || '').trim(), // v2.0.82: hạn chuyến còn lại (6 phút, cứng 10 phút theo mã client)
       dong: ((h.querySelector('.vt-dong') || {}).textContent || '').trim(),
       tuBtn: h.querySelector('.vt-tu')
     };
@@ -19838,7 +19797,7 @@ var ITEM_SLOT = {};
           lastBeat = Date.now();
           var m = readMapId();
           setDoing('Vận Tiêu: tự chạy tiêu (game tự kéo/giao) — đã giao ' + delivered + ' chuyến, đang ở ' + (MAPS[m] ? MAPS[m].name : m || '?'), null);
-          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + ((hud && (hud.dong || hud.hang)) || '') + (hud && hud.han ? ' — hạn còn ' + hud.han : '') + ')');
+          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + ((hud && (hud.dong || hud.hang)) || '') + ')');
         }
         await sleep(5000);
       }
@@ -19898,7 +19857,7 @@ var ITEM_SLOT = {};
           lastBeat = Date.now();
           var m = readMapId();
           setDoing('Vận Tiêu: tự chạy tiêu chuyến ' + tripNo + ' — đang ở ' + (MAPS[m] ? MAPS[m].name : m || '?'), null);
-          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + (hud.dong || hud.hang || '') + (hud.han ? ' — hạn còn ' + hud.han : '') + ')');
+          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + (hud.dong || hud.hang || '') + ')');
         }
         await sleep(5000);
       }
@@ -19930,22 +19889,6 @@ var ITEM_SLOT = {};
           if (hdY3.length) { log('Vận Tiêu: KHÓA CỨNG — tới giờ ' + hdY3[0].ten + ' suất ' + fmtTime(hdY3[0].startMs) + ' — nhường ngay khi đang kéo xe tay, xong sự kiện quay lại kéo tiếp chuyến này'); return 'hardev'; }
         }
         var nextMap = VANTIEU.route[i];
-        // v2.0.82: đầu mỗi chặng đọc hạng xe + hạn chuyến trên HUD — vùng cướp
-        // (Bãi Đá/Mỏ/Thung Lũng) qua nhanh không dừng; hạn còn dưới 30 giây mà chưa
-        // tới chặng cuối thì xe sắp tự huỷ (hạn 6/10 phút) — bỏ chuyến.
-        // v2.0.83 (Bui 08:31 ngày 2026-12-02): mọi hạng xe đều đánh trả giữ xe,
-        // không bỏ xe khi Khí Huyết thấp (bỏ điều kiện bỏ xe của v2.0.82).
-        var hudLeg = vtHud();
-        var tierLeg = vtTierInfo(hudLeg && hudLeg.hang);
-        var hanLeg = vtParseHan(hudLeg && hudLeg.han);
-        var curMapLeg = readMapId();
-        if (tierLeg.tier) {
-          log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' (máu xe ' + tierLeg.hp + ')' + (hanLeg != null ? ' — hạn chuyến còn ' + Math.floor(hanLeg / 60) + ' phút ' + (hanLeg % 60) + ' giây' : '') + (VT_ROBBERY_MAPS[curMapLeg] ? ' — đang ở vùng cướp ' + (MAPS[curMapLeg] ? MAPS[curMapLeg].name : curMapLeg) + ': qua nhanh, giữ xe không đứng im (dây kéo 320px)' : ' — map an toàn (cấm cướp theo mã)'));
-          if (hanLeg != null && hanLeg < 30 && nextMap !== VANTIEU.mapGiao) { log('Vận Tiêu: hạn chuyến còn dưới 30 giây mà chưa tới chặng cuối — xe sắp tự huỷ theo hạn 6/10 phút của game, bỏ chuyến này'); return 'hết hạn chuyến'; }
-          var hpLeg = readHpPct();
-          var keepDec = vtKeepCartDecision(tierLeg.tier, hpLeg, hanLeg);
-          if (keepDec === 'fight') log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' (máu xe ' + tierLeg.hp + ') — tất cả tiêu đều phải giữ: đánh trả giữ xe, không bỏ chạy' + (hpLeg != null && hpLeg < 0.5 ? ' (Khí Huyết còn ' + Math.round(hpLeg * 100) + '% vẫn giữ xe theo lệnh Bui 08:31 ngày 2026-12-02)' : ''));
-        }
         setDoing('Vận Tiêu: tự kéo xe chuyến ' + tripNo + ' — chặng tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap), null);
         log('Vận Tiêu: kéo xe chặng ' + (i) + '/' + (VANTIEU.route.length - 1) + ' tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap));
         await travelTo(runId, nextMap);
@@ -20009,12 +19952,6 @@ var ITEM_SLOT = {};
         }
       } else {
         setDoing('Vận Tiêu: tới Huấn Sư Huynh nhận tiêu (chuyến ' + tripNo + ')', null);
-        // v2.0.82: kiểm phí trước khi đi nhận tiêu — chuyến 1–3 phí 400, chuyến 4–6
-        // phí 1.000 Linh Thạch (mã client). Thiếu phí thì dừng, không đi nhận vô ích.
-        var feeTrip = vtFeeForTrip(vtVanCount() || 0);
-        var stonesFee = readStones();
-        if (stonesFee != null && stonesFee < feeTrip) { log('Vận Tiêu: chuyến ' + tripNo + ' phí ' + feeTrip + ' Linh Thạch mà túi chỉ có ' + stonesFee + ' — chưa nhận tiêu, dừng'); return 'thieuphi'; }
-        log('Vận Tiêu: phí chuyến ' + tripNo + ' là ' + feeTrip + ' Linh Thạch' + (stonesFee != null ? ' (túi có ' + stonesFee + ')' : ''));
         await travelTo(runId, VANTIEU.mapNhan);
         if (!alive(runId)) return 'stopped';
         // v1.77 (Bui lệnh 22:48 ngày 2026-11-27: "khi quay lại nhận tiêu thì đến
