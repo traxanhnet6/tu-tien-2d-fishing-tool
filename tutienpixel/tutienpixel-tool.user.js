@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.94
+// @version      2.0.95
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.94';
+    return '2.0.95';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -9192,7 +9192,7 @@ var ITEM_SLOT = {};
   }
   // ---- Trạng thái + hằng số vòng câu v3.0.0 (nguyên văn tệp v3 của Bui) ----
   var VC_V3_CFG = {
-    jerkDelayMin: 80, jerkDelayMax: 250,        // trễ trước khi giật (ms)
+    jerkDelayMin: 0, jerkDelayMax: 0,           // v2.0.95: giật NGAY khi thấy cắn (bỏ trễ 80–250ms của v3 — cửa sổ giật do server quyết, trễ là cá nhả mồi)
     waitBiteTimeoutMs: 60000,                   // chờ cắn tối đa 60s rồi thu cần, quăng lại
     recastDelayMin: 1000, recastDelayMax: 3000, // nghỉ giữa 2 lần quăng (ms)
     tapHoldMin: 200, tapHoldMax: 350,           // "Nhả nhịp": giữ bao lâu rồi buông
@@ -11813,6 +11813,94 @@ var ITEM_SLOT = {};
       return true;
     })();
   }
+  // ============ v2.0.95 (Bui báo 17:55 ngày 2026-12-02: "Câu cá hồ tây không tự động giật") ============
+  // Cơ chế giật đọc từ mã client (VanCanUI, bundle game.9e1736b41564.js):
+  // - Cá cắn: server gửi gói "can" (không có cờ nho) → client đặt pha "can",
+  //   class nút vc-pha-can, chữ nút "Giật!", vẽ vòng "Giật!" trên phao (veGiat).
+  //   Gói "ria"/"can"+nho chỉ là cá rỉa mồi — pha vẫn "cho", không giật.
+  // - Giật: nhấn nút (pointerdown/Space → J()) khi pha "cho"/"can" → gửi vc.giat.
+  //   Giật sớm lúc "cho" → server trả "so" ("Sớm!"); giật đúng lúc "can" →
+  //   server gửi dòng "keo" (dính cá); không giật kịp → server gửi "nha"
+  //   ("Nhả mồi") và pha về "ranh". Cửa sổ giật do SERVER quyết (mã client
+  //   không có hằng số) — càng giật sớm càng chắc.
+  // Điểm yếu bản cũ: poll DOM 50ms bằng setTimeout (WebView nền bị bóp timer)
+  // + trễ ngẫu nhiên 80–250ms trước khi giật + chỉ giật đúng 1 lần (vcPress
+  // hụt vì cờ pressHeld kẹt thì im lặng bỏ qua, vẫn ghi "Đã giật!").
+  // Bản này: MutationObserver bắt pha "can" NGAY khi DOM đổi (+ poll dự phòng
+  // 20ms), giật ngay không trễ, pha còn "can" thì giật lại (tối đa 3 lần),
+  // đồng bộ cờ pressHeld trước mỗi lần giật.
+  var VC_STRIKE_MAX = 3;         // số lần giật tối đa cho 1 lần cắn
+  var VC_STRIKE_RETRY_MS = 250;  // pha còn "can" sau ngần này ms từ lần giật trước thì giật lại
+  var VC_STRIKE_WATCH_MS = 1500; // theo dõi pha sau lần giật đầu tối đa ngần này ms
+  // Hàm thuần quyết định giật (kiểm offline): pha + số lần đã giật + ms từ lần
+  // giật gần nhất → 'hooked' (đã dính, vào kéo) / 'gone' (cá nhả/hết pha) /
+  // 'strike' (giật ngay/giật lại) / 'wait' (vừa giật, chờ server trả lời).
+  function vcStrikeDecision(o) {
+    o = o || {};
+    var p = o.phase;
+    if (p === 'keo' || p === 'conKeo') return 'hooked';
+    if (p !== 'can') return 'gone';
+    if ((o.attempts || 0) >= VC_STRIKE_MAX) return 'wait';
+    if ((o.attempts || 0) === 0) return 'strike';
+    return (o.sinceStrikeMs || 0) >= VC_STRIKE_RETRY_MS ? 'strike' : 'wait';
+  }
+  // Chờ cá cắn: MutationObserver trên nút câu (class vc-pha-* + chữ nút) bắt
+  // pha "can" ngay khi client đổi DOM, kèm poll dự phòng 20ms (observer hụt
+  // khi phần tử bị thay). Trả 'bite' | 'con' | 'gone' | 'stopped' | null (hết giờ).
+  function vcWaitBite(runId, timeoutMs) {
+    return new Promise(function (resolve) {
+      var done = false, mo = null, iv = null, to = null;
+      function finish(v) {
+        if (done) return; done = true;
+        if (mo) { try { mo.disconnect(); } catch (e) {} }
+        if (iv) clearInterval(iv);
+        if (to) clearTimeout(to);
+        resolve(v);
+      }
+      function check() {
+        if (!alive(runId)) return finish('stopped');
+        var p = vcPhase();
+        if (p === 'can' || vcNutChu() === 'Giật!') return finish('bite');
+        if (p === 'conRanh') return finish('con');
+        if (p === 'ranh') return finish('gone');
+      }
+      var nut = vcNutEl();
+      if (nut && typeof MutationObserver !== 'undefined') {
+        try {
+          mo = new MutationObserver(check);
+          mo.observe(nut, { attributes: true, attributeFilter: ['class'], childList: true, characterData: true, subtree: true });
+        } catch (e) { mo = null; }
+      }
+      iv = setInterval(check, 20);
+      to = setTimeout(function () { finish(null); }, timeoutMs);
+      check();
+    });
+  }
+  // Giật cá: tap ngay khi cắn, pha còn "can" thì giật lại (tối đa VC_STRIKE_MAX
+  // lần, cách nhau ≥VC_STRIKE_RETRY_MS), theo dõi tới khi vào pha kéo hoặc cá
+  // nhả. Trả 'keo' | 'conKeo' | 'stopped' | null.
+  function vcStrike(runId, biteAt) {
+    return (async function () {
+      var attempts = 0, lastStrikeAt = 0, t0 = Date.now();
+      while (alive(runId)) {
+        var p = vcPhase();
+        var dec = vcStrikeDecision({ phase: p, attempts: attempts, sinceStrikeMs: lastStrikeAt ? Date.now() - lastStrikeAt : 0 });
+        if (dec === 'hooked') return p;
+        if (dec === 'gone') return null;
+        if (dec === 'strike') {
+          if (vcV3.pressHeld) vcRelease(); // thả trạng thái giữ cũ trước — cờ kẹt thì vcPress im lặng bỏ qua lần giật
+          var ok = await vcTap(runId, VC_V3_CFG.jerkTapMs);
+          attempts++;
+          lastStrikeAt = Date.now();
+          log('Đã giật (lần ' + attempts + ', +' + (biteAt ? lastStrikeAt - biteAt : 0) + 'ms từ lúc thấy cắn' + (ok ? '' : ' — nhấn giữ không gửi được, pha còn "can" sẽ giật lại') + ')');
+          if (!alive(runId)) return 'stopped';
+        }
+        if (attempts >= VC_STRIKE_MAX && Date.now() - t0 > VC_STRIKE_WATCH_MS) return null;
+        await sleep(20);
+      }
+      return 'stopped';
+    })();
+  }
   // Căng dây đỏ (≥90, sắp đứt): class vc-do trên .vc-nut (vcTension) hoặc .vc-cang-do
   // (tensionHigh của v3) — kiểm cả hai cho chắc.
   function vcTensionHigh() { return vcTension() >= 2 || !!$('.vc-cang-do'); }
@@ -12051,14 +12139,11 @@ var ITEM_SLOT = {};
       }
       // Chờ phao chìm hẳn ("Giật!" / pha can) tối đa 60s như v3 — phao rung là cá rỉa
       // mồi, KHÔNG giật. Quá 60s không cắn → thu cần + đếm không cắn (đổi vùng sau 2 lần).
-      var bite = await waitFor(function () {
-        if (!alive(runId)) return 'stopped';
-        var p = vcPhase();
-        if (p === 'can' || vcNutChu() === 'Giật!') return 'bite';
-        if (p === 'conRanh') return 'con';
-        if (p === 'ranh') return 'gone';
-        return null;
-      }, VC_V3_CFG.waitBiteTimeoutMs, 'phao chìm (cá cắn)', 50);
+      // v2.0.95: vcWaitBite bắt pha "can" bằng MutationObserver ngay khi DOM
+      // đổi (+ poll dự phòng 20ms) thay vì poll 50ms thuần.
+      var biteAt = 0;
+      var bite = await vcWaitBite(runId, VC_V3_CFG.waitBiteTimeoutMs);
+      if (bite === 'bite') biteAt = Date.now();
       if (bite === 'con') return { r: 'con-next', cast: true, castLuong: (plan && plan.luong) || null };
       if (bite !== 'bite') {
         if (bite !== 'stopped') {
@@ -12068,19 +12153,11 @@ var ITEM_SLOT = {};
         return { r: bite === 'stopped' ? 'stopped' : 'miss', why: 'cá không cắn', cast: true, castMoi: castMoi, castVung: vungTen, castLuong: (plan && plan.luong) || null };
       }
       vcV3Can(vungTen, castMoi, luatNow.id); // v3 ghiNhanCan: đã cắn ở vùng này → giữ vùng + ghi tỷ lệ + luồng suy từ cắn
-      // Giật như v3: trễ ngẫu nhiên 80–250ms rồi tap giữ 60ms
-      var jerkDelay = vcRandInt(VC_V3_CFG.jerkDelayMin, VC_V3_CFG.jerkDelayMax);
-      log('Phao chìm — giật sau ~' + jerkDelay + 'ms…');
-      await sleep(jerkDelay);
-      if (!alive(runId)) return { r: 'stopped' };
-      await vcTap(runId, VC_V3_CFG.jerkTapMs);
-      log('Đã giật!');
-      var keo = await waitFor(function () {
-        if (!alive(runId)) return 'stopped';
-        var p = vcPhase();
-        return (p === 'keo' || p === 'conKeo') ? p : null;
-      }, 2000, 'vào pha kéo sau giật', 30);
-      if (keo !== 'keo' && keo !== 'conKeo') { vcRelease(); if (keo !== 'stopped') log('Câu: giật xong 2s chưa vào pha kéo (pha hiện "' + vcPhase() + '", chữ nút "' + vcNutChu() + '") — cá nhả mồi hoặc game không nhận giật'); return { r: keo === 'stopped' ? 'stopped' : 'miss', why: 'giật hụt (cá nhả mồi)', cast: true, castLuong: (plan && plan.luong) || null }; }
+      // v2.0.95: giật NGAY khi thấy cắn (bỏ trễ 80–250ms của v3), pha còn
+      // "can" thì giật lại tối đa 3 lần — cửa sổ giật do server quyết.
+      log('Phao chìm — giật ngay…');
+      var keo = await vcStrike(runId, biteAt);
+      if (keo !== 'keo' && keo !== 'conKeo') { vcRelease(); if (keo !== 'stopped') log('Câu: giật xong chưa vào pha kéo (pha hiện "' + vcPhase() + '", chữ nút "' + vcNutChu() + '") — cá nhả mồi hoặc game không nhận giật'); return { r: keo === 'stopped' ? 'stopped' : 'miss', why: 'giật hụt (cá nhả mồi)', cast: true, castLuong: (plan && plan.luong) || null }; }
       var rr2 = await vcReel(runId, keo === 'conKeo');
       await sleep(800);
       var card = vcCatchCard();
