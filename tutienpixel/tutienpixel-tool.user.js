@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.82
+// @version      2.0.83
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.82';
+    return '2.0.83';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -19617,10 +19617,13 @@ var ITEM_SLOT = {};
   // (Bãi Đá/Mỏ/Thung Lũng) — 3 map còn lại trên tuyến (Rừng Trúc/Tản Viên/Thành
   // Thăng Long) là map cấm cướp, an toàn. 4 hạng xe: Trắng 900 máu, Lục 1.350,
   // Đỏ 2.016, Vàng 3.240 (tốc xe 90%/87%/78%/74% — xe càng quý càng chậm).
+  // v2.0.83 (Bui lệnh 08:31 ngày 2026-12-02: "Tất cả cá tiêu đều phải giữ"):
+  // MỌI hạng xe đều giữ (keep: true cả 4 hạng) — bỏ hẳn điều kiện bỏ xe
+  // Trắng/Lục khi Khí Huyết dưới 50% của v2.0.82.
   var VT_ROBBERY_MAPS = { bai_da_hang_gio: true, mo_linh_thach: true, thach_phong_thung_lung: true };
   var VT_TIERS_V2082 = [
     { tier: 'Vàng', hp: 3240, keep: true }, { tier: 'Đỏ', hp: 2016, keep: true },
-    { tier: 'Lục', hp: 1350, keep: false }, { tier: 'Trắng', hp: 900, keep: false }
+    { tier: 'Lục', hp: 1350, keep: true }, { tier: 'Trắng', hp: 900, keep: true }
   ];
   function vtTierInfo(hangText) {
     var t = String(hangText || '');
@@ -19647,14 +19650,13 @@ var ITEM_SLOT = {};
   function vtFeeForTrip(vanCount) {
     return (vanCount || 0) >= VANTIEU.luotRe ? VANTIEU.phiThem : VANTIEU.phi;
   }
-  // Quyết giữ/bỏ xe khi bị cướp đánh: xe Đỏ/Vàng đáng giữ (máu xe cao) → đánh trả
-  // giữ xe; xe Trắng/Lục mà Khí Huyết còn dưới 50% thì không giữ nổi → bỏ xe rút lui.
+  // Quyết giữ/bỏ xe khi bị cướp đánh. v2.0.82: xe Đỏ/Vàng đánh trả giữ xe;
+  // xe Trắng/Lục mà Khí Huyết dưới 50% thì bỏ xe rút lui. v2.0.83 (Bui lệnh
+  // 08:31 ngày 2026-12-02: "Tất cả cá tiêu đều phải giữ"): mọi hạng xe
+  // (Trắng/Lục/Đỏ/Vàng) đều đánh trả giữ xe — không bỏ xe khi Khí Huyết thấp.
   function vtKeepCartDecision(tier, hpPct, hanSec) {
     if (!tier) return 'hold';
-    var info = vtTierInfo(tier);
-    if (info.keep) return 'fight';
-    if (hpPct != null && hpPct < 0.5) return 'abandon';
-    return 'hold';
+    return 'fight';
   }
   function vtVnHour(nowMs) { return new Date((nowMs || Date.now()) + 7 * 3600000).getUTCHours(); }
   function vtHud() {
@@ -19930,8 +19932,9 @@ var ITEM_SLOT = {};
         var nextMap = VANTIEU.route[i];
         // v2.0.82: đầu mỗi chặng đọc hạng xe + hạn chuyến trên HUD — vùng cướp
         // (Bãi Đá/Mỏ/Thung Lũng) qua nhanh không dừng; hạn còn dưới 30 giây mà chưa
-        // tới chặng cuối thì xe sắp tự huỷ (hạn 6/10 phút) — bỏ chuyến; xe Trắng/Lục
-        // mà Khí Huyết dưới 50% không giữ nổi → bỏ xe; xe Đỏ/Vàng → đánh trả giữ xe.
+        // tới chặng cuối thì xe sắp tự huỷ (hạn 6/10 phút) — bỏ chuyến.
+        // v2.0.83 (Bui 08:31 ngày 2026-12-02): mọi hạng xe đều đánh trả giữ xe,
+        // không bỏ xe khi Khí Huyết thấp (bỏ điều kiện bỏ xe của v2.0.82).
         var hudLeg = vtHud();
         var tierLeg = vtTierInfo(hudLeg && hudLeg.hang);
         var hanLeg = vtParseHan(hudLeg && hudLeg.han);
@@ -19941,8 +19944,7 @@ var ITEM_SLOT = {};
           if (hanLeg != null && hanLeg < 30 && nextMap !== VANTIEU.mapGiao) { log('Vận Tiêu: hạn chuyến còn dưới 30 giây mà chưa tới chặng cuối — xe sắp tự huỷ theo hạn 6/10 phút của game, bỏ chuyến này'); return 'hết hạn chuyến'; }
           var hpLeg = readHpPct();
           var keepDec = vtKeepCartDecision(tierLeg.tier, hpLeg, hanLeg);
-          if (keepDec === 'abandon') { log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' (máu xe ' + tierLeg.hp + ') mà Khí Huyết còn ' + Math.round((hpLeg || 0) * 100) + '% — không giữ nổi xe, bỏ xe rút lui (xe đứng im 2 phút game tự huỷ)'); return 'bỏ xe — không giữ nổi'; }
-          if (keepDec === 'fight') log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' đáng giữ (máu xe ' + tierLeg.hp + ') — đánh trả giữ xe, không bỏ chạy');
+          if (keepDec === 'fight') log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' (máu xe ' + tierLeg.hp + ') — tất cả tiêu đều phải giữ: đánh trả giữ xe, không bỏ chạy' + (hpLeg != null && hpLeg < 0.5 ? ' (Khí Huyết còn ' + Math.round(hpLeg * 100) + '% vẫn giữ xe theo lệnh Bui 08:31 ngày 2026-12-02)' : ''));
         }
         setDoing('Vận Tiêu: tự kéo xe chuyến ' + tripNo + ' — chặng tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap), null);
         log('Vận Tiêu: kéo xe chặng ' + (i) + '/' + (VANTIEU.route.length - 1) + ' tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap));
