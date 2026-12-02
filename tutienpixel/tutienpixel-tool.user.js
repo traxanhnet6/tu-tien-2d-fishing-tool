@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.4
+// @version      2.1.5
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.4';
+    return '2.1.5';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -3379,18 +3379,63 @@ var ITEM_SLOT = {};
     var x = document.querySelector('#khu-panel .khu-x');
     if (x) pressDom(x);
   }
-  // Mở bảng khu: đứng cạnh bảng → bấm nút Tương Tác; không thấy nút → dự phòng chạm xoắn ốc
-  function openKhuPanel(runId, budgetMs) {
+  // Mở bảng khu theo chuẩn ô an toàn (v2.1.5, Bui báo 01:03 ngày 2026-12-03
+  // "đổi khu ở bảng khu ấn nhầm vô Thợ Rèn"): bảng khu Tản Viên (17,19) cách
+  // Thợ Rèn (15,18) chỉ ~2,2 ô — ô kề cũ adjacentFreeTile chọn (16,18) cách
+  // Thợ Rèn đúng 1 ô (đo trên lưới WALK_GRIDS thật) nên nút Tương Tác nhắm
+  // Thợ Rèn (nhãn "Mở Lò Rèn"), pressInteractBtn không expectName chờ hết hạn
+  // rồi dự phòng chạm xoắn ốc chạm trúng Thợ Rèn. Nay theo đúng khuôn v1.67
+  // của NPC: thử bấm tại chỗ rồi lần lượt các ô kề XA NPC khác nhất
+  // (adjacentTilesForNpc đích "Bảng Khu" — prop khu_board name "Bảng Khu"
+  // trong mã client, aria-label "Tương tác với Bảng Khu"), CHỈ bấm khi nút
+  // đang nhắm đúng Bảng Khu, nhắm NPC khác thì đổi ô kề; chạm xoắn ốc chỉ
+  // còn là dự phòng cuối và đóng thoại NPC mở nhầm trong lúc chạm.
+  function openKhuPanel(runId, budgetMs, boardTx, boardTy) {
     return (async function () {
       if (khuPanelOpen()) return true;
-      if (await pressInteractBtn(runId, Math.min(8000, budgetMs || 8000), 'bảng khu')) {
-        var ok = await waitFor(function () { return khuPanelOpen() ? true : null; }, 5000, 'bảng khu hiện');
-        if (ok) { log('Bước chọn khu: đã mở bảng khu bằng nút Tương Tác'); return true; }
-        log('Bấm Tương Tác mà bảng khu chưa hiện — dự phòng chạm xoắn ốc');
-      } else {
-        log('Dự phòng chạm xoắn ốc mở bảng khu');
+      var t0 = Date.now();
+      function leftMs() { return Math.max(0, (budgetMs || 15000) - (Date.now() - t0)); }
+      function pressTimeout() { return Math.min(4000, Math.max(1000, leftMs())); }
+      // Thử bấm ngay từ ô đang đứng (nơi gọi đã standNextTo ô an toàn) — chỉ
+      // bấm khi nút nhắm đúng Bảng Khu.
+      S.lastInteractWrong = '';
+      var p0 = readPos();
+      var hereKey = p0 ? p0.x + ',' + p0.y : '';
+      if (await pressInteractBtn(runId, pressTimeout(), 'bảng khu', 'Bảng Khu')) {
+        var ok0 = await waitFor(function () { return khuPanelOpen() ? true : null; }, 3000, 'bảng khu hiện');
+        if (ok0) { log('Bước chọn khu: đã mở bảng khu bằng nút Tương Tác (mục tiêu đúng Bảng Khu)'); return true; }
+        log('Bấm Tương Tác đúng Bảng Khu mà bảng chưa hiện — thử ô kề an toàn khác');
       }
-      return await tapSpiral(runId, khuPanelOpen, 'bảng khu', budgetMs);
+      var mapId = readMapId();
+      var tiles = (mapId && boardTx != null) ? adjacentTilesForNpc(mapId, boardTx, boardTy, 'Bảng Khu') : [];
+      var tries = Math.min(4, tiles.length);
+      for (var ti = 0; ti < tries; ti++) {
+        if (!alive(runId)) return false;
+        if (leftMs() < 3000) break;
+        var t = tiles[ti];
+        if (hereKey === t.x + ',' + t.y) continue; // ô vừa thử bấm tại chỗ — bấm lại vô ích
+        var p = readPos();
+        if (!(p && p.x === t.x && p.y === t.y)) {
+          log('Tới ô kề an toàn bảng khu (' + t.x + ',' + t.y + ') cạnh (' + boardTx + ',' + boardTy + ')' + (ti ? ' (thử ô khác — ô trước nút Tương Tác nhắm NPC khác)' : ''));
+          try { await goToPath(runId, t.x, t.y, 0, 60000, 'cạnh bảng khu'); } catch (e) { if (!alive(runId)) throw e; }
+        }
+        await ensureFly(runId, false); // hạ cánh, đứng cạnh bảng mới tương tác được
+        S.lastInteractWrong = '';
+        if (await pressInteractBtn(runId, pressTimeout(), 'bảng khu', 'Bảng Khu')) {
+          var ok = await waitFor(function () { return khuPanelOpen() ? true : null; }, 3000, 'bảng khu hiện');
+          if (ok) { log('Bước chọn khu: đã mở bảng khu bằng nút Tương Tác (mục tiêu đúng Bảng Khu)'); return true; }
+          log('Bấm Tương Tác đúng Bảng Khu mà bảng chưa hiện — thử ô kề an toàn khác');
+          continue;
+        }
+        if (S.lastInteractWrong) { log('Ô kề hiện tại nút Tương Tác nhắm "' + S.lastInteractWrong + '" thay vì Bảng Khu — đổi ô kề khác'); continue; }
+        log('Không bấm được Tương Tác ở bảng khu — thử ô kề an toàn khác');
+      }
+      log('Dự phòng chạm xoắn ốc mở bảng khu');
+      return await tapSpiral(runId, function () {
+        var wrong = dialogWrongNpc('Bảng Khu');
+        if (wrong) { log('Chạm xoắn ốc mở thoại của "' + wrong + '" — không phải Bảng Khu, đóng thoại'); closeDialogIfOpen(); }
+        return khuPanelOpen();
+      }, 'bảng khu', Math.max(1000, leftMs()));
     })();
   }
   function ensureZone(runId, mapId, want) {
@@ -3403,13 +3448,13 @@ var ITEM_SLOT = {};
       if (cur0 == null) log('Không đọc được khu hiện tại — vẫn tới bảng chọn Khu ' + want + ' (chọn trùng vô hại)');
       var board = signs[0];
       setStatus('Tới bảng khu (' + board[0] + ',' + board[1] + ') chọn Khu ' + want + '…');
-      await standNextTo(runId, board[0], board[1], 'bảng khu');
+      await standNextTo(runId, board[0], board[1], 'bảng khu', 'Bảng Khu');
       await ensureFly(runId, false); // hạ cánh, đứng cạnh bảng mới tương tác được
       // Khâu tại bảng tối đa 15s: mở bảng → đọc khu → bấm chọn → mở lại kiểm chứng
       var boardT0 = Date.now(), BOARD_BUDGET = 15000;
       function boardLeft() { return Math.max(1000, BOARD_BUDGET - (Date.now() - boardT0)); }
       log('Bước chọn khu: đứng cạnh bảng, bấm Tương Tác mở bảng…');
-      if (!(await openKhuPanel(runId, boardLeft()))) { log('không chọn được khu — farm ở khu hiện tại (không mở được bảng khu)'); return false; }
+      if (!(await openKhuPanel(runId, boardLeft(), board[0], board[1]))) { log('không chọn được khu — farm ở khu hiện tại (không mở được bảng khu)'); return false; }
       await sleep(500);
       var cur = readCurrentZone();
       log('Bước chọn khu: bảng đã hiện, khu hiện tại đọc được: ' + (cur == null ? 'không rõ' : cur));
@@ -3424,7 +3469,7 @@ var ITEM_SLOT = {};
       if (!alive(runId)) return false;
       // Mở lại bảng kiểm chứng (chữ cũ stale cho tới lần render sau)
       log('Bước chọn khu: mở lại bảng kiểm chứng…');
-      if (await openKhuPanel(runId, boardLeft())) {
+      if (await openKhuPanel(runId, boardLeft(), board[0], board[1])) {
         await sleep(500);
         var cur2 = readCurrentZone();
         if (cur2 === want) log('Đã đổi sang Khu ' + want + ' (kiểm chứng qua bảng khu)');
@@ -3458,10 +3503,10 @@ var ITEM_SLOT = {};
       }
       var board = signs[0];
       setStatus('Săn boss ' + boss.name + ': tới bảng khu kiểm khu phân thân đông nhất…');
-      await standNextTo(runId, board[0], board[1], 'bảng khu (săn boss)');
+      await standNextTo(runId, board[0], board[1], 'bảng khu (săn boss)', 'Bảng Khu');
       if (!alive(runId)) return null;
       await ensureFly(runId, false);
-      if (!(await openKhuPanel(runId, 12000))) { log('Săn boss ' + boss.name + ': không mở được bảng khu — ở khu hiện tại'); return null; }
+      if (!(await openKhuPanel(runId, 12000, board[0], board[1]))) { log('Săn boss ' + boss.name + ': không mở được bảng khu — ở khu hiện tại'); return null; }
       await sleep(500);
       var cells = [];
       document.querySelectorAll('#khu-panel .khu-o[data-khu]').forEach(function (el) {
@@ -3614,15 +3659,15 @@ var ITEM_SLOT = {};
       if (!signs.length) { log('Phong Địa: không có bảng khu trong dữ liệu — dự phòng thử từng khu'); return await pdFallbackTryZones(runId, want); }
       var board = signs[0];
       setStatus('Phong Địa: tới bảng khu kiểm tra đất phong…');
-      await standNextTo(runId, board[0], board[1], 'bảng khu Phong Địa');
+      await standNextTo(runId, board[0], board[1], 'bảng khu Phong Địa', 'Bảng Khu');
       await ensureFly(runId, false);
       if (!alive(runId)) return null;
-      if (!(await openKhuPanel(runId, 15000))) { log('Phong Địa: không mở được bảng khu — dự phòng thử từng khu'); return await pdFallbackTryZones(runId, want); }
+      if (!(await openKhuPanel(runId, 15000, board[0], board[1]))) { log('Phong Địa: không mở được bảng khu — dự phòng thử từng khu'); return await pdFallbackTryZones(runId, want); }
       // Chờ bảng được trang trí dấu tông giữ (st tải qua interval 500ms của game)
       var zones = readPhongDiaZones(), waitT0 = Date.now();
       while (!zones.hasInfo && Date.now() - waitT0 < 6000 && alive(runId)) {
         await sleep(500);
-        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000))) break; }
+        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000, board[0], board[1]))) break; }
         zones = readPhongDiaZones();
       }
       if (!alive(runId)) return null;
@@ -3685,7 +3730,7 @@ var ITEM_SLOT = {};
       await waitFor(function () { return !khuPanelOpen() ? true : null; }, 8000, 'bảng khu đóng sau khi chọn');
       await waitStablePos(runId, 15000);
       if (!alive(runId)) return null;
-      if (await openKhuPanel(runId, 10000)) {
+      if (await openKhuPanel(runId, 10000, board[0], board[1])) {
         await sleep(500);
         var cur2 = readCurrentZone();
         closeKhuPanel(); await sleep(500);
@@ -3781,15 +3826,15 @@ var ITEM_SLOT = {};
       if (!signs.length) { log('Khu dược: không có bảng khu trong dữ liệu — farm ở khu hiện tại'); return null; }
       var board = signs[0];
       setStatus('Khu dược: tới bảng khu chọn khu vắng người nhất…');
-      await standNextTo(runId, board[0], board[1], 'bảng khu Thảo Dược Cốc');
+      await standNextTo(runId, board[0], board[1], 'bảng khu Thảo Dược Cốc', 'Bảng Khu');
       await ensureFly(runId, false);
       if (!alive(runId)) return null;
-      if (!(await openKhuPanel(runId, 15000))) { log('Khu dược: không mở được bảng khu — farm ở khu hiện tại'); return null; }
+      if (!(await openKhuPanel(runId, 15000, board[0], board[1]))) { log('Khu dược: không mở được bảng khu — farm ở khu hiện tại'); return null; }
       // Chờ server trả số người từng khu (onList → game vẽ lại class vang/dong/day)
       var crowd = readKhuCrowd(), waitT0 = Date.now();
       while (!crowd.hasInfo && Date.now() - waitT0 < 6000 && alive(runId)) {
         await sleep(500);
-        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000))) break; }
+        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000, board[0], board[1]))) break; }
         crowd = readKhuCrowd();
       }
       if (!alive(runId)) return null;
@@ -3818,7 +3863,7 @@ var ITEM_SLOT = {};
       await waitFor(function () { return !khuPanelOpen() ? true : null; }, 8000, 'bảng khu đóng sau khi chọn');
       await waitStablePos(runId, 15000);
       if (!alive(runId)) return null;
-      if (await openKhuPanel(runId, 10000)) {
+      if (await openKhuPanel(runId, 10000, board[0], board[1])) {
         await sleep(500);
         var cur2 = readCurrentZone();
         closeKhuPanel(); await sleep(500);
@@ -3847,14 +3892,14 @@ var ITEM_SLOT = {};
       if (!signs.length) return null;
       var board = signs[0];
       var mapName = m ? m.name : mapId;
-      await standNextTo(runId, board[0], board[1], 'bảng khu ' + mapName);
+      await standNextTo(runId, board[0], board[1], 'bảng khu ' + mapName, 'Bảng Khu');
       await ensureFly(runId, false);
       if (!alive(runId)) return null;
-      if (!(await openKhuPanel(runId, 15000))) { log('Đổi khu farm: không mở được bảng khu ' + mapName + ' — farm ở khu hiện tại'); return null; }
+      if (!(await openKhuPanel(runId, 15000, board[0], board[1]))) { log('Đổi khu farm: không mở được bảng khu ' + mapName + ' — farm ở khu hiện tại'); return null; }
       var crowd = readKhuCrowd(), waitT0 = Date.now();
       while (!crowd.hasInfo && Date.now() - waitT0 < 6000 && alive(runId)) {
         await sleep(500);
-        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000))) break; }
+        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000, board[0], board[1]))) break; }
         crowd = readKhuCrowd();
       }
       if (!alive(runId)) return null;
@@ -3889,7 +3934,7 @@ var ITEM_SLOT = {};
       await waitFor(function () { return !khuPanelOpen() ? true : null; }, 8000, 'bảng khu đóng sau khi chọn');
       await waitStablePos(runId, 15000);
       if (!alive(runId)) return null;
-      if (await openKhuPanel(runId, 10000)) {
+      if (await openKhuPanel(runId, 10000, board[0], board[1])) {
         await sleep(500);
         var cur2 = readCurrentZone();
         closeKhuPanel(); await sleep(500);
@@ -5214,6 +5259,21 @@ var ITEM_SLOT = {};
     return (async function () {
       var t0 = Date.now(), wrongLogged = false;
       while (alive(runId) && Date.now() - t0 < (timeoutMs || 8000)) {
+        // v2.1.5 (Bui báo 01:03 ngày 2026-12-03: đổi khu ở bảng khu ấn nhầm vô
+        // Thợ Rèn): aria-label đã đọc được tên đích KHÁC expectName thì trả
+        // false NGAY để nơi gọi đổi ô đứng — kể cả ca nhãn nút là "Mở Lò Rèn"
+        // (nhắm Thợ Rèn cạnh bảng khu Tản Viên) mà kiểm cũ trong nhánh nhãn
+        // "Tương Tác" không bao giờ chạy tới, chờ hết hạn vô ích rồi rơi vào
+        // chạm xoắn ốc trúng NPC. Tên đích trống (HUD chưa cập nhật) thì vẫn
+        // chờ như cũ.
+        if (expectName) {
+          var tn0 = interactTargetName();
+          if (tn0 && tn0 !== expectName && tn0.indexOf(expectName) !== 0) {
+            S.lastInteractWrong = tn0;
+            if (!wrongLogged) { wrongLogged = true; log('Nút Tương Tác đang nhắm "' + tn0 + '" — cần "' + expectName + '" (' + whatLabel + '), chưa bấm, chờ đổi ô đứng'); }
+            return false;
+          }
+        }
         if (interactLabel() === 'Tương Tác') {
           if (expectName) {
             // v1.67: chỉ bấm khi nút đang nhắm đúng NPC đích (aria-label của game) —
@@ -13709,17 +13769,17 @@ var ITEM_SLOT = {};
       if (!signs.length) { log('Tổ đội farm rùa: không có bảng khu trong dữ liệu — farm ở khu hiện tại'); return null; }
       var board = signs[0];
       setStatus('Tổ đội farm rùa: tới bảng khu chọn khu vắng người nhất…');
-      await standNextTo(runId, board[0], board[1], 'bảng khu Miếu Ông Trường Con');
+      await standNextTo(runId, board[0], board[1], 'bảng khu Miếu Ông Trường Con', 'Bảng Khu');
       await ensureFly(runId, false);
       if (!alive(runId)) return null;
-      if (!(await openKhuPanel(runId, 15000))) {
+      if (!(await openKhuPanel(runId, 15000, board[0], board[1]))) {
         log('Tổ đội farm rùa: không mở được bảng khu — thử chọn Khu ' + TURTLE_ZONE + ' theo cách cũ');
         return (await ensureZone(runId, TURTLE_MAP, TURTLE_ZONE)) ? TURTLE_ZONE : null;
       }
       var crowd = readKhuCrowd(), waitT0 = Date.now();
       while (!crowd.hasInfo && Date.now() - waitT0 < 6000 && alive(runId)) {
         await sleep(500);
-        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000))) break; }
+        if (!khuPanelOpen()) { if (!(await openKhuPanel(runId, 8000, board[0], board[1]))) break; }
         crowd = readKhuCrowd();
       }
       if (!alive(runId)) return null;
@@ -13749,7 +13809,7 @@ var ITEM_SLOT = {};
       await waitFor(function () { return !khuPanelOpen() ? true : null; }, 8000, 'bảng khu đóng sau khi chọn');
       await waitStablePos(runId, 15000);
       if (!alive(runId)) return null;
-      if (await openKhuPanel(runId, 10000)) {
+      if (await openKhuPanel(runId, 10000, board[0], board[1])) {
         await sleep(500);
         var cur2 = readCurrentZone();
         closeKhuPanel(); await sleep(500);
