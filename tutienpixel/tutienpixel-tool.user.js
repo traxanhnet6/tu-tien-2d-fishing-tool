@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.97
+// @version      2.0.98
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.97';
+    return '2.0.98';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -32803,6 +32803,17 @@ function runSchedule(runId) {
   // tải thì giữ mở); mã chưa verified (bản cũ/app ghi) kiểm server như
   // cũ nhưng tự thử lại khi lỗi tải + điền sẵn ô nhập để không phải gõ
   // lại. Chỉ bắt nhập lại khi qua 00:00 VN hoặc mã server đã đổi.
+  // v2.0.98 (Bui báo 18:03 ngày 2026-12-02): tool đang mở khóa mà ấn
+  // lệnh bên app lại thành đang khóa — app áp mã (ghi đè ttpx_key_v1
+  // không có cờ verified) / tiêm lại tool bản mới vào cùng trang làm
+  // bản tool mới bắt đầu với keyUnlocked=false. Sửa: trạng thái đã mở
+  // khóa trong ngày ghi lên window trang game (PAGE_WIN.__ttpxKey-
+  // UnlockedDay + __ttpxKeyVerifiedKey) — sống qua mọi lần tiêm lại
+  // trong cùng trang; bản tool mới thấy cờ phiên của hôm nay (hoặc mã
+  // nhớ trùng mã đã xác nhận trong phiên) thì mở khóa ngay như mã
+  // verified + ghi lại cờ verified vào storage (app ghi đè làm mất cờ
+  // thì tool tự khôi phục). Chỉ khóa lại giữa phiên khi server xác
+  // nhận mã đã đổi (keyLockMismatch xóa cả cờ phiên).
   var KEY_STORE = 'ttpx_key_v1';
   var keyUnlocked = false;
   function keyNorm(s) { return String(s == null ? '' : s).trim().toUpperCase(); }
@@ -32855,9 +32866,38 @@ function runSchedule(runId) {
   // nhận (verified) → mở khóa ngay, kiểm lại server ở nền; 'verify' =
   // mã nhớ chưa có cờ verified (bản tool cũ ghi hoặc app ghi ttpx_key_v1
   // trước khi kiểm) → phải kiểm server như cũ rồi mới mở.
-  function keyAutoDecision(saved, nowMs) {
+  function keyAutoDecision(saved, nowMs, session) {
     if (!keySavedValid(saved, nowMs)) return 'none';
-    return saved.verified ? 'instant' : 'verify';
+    if (saved.verified) return 'instant';
+    // v2.0.98: phiên trang này đã mở khóa hôm nay (cờ trên window sống
+    // qua tiêm lại) hoặc mã nhớ trùng mã đã xác nhận trong phiên (app
+    // ghi đè storage làm mất cờ verified) → mở ngay như verified.
+    if (session && (session.unlockedDay === keyDayKey(nowMs) || (session.verifiedKey && keyNorm(session.verifiedKey) === keyNorm(saved.key)))) return 'instant';
+    return 'verify';
+  }
+  // v2.0.98: cờ phiên mở khóa trên window trang game (PAGE_WIN) — tiêm
+  // lại tool bản mới vào cùng trang vẫn đọc được, nên trạng thái đã mở
+  // khóa trong ngày không mất giữa phiên.
+  function keySessionGet() {
+    try {
+      return {
+        unlockedDay: (PAGE_WIN && PAGE_WIN.__ttpxKeyUnlockedDay) || 0,
+        verifiedKey: (PAGE_WIN && PAGE_WIN.__ttpxKeyVerifiedKey) || ''
+      };
+    } catch (e) { return { unlockedDay: 0, verifiedKey: '' }; }
+  }
+  function keySessionSet(k) {
+    try {
+      if (PAGE_WIN) {
+        PAGE_WIN.__ttpxKeyUnlockedDay = keyDayKey(Date.now());
+        if (k) PAGE_WIN.__ttpxKeyVerifiedKey = keyNorm(k);
+      }
+    } catch (e) {}
+  }
+  function keySessionClear() {
+    try {
+      if (PAGE_WIN) { PAGE_WIN.__ttpxKeyUnlockedDay = 0; PAGE_WIN.__ttpxKeyVerifiedKey = ''; }
+    } catch (e) {}
   }
   var KEY_AUTO_RETRY_MAX = 4; // SỐ TẠM: số lần tự kiểm lại mã chưa verified khi tải key.txt lỗi
   var KEY_AUTO_RETRY_MS = 5000; // SỐ TẠM: khoảng cách giữa các lần tự kiểm lại
@@ -32866,6 +32906,8 @@ function runSchedule(runId) {
   var keySchedPending = false; // mở khóa trước khi bảng dựng xong — hoãn tự bật Lịch trình tới khi có bảng
   function keyUnlockSuccess(source) {
     keyUnlocked = true;
+    var svNow = keyLoad();
+    keySessionSet(svNow ? svNow.key : ''); // v2.0.98: giữ trạng thái mở khóa qua tiêm lại trong cùng trang
     keyRenderStatus(source === 'saved' ? 'Đã mở khóa hôm nay (mã đã nhớ)' : 'Đã mở khóa hôm nay');
     bossAutoOnAtUnlock(); // v2.0.19: mở khoá xong tự bật săn boss (tôn trọng tắt tay + luật cảnh giới)
     // v2.0.97: có lệnh chức năng đang chờ (app gửi lúc tool khóa) thì
@@ -32881,6 +32923,7 @@ function runSchedule(runId) {
   }
   function keyLockMismatch() {
     keyUnlocked = false; keyClear(); keyPendingMode = null;
+    keySessionClear(); // v2.0.98: server xác nhận mã đã đổi — đường duy nhất khóa lại giữa phiên
     keyRenderStatus('Mã đã nhớ không còn khớp mã ngày trên server — nhập mã mới của hôm nay');
     log('Mã khóa: mã đã nhớ không khớp mã ngày trên server (mã đã đổi) — tool đang khóa, nhập mã mới của hôm nay');
   }
@@ -32895,9 +32938,12 @@ function runSchedule(runId) {
   function keyTryAutoUnlock(reason) {
     if (keyUnlocked) return true;
     var saved = keyLoad();
-    var dec = keyAutoDecision(saved, Date.now());
+    var dec = keyAutoDecision(saved, Date.now(), keySessionGet());
     if (dec === 'none') { keyRenderStatus(); return false; }
     if (dec === 'instant') {
+      // v2.0.98: app ghi đè ttpx_key_v1 làm mất cờ verified thì ghi
+      // lại (mã này đã được xác nhận trong phiên / cờ verified còn đó).
+      if (!saved.verified) keySave(saved.key);
       log('Mã khóa: mã đã nhớ trong ngày còn hiệu lực — tự mở khóa ngay (không bắt nhập lại sau cập nhật tool)');
       keyUnlockSuccess('saved');
       keyBgReverify(saved.key);
