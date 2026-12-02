@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.81
+// @version      2.0.82
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.81';
+    return '2.0.82';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -218,7 +218,7 @@
   thanh_truc_lam:{name:"Rừng Trúc",w:40,h:30,spawn:[7,2],anchor:[9,13],anchorLabel:"cạnh NPC Huấn Sư Huynh",enemies:26,farm:[20,15],farmCluster:{tx:13,ty:9,count:8,name:"Bọ Ngựa"},monsterPoints:[{name:"Bọ Ngựa",tx:5,ty:6,boss:false},{name:"Sơn Chuột",tx:16,ty:3,boss:false},{name:"tieu_phu",tx:12,ty:18,boss:false},{name:"thuong_nhan",tx:14,ty:10,boss:false},{name:"Tiêu Sư",tx:13,ty:10,boss:false},{name:"son_tac",tx:31,ty:14,boss:false},{name:"Kiếp Tặc",tx:13,ty:12,boss:false}],bossBoards:[{tx:37,ty:12,bossMap:"long_uyen"}],npcs:[{id:"ly_thanh",name:"Huấn Sư Huynh",tx:10,ty:14}],signs:[[10,3],[15,27]],portals:[{tx:7,ty:0,to:"tan_vien"},{tx:8,ty:0,to:"tan_vien"},{tx:12,ty:29,to:"duoc_vien"},{tx:13,ty:29,to:"duoc_vien"},{tx:39,ty:13,to:"long_uyen"},{tx:39,ty:14,to:"long_uyen"}]},
   duoc_vien:{name:"Thảo Dược Cốc",w:40,h:30,spawn:[12,2],anchor:[13,7],anchorLabel:"cạnh NPC Đại Phu",enemies:14,farm:[20,15],farmCluster:{tx:12,ty:15,count:7,name:"thuong_nhan"},monsterPoints:[{name:"Độc Đằng Yêu",tx:20,ty:5,boss:false},{name:"nong_phu",tx:14,ty:12,boss:false},{name:"thuong_nhan",tx:12,ty:15,boss:false},{name:"Tiêu Sư",tx:11,ty:15,boss:false},{name:"son_tac",tx:23,ty:12,boss:false},{name:"Kiếp Tặc",tx:11,ty:17,boss:false}],bossBoards:[],npcs:[{id:"dai_phu",name:"Đại Phu",tx:14,ty:8}],signs:[[15,4]],portals:[{tx:12,ty:0,to:"thanh_truc_lam"},{tx:13,ty:0,to:"thanh_truc_lam"},{tx:11,ty:6,to:"vuon_ca_nhan"},{tx:11,ty:7,to:"vuon_ca_nhan"},{tx:0,ty:20,to:"van_can"},{tx:0,ty:21,to:"van_can"}],fishing:[{id:"ho_bich_thuy_cong",name:"Đài câu cá (Hồ Bích Thuỷ)",tx:18,ty:14,propTx:18,propTy:16},{id:"suoi_duoc_coc",name:"Suối Dẫn Thuỷ",tx:32,ty:12,propTx:32,propTy:12}]},
   hang_dong_co:{name:"Hang Động",w:30,h:20,spawn:[14,16],anchor:[14,16],anchorLabel:"điểm trống",enemies:16,farm:[15,10],farmCluster:{tx:10,ty:6,count:7,name:"Thạch Yêu"},monsterPoints:[{name:"Thạch Giáp Yêu · Nhất Giai Thượng Phẩm",tx:14,ty:8,boss:false},{name:"Thạch Yêu",tx:10,ty:6,boss:false}],bossBoards:[],npcs:[],signs:[[11,17]],portals:[{tx:14,ty:19,to:"long_uyen"},{tx:15,ty:19,to:"long_uyen"}]},
-  dong_mach_ngam:{name:"Miếu Ông Trường Con",w:30,h:26,spawn:[15,22],anchor:[19,13],anchorLabel:"cạnh NPC Thủ Điện Sỹ Sách",enemies:0,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[{id:"ong_tu_mieu",name:"Ông Từ Giữ Miếu",tx:9,ty:14},{id:"hu_thien_cuc_lac",name:"Thủ Điện Sỹ Sách",tx:20,ty:14}],signs:[[11,22]],portals:[{tx:14,ty:25,to:"bai_da_hang_gio"},{tx:15,ty:25,to:"bai_da_hang_gio"},{tx:16,ty:25,to:"bai_da_hang_gio"}]},
+  dong_mach_ngam:{name:"Miếu Ông Trường Con",w:30,h:26,spawn:[15,22],anchor:[19,13],anchorLabel:"cạnh NPC Thủ Điện Sỹ Sách",enemies:0,farm:null,farmCluster:null,monsterPoints:[{name:"Thạch Quy",tx:6,ty:3,boss:false}],bossBoards:[],npcs:[{id:"ong_tu_mieu",name:"Ông Từ Giữ Miếu",tx:9,ty:14},{id:"hu_thien_cuc_lac",name:"Thủ Điện Sỹ Sách",tx:20,ty:14}],signs:[[11,22]],portals:[{tx:14,ty:25,to:"bai_da_hang_gio"},{tx:15,ty:25,to:"bai_da_hang_gio"},{tx:16,ty:25,to:"bai_da_hang_gio"}]},
   vuon_ca_nhan:{name:"Vườn Cá Nhân",w:18,h:13,spawn:[8,10],anchor:[8,10],anchorLabel:"điểm trống",enemies:2,farm:null,farmCluster:{tx:9,ty:2,count:2,name:"Dược Linh Thú"},monsterPoints:[{name:"Dược Linh Thú",tx:9,ty:2,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:8,ty:12,to:"duoc_vien"},{tx:9,ty:12,to:"duoc_vien"}]},
   mieu_hoang:{name:"Miếu Hoang",w:20,h:14,spawn:[18,6],anchor:[11,5],anchorLabel:"cạnh NPC Nữ Tu Trông Miếu",enemies:4,farm:[10,7],farmCluster:{tx:16,ty:8,count:2,name:"Yêu Quái · Nhất Giai Hạ Phẩm"},monsterPoints:[{name:"Yêu Quái · Nhất Giai Hạ Phẩm",tx:12,ty:3,boss:false}],bossBoards:[],npcs:[{id:"nu_tu_mieu_hoang",name:"Nữ Tu Trông Miếu",tx:12,ty:6}],signs:[[16,5]],portals:[{tx:19,ty:6,to:"tan_vien"},{tx:19,ty:7,to:"tan_vien"},{tx:0,ty:6,to:"phong_dia"},{tx:0,ty:7,to:"phong_dia"}]},
   rung_mang_xa:{name:"Vùng Ngoại Vi — Rừng Mãng Xà",w:40,h:30,spawn:[18,26],anchor:[18,26],anchorLabel:"điểm trống",enemies:8,farm:null,farmCluster:{tx:14,ty:5,count:1,name:"Xích Tinh Mãng"},monsterPoints:[{name:"Xích Mãng Vương · Yêu Thú Cấp 2",tx:19,ty:6,boss:true},{name:"Xích Tinh Mãng",tx:14,ty:5,boss:false},{name:"Xích Tinh Mãng",tx:26,ty:5,boss:false},{name:"Xích Tinh Mãng",tx:8,ty:11,boss:false},{name:"Xích Tinh Mãng",tx:31,ty:11,boss:false},{name:"Xích Tinh Mãng",tx:12,ty:18,boss:false},{name:"Xích Tinh Mãng",tx:27,ty:18,boss:false},{name:"Xích Tinh Mãng",tx:19,ty:14,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:18,ty:0,to:"mach_dat_dong"},{tx:19,ty:0,to:"mach_dat_dong"}]},
@@ -227,7 +227,7 @@
   bai_da_hang_gio:{name:"Bãi Đá",w:40,h:30,spawn:[3,28],anchor:[3,27],anchorLabel:"điểm trống",enemies:17,farm:null,farmCluster:{tx:22,ty:13,count:10,name:"Nhện Ngọc Con · Yêu Thú Cấp 1"},monsterPoints:[{name:"Xuyên Sơn Giáp",tx:5,ty:22,boss:false},{name:"Nhện Bạch Ngọc · Yêu Thú Cấp 5",tx:21,ty:11,boss:true},{name:"Nhện Ngọc Con · Yêu Thú Cấp 1",tx:19,ty:10,boss:false},{name:"duoc_nong",tx:22,ty:17,boss:false},{name:"thuong_nhan",tx:21,ty:12,boss:false},{name:"Tiêu Sư",tx:20,ty:12,boss:false},{name:"son_tac",tx:10,ty:25,boss:false},{name:"Kiếp Tặc",tx:20,ty:14,boss:false}],bossBoards:[],npcs:[],signs:[[5,26],[18,12]],portals:[{tx:0,ty:27,to:"tan_vien"},{tx:0,ty:28,to:"tan_vien"},{tx:19,ty:10,to:"mo_linh_thach"},{tx:20,ty:10,to:"mo_linh_thach"},{tx:21,ty:10,to:"mo_linh_thach"},{tx:22,ty:10,to:"mo_linh_thach"},{tx:23,ty:10,to:"mo_linh_thach"},{tx:24,ty:10,to:"mo_linh_thach"},{tx:9,ty:0,to:"dong_mach_ngam"},{tx:10,ty:0,to:"dong_mach_ngam"},{tx:11,ty:0,to:"dong_mach_ngam"}]},
   mo_linh_thach:{name:"Mỏ Linh Thạch",w:40,h:30,spawn:[3,13],anchor:[3,13],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[[4,11],[33,14]],portals:[{tx:1,ty:13,to:"bai_da_hang_gio"},{tx:1,ty:14,to:"bai_da_hang_gio"},{tx:38,ty:16,to:"thach_phong_thung_lung"},{tx:38,ty:17,to:"thach_phong_thung_lung"}]},
   thach_phong_thung_lung:{name:"Thung Lũng",w:40,h:30,spawn:[3,27],anchor:[4,27],anchorLabel:"điểm trống",enemies:4,farm:null,farmCluster:{tx:33,ty:2,count:3,name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1"},monsterPoints:[{name:"Linh Hổ Trấn Sơn · Yêu Thú Cấp 4",tx:30,ty:8,boss:true},{name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1",tx:29,ty:4,boss:false}],bossBoards:[{tx:5,ty:27,bossMap:"thach_phong_thung_lung"}],npcs:[],signs:[],portals:[{tx:1,ty:27,to:"mo_linh_thach"},{tx:38,ty:2,to:"bat_quai_thach_phan"}]},
-  long_uyen:{name:"Long Uyên Cốc",w:40,h:30,spawn:[2,14],anchor:[24,5],anchorLabel:"cạnh NPC Lão Đạo Hành Cước",enemies:null,farm:null,farmCluster:{tx:15,ty:7,count:1,name:"Xích Lân Long Tích"},monsterPoints:[{name:"Xích Lân Long Tích",tx:15,ty:7,boss:false}],bossBoards:[{tx:7,ty:17,bossMap:"long_uyen"}],npcs:[{id:"lao_dao_hang_cave",name:"Lão Đạo Hành Cước",tx:25,ty:5}],signs:[],portals:[{tx:0,ty:14,to:"thanh_truc_lam"},{tx:0,ty:15,to:"thanh_truc_lam"},{tx:22,ty:4,to:"hang_dong_co"}]},
+  long_uyen:{name:"Long Uyên Cốc",w:40,h:30,spawn:[2,14],anchor:[24,5],anchorLabel:"cạnh NPC Lão Đạo Hành Cước",enemies:null,farm:null,farmCluster:{tx:15,ty:7,count:1,name:"Xích Lân Long Tích"},monsterPoints:[{name:"Xích Lân Long Tích",tx:15,ty:7,boss:false},{name:"Thần Thú Xích Long",tx:27,ty:14,boss:true},{name:"Xích Nhãn Ngưu",tx:24,ty:16,boss:false},{name:"Xích Nhãn Ngưu",tx:29,ty:17,boss:false},{name:"Xích Nhãn Ngưu",tx:31,ty:12,boss:false}],bossBoards:[{tx:7,ty:17,bossMap:"long_uyen"}],npcs:[{id:"lao_dao_hang_cave",name:"Lão Đạo Hành Cước",tx:25,ty:5}],signs:[],portals:[{tx:0,ty:14,to:"thanh_truc_lam"},{tx:0,ty:15,to:"thanh_truc_lam"},{tx:22,ty:4,to:"hang_dong_co"}]},
   hu_thien_1:{name:"Sỹ Sách Điện · Dược Viên",w:60,h:40,spawn:[7,20],anchor:[7,20],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:59,ty:19,to:"hu_thien_2"},{tx:59,ty:20,to:"hu_thien_2"},{tx:59,ty:21,to:"hu_thien_2"}]},
   hu_thien_2:{name:"Sỹ Sách Điện · Băng Hỏa Trận",w:52,h:36,spawn:[4,18],anchor:[4,18],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:0,ty:17,to:"hu_thien_1"},{tx:0,ty:18,to:"hu_thien_1"},{tx:0,ty:19,to:"hu_thien_1"},{tx:51,ty:17,to:"hu_thien_3"},{tx:51,ty:18,to:"hu_thien_3"},{tx:51,ty:19,to:"hu_thien_3"}]},
   hu_thien_3:{name:"Sỹ Sách Điện · Nội Điện",w:56,h:44,spawn:[28,40],anchor:[28,40],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:26,ty:43,to:"hu_thien_2"},{tx:27,ty:43,to:"hu_thien_2"},{tx:28,ty:43,to:"hu_thien_2"},{tx:29,ty:43,to:"hu_thien_2"},{tx:30,ty:43,to:"hu_thien_2"},{tx:28,ty:30,to:"hu_thien_4"}]},
@@ -240,8 +240,10 @@
   phong_dia:{name:"Phong Địa",w:40,h:30,spawn:[37,14],anchor:[34,11],anchorLabel:"cạnh NPC Phong Địa Sứ",enemies:8,farm:null,farmCluster:{tx:12,ty:21,count:3,name:"Lợn Rừng Phong Địa"},monsterPoints:[{name:"Lợn Rừng Phong Địa",tx:5,ty:5,boss:false},{name:"Hắc Mao Lợn Rừng",tx:17,ty:3,boss:false},{name:"Lợn Rừng Đầu Đàn",tx:22,ty:4,boss:false}],bossBoards:[],npcs:[{id:"pd_su_gia",name:"Phong Địa Sứ",tx:35,ty:12}],signs:[[35,17]],portals:[{tx:39,ty:14,to:"mieu_hoang"},{tx:39,ty:15,to:"mieu_hoang"}]},
   van_can:{name:"Hồ Tây",w:56,h:36,spawn:[33,31],anchor:[34,29],anchorLabel:"cạnh NPC Lão Ngư Ông",enemies:21,farm:[33,31],farmCluster:{tx:7,ty:7,count:3,name:"Thiết Giáp Hà Giải"},monsterPoints:[{name:"Hồ Tây Thủy Yêu",tx:3,ty:5,boss:true},{name:"Thiết Giáp Hà Giải",tx:3,ty:10,boss:false},{name:"Thanh Lân Thủy Xà",tx:11,ty:3,boss:false}],bossBoards:[],npcs:[{id:"van_can_lao_ngu",name:"Lão Ngư Ông",tx:35,ty:30}],signs:[[49,15],[41,29]],portals:[{tx:55,ty:13,to:"duoc_vien"},{tx:55,ty:14,to:"duoc_vien"}]}
   ,
-    bat_quai_thach_phan:{name:"Thành Thăng Long",w:60,h:40,spawn:[30,25],anchor:[9,28],anchorLabel:"cạnh NPC Bảnh Tiên Sinh",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[{"id":"tran_phap_su","name":"Trận Pháp Sư Mặc Huyền","tx":43,"ty":34},{"id":"tong_mon_quan_su","name":"Tông Môn Quản Sự","tx":13,"ty":18},{"id":"huyet_anh_khach","name":"Bảnh Tiên Sinh","tx":10,"ty":29},{"id":"thuong_cong_su","name":"Thưởng Công Sứ","tx":46,"ty":21},{"id":"cai_nguc","name":"Cai Ngục","tx":48,"ty":12},{"id":"chap_phap_su","name":"Chấp Pháp Sứ","tx":47,"ty":10}],signs:[],portals:[{"tx":0,"ty":29,"to":"thach_phong_thung_lung"},{"tx":0,"ty":30,"to":"thach_phong_thung_lung"},{"tx":20,"ty":3,"to":"thien_dao_khuyet"},{"tx":30,"ty":3,"to":"thien_dao_khuyet"},{"tx":40,"ty":3,"to":"thien_dao_khuyet"}]}
-  ,
+    bat_quai_thach_phan:{name:"Thành Thăng Long",w:60,h:40,spawn:[30,25],anchor:[9,28],anchorLabel:"cạnh NPC Bảnh Tiên Sinh",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[{"id":"tran_phap_su","name":"Trận Pháp Sư Mặc Huyền","tx":43,"ty":34},{"id":"tong_mon_quan_su","name":"Tông Môn Quản Sự","tx":13,"ty":18},{"id":"huyet_anh_khach","name":"Bảnh Tiên Sinh","tx":10,"ty":29},{"id":"thuong_cong_su","name":"Thưởng Công Sứ","tx":46,"ty":21},{"id":"cai_nguc","name":"Cai Ngục","tx":48,"ty":12},{"id":"chap_phap_su","name":"Chấp Pháp Sứ","tx":47,"ty":10}],signs:[],portals:[{"tx":0,"ty":29,"to":"thach_phong_thung_lung"},{"tx":0,"ty":30,"to":"thach_phong_thung_lung"},{"tx":20,"ty":3,"to":"thien_dao_khuyet"},{"tx":30,"ty":3,"to":"thien_dao_khuyet"},{"tx":40,"ty":3,"to":"thien_dao_khuyet"},{"tx":26,"ty":38,"to":"u_uynh_vuc"},{"tx":27,"ty":38,"to":"u_uynh_vuc"},{"tx":28,"ty":38,"to":"u_uynh_vuc"}]},
+  u_uynh_vuc:{name:"Ma Động",w:100,h:19,spawn:[40,3],anchor:[40,3],anchorLabel:"điểm vào Ma Động",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[{id:"lao_an_may_gu",name:"Lão Ăn Mày Gù",tx:92,ty:5}],signs:[],portals:[{tx:99,ty:6,to:"hac_phong_linh"},{tx:99,ty:7,to:"hac_phong_linh"},{tx:39,ty:0,to:"bat_quai_thach_phan"},{tx:40,ty:0,to:"bat_quai_thach_phan"},{tx:41,ty:0,to:"bat_quai_thach_phan"},{tx:66,ty:1,to:"bat_quai_thach_phan"},{tx:67,ty:1,to:"bat_quai_thach_phan"},{tx:68,ty:1,to:"bat_quai_thach_phan"}]},
+  hac_phong_linh:{name:"Hắc Phong Lĩnh",w:64,h:24,spawn:[4,10],anchor:[4,10],anchorLabel:"điểm vào Hắc Phong Lĩnh",enemies:11,farm:null,farmCluster:null,monsterPoints:[{name:"Tuần Vệ Chấp Pháp",tx:45,ty:4,boss:false},{name:"Tuần Vệ Chấp Pháp",tx:50,ty:5,boss:false},{name:"Tuần Vệ Chấp Pháp",tx:53,ty:4,boss:false},{name:"Hắc Phong Tà Tu",tx:16,ty:6,boss:false},{name:"Hắc Phong Tà Tu",tx:24,ty:9,boss:false},{name:"Hắc Phong Tà Tu",tx:12,ty:18,boss:false},{name:"Hắc Phong Tà Tu",tx:29,ty:14,boss:false},{name:"Hắc Phong Tà Tu",tx:58,ty:8,boss:false},{name:"Hắc Phong Tà Tu",tx:59,ty:14,boss:false},{name:"Phục Kích Tà Tu",tx:34,ty:10,boss:false},{name:"Phục Kích Tà Tu",tx:35,ty:13,boss:false},{name:"Phục Kích Tà Tu",tx:33,ty:12,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:0,ty:10,to:"u_uynh_vuc"},{tx:0,ty:11,to:"u_uynh_vuc"},{tx:63,ty:10,to:"hac_thi"},{tx:63,ty:11,to:"hac_thi"}]},
+  hac_thi:{name:"Hắc Thị",w:34,h:20,spawn:[4,10],anchor:[4,10],anchorLabel:"điểm vào Hắc Thị",enemies:0,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[{id:"quy_nha_lao_nhan",name:"Quỷ Nha Lão Nhân",tx:17,ty:6},{id:"mac_tam_nuong",name:"Mặc Tam Nương",tx:27,ty:11},{id:"phu_khuan_hac_thi",name:"Phu Khuân Hàng",tx:7,ty:13}],signs:[],portals:[{tx:0,ty:9,to:"hac_phong_linh"},{tx:0,ty:10,to:"hac_phong_linh"}]},
     thien_dao_khuyet:{name:"Chính Đảo",w:100,h:19,spawn:[50,9],anchor:[50,9],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[{name:"Giao Long · Yêu Thú Cấp 8",tx:58,ty:11,boss:true}],bossBoards:[],npcs:[{"id":"chinh_dao_ho_phap","name":"Sứ Giả Kiếm Tu","tx":57,"ty":7},{"id":"the_tu_thach_lao_man","name":"Sứ Giả Thể Tu","tx":43,"ty":7},{"id":"nho_tu_su_gia","name":"Sứ Giả Nho Tu","tx":55,"ty":12},{"id":"thien_tu_su_gia","name":"Sứ Giả Thiền Tu","tx":60,"ty":11}],signs:[],portals:[{"tx":50,"ty":13,"to":"bat_quai_thach_phan"},{"tx":23,"ty":9,"to":"bat_quai_thach_phan"},{"tx":69,"ty":9,"to":"bat_quai_thach_phan"}]}
   };
   // Lưới ô chặn theo trạng thái runtime (ground + legend + decorations/props sau mọi module vá lúc chạy,
@@ -13622,9 +13624,15 @@ var ITEM_SLOT = {};
     if (t) t = t.charAt(0).toUpperCase() + t.slice(1); // sau "Hoặc" động từ viết thường ("hỏi…") → viết hoa để khớp mẫu
     // v1.41: 3 hệ thống mới — Vận Tiêu (giai đoạn 25 + "Giao Tiêu Kỳ Đỏ" giai đoạn 36),
     // Huyền Không Cổ Viện/Tam Ma (giai đoạn 31), Tán Tu Chiến Bảng (giai đoạn 19)
-    if (/Vận Tiêu|Giao Tiêu/.test(t)) return 'vantieu';
+    if (/Vận Tiêu|Giao Tiêu|Tiêu Kỳ/.test(t)) return 'vantieu'; // v2.0.82: thêm "Tiêu Kỳ" — mục tiêu GĐ36 "Giao 3 chuyến Tiêu Kỳ Đỏ…" theo chữ bản client
     if (/Huyền Không Cổ Viện|Tam Ma/.test(t)) return 'tamma';
     if (/Chiến Bảng/.test(t)) return 'chienbang';
+    // v2.0.82 (nghiên cứu nhiệm vụ tân thủ 2026-12-02): 3 loại việc mới —
+    // mua Trận Bàn ở Trận Pháp Sư Mặc Huyền (GĐ24), thắng Tâm Kiếp khi phá quan
+    // Trúc Cơ Sơ→Trung/Trung→Hậu (GĐ35/38), đột phá một chiêu ở đài đá (GĐ27/35).
+    if (/Trận Bàn/.test(t)) return 'tranban';
+    if (/Tâm Kiếp/.test(t)) return 'tamkiep';
+    if (/Đột phá một chiêu/.test(t)) return 'skillbreak';
     if (/^(Diệt|Hạ|Góp sức hạ|Góp sức đánh|Đánh lui|Gây sát thương)/.test(t)) return 'kill';
     if (/\(hạ /.test(t) || /^Thu .+\(/.test(t)) return 'kill';
     // v1.25 (Bui 20:20): mục tiêu trang bị — "Trang bị Phi Diệp vào ô Phi Hành" (giai đoạn 14),
@@ -13646,9 +13654,10 @@ var ITEM_SLOT = {};
     // v1.25: mục tiêu do chuỗi cày cấp tự xử lý (Đạo Hạnh/đan/phá quan) hoặc dạng vật phẩm thuần
     // → bỏ qua khi chọn bước nhiệm vụ, không dừng ở "bước lạ"
     if (/^Tích (đủ|lại) Đạo Hạnh/.test(t)) return 'item';
-    if (/^(Đã phá quan|Phá quan|Đột phá một chiêu|Đạt |Sở hữu|Dùng |Đóng |Gom nguyên liệu|Hoàn thành 1 trận|Thắng 1 trận Đại Hội)/.test(t)) return 'item';
+    if (/Đầy Đạo Hạnh|Đạo Hạnh viên mãn/.test(t)) return 'item'; // v2.0.82: điều kiện phá quan — chuỗi phá quan tự lo, không chọn làm bước
+    if (/^(Đã phá quan|Phá quan|Đạt |Sở hữu|Dùng |Đóng |Gom |Hoàn thành 1 trận|Thắng 1 trận Đại Hội)/.test(t)) return 'item'; // v2.0.82: bỏ "Đột phá một chiêu" (nay là skillbreak); "Gom <vật>" là mục tiêu vật phẩm
     if (/đã về tay/.test(t)) return 'item'; // "Cả tủ bí tịch đã về tay — không còn quyển mới"
-    if (itemNameSetV125()[t]) return 'item'; // tên vật phẩm trần (Xuyên Sơn Giáp Phiến, Tẩy Tâm Đan…)
+    if (itemNameSetV125()[t] || itemNameSetNormV2082()[normItemNameV2082(t)]) return 'item'; // tên vật phẩm trần — khớp chuẩn hoá không phân biệt hoa thường + bỏ dấu + cuối ("Yêu Đan cấp 2+")
     if (t === 'Tẩy Tâm Đan' || t === 'Mảnh giấy ám hiệu' || t === 'Hắc Phiếu') return 'item'; // tên vật phẩm trần chưa có trong bảng tên
     return 'unknown';
   }
@@ -13660,8 +13669,21 @@ var ITEM_SLOT = {};
     }
     return _itemNameSetV125;
   }
+  // v2.0.82: chuẩn hoá tên vật phẩm khi khớp chữ mục tiêu — thường hoá + gộp khoảng
+  // trắng + bỏ dấu + cuối ("Yêu Đan cấp 2+" → "yêu đan cấp 2" khớp "Yêu Đan Cấp 2").
+  function normItemNameV2082(s) {
+    return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/\+$/, '').trim();
+  }
+  var _itemNameSetNormV2082 = null;
+  function itemNameSetNormV2082() {
+    if (!_itemNameSetNormV2082) {
+      _itemNameSetNormV2082 = {};
+      Object.keys(ITEM_NAMES_V123).forEach(function (id) { _itemNameSetNormV2082[normItemNameV2082(ITEM_NAMES_V123[id])] = id; });
+    }
+    return _itemNameSetNormV2082;
+  }
   function questKindLabel(kind) {
-    return kind === 'kill' ? 'đánh quái' : kind === 'gather' ? 'thu hái' : kind === 'talk' ? 'nói chuyện/tương tác' : kind === 'go' ? 'di chuyển tới nơi' : kind === 'forge' ? 'rèn đồ ở Thợ Rèn' : kind === 'equip' ? 'trang bị vật phẩm' : kind === 'brew' ? 'sắc/luyện đan ở đan lô' : kind === 'fish' ? 'câu cá' : kind === 'vantieu' ? 'Vận Tiêu (kéo xe giao hàng)' : kind === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : kind === 'chienbang' ? 'Tán Tu Chiến Bảng' : kind;
+    return kind === 'kill' ? 'đánh quái' : kind === 'gather' ? 'thu hái' : kind === 'talk' ? 'nói chuyện/tương tác' : kind === 'go' ? 'di chuyển tới nơi' : kind === 'forge' ? 'rèn đồ ở Thợ Rèn' : kind === 'equip' ? 'trang bị vật phẩm' : kind === 'brew' ? 'sắc/luyện đan ở đan lô' : kind === 'fish' ? 'câu cá' : kind === 'vantieu' ? 'Vận Tiêu (kéo xe giao hàng)' : kind === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : kind === 'chienbang' ? 'Tán Tu Chiến Bảng' : kind === 'tranban' ? 'mua Trận Bàn ở Trận Pháp Sư Mặc Huyền' : kind === 'tamkiep' ? 'phá quan thắng Tâm Kiếp ở đài đá' : kind === 'skillbreak' ? 'đột phá một chiêu ở đài đá' : kind;
   }
   // v1.45 (Bui bổ sung 06:39 ngày 2026-11-27 "nhiệm vụ chính phải logic tự suy diễn tự làm"):
   // suy diễn từ nguyên văn mục tiêu (#quest-objectives): loại việc + đích (NPC/quái/vật/map)
@@ -13684,10 +13706,22 @@ var ITEM_SLOT = {};
   }
   function inferItemInText(text) {
     var t = String(text || '');
+    var tLow = t.toLowerCase();
     var best = null;
     Object.keys(ITEM_NAMES_V123).forEach(function (id) {
       var nm = ITEM_NAMES_V123[id];
-      if (nm.length >= 3 && t.indexOf(nm) >= 0 && (!best || nm.length > best.name.length)) best = { type: 'item', name: nm, itemId: id };
+      if (nm.length < 3) return;
+      // v2.0.82: khớp không phân biệt hoa thường ("Yêu Đan cấp 2+" trong mục tiêu
+      // ↔ "Yêu Đan Cấp 2" trong bảng tên) + khớp tên rút bỏ từ cuối khi mục tiêu
+      // gọi ngắn ("Nấm Linh Chi" ↔ "Nấm Linh Chi Núi").
+      var cands = [nm];
+      var words = nm.split(/\s+/);
+      if (words.length >= 3) cands.push(words.slice(0, words.length - 1).join(' '));
+      for (var ci = 0; ci < cands.length; ci++) {
+        // So độ dài PHẦN KHỚP thật (không phải tên đầy đủ) để tên rút của vật khác
+        // ("Yêu Đan Cấp" của Cấp 1) không chặn khớp đầy đủ ("Yêu Đan Cấp 2").
+        if (tLow.indexOf(cands[ci].toLowerCase()) >= 0 && (!best || cands[ci].length > (best._matchLen || 0) || (cands[ci].length === (best._matchLen || 0) && ci === 0 && !best._full))) { best = { type: 'item', name: nm, itemId: id, _matchLen: cands[ci].length, _full: ci === 0 }; break; }
+      }
     });
     if (!best) {
       for (var i = 0; i < QUEST_ITEM_SOURCES.length; i++) {
@@ -13729,6 +13763,18 @@ var ITEM_SLOT = {};
     else if (kind === 'talk' || kind === 'go') out.target = npc ? { type: 'npc', name: npc.npc.name, mapId: npc.mapId, tx: npc.npc.tx, ty: npc.npc.ty } : mapT;
     else if (kind === 'gather') out.target = item || (out.points.length ? { type: 'point', name: out.points[0].id, mapId: out.points[0].mapId, tx: out.points[0].tx, ty: out.points[0].ty } : null);
     else if (kind === 'item') out.target = item;
+    // v2.0.82: thu hái theo vật phẩm (GĐ19 Phong Linh Thảo/Nấm Linh Chi) — lấy điểm
+    // hái thật từ GATHER_POINTS (trích runtime-maps) khi dữ liệu giai đoạn thiếu điểm.
+    if (kind === 'gather' && item && out.points.length <= 1 && typeof GATHER_POINTS !== 'undefined') {
+      var gpPts = [];
+      Object.keys(GATHER_POINTS).forEach(function (mid) {
+        (GATHER_POINTS[mid] || []).forEach(function (gp) {
+          var gn = String(gp.name || '').toLowerCase(), iname = String(item.name || '').toLowerCase();
+          if (gn && iname && (gn.indexOf(iname) >= 0 || iname.indexOf(gn) >= 0)) gpPts.push({ id: gp.id, tx: gp.tx, ty: gp.ty, mapId: mid });
+        });
+      });
+      if (gpPts.length) out.points = gpPts;
+    }
     var tgtTxt = out.target ? (out.target.type === 'npc' ? 'NPC ' + out.target.name + ' (' + out.target.tx + ',' + out.target.ty + ') map ' + (MAPS[out.target.mapId] ? MAPS[out.target.mapId].name : out.target.mapId)
       : out.target.type === 'monster' ? 'quái ' + out.target.name + ' (' + out.target.tx + ',' + out.target.ty + ') map ' + (MAPS[out.target.mapId] ? MAPS[out.target.mapId].name : out.target.mapId)
       : out.target.type === 'item' ? 'vật phẩm ' + out.target.name
@@ -13769,10 +13815,29 @@ var ITEM_SLOT = {};
   // của giai đoạn (stageData.p.i[0] có id trùng NPC trong MAPS của map giai đoạn).
   function questNpcForObjective(text, stageData) {
     var t = String(text || '');
+    // v2.0.82: "Ráp bí tịch" (GĐ14) là việc ở Tàng Kinh Lão Nhân — điểm dự phòng của
+    // giai đoạn trỏ Đại Phu nên chốt đúng NPC này trước khi tra theo chữ mục tiêu.
+    if (/Ráp bí tịch/.test(t)) {
+      var tkNpc = null;
+      ((MAPS.tan_vien && MAPS.tan_vien.npcs) || []).forEach(function (n) { if (n.id === 'tang_kinh_lao_nhan') tkNpc = n; });
+      if (tkNpc) return { mapId: 'tan_vien', npc: tkNpc };
+    }
     var best = null;
     Object.keys(MAPS).forEach(function (mid) {
       (MAPS[mid].npcs || []).forEach(function (n) {
         if (n.name && t.indexOf(n.name) >= 0 && (!best || n.name.length > best.npc.name.length)) best = { mapId: mid, npc: n };
+      });
+    });
+    if (best) return best;
+    // v2.0.82: tên gọi tắt trong mục tiêu ("Quỷ Nha" thay vì "Quỷ Nha Lão Nhân") —
+    // khớp 2 từ đầu của tên NPC khi không khớp tên đầy đủ.
+    Object.keys(MAPS).forEach(function (mid) {
+      (MAPS[mid].npcs || []).forEach(function (n) {
+        if (!n.name) return;
+        var parts = n.name.split(/\s+/);
+        if (parts.length < 3) return;
+        var shortN = parts[0] + ' ' + parts[1];
+        if (shortN.length >= 5 && t.indexOf(shortN) >= 0 && (!best || shortN.length > best.npc.name.length)) best = { mapId: mid, npc: n };
       });
     });
     if (best) return best;
@@ -14544,8 +14609,214 @@ var ITEM_SLOT = {};
   }
   // Bước câu cá theo nhiệm vụ (v1.25): tới đài câu Thảo Dược Cốc, bật "Tự động câu",
   // chờ mục tiêu xong (tối đa 10 phút). Trả 'done'|'hp'|'timeout'.
+  // ===== v2.0.82: handler nhiệm vụ tân thủ sau Trúc Cơ (nghiên cứu 2026-12-02) =====
+  // Kiểm mục tiêu còn chờ làm hay đã xong theo DOM nhiệm vụ (dùng chung các handler mới).
+  function questObjDone(obj) {
+    var st = readQuestState();
+    for (var i = 0; i < st.objs.length; i++) {
+      if (st.objs[i].text === obj.text) {
+        var o = st.objs[i];
+        return !!o.done || (o.max != null && o.cur != null && o.cur >= o.max);
+      }
+    }
+    return true; // mục tiêu biến khỏi danh sách = đã qua bước
+  }
+  // Bước boss trong đường nhiệm vụ (GĐ23 Xích Long, GĐ34 Linh Hổ): canh giờ boss theo
+  // nguồn giờ Hoạt Động như săn boss (readHoatDongBossTimer + bossPlan) thay vì đứng
+  // Auto 20 phút chờ boss xuất hiện. Boss còn xa giờ (>20 phút) thì báo giờ ra + trả
+  // 'wait' để lượt nhiệm vụ kết thúc, chuỗi cày cấp làm việc khác, tới giờ chạy lại.
+  function questBossStep(runId, obj, boss) {
+    return (async function () {
+      log('Nhiệm vụ: bước boss "' + obj.text + '" — canh giờ ' + boss.name + ' theo mục Hoạt Động (chu kỳ ' + fmtDur(boss.respawnSec || 0) + ')');
+      var hd = null;
+      try { hd = await readHoatDongBossTimer(runId, boss); } catch (e) { if (!alive(runId)) throw e; log('Nhiệm vụ: đọc giờ Hoạt Động lỗi: ' + e.message); }
+      if (!alive(runId)) return 'done';
+      var plan = bossPlan(boss, Date.now(), readBossToast(), S.bossAnchor[boss.id] || null, readMapId(), hd);
+      if (plan && plan.spawnAt && plan.spawnAt > Date.now() + 20 * 60 * 1000) {
+        log('Nhiệm vụ: ' + boss.name + ' ước xuất hiện lúc ' + fmtTime(plan.spawnAt) + ' (nguồn: ' + (plan.source || 'chu kỳ') + ') — còn xa, không đứng chờ ở ' + (MAPS[boss.map] ? MAPS[boss.map].name : boss.map) + ', làm việc khác trước');
+        return 'wait';
+      }
+      log('Nhiệm vụ: ' + boss.name + (plan && plan.spawnAt ? ' ước xuất hiện lúc ' + fmtTime(plan.spawnAt) : ' không rõ giờ ra') + ' — tới điểm boss (' + boss.tx + ',' + boss.ty + ') ở ' + (MAPS[boss.map] ? MAPS[boss.map].name : boss.map) + ' đánh góp sức');
+      if (!(await gotoWorkMap(runId, boss.map, 'tới điểm ' + boss.name))) return 'fail';
+      if (!alive(runId)) return 'done';
+      try { await goToPath(runId, boss.tx, boss.ty, 2, 180000, 'điểm ' + boss.name); } catch (e2) { if (!alive(runId)) throw e2; }
+      if (!alive(runId)) return 'done';
+      var fr = await questFight(runId, obj);
+      if (!alive(runId)) return 'done';
+      if (fr === 'done' && questObjDone(obj)) return 'done';
+      log('Nhiệm vụ: lượt đánh ' + boss.name + ' chưa xong bước (' + fr + ') — vòng sau canh giờ đánh tiếp');
+      return fr === 'hp' ? 'hp' : 'fight';
+    })();
+  }
+  var TRAN_BAN_IDS_V2082 = ['tran_ban_liet_hoa', 'tran_ban_tu_linh', 'tran_ban_loan_loi_hoa', 'tran_ban_tu_tuong', 'tran_ban_dao_gia', 'tran_ban_ma_dao'];
+  function tranBanCount() {
+    var n = 0;
+    TRAN_BAN_IDS_V2082.forEach(function (id) { var c = countItem(id); if (c != null && c > 0) n += c; });
+    return n;
+  }
+  // GĐ24 "Mua một Trận Bàn bất kỳ ở Trận Pháp Sư Mặc Huyền (Thành Thăng Long)":
+  // túi đã có trận bàn bất kỳ thì xong; chưa có thì kiểm >=60 Linh Thạch (giá rẻ nhất
+  // Liệt Hỏa/Tụ Linh theo mã client), tới Mặc Huyền (43,34) ở Thành Thăng Long mở thoại
+  // mua 1 chiếc rồi kiểm chứng số lượng trong túi. Mẫu mua đồ theo buyFoodAtHongTy.
+  function questBuyTranBan(runId, obj) {
+    return (async function () {
+      if (tranBanCount() > 0) { log('Nhiệm vụ: túi đã có Trận Bàn — bước "' + obj.text + '" coi như xong'); return 'done'; }
+      var stones = readStones();
+      if (stones != null && stones < 60) { log('Nhiệm vụ: mua Trận Bàn rẻ nhất 60 Linh Thạch (Liệt Hỏa/Tụ Linh theo mã client) mà túi chỉ có ' + stones + ' — chưa mua được'); return 'nostones'; }
+      log('Nhiệm vụ: tới Trận Pháp Sư Mặc Huyền (43,34) ở Thành Thăng Long mua Trận Bàn');
+      if (!(await gotoWorkMap(runId, 'bat_quai_thach_phan', 'tới Trận Pháp Sư Mặc Huyền'))) return 'fail';
+      if (!alive(runId)) return 'done';
+      await standNextTo(runId, 43, 34, 'Trận Pháp Sư Mặc Huyền');
+      if (!(await openNpcDialog(runId, 43, 34, 'Trận Pháp Sư Mặc Huyền'))) { log('Nhiệm vụ: không mở được thoại Trận Pháp Sư Mặc Huyền'); return 'fail'; }
+      await sleep(800);
+      var cards = document.querySelectorAll('.forge-grid > *');
+      var targetCard = null;
+      for (var ci = 0; ci < cards.length; ci++) {
+        var ct = (cards[ci].textContent || '');
+        if (ct.indexOf('Trận Bàn') >= 0 && (!targetCard || /Liệt Hỏa|Tụ Linh/.test(ct))) { targetCard = cards[ci]; if (/Liệt Hỏa|Tụ Linh/.test(ct)) break; }
+      }
+      if (!targetCard) { log('Nhiệm vụ: không thấy thẻ Trận Bàn trong bảng của Mặc Huyền — thoại hiện: "' + readDialogText().slice(0, 150) + '"'); closeDialogIfOpen(); return 'fail'; }
+      var buyBtn = null;
+      var btns = targetCard.querySelectorAll('button');
+      for (var bi = 0; bi < btns.length; bi++) { if (/Mua/.test(btns[bi].textContent || '')) { buyBtn = btns[bi]; break; } }
+      if (!buyBtn) { log('Nhiệm vụ: thẻ Trận Bàn không có nút Mua'); closeDialogIfOpen(); return 'fail'; }
+      var before = tranBanCount();
+      log('Nhiệm vụ: bấm "' + (buyBtn.textContent || '').trim() + '" mua Trận Bàn');
+      pressDom(buyBtn);
+      await sleep(1200);
+      closeDialogIfOpen();
+      if (tranBanCount() > before || questObjDone(obj)) { log('Nhiệm vụ: đã mua Trận Bàn — bước xong'); return 'done'; }
+      log('Nhiệm vụ: bấm mua mà túi chưa thấy Trận Bàn — vòng sau thử lại');
+      return 'fail';
+    })();
+  }
+  // GĐ35/38 Tâm Kiếp: phá quan Trúc Cơ Sơ→Trung (GĐ35) và Trung→Hậu (GĐ38) phải thắng
+  // Tâm Kiếp. Đường tự chạy: bảng Đột Phá báo chặn (thiếu đan/vật phẩm) thì trả 'notready';
+  // tới đài đá mở thoại tìm mục Tâm Kiếp — có thì bấm vào trận, bật đủ 3 nút đánh tối đa
+  // 10 phút rồi kiểm mục tiêu; không có mục đó thì phá quan thẳng bằng doBreakthrough
+  // (trận Tâm Kiếp có thể mở ngay trong lượt phá quan — mã client chưa rõ cách vào trận,
+  // ghi log rõ từng thử để đối chiếu khi chạy thật).
+  function questTamKiep(runId, obj) {
+    return (async function () {
+      var panel = null;
+      try { panel = await readBreakPanel(runId); } catch (e) { if (!alive(runId)) throw e; }
+      if (!alive(runId)) return 'done';
+      if (panel && panel.blocked) {
+        var missing = (panel.lines || []).filter(function (l) { return !l.done; }).map(function (l) { return l.label + (l.cur != null && l.target != null ? ' ' + l.cur + '/' + l.target : ''); }).join('; ');
+        log('Nhiệm vụ: phá quan còn chặn' + (missing ? ' (thiếu: ' + missing + ')' : '') + ' — chưa vào Tâm Kiếp được, làm bước gom vật phẩm trước');
+        return 'notready';
+      }
+      var altar = pickAltar();
+      log('Nhiệm vụ: tới ' + altar.label + ' mở trận Tâm Kiếp');
+      if (!(await gotoWorkMap(runId, altar.map, 'tới đài đá Tâm Kiếp'))) return 'fail';
+      if (!alive(runId)) return 'done';
+      await standNextTo(runId, altar.tx, altar.ty, altar.label);
+      await ensureAuto(runId, false);
+      await ensureFly(runId, false);
+      var pressed = await pressInteractBtn(runId, 6000, 'mở thoại đài đá (Tâm Kiếp)');
+      if (!pressed) { log('Nhiệm vụ: không bấm được Tương Tác ở đài đá'); return 'fail'; }
+      var opened = await waitFor(function () { return dialogOpen() ? true : null; }, 8000, 'thoại đài đá mở');
+      if (!opened) { log('Nhiệm vụ: thoại đài đá chưa mở'); return 'fail'; }
+      await sleep(800);
+      var choices = document.querySelectorAll('#dialog-choices button, #dialog-choices .btn-choice, #dialog-choices [role="button"]');
+      var tkBtn = null;
+      for (var ci = 0; ci < choices.length; ci++) { if (/Tâm Kiếp/.test(choices[ci].textContent || '') && !choices[ci].disabled) { tkBtn = choices[ci]; break; } }
+      if (tkBtn) {
+        log('Nhiệm vụ: thấy mục "' + (tkBtn.textContent || '').trim() + '" — vào trận Tâm Kiếp');
+        pressDom(tkBtn);
+        await sleep(1500);
+        closeDialogIfOpen();
+        await ensureCombatTrio(runId, 'trận Tâm Kiếp');
+        var t0 = Date.now();
+        while (alive(runId)) {
+          if (questObjDone(obj)) { log('Nhiệm vụ: đã thắng Tâm Kiếp — bước xong'); return 'done'; }
+          var hp = readHpPct();
+          if (hp != null && hp < 0.35) { log('Nhiệm vụ: Khí Huyết dưới 35% trong trận Tâm Kiếp — dừng'); return 'hp'; }
+          if (Date.now() - t0 > 600000) { log('Nhiệm vụ: đánh Tâm Kiếp 10 phút chưa xong — dừng vòng này'); return 'fight'; }
+          await sleep(5000);
+        }
+        return 'done';
+      }
+      log('Nhiệm vụ: thoại đài đá không có mục Tâm Kiếp riêng (thoại ghi: "' + readDialogText().slice(0, 150) + '") — phá quan thẳng, trận Tâm Kiếp có thể mở trong lượt phá quan');
+      closeDialogIfOpen();
+      var br = await doBreakthrough(runId);
+      if (!alive(runId)) return 'done';
+      if (questObjDone(obj)) { log('Nhiệm vụ: phá quan xong, bước Tâm Kiếp xong'); return 'done'; }
+      log('Nhiệm vụ: lượt phá quan kết quả "' + br + '" mà bước Tâm Kiếp chưa xong — vòng sau thử tiếp');
+      return br === 'notready' ? 'notready' : 'fight';
+    })();
+  }
+  // GĐ27/35 "Đột phá một chiêu lên Tầng 3 (đài đá → Bí Tịch → Đột Phá)": tới đài đá mở
+  // thoại tìm mục Đột Phá kỹ năng/Bí Tịch, trong bảng tìm nút Đột Phá (không phải nút
+  // Phá Quan), dự phòng nút Bí Tịch trên HUD. Chưa kiểm chứng chạy thật — ghi log rõ
+  // từng thử để đối chiếu.
+  function questSkillBreak(runId, obj) {
+    return (async function () {
+      var altar = pickAltar();
+      log('Nhiệm vụ: tới ' + altar.label + ' đột phá một chiêu (đài đá → Bí Tịch → Đột Phá)');
+      if (!(await gotoWorkMap(runId, altar.map, 'tới đài đá đột phá chiêu'))) return 'fail';
+      if (!alive(runId)) return 'done';
+      await standNextTo(runId, altar.tx, altar.ty, altar.label);
+      await ensureAuto(runId, false);
+      await ensureFly(runId, false);
+      var pressed = await pressInteractBtn(runId, 6000, 'mở thoại đài đá (đột phá chiêu)');
+      if (!pressed) { log('Nhiệm vụ: không bấm được Tương Tác ở đài đá'); return 'fail'; }
+      var opened = await waitFor(function () { return dialogOpen() ? true : null; }, 8000, 'thoại đài đá mở');
+      if (!opened) { log('Nhiệm vụ: thoại đài đá chưa mở'); return 'fail'; }
+      await sleep(800);
+      var choices = document.querySelectorAll('#dialog-choices button, #dialog-choices .btn-choice, #dialog-choices [role="button"]');
+      var skBtn = null;
+      for (var ci = 0; ci < choices.length; ci++) {
+        var ct = (choices[ci].textContent || '');
+        if ((/Đột Phá/.test(ct) && /Kỹ Năng|Chiêu/.test(ct)) || /Bí Tịch/.test(ct)) { if (!choices[ci].disabled) { skBtn = choices[ci]; break; } }
+      }
+      if (skBtn) {
+        log('Nhiệm vụ: thấy mục "' + (skBtn.textContent || '').trim() + '" — mở bảng đột phá chiêu');
+        pressDom(skBtn);
+        await sleep(1200);
+      } else {
+        log('Nhiệm vụ: thoại đài đá không có mục Đột Phá chiêu/Bí Tịch (thoại ghi: "' + readDialogText().slice(0, 150) + '") — thử nút Bí Tịch trên HUD');
+        closeDialogIfOpen();
+        var hudBtn = null;
+        var allBtns = document.querySelectorAll('button');
+        for (var bi = 0; bi < allBtns.length; bi++) { if (/Bí Tịch/.test(allBtns[bi].textContent || '')) { hudBtn = allBtns[bi]; break; } }
+        if (hudBtn) { pressDom(hudBtn); await sleep(1200); }
+        else { log('Nhiệm vụ: HUD cũng không có nút Bí Tịch — chưa tự đột phá chiêu được vòng này'); return 'fail'; }
+      }
+      var upBtn = null;
+      var panelBtns = document.querySelectorAll('button');
+      for (var pi = 0; pi < panelBtns.length; pi++) {
+        var pt = (panelBtns[pi].textContent || '');
+        if (/Đột Phá/.test(pt) && pt.indexOf('Phá Quan') < 0 && !panelBtns[pi].disabled) { upBtn = panelBtns[pi]; break; }
+      }
+      if (!upBtn) { log('Nhiệm vụ: không thấy nút Đột Phá chiêu trong bảng — ghi nguyên văn để đối chiếu khi chạy thật'); return 'fail'; }
+      log('Nhiệm vụ: bấm "' + (upBtn.textContent || '').trim() + '" đột phá chiêu');
+      pressDom(upBtn);
+      await sleep(2000);
+      closeDialogIfOpen();
+      if (questObjDone(obj)) { log('Nhiệm vụ: đã đột phá một chiêu — bước xong'); return 'done'; }
+      log('Nhiệm vụ: đã bấm Đột Phá mà bước chưa xong (có thể đột phá thất bại theo tỉ lệ) — vòng sau thử tiếp');
+      return 'fight';
+    })();
+  }
   function questFish(runId, obj) {
     return (async function () {
+      // v2.0.82 (GĐ29): "Câu một con trên 1 vạn cân ở Hồ Tây" — câu ở Hồ Tây bằng
+      // chế độ câu Hồ Tây theo từng khúc 20 phút, kiểm mục tiêu giữa các khúc;
+      // hết cá/ngày thì dừng lượt nhiệm vụ, ngày mai câu tiếp.
+      if (/Hồ Tây|vạn cân/.test(obj.text)) {
+        log('Nhiệm vụ: bước câu cá "' + obj.text + '" — câu ở Hồ Tây theo từng khúc, kiểm mục tiêu giữa khúc');
+        for (var chunk = 0; chunk < 3; chunk++) {
+          var hr = await runHoTay(runId, { schedule: true, deadlineMs: Date.now() + 20 * 60 * 1000 });
+          if (!alive(runId)) return 'done';
+          if (questObjDone(obj)) { log('Nhiệm vụ: đã câu đủ bước Hồ Tây — xong'); return 'done'; }
+          if (hr === 'Khí Huyết thấp') return 'hp';
+          if (hr === 'hôm nay câu đủ cá') { log('Nhiệm vụ: Hồ Tây hôm nay đã câu đủ cá — mai câu tiếp bước này'); return 'timeout'; }
+          log('Nhiệm vụ: khúc câu Hồ Tây ' + (chunk + 1) + ' kết thúc (' + hr + ') — bước chưa xong, câu khúc nữa');
+          await sleep(1500);
+        }
+        return 'timeout';
+      }
       log('Nhiệm vụ: bước câu cá "' + obj.text + '" — tới đài câu Thảo Dược Cốc');
       await travelTo(runId, FISH_SPOT.map);
       await ensureFly(runId, true);
@@ -14666,7 +14937,17 @@ var ITEM_SLOT = {};
   // → tân thủ kẹt ở giai đoạn 13 (và 6) không qua được.
   var TURN_IN_NPCS_V2024 = {
     6: { npcId: 'ly_thanh', name: 'Huấn Sư Huynh' },
-    13: { npcId: 'dai_phu', name: 'Đại Phu' }
+    13: { npcId: 'dai_phu', name: 'Đại Phu' },
+    // v2.0.82: bổ sung đủ tập autoAdvances=false của client {6,13,15,16,23,27,28,29,36}
+    // theo nghiên cứu nhiệm vụ tân thủ — 15 báo Tàng Kinh Lão Nhân, 16 giao Đại Phu,
+    // 23 báo Thợ Rèn, 27/28/29/36 nộp Tông Môn Quản Sự.
+    15: { npcId: 'tang_kinh_lao_nhan', name: 'Tàng Kinh Lão Nhân' },
+    16: { npcId: 'dai_phu', name: 'Đại Phu' },
+    23: { npcId: 'tho_ren', name: 'Thợ Rèn' },
+    27: { npcId: 'tong_mon_quan_su', name: 'Tông Môn Quản Sự' },
+    28: { npcId: 'tong_mon_quan_su', name: 'Tông Môn Quản Sự' },
+    29: { npcId: 'tong_mon_quan_su', name: 'Tông Môn Quản Sự' },
+    36: { npcId: 'tong_mon_quan_su', name: 'Tông Môn Quản Sự' }
   };
   function turnInNpcForStage(stageNum) { return TURN_IN_NPCS_V2024[stageNum] || null; }
   function allObjsDone(st) {
@@ -14860,6 +15141,34 @@ var ITEM_SLOT = {};
           await sleep(1500);
           continue;
         }
+        // v2.0.82: mua Trận Bàn (GĐ24), thắng Tâm Kiếp (GĐ35/38), đột phá một chiêu (GĐ27/35)
+        if (kind === 'tranban') {
+          log('Nhiệm vụ: bước "' + obj.text + '" — mua Trận Bàn ở Trận Pháp Sư Mặc Huyền');
+          var tbr = await questBuyTranBan(runId, obj);
+          if (!alive(runId)) return;
+          if (tbr === 'nostones') { log('Nhiệm vụ chính: chưa đủ Linh Thạch mua Trận Bàn — dừng lượt nhiệm vụ (chuỗi cày cấp kiếm Linh Thạch trước)'); return qEnd('tranban', 'chưa đủ Linh Thạch mua Trận Bàn'); }
+          if (tbr !== 'done') log('Nhiệm vụ chính: mua Trận Bàn chưa xong (' + tbr + ') — vòng sau thử lại');
+          await sleep(1500);
+          continue;
+        }
+        if (kind === 'tamkiep') {
+          log('Nhiệm vụ: bước "' + obj.text + '" — phá quan thắng Tâm Kiếp ở đài đá');
+          var tkr = await questTamKiep(runId, obj);
+          if (!alive(runId)) return;
+          if (tkr === 'hp') { await ensureAuto(runId, false); return qEnd('hp', 'Khí Huyết thấp'); }
+          if (tkr === 'notready') { log('Nhiệm vụ chính: chưa đủ điều kiện phá quan/Tâm Kiếp — dừng lượt nhiệm vụ (chuỗi cày cấp gom vật phẩm trước)'); return qEnd('tamkiep', 'chưa đủ điều kiện Tâm Kiếp'); }
+          if (tkr !== 'done') log('Nhiệm vụ chính: Tâm Kiếp chưa xong (' + tkr + ') — vòng sau thử lại');
+          await sleep(1500);
+          continue;
+        }
+        if (kind === 'skillbreak') {
+          log('Nhiệm vụ: bước "' + obj.text + '" — đột phá một chiêu ở đài đá');
+          var sbr = await questSkillBreak(runId, obj);
+          if (!alive(runId)) return;
+          if (sbr !== 'done') log('Nhiệm vụ chính: đột phá một chiêu chưa xong (' + sbr + ') — vòng sau thử lại');
+          await sleep(1500);
+          continue;
+        }
         // v1.26 (hướng dẫn tân thủ giai đoạn 21): "Gây sát thương lên U Minh Cự Mãng" phải vào
         // Huyết Xích Cấm Địa mới đánh được — chạy lượt Huyết Xích (đăng ký ở Nữ Tu Trông Miếu,
         // 100 Linh Thạch) thay vì đứng Auto tại chỗ.
@@ -14896,6 +15205,56 @@ var ITEM_SLOT = {};
           var rbr = await questRutBiTichMoi(runId, obj);
           if (!alive(runId)) return;
           if (rbr !== 'done') log('Nhiệm vụ chính: rút bí tịch mới chưa xong (' + rbr + ') — vòng sau rút tiếp');
+          await sleep(1500);
+          continue;
+        }
+        // v2.0.82 (GĐ23/GĐ34): bước boss Xích Long/Linh Hổ — canh giờ boss theo mục
+        // Hoạt Động (questBossStep) thay vì đứng Auto 20 phút ở điểm boss.
+        if (/Xích Long/.test(obj.text) || /Linh Hổ/.test(obj.text)) {
+          var bossQ = null;
+          for (var bqi = 0; bqi < BOSSES.length; bqi++) { if ((/Xích Long/.test(obj.text) && BOSSES[bqi].id === 'xich_long') || (/Linh Hổ/.test(obj.text) && BOSSES[bqi].id === 'linh_ho')) { bossQ = BOSSES[bqi]; break; } }
+          if (bossQ) {
+            var qbr = await questBossStep(runId, obj, bossQ);
+            if (!alive(runId)) return;
+            if (qbr === 'hp') { await ensureAuto(runId, false); return qEnd('hp', 'Khí Huyết thấp'); }
+            if (qbr === 'wait') { log('Nhiệm vụ chính: ' + bossQ.name + ' chưa tới giờ — dừng lượt nhiệm vụ (chuỗi cày cấp làm việc khác, tới giờ chạy lại)'); return qEnd('boss-wait', bossQ.name + ' chưa tới giờ'); }
+            if (qbr !== 'done') log('Nhiệm vụ chính: bước ' + bossQ.name + ' chưa xong (' + qbr + ') — vòng sau canh giờ đánh tiếp');
+            await sleep(1500);
+            continue;
+          }
+        }
+        // v2.0.82 (GĐ30): "Hạ Tộc Trưởng ở Yên Lãng Sơn" — chạy lượt Yên Lãng Sơn rồi kiểm mục tiêu.
+        if (/Tộc Trưởng/.test(obj.text)) {
+          log('Nhiệm vụ: bước "' + obj.text + '" — chạy lượt Yên Lãng Sơn hạ Tộc Trưởng');
+          var ylr = await runYenLang(runId, { schedule: true });
+          if (!alive(runId)) return;
+          if (questObjDone(obj)) { log('Nhiệm vụ: đã hạ Tộc Trưởng — bước xong'); await sleep(1500); continue; }
+          log('Nhiệm vụ chính: lượt Yên Lãng Sơn kết thúc (' + ylr + ') mà bước chưa xong — dừng lượt nhiệm vụ (chuỗi cày cấp làm việc khác)');
+          return qEnd('yenlang', 'Yên Lãng Sơn chưa xong: ' + ylr);
+        }
+        // v2.0.82 (GĐ31): "đánh trúng Tà Soái Hoàng Cửu Bảo" — chạy lượt Bí Cảnh Lãm Làng.
+        if (/Hoàng Cửu Bảo/.test(obj.text)) {
+          log('Nhiệm vụ: bước "' + obj.text + '" — chạy lượt Bí Cảnh Lãm Làng đánh Hoàng Cửu Bảo');
+          var llr = await runLamLang(runId, { schedule: true });
+          if (!alive(runId)) return;
+          if (questObjDone(obj)) { log('Nhiệm vụ: đã đánh trúng Hoàng Cửu Bảo — bước xong'); await sleep(1500); continue; }
+          log('Nhiệm vụ chính: lượt Lãm Làng kết thúc (' + llr + ') mà bước chưa xong — dừng lượt nhiệm vụ (chuỗi cày cấp làm việc khác)');
+          return qEnd('lamlang', 'Lãm Làng chưa xong: ' + llr);
+        }
+        // v2.0.82 (GĐ36): "Hạ 50 Thạch Quy biến dị ở Miếu Ông Trường Con" — farm rùa theo
+        // từng khúc 20 phút, kiểm mục tiêu giữa khúc (client cần 50, TURTLE_NEED=100 nên
+        // không chờ farm đủ 100).
+        if (/Thạch Quy biến dị/.test(obj.text)) {
+          log('Nhiệm vụ: bước "' + obj.text + '" — tổ đội farm rùa theo từng khúc, kiểm mục tiêu giữa khúc');
+          var turtleDoneQ = false;
+          for (var tq = 0; tq < 3; tq++) {
+            var tfr = await runTurtleFarm(runId, { schedule: true, deadlineMs: Date.now() + 20 * 60 * 1000 });
+            if (!alive(runId)) return;
+            if (questObjDone(obj)) { turtleDoneQ = true; break; }
+            log('Nhiệm vụ: khúc farm rùa ' + (tq + 1) + ' kết thúc (' + tfr + ') — bước chưa xong, farm khúc nữa');
+            await sleep(1500);
+          }
+          if (!turtleDoneQ) { log('Nhiệm vụ chính: farm rùa 3 khúc mà bước chưa xong — dừng lượt nhiệm vụ (chuỗi cày cấp làm việc khác)'); return qEnd('turtle', 'farm rùa chưa xong bước'); }
           await sleep(1500);
           continue;
         }
@@ -19254,6 +19613,49 @@ var ITEM_SLOT = {};
     mapGiao: 'bat_quai_thach_phan', npcGiao: { id: 'huyet_anh_khach', name: 'Bảnh Tiên Sinh', tx: 10, ty: 29 },
     route: ['thanh_truc_lam', 'tan_vien', 'bai_da_hang_gio', 'mo_linh_thach', 'thach_phong_thung_lung', 'bat_quai_thach_phan']
   };
+  // v2.0.82 (nghiên cứu Vận Tiêu 2026-12-02, theo mã client): 3 map vùng cướp
+  // (Bãi Đá/Mỏ/Thung Lũng) — 3 map còn lại trên tuyến (Rừng Trúc/Tản Viên/Thành
+  // Thăng Long) là map cấm cướp, an toàn. 4 hạng xe: Trắng 900 máu, Lục 1.350,
+  // Đỏ 2.016, Vàng 3.240 (tốc xe 90%/87%/78%/74% — xe càng quý càng chậm).
+  var VT_ROBBERY_MAPS = { bai_da_hang_gio: true, mo_linh_thach: true, thach_phong_thung_lung: true };
+  var VT_TIERS_V2082 = [
+    { tier: 'Vàng', hp: 3240, keep: true }, { tier: 'Đỏ', hp: 2016, keep: true },
+    { tier: 'Lục', hp: 1350, keep: false }, { tier: 'Trắng', hp: 900, keep: false }
+  ];
+  function vtTierInfo(hangText) {
+    var t = String(hangText || '');
+    for (var i = 0; i < VT_TIERS_V2082.length; i++) {
+      if (t.indexOf(VT_TIERS_V2082[i].tier) >= 0) return { tier: VT_TIERS_V2082[i].tier, hp: VT_TIERS_V2082[i].hp, keep: VT_TIERS_V2082[i].keep };
+    }
+    return { tier: null, hp: 0, keep: false };
+  }
+  // Đọc hạn chuyến từ chữ HUD ".vt-han" ("5:32", "5 phút 32 giây", "332 giây") → giây; không đọc được → null.
+  function vtParseHan(text) {
+    var t = String(text || '').trim();
+    if (!t) return null;
+    var m = t.match(/(\d+)\s*:\s*(\d{1,2})/);
+    if (m) return (+m[1]) * 60 + (+m[2]);
+    m = t.match(/(\d+)\s*phút(?:\s*(\d+)\s*giây)?/);
+    if (m) return (+m[1]) * 60 + (m[2] ? +m[2] : 0);
+    m = t.match(/(\d+)\s*giây/);
+    if (m) return +m[1];
+    m = t.match(/^(\d+)$/);
+    if (m) return +m[1];
+    return null;
+  }
+  // Phí nhận tiêu theo mã client: chuyến 1–3 là 400 Linh Thạch, chuyến 4–6 là 1.000.
+  function vtFeeForTrip(vanCount) {
+    return (vanCount || 0) >= VANTIEU.luotRe ? VANTIEU.phiThem : VANTIEU.phi;
+  }
+  // Quyết giữ/bỏ xe khi bị cướp đánh: xe Đỏ/Vàng đáng giữ (máu xe cao) → đánh trả
+  // giữ xe; xe Trắng/Lục mà Khí Huyết còn dưới 50% thì không giữ nổi → bỏ xe rút lui.
+  function vtKeepCartDecision(tier, hpPct, hanSec) {
+    if (!tier) return 'hold';
+    var info = vtTierInfo(tier);
+    if (info.keep) return 'fight';
+    if (hpPct != null && hpPct < 0.5) return 'abandon';
+    return 'hold';
+  }
   function vtVnHour(nowMs) { return new Date((nowMs || Date.now()) + 7 * 3600000).getUTCHours(); }
   function vtHud() {
     var h = $('#van-tieu-hud');
@@ -19261,6 +19663,7 @@ var ITEM_SLOT = {};
     return {
       visible: !h.hidden,
       hang: ((h.querySelector('.vt-hang') || {}).textContent || '').trim(),
+      han: ((h.querySelector('.vt-han') || {}).textContent || '').trim(), // v2.0.82: hạn chuyến còn lại (6 phút, cứng 10 phút theo mã client)
       dong: ((h.querySelector('.vt-dong') || {}).textContent || '').trim(),
       tuBtn: h.querySelector('.vt-tu')
     };
@@ -19433,7 +19836,7 @@ var ITEM_SLOT = {};
           lastBeat = Date.now();
           var m = readMapId();
           setDoing('Vận Tiêu: tự chạy tiêu (game tự kéo/giao) — đã giao ' + delivered + ' chuyến, đang ở ' + (MAPS[m] ? MAPS[m].name : m || '?'), null);
-          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + ((hud && (hud.dong || hud.hang)) || '') + ')');
+          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + ((hud && (hud.dong || hud.hang)) || '') + (hud && hud.han ? ' — hạn còn ' + hud.han : '') + ')');
         }
         await sleep(5000);
       }
@@ -19493,7 +19896,7 @@ var ITEM_SLOT = {};
           lastBeat = Date.now();
           var m = readMapId();
           setDoing('Vận Tiêu: tự chạy tiêu chuyến ' + tripNo + ' — đang ở ' + (MAPS[m] ? MAPS[m].name : m || '?'), null);
-          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + (hud.dong || hud.hang || '') + ')');
+          log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + (hud.dong || hud.hang || '') + (hud.han ? ' — hạn còn ' + hud.han : '') + ')');
         }
         await sleep(5000);
       }
@@ -19525,6 +19928,22 @@ var ITEM_SLOT = {};
           if (hdY3.length) { log('Vận Tiêu: KHÓA CỨNG — tới giờ ' + hdY3[0].ten + ' suất ' + fmtTime(hdY3[0].startMs) + ' — nhường ngay khi đang kéo xe tay, xong sự kiện quay lại kéo tiếp chuyến này'); return 'hardev'; }
         }
         var nextMap = VANTIEU.route[i];
+        // v2.0.82: đầu mỗi chặng đọc hạng xe + hạn chuyến trên HUD — vùng cướp
+        // (Bãi Đá/Mỏ/Thung Lũng) qua nhanh không dừng; hạn còn dưới 30 giây mà chưa
+        // tới chặng cuối thì xe sắp tự huỷ (hạn 6/10 phút) — bỏ chuyến; xe Trắng/Lục
+        // mà Khí Huyết dưới 50% không giữ nổi → bỏ xe; xe Đỏ/Vàng → đánh trả giữ xe.
+        var hudLeg = vtHud();
+        var tierLeg = vtTierInfo(hudLeg && hudLeg.hang);
+        var hanLeg = vtParseHan(hudLeg && hudLeg.han);
+        var curMapLeg = readMapId();
+        if (tierLeg.tier) {
+          log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' (máu xe ' + tierLeg.hp + ')' + (hanLeg != null ? ' — hạn chuyến còn ' + Math.floor(hanLeg / 60) + ' phút ' + (hanLeg % 60) + ' giây' : '') + (VT_ROBBERY_MAPS[curMapLeg] ? ' — đang ở vùng cướp ' + (MAPS[curMapLeg] ? MAPS[curMapLeg].name : curMapLeg) + ': qua nhanh, giữ xe không đứng im (dây kéo 320px)' : ' — map an toàn (cấm cướp theo mã)'));
+          if (hanLeg != null && hanLeg < 30 && nextMap !== VANTIEU.mapGiao) { log('Vận Tiêu: hạn chuyến còn dưới 30 giây mà chưa tới chặng cuối — xe sắp tự huỷ theo hạn 6/10 phút của game, bỏ chuyến này'); return 'hết hạn chuyến'; }
+          var hpLeg = readHpPct();
+          var keepDec = vtKeepCartDecision(tierLeg.tier, hpLeg, hanLeg);
+          if (keepDec === 'abandon') { log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' (máu xe ' + tierLeg.hp + ') mà Khí Huyết còn ' + Math.round((hpLeg || 0) * 100) + '% — không giữ nổi xe, bỏ xe rút lui (xe đứng im 2 phút game tự huỷ)'); return 'bỏ xe — không giữ nổi'; }
+          if (keepDec === 'fight') log('Vận Tiêu: xe hạng ' + tierLeg.tier + ' đáng giữ (máu xe ' + tierLeg.hp + ') — đánh trả giữ xe, không bỏ chạy');
+        }
         setDoing('Vận Tiêu: tự kéo xe chuyến ' + tripNo + ' — chặng tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap), null);
         log('Vận Tiêu: kéo xe chặng ' + (i) + '/' + (VANTIEU.route.length - 1) + ' tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap));
         await travelTo(runId, nextMap);
@@ -19588,6 +20007,12 @@ var ITEM_SLOT = {};
         }
       } else {
         setDoing('Vận Tiêu: tới Huấn Sư Huynh nhận tiêu (chuyến ' + tripNo + ')', null);
+        // v2.0.82: kiểm phí trước khi đi nhận tiêu — chuyến 1–3 phí 400, chuyến 4–6
+        // phí 1.000 Linh Thạch (mã client). Thiếu phí thì dừng, không đi nhận vô ích.
+        var feeTrip = vtFeeForTrip(vtVanCount() || 0);
+        var stonesFee = readStones();
+        if (stonesFee != null && stonesFee < feeTrip) { log('Vận Tiêu: chuyến ' + tripNo + ' phí ' + feeTrip + ' Linh Thạch mà túi chỉ có ' + stonesFee + ' — chưa nhận tiêu, dừng'); return 'thieuphi'; }
+        log('Vận Tiêu: phí chuyến ' + tripNo + ' là ' + feeTrip + ' Linh Thạch' + (stonesFee != null ? ' (túi có ' + stonesFee + ')' : ''));
         await travelTo(runId, VANTIEU.mapNhan);
         if (!alive(runId)) return 'stopped';
         // v1.77 (Bui lệnh 22:48 ngày 2026-11-27: "khi quay lại nhận tiêu thì đến
@@ -27320,7 +27745,13 @@ function runSchedule(runId) {
     ghep_yeu_dan: [{ id: 'manh_yeu_dan_cap_3', name: 'Mảnh Yêu Đan Cấp 3', qty: 3 }],
     ghep_yeu_dan_phu: [{ id: 'manh_yeu_dan_cap_3', name: 'Mảnh Yêu Đan Cấp 3', qty: 3 }, { id: 'bao_menh_phu', name: 'Bảo Mệnh Phù', qty: 3 }],
     // v2.0.0: Đan Ngũ Hành (NGU_HANH_DAN_RECIPE của client) — giai đoạn 24 nhiệm vụ chính
-    ngu_hanh_dan: [{ id: 'ngu_hanh_thao', name: 'Ngũ Hành Thảo', qty: 1 }, { id: 'yeu_dan_cap_1', name: 'Yêu Đan Cấp 1', qty: 5 }, { id: 'yeu_dan_cap_2', name: 'Yêu Đan Cấp 2', qty: 2 }]
+    ngu_hanh_dan: [{ id: 'ngu_hanh_thao', name: 'Ngũ Hành Thảo', qty: 1 }, { id: 'yeu_dan_cap_1', name: 'Yêu Đan Cấp 1', qty: 5 }, { id: 'yeu_dan_cap_2', name: 'Yêu Đan Cấp 2', qty: 2 }],
+    // v2.0.82: công thức sau Trúc Cơ theo mã client (TAY_TAM_DAN_RECIPE, NGUNG_NGUYEN_DAN_RECIPE);
+    // Định Cơ Đan mã client không có hằng công thức — số lượng suy từ chữ mục tiêu GĐ37
+    // (SỐ TẠM: 1 Yêu Đan cấp 5+, 30 Yêu Đan cấp 2+, 1 Huyết Ngọc Chi, 10 Phá Cảnh Đan + 3 món ×1).
+    tay_tam_dan: [{ id: 'phong_linh_thao', name: 'Phong Linh Thảo', qty: 20 }, { id: 'thanh_tam_hoa', name: 'Thanh Tâm Hoa', qty: 3 }, { id: 'ngu_hanh_thao', name: 'Ngũ Hành Thảo', qty: 1 }, { id: 'nam_linh_chi', name: 'Nấm Linh Chi Núi', qty: 20 }],
+    ngung_nguyen_dan: [{ id: 'huyet_ngoc_chi', name: 'Huyết Ngọc Chi', qty: 1 }, { id: 'yeu_dan_cap_2', name: 'Yêu Đan Cấp 2 trở lên', qty: 20 }, { id: 'tay_tam_dan', name: 'Tẩy Tâm Đan', qty: 1 }, { id: 'truc_co_thao', name: 'Trúc Cơ Thảo', qty: 10 }],
+    dinh_co_dan: [{ id: 'toai_khong_linh_chi', name: 'Toái Không Linh Chi', qty: 1 }, { id: 'van_hoang_huyet_lan', name: 'Vạn Hoang Huyết Lan', qty: 1 }, { id: 'dinh_co_dan_phuong', name: 'Định Cơ Đan Phương', qty: 1 }, { id: 'yeu_dan_cap_5', name: 'Yêu Đan Cấp 5 trở lên', qty: 1 }, { id: 'yeu_dan_cap_2', name: 'Yêu Đan Cấp 2 trở lên', qty: 30 }, { id: 'huyet_ngoc_chi', name: 'Huyết Ngọc Chi', qty: 1 }, { id: 'pha_canh_dan', name: 'Phá Cảnh Đan', qty: 10 }]
   };
   var PILL_SOURCES = {
     tay_ue_thao: 'hái khóm cỏ phát sáng ven suối Tản Viên (nhiệm vụ chính giai đoạn 2)',
@@ -27374,7 +27805,7 @@ function runSchedule(runId) {
     return m === 'vuon_ca_nhan' ? DAI_DA_VUON : DAI_DA;
   }
   var DAN_LO = { map: 'tan_vien', tx: 16, ty: 11, label: 'Đan Lô Cũ' };
-  var QUEST_STAGES = [{"s": 0, "n": "Nhập Môn — Chưa Có Duyên Pháp", "h": "Đọc Bia Đá bên lối mòn phía nam, hoặc hỏi Thầy Ông Nội ở sân đá xóm nhà tranh — chỗ nào cũng được.", "o": ["Đọc Bia Đá Khắc Cổ Tự bên lối mòn phía nam", "Hoặc hỏi Thầy Ông Nội ở sân đá xóm nhà tranh"], "p": {"m": "tan_vien", "i": []}, "a": "partial"}, {"s": 1, "n": "Giai đoạn 1 — Lĩnh Ngộ Cổ Pháp", "h": "Đọc Bia Đá Cổ Tự hoặc hỏi Thầy Ông Nội về Đạo Dẫn thuật.", "o": ["Đọc Bia Đá hoặc hỏi Thầy Ông Nội"], "p": {"m": "tan_vien", "i": [["su_phu", 9, 10]]}, "a": "full"}, {"s": 2, "n": "Giai đoạn 2 — Hái Tẩy Uế Thảo", "h": "Hái 3 ngọn Tẩy Uế Thảo — khóm cỏ phát sáng ven suối.", "o": ["Hái Tẩy Uế Thảo ven suối"], "p": {"m": "tan_vien", "i": [["thao_1", 14, 20], ["thao_2", 20, 21], ["thao_3", 22, 26], ["thao_4", 26, 17], ["thao_5", 26, 11], ["thao_6", 23, 9], ["thao_7", 27, 10], ["thao_8", 21, 19], ["thao_9", 26, 20], ["thao_10", 22, 25]]}, "a": "full"}, {"s": 3, "n": "Giai đoạn 3 — Sắc Tẩy Tuỷ Thang", "h": "Tới đan lô cũ trong sân nhà tranh, chọn Tẩy Tuỷ Thang để sắc.", "o": ["Sắc thuốc ở đan lô trong sân nhà tranh"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 4, "n": "Giai đoạn 4 — Tẩy Uế Thể Xác", "h": "Ra đài đá bên suối, uống thang rồi đả tọa để bước vào Luyện Khí Tầng 1.", "o": ["Sắc lại Tẩy Tuỷ Thang ở đan lô"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "partial"}, {"s": 5, "n": "Giai đoạn 5 — Dọn Yêu Thú Rừng Trúc", "h": "Gặp Huấn Sư Huynh ở Rừng Trúc, cầm Trúc Kiếm lên rồi diệt 5 Bọ Ngựa hoặc Sơn Chuột. Bấm Auto để tự tìm quái mà đánh.", "o": ["Gặp Huấn Sư Huynh ở Rừng Trúc", "Cầm Trúc Kiếm lên (Hành Trang → Trang Bị)", "Diệt Bọ Ngựa / Sơn Chuột", "Gặp Huấn Sư Huynh ở Rừng Trúc"], "p": {"m": "thanh_truc_lam", "i": []}, "a": "partial"}, {"s": 6, "n": "Giai đoạn 6 — Tuần Tra Rừng Trúc", "h": "Diệt thêm 5 con, tìm 3 manh mối phát sáng quanh rừng, rồi về báo Huấn Sư Huynh.", "o": ["Diệt thêm Bọ Ngựa / Sơn Chuột", "Tìm manh mối phát sáng quanh rừng trúc"], "p": {"m": "thanh_truc_lam", "i": []}, "a": "partial"}, {"s": 7, "n": "Giai đoạn 7 — Bái Kiến Đại Phu", "h": "Theo lối mòn phía nam Rừng Trúc xuống Thảo Dược Cốc, gặp Đại Phu.", "o": ["Gặp Đại Phu ở Thảo Dược Cốc"], "p": {"m": "duoc_vien", "i": [["dai_phu", 14, 8]]}, "a": "full"}, {"s": 8, "n": "Giai đoạn 8 — Trồng Linh Thảo", "h": "Vào Vườn Cá Nhân: chạm luống để gieo hết hạt, chạm ao múc nước một lần rồi tưới từng luống, chín thì hái.", "o": ["Thu hái Linh Diệp", "Thu hái Huyết Thảo"], "p": {"m": "vuon_ca_nhan", "i": []}, "a": "special"}, {"s": 9, "n": "Giai đoạn 9 — Sắc Linh Dược", "h": "Sắc Linh Dược ở đan lô ngay trong Vườn Cá Nhân.", "o": ["Sắc Linh Dược ở đan lô trong vườn"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 10, "n": "Giai đoạn 10 — Dùng Dược Luyện Khí", "h": "Ngồi lên đài đá trong vườn, uống Linh Dược cho Đạo Hạnh đầy, rồi phá quan lên Luyện Khí Tầng 2 ngay tại đó.", "o": ["Uống Linh Dược ở đài đá trong vườn", "Phá quan lên Luyện Khí Tầng 2 ngay tại đài đá"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "partial"}, {"s": 11, "n": "Giai đoạn 11 — Dược Viên Có Khách Lạ", "h": "Dược Linh Thú đang phá vườn. Hạ 2 con ngay trong Vườn Cá Nhân để lấy Linh Thúy.", "o": ["Hạ Dược Linh Thú trong vườn, thu Linh Thúy"], "p": {"m": "vuon_ca_nhan", "i": []}, "a": "full"}, {"s": 12, "n": "Giai đoạn 12 — Luyện Tụ Khí Đan", "h": "Luyện Tụ Khí Đan ở đan lô trong vườn: 3 Linh Diệp, 3 Huyết Thảo, 2 Linh Thúy.", "o": ["Luyện Tụ Khí Đan ở đan lô trong vườn"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 13, "n": "Giai đoạn 13 — Đột Phá Luyện Khí Tầng 3", "h": "Tích đủ Đạo Hạnh (đả tọa ở đài đá hoặc săn quái), rồi ra đài đá nuốt Tụ Khí Đan phá quan lên Luyện Khí Tầng 3.", "o": ["Có Tụ Khí Đan trong túi", "Đã phá quan lên Luyện Khí Tầng 3", "Tích đủ Đạo Hạnh cho cửa quan Tầng 3", "Ra đài đá nuốt đan phá quan lên Luyện Khí Tầng 3", "Tích đủ Đạo Hạnh ở Tầng 1", "Ra đài đá phá quan lên Luyện Khí Tầng 2 (cửa này chưa tốn đan)", "Tích lại Đạo Hạnh ở Tầng 2, nuốt đan phá quan lên Tầng 3"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "partial"}, {"s": 14, "n": "Giai đoạn 14 — Duyên Pháp Bí Tịch", "h": "Nhận binh khí ở Đại Phu, luyện thêm 1 Tụ Khí Đan phá quan lên Tầng 4, rồi theo Tàng Kinh Lão Nhân tìm hai mảnh bí tịch ở Miếu Hoang.", "o": ["Gặp Đại Phu ở Thảo Dược Cốc, chọn một binh khí", "Ráp bí tịch, chọn lấy một quyển pháp quyết", "Tích đủ Đạo Hạnh cho cửa quan Tầng 4", "Có Tụ Khí Đan cho cửa Tầng 3 → 4 (luyện ở đan lô trong vườn)", "Ra đài đá phá quan lên Luyện Khí Tầng 4"], "p": {"m": "duoc_vien", "i": [["dai_phu", 14, 8]]}, "a": "special"}, {"s": 15, "n": "Giai đoạn 15 — Yêu Cốt Miếu Hoang", "h": "Dùng pháp quyết vừa học hạ Yêu Quái ở Miếu Hoang (phía tây làng), nhặt 10 Yêu Cốt Vụn rồi về báo Tàng Kinh Lão Nhân.", "o": ["Nhặt Yêu Cốt Vụn (hạ Yêu Quái ở Miếu Hoang)"], "p": {"m": "mieu_hoang", "i": []}, "a": "full"}, {"s": 16, "n": "Giai đoạn 16 — Độc Đằng và Linh Ngư", "h": "Ở Thảo Dược Cốc: hạ Độc Đằng Yêu lấy 10 Độc Dịch, câu 1 Linh Ngư ở hồ hoặc suối, rồi giao Đại Phu.", "o": ["Nhặt Độc Đằng Độc Dịch (hạ Độc Đằng Yêu)", "Câu 1 Linh Ngư ở hồ hoặc suối Dược Cốc"], "p": {"m": "duoc_vien", "i": []}, "a": "partial"}, {"s": 17, "n": "Giai đoạn 17 — Hỏi Đạo và Tàng Kinh Các", "h": "Trả lời 5 câu Bách Khoa của Thầy Ông Nội (thưởng 300 Linh Thạch), rồi rút ở tủ sách Tàng Kinh Lão Nhân tới khi được 1 bí tịch mới.", "o": ["Trả lời đúng 5 câu Bách Khoa (Thầy Ông Nội)", "Cả tủ bí tịch đã về tay — không còn quyển mới", "Rút 1 bí tịch CHƯA CÓ ở tủ sách Tàng Kinh Lão Nhân"], "p": {"m": "tan_vien", "i": [["tang_kinh_lao_nhan", 11, 12]]}, "a": "special"}, {"s": 18, "n": "Giai đoạn 18 — Cửa Quan Tầng 5 và 6", "h": "Mỗi cửa cần 1 Luyện Khí Đan: làm việc Dược Công cho Đại Phu, đổi Gói Hạt Luyện Khí Đan, trồng ở Vườn Cá Nhân, săn Linh Thúy, luyện đan rồi phá quan ở đài đá.", "o": [], "p": {"m": "duoc_vien", "i": [["dai_phu", 14, 8]]}, "a": "partial"}, {"s": 19, "n": "Giai đoạn 19 — Chiến Bảng và Phong Linh Thảo", "h": "Đấu 1 trận Tán Tu Chiến Bảng ở Chấp Sự Đại Hội, hái 10 Phong Linh Thảo ở Bãi Đá Hang Gió (cửa đông làng) và 5 Nấm Linh Chi quanh làng.", "o": ["Đấu 1 trận Tán Tu Chiến Bảng (thắng thua đều tính)", "Hái Phong Linh Thảo ở Bãi Đá Hang Gió", "Hái Nấm Linh Chi quanh làng Tản Viên"], "p": {"m": "tan_vien", "i": []}, "a": "partial"}, {"s": 20, "n": "Giai đoạn 20 — Hang Động và Rèn Binh Khí", "h": "Lên Luyện Khí Tầng 7, theo Lão Đạo Hành Cước vào Hang Động mở Linh Dược Rương, rồi mang 2 Huyền Thiết Khoáng về Thợ Rèn rèn một vũ khí.", "o": ["Rèn 1 vũ khí ở Thợ Rèn làng Tản Viên", "Mở Linh Dược Rương cuối Hang Động", "Nhận việc của Lão Đạo Hành Cước ở cửa hang"], "p": {"m": "tan_vien", "i": [["tho_ren", 15, 18]]}, "a": "special"}, {"s": 21, "n": "Giai đoạn 21 — Thử Lửa Đạo Tâm", "h": "Gây sát thương lên U Minh Cự Mãng ở Huyết Xích Cấm Địa và thắng 1 trận (hoặc dự 3 kỳ) Đại Hội Tu Tiên — việc nào trước cũng được.", "o": ["Gây sát thương lên U Minh Cự Mãng ở Huyết Xích Cấm Địa", "Thắng 1 trận Đại Hội hoặc dự 3 kỳ", "Thắng 1 trận Đại Hội hoặc dự 3 kỳ"], "p": {"m": "tan_vien", "i": [["chap_su_dai_hoi", 20, 11]]}, "a": "partial"}, {"s": 22, "n": "Giai đoạn 22 — Tầng 10 và Thỉnh Giáo", "h": "Phá quan tới Luyện Khí Tầng 10 (mỗi cửa 1 Phá Cảnh Đan), rồi xuống Thảo Dược Cốc thắng Đại Phu một trận ở Sân Đấu.", "o": ["Thắng Đại Phu một trận ở Sân Đấu"], "p": {"m": "duoc_vien", "i": []}, "a": "partial"}, {"s": 23, "n": "Giai đoạn 23 — Hạ Thần Thú Xích Long", "h": "Vào Long Uyên (rìa đông Rừng Trúc), hạ 3 Xích Nhãn Ngưu hộ thể rồi góp sức hạ Xích Long — bảng gỗ trước cửa báo giờ rồng hiện. Xong về báo Thợ Rèn.", "o": ["Góp sức hạ Thần Thú Xích Long ở Long Uyên"], "p": {"m": "long_uyen", "i": []}, "a": "partial"}, {"s": 24, "n": "Giai đoạn 24 — Trúc Cơ và Đan Ngũ Hành", "h": "Phá quan lên Trúc Cơ. Đổi Hạt Ngũ Hành Thảo ở Đại Phu, trồng, luyện Đan Ngũ Hành ở đan lô (thêm 5 Yêu Đan Cấp 1, 2 Yêu Đan Cấp 2) rồi dùng. Mua một Trận Bàn bất kỳ ở Trận Pháp Sư Mặc Huyền (Thành Thăng Long).", "o": ["Luyện Đan Ngũ Hành ở đan lô", "Dùng Đan Ngũ Hành", "Sở hữu một Trận Bàn (Trận Pháp Sư Mặc Huyền)", "Đạt Trúc Cơ Sơ Kỳ"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 25, "n": "Giai đoạn 25 — Vận Tiêu", "h": "Nhận tiêu ở Huấn Sư Huynh (Rừng Trúc), kéo xe tới Bảnh Tiên Sinh ở Thành Thăng Long, giao đủ 3 chuyến. Nhận được từ 11 đến 22 giờ.", "o": ["Giao hàng Vận Tiêu (Bảnh Tiên Sinh)"], "p": {"m": "bat_quai_thach_phan", "i": []}, "a": "special"}, {"s": 26, "n": "Giai đoạn 26 — Gia Nhập Tông Môn, Chọn Đạo", "h": "Gia nhập hoặc tự lập tông ở Tông Môn Quản Sự (Thành Thăng Long), rồi chọn một đạo — thỉnh tín vật ở sứ giả của đạo ấy.", "o": ["Gia nhập hoặc lập một tông môn", "Chọn một đạo: "], "p": {"m": "bat_quai_thach_phan", "i": []}, "a": "special"}, {"s": 27, "n": "Giai đoạn 27 — Lễ Nhập Môn, Đột Phá Kỹ Năng", "h": "Đứng ở đài đá (Tân Viên), mở Bí Tịch, đột phá một chiêu lên Tầng 1. Rồi nộp 3 Ngưu Sừng (Xích Nhãn Ngưu, Long Uyên) và 3 Nanh Hổ (Bạch Hổ Tuyết, Thung Lũng) cho Tông Môn Quản Sự.", "o": ["Thu Ngưu Sừng (Xích Nhãn Ngưu)", "Thu Nanh Hổ (Bạch Hổ Tuyết)", "Đột phá một chiêu lên Tầng 1 (đài đá → Bí Tịch → Đột Phá)"], "p": {"m": "long_uyen", "i": []}, "a": "partial"}, {"s": 28, "n": "Giai đoạn 28 — Xuyên Sơn Giáp", "h": "Hạ 5 Xuyên Sơn Giáp biến dị ở Bãi Đá Hang Gió, gom 10 Xuyên Sơn Giáp Phiến nộp Tông Môn Quản Sự.", "o": ["Hạ Xuyên Sơn Giáp biến dị (Bãi Đá Hang Gió)", "Xuyên Sơn Giáp Phiến"], "p": {"m": "bai_da_hang_gio", "i": []}, "a": "full"}, {"s": 29, "n": "Giai đoạn 29 — Tẩy Tâm Đan", "h": "Luyện 3 Tẩy Tâm Đan ở đan lô, câu một con trên 1 vạn cân ở Hồ Tây, rồi nộp đan cho Tông Môn Quản Sự.", "o": ["Tẩy Tâm Đan", "Câu một con trên 1 vạn cân ở Hồ Tây"], "p": {"m": "van_can", "i": []}, "a": "partial"}, {"s": 30, "n": "Giai đoạn 30 — Hạ Tộc Trưởng", "h": "Lập tổ đội 2–6 người vào Yên Lãng Sơn (Nữ Tu Miếu Hoang), cùng hạ Tộc Trưởng.", "o": ["Hạ Tộc Trưởng ở Yên Lãng Sơn"], "p": {"m": "mieu_hoang", "i": [["nu_tu_mieu_hoang", 12, 6]]}, "a": "special"}, {"s": 31, "n": "Giai đoạn 31 — Hoàng Cửu Bảo, Huyền Không", "h": "Cùng tông môn vào Bí Cảnh Lãm Làng (Tông Môn Quản Sự), góp sức đánh Tà Soái Hoàng Cửu Bảo — không cần hạ. Hoàn thành 1 trận Huyền Không Cổ Viện (Ghép ngẫu nhiên ở Chấp Sự Đại Hội hoặc phòng tông).", "o": ["Góp sức đánh Tà Soái Hoàng Cửu Bảo ở Lãm Làng", "Hoàn thành 1 trận Huyền Không Cổ Viện"], "p": {"m": "tan_vien", "i": [["chap_su_dai_hoi", 20, 11]]}, "a": "special"}, {"s": 32, "n": "Giai đoạn 32 — Tìm Hắc Thị", "h": "Hỏi Đại Phu, rồi gặp Lão Ăn Mày Gù ở Ma Động đổi ám hiệu lấy Quỷ Diện.", "o": ["Hỏi Đại Phu", "Gặp Lão Ăn Mày Gù (Ma Động)", "Mảnh giấy ám hiệu", "Nhận Quỷ Diện"], "p": {"m": "bai_da_hang_gio", "i": []}, "a": "special"}, {"s": 33, "n": "Giai đoạn 33 — Chuyến Hàng Đầu", "h": "Đóng 5 Yêu Đan Cấp 1 vào Tay Nải, qua Hắc Phong Lĩnh, giao cho Quỷ Nha.", "o": ["Đóng Yêu Đan Cấp 1 vào Tay Nải", "Đánh lui phục kích", "Giao hàng cho Quỷ Nha"], "p": {"m": "tan_vien", "i": [["van_bao_phuong", 12, 22]]}, "a": "special"}, {"s": 34, "n": "Giai đoạn 34 — Huyết Ngọc Chi", "h": "Bán hàng cho Quỷ Nha lấy 150 Hắc Phiếu, đổi Huyết Ngọc Chi. Góp sức hạ Linh Hổ Trấn Sơn (Yêu Thú Cấp 4) ở Thung Lũng.", "o": ["Hắc Phiếu", "Đổi Huyết Ngọc Chi", "Góp sức hạ Linh Hổ Trấn Sơn (Thung Lũng)"], "p": {"m": "thach_phong_thung_lung", "i": []}, "a": "special"}, {"s": 35, "n": "Giai đoạn 35 — Phá Quan Trung Kỳ", "h": "Luyện Ngưng Nguyên Đan, đột phá một chiêu lên Tầng 3, gom đủ vật phẩm, phá quan ở đài đá.", "o": ["Luyện Ngưng Nguyên Đan (Đan Lô)", "Đột phá một chiêu lên Tầng 3 (đài đá → Bí Tịch → Đột Phá)", "Phá quan · thắng Tâm Kiếp"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "special"}, {"s": 36, "n": "Giai đoạn 36 — Lập Công", "h": "Giao 3 chuyến Tiêu Kỳ Đỏ trở lên (vận hay cướp), hạ 100 Thạch Quy biến dị ở Miếu Ông Trường Con, rồi nộp 50 Trừ Ma Lệnh hoặc 50 Tu Sĩ Hồn cùng 5 Mảnh Bia Thủy Mạch và 2 Xích Diễm Quy Đan cho Tông Môn Quản Sự.", "o": ["Giao Tiêu Kỳ Đỏ trở lên", "Hạ Thạch Quy biến dị (Miếu Ông Trường Con)"], "p": {"m": "bat_quai_thach_phan", "i": []}, "a": "partial"}, {"s": 37, "n": "Giai đoạn 37 — Định Cơ Đan", "h": "Gom Toái Không Linh Chi (Vết Nứt), Vạn Hoang Huyết Lan (Chiến Trường), Định Cơ Đan Phương (Tam Lộ), rồi luyện Định Cơ Đan ở Đan Lô.", "o": ["Gom nguyên liệu Định Cơ Đan (Toái Không Linh Chi ở Vết Nứt, Vạn Hoang Huyết Lan ở Chiến Trường, Định Cơ Đan Phương ở Tam Lộ, Huyết Ngọc Chi ở Hắc Thị)", "Luyện Định Cơ Đan (Đan Lô)"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "special"}, {"s": 38, "n": "Giai đoạn 38 — Phá Quan Hậu Kỳ", "h": "Đầy Đạo Hạnh, ra đài đá vào Tâm Kiếp. Thắng rồi mới gieo: kèm 10 Bảo Mệnh Phù chắc thành, không kèm 70%.", "o": ["Giao Tiêu Kỳ Đỏ trở lên", "Hạ Thạch Quy biến dị (Miếu Ông Trường Con)"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "special"}];
+  var QUEST_STAGES = [{"s": 0, "n": "Nhập Môn — Chưa Có Duyên Pháp", "h": "Đọc Bia Đá bên lối mòn phía nam, hoặc hỏi Thầy Ông Nội ở sân đá xóm nhà tranh — chỗ nào cũng được.", "o": ["Đọc Bia Đá Khắc Cổ Tự bên lối mòn phía nam", "Hoặc hỏi Thầy Ông Nội ở sân đá xóm nhà tranh"], "p": {"m": "tan_vien", "i": [["bia_da", 10, 25]]}, "a": "partial"}, {"s": 1, "n": "Giai đoạn 1 — Lĩnh Ngộ Cổ Pháp", "h": "Đọc Bia Đá Cổ Tự hoặc hỏi Thầy Ông Nội về Đạo Dẫn thuật.", "o": ["Đọc Bia Đá hoặc hỏi Thầy Ông Nội"], "p": {"m": "tan_vien", "i": [["su_phu", 9, 10]]}, "a": "full"}, {"s": 2, "n": "Giai đoạn 2 — Hái Tẩy Uế Thảo", "h": "Hái 3 ngọn Tẩy Uế Thảo — khóm cỏ phát sáng ven suối.", "o": ["Hái Tẩy Uế Thảo ven suối"], "p": {"m": "tan_vien", "i": [["thao_1", 14, 20], ["thao_2", 20, 21], ["thao_3", 22, 26], ["thao_4", 26, 17], ["thao_5", 26, 11], ["thao_6", 23, 9], ["thao_7", 27, 10], ["thao_8", 21, 19], ["thao_9", 26, 20], ["thao_10", 22, 25]]}, "a": "full"}, {"s": 3, "n": "Giai đoạn 3 — Sắc Tẩy Tuỷ Thang", "h": "Tới đan lô cũ trong sân nhà tranh, chọn Tẩy Tuỷ Thang để sắc.", "o": ["Sắc thuốc ở đan lô trong sân nhà tranh"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 4, "n": "Giai đoạn 4 — Tẩy Uế Thể Xác", "h": "Ra đài đá bên suối, uống thang rồi đả tọa để bước vào Luyện Khí Tầng 1.", "o": ["Sắc lại Tẩy Tuỷ Thang ở đan lô"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "partial"}, {"s": 5, "n": "Giai đoạn 5 — Dọn Yêu Thú Rừng Trúc", "h": "Gặp Huấn Sư Huynh ở Rừng Trúc, cầm Trúc Kiếm lên rồi diệt 5 Bọ Ngựa hoặc Sơn Chuột. Bấm Auto để tự tìm quái mà đánh.", "o": ["Gặp Huấn Sư Huynh ở Rừng Trúc", "Cầm Trúc Kiếm lên (Hành Trang → Trang Bị)", "Diệt Bọ Ngựa / Sơn Chuột", "Gặp Huấn Sư Huynh ở Rừng Trúc"], "p": {"m": "thanh_truc_lam", "i": []}, "a": "partial"}, {"s": 6, "n": "Giai đoạn 6 — Tuần Tra Rừng Trúc", "h": "Diệt thêm 5 con, tìm 3 manh mối phát sáng quanh rừng, rồi về báo Huấn Sư Huynh.", "o": ["Diệt thêm Bọ Ngựa / Sơn Chuột", "Tìm manh mối phát sáng quanh rừng trúc"], "p": {"m": "thanh_truc_lam", "i": [["clue_1", 34, 11], ["clue_2", 11, 9], ["clue_3", 15, 18], ["clue_4", 25, 6], ["clue_5", 30, 21], ["clue_6", 17, 22], ["clue_7", 10, 21]]}, "a": "partial"}, {"s": 7, "n": "Giai đoạn 7 — Bái Kiến Đại Phu", "h": "Theo lối mòn phía nam Rừng Trúc xuống Thảo Dược Cốc, gặp Đại Phu.", "o": ["Gặp Đại Phu ở Thảo Dược Cốc"], "p": {"m": "duoc_vien", "i": [["dai_phu", 14, 8]]}, "a": "full"}, {"s": 8, "n": "Giai đoạn 8 — Trồng Linh Thảo", "h": "Vào Vườn Cá Nhân: chạm luống để gieo hết hạt, chạm ao múc nước một lần rồi tưới từng luống, chín thì hái.", "o": ["Thu hái Linh Diệp", "Thu hái Huyết Thảo"], "p": {"m": "vuon_ca_nhan", "i": []}, "a": "special"}, {"s": 9, "n": "Giai đoạn 9 — Sắc Linh Dược", "h": "Sắc Linh Dược ở đan lô ngay trong Vườn Cá Nhân.", "o": ["Sắc Linh Dược ở đan lô trong vườn"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 10, "n": "Giai đoạn 10 — Dùng Dược Luyện Khí", "h": "Ngồi lên đài đá trong vườn, uống Linh Dược cho Đạo Hạnh đầy, rồi phá quan lên Luyện Khí Tầng 2 ngay tại đó.", "o": ["Uống Linh Dược ở đài đá trong vườn", "Phá quan lên Luyện Khí Tầng 2 ngay tại đài đá"], "p": {"m": "vuon_ca_nhan", "i": [["dai_da_duoc", 8, 7]]}, "a": "partial"}, {"s": 11, "n": "Giai đoạn 11 — Dược Viên Có Khách Lạ", "h": "Dược Linh Thú đang phá vườn. Hạ 2 con ngay trong Vườn Cá Nhân để lấy Linh Thúy.", "o": ["Hạ Dược Linh Thú trong vườn, thu Linh Thúy"], "p": {"m": "vuon_ca_nhan", "i": []}, "a": "full"}, {"s": 12, "n": "Giai đoạn 12 — Luyện Tụ Khí Đan", "h": "Luyện Tụ Khí Đan ở đan lô trong vườn: 3 Linh Diệp, 3 Huyết Thảo, 2 Linh Thúy.", "o": ["Luyện Tụ Khí Đan ở đan lô trong vườn"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 13, "n": "Giai đoạn 13 — Đột Phá Luyện Khí Tầng 3", "h": "Tích đủ Đạo Hạnh (đả tọa ở đài đá hoặc săn quái), rồi ra đài đá nuốt Tụ Khí Đan phá quan lên Luyện Khí Tầng 3.", "o": ["Có Tụ Khí Đan trong túi", "Đã phá quan lên Luyện Khí Tầng 3", "Tích đủ Đạo Hạnh cho cửa quan Tầng 3", "Ra đài đá nuốt đan phá quan lên Luyện Khí Tầng 3", "Tích đủ Đạo Hạnh ở Tầng 1", "Ra đài đá phá quan lên Luyện Khí Tầng 2 (cửa này chưa tốn đan)", "Tích lại Đạo Hạnh ở Tầng 2, nuốt đan phá quan lên Tầng 3"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "partial"}, {"s": 14, "n": "Giai đoạn 14 — Duyên Pháp Bí Tịch", "h": "Nhận binh khí ở Đại Phu, luyện thêm 1 Tụ Khí Đan phá quan lên Tầng 4, rồi theo Tàng Kinh Lão Nhân tìm hai mảnh bí tịch ở Miếu Hoang.", "o": ["Gặp Đại Phu ở Thảo Dược Cốc, chọn một binh khí", "Ráp bí tịch, chọn lấy một quyển pháp quyết", "Tích đủ Đạo Hạnh cho cửa quan Tầng 4", "Có Tụ Khí Đan cho cửa Tầng 3 → 4 (luyện ở đan lô trong vườn)", "Ra đài đá phá quan lên Luyện Khí Tầng 4"], "p": {"m": "duoc_vien", "i": [["dai_phu", 14, 8]]}, "a": "special"}, {"s": 15, "n": "Giai đoạn 15 — Yêu Cốt Miếu Hoang", "h": "Dùng pháp quyết vừa học hạ Yêu Quái ở Miếu Hoang (phía tây làng), nhặt 10 Yêu Cốt Vụn rồi về báo Tàng Kinh Lão Nhân.", "o": ["Nhặt Yêu Cốt Vụn (hạ Yêu Quái ở Miếu Hoang)"], "p": {"m": "mieu_hoang", "i": []}, "a": "full"}, {"s": 16, "n": "Giai đoạn 16 — Độc Đằng và Linh Ngư", "h": "Ở Thảo Dược Cốc: hạ Độc Đằng Yêu lấy 10 Độc Dịch, câu 1 Linh Ngư ở hồ hoặc suối, rồi giao Đại Phu.", "o": ["Nhặt Độc Đằng Độc Dịch (hạ Độc Đằng Yêu)", "Câu 1 Linh Ngư ở hồ hoặc suối Dược Cốc"], "p": {"m": "duoc_vien", "i": []}, "a": "partial"}, {"s": 17, "n": "Giai đoạn 17 — Hỏi Đạo và Tàng Kinh Các", "h": "Trả lời 5 câu Bách Khoa của Thầy Ông Nội (thưởng 300 Linh Thạch), rồi rút ở tủ sách Tàng Kinh Lão Nhân tới khi được 1 bí tịch mới.", "o": ["Trả lời đúng 5 câu Bách Khoa (Thầy Ông Nội)", "Cả tủ bí tịch đã về tay — không còn quyển mới", "Rút 1 bí tịch CHƯA CÓ ở tủ sách Tàng Kinh Lão Nhân"], "p": {"m": "tan_vien", "i": [["tang_kinh_lao_nhan", 11, 12]]}, "a": "special"}, {"s": 18, "n": "Giai đoạn 18 — Cửa Quan Tầng 5 và 6", "h": "Mỗi cửa cần 1 Luyện Khí Đan: làm việc Dược Công cho Đại Phu, đổi Gói Hạt Luyện Khí Đan, trồng ở Vườn Cá Nhân, săn Linh Thúy, luyện đan rồi phá quan ở đài đá.", "o": [], "p": {"m": "duoc_vien", "i": [["dai_phu", 14, 8]]}, "a": "partial"}, {"s": 19, "n": "Giai đoạn 19 — Chiến Bảng và Phong Linh Thảo", "h": "Đấu 1 trận Tán Tu Chiến Bảng ở Chấp Sự Đại Hội, hái 10 Phong Linh Thảo ở Bãi Đá Hang Gió (cửa đông làng) và 5 Nấm Linh Chi quanh làng.", "o": ["Đấu 1 trận Tán Tu Chiến Bảng (thắng thua đều tính)", "Hái Phong Linh Thảo ở Bãi Đá Hang Gió", "Hái Nấm Linh Chi quanh làng Tản Viên"], "p": {"m": "tan_vien", "i": []}, "a": "partial"}, {"s": 20, "n": "Giai đoạn 20 — Hang Động và Rèn Binh Khí", "h": "Lên Luyện Khí Tầng 7, theo Lão Đạo Hành Cước vào Hang Động mở Linh Dược Rương, rồi mang 2 Huyền Thiết Khoáng về Thợ Rèn rèn một vũ khí.", "o": ["Rèn 1 vũ khí ở Thợ Rèn làng Tản Viên", "Mở Linh Dược Rương cuối Hang Động", "Nhận việc của Lão Đạo Hành Cước ở cửa hang"], "p": {"m": "tan_vien", "i": [["tho_ren", 15, 18]]}, "a": "special"}, {"s": 21, "n": "Giai đoạn 21 — Thử Lửa Đạo Tâm", "h": "Gây sát thương lên U Minh Cự Mãng ở Huyết Xích Cấm Địa và thắng 1 trận (hoặc dự 3 kỳ) Đại Hội Tu Tiên — việc nào trước cũng được.", "o": ["Gây sát thương lên U Minh Cự Mãng ở Huyết Xích Cấm Địa", "Thắng 1 trận Đại Hội hoặc dự 3 kỳ", "Thắng 1 trận Đại Hội hoặc dự 3 kỳ"], "p": {"m": "tan_vien", "i": [["chap_su_dai_hoi", 20, 11]]}, "a": "partial"}, {"s": 22, "n": "Giai đoạn 22 — Tầng 10 và Thỉnh Giáo", "h": "Phá quan tới Luyện Khí Tầng 10 (mỗi cửa 1 Phá Cảnh Đan), rồi xuống Thảo Dược Cốc thắng Đại Phu một trận ở Sân Đấu.", "o": ["Thắng Đại Phu một trận ở Sân Đấu"], "p": {"m": "duoc_vien", "i": []}, "a": "partial"}, {"s": 23, "n": "Giai đoạn 23 — Hạ Thần Thú Xích Long", "h": "Vào Long Uyên (rìa đông Rừng Trúc), hạ 3 Xích Nhãn Ngưu hộ thể rồi góp sức hạ Xích Long — bảng gỗ trước cửa báo giờ rồng hiện. Xong về báo Thợ Rèn.", "o": ["Góp sức hạ Thần Thú Xích Long ở Long Uyên"], "p": {"m": "long_uyen", "i": []}, "a": "partial"}, {"s": 24, "n": "Giai đoạn 24 — Trúc Cơ và Đan Ngũ Hành", "h": "Phá quan lên Trúc Cơ. Đổi Hạt Ngũ Hành Thảo ở Đại Phu, trồng, luyện Đan Ngũ Hành ở đan lô (thêm 5 Yêu Đan Cấp 1, 2 Yêu Đan Cấp 2) rồi dùng. Mua một Trận Bàn bất kỳ ở Trận Pháp Sư Mặc Huyền (Thành Thăng Long).", "o": ["Luyện Đan Ngũ Hành ở đan lô", "Dùng Đan Ngũ Hành", "Mua một Trận Bàn bất kỳ ở Trận Pháp Sư Mặc Huyền (Thành Thăng Long)", "Đạt Trúc Cơ Sơ Kỳ"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "partial"}, {"s": 25, "n": "Giai đoạn 25 — Vận Tiêu", "h": "Nhận tiêu ở Huấn Sư Huynh (Rừng Trúc), kéo xe tới Bảnh Tiên Sinh ở Thành Thăng Long, giao đủ 3 chuyến. Nhận được từ 11 đến 22 giờ.", "o": ["Giao hàng Vận Tiêu (Bảnh Tiên Sinh)"], "p": {"m": "bat_quai_thach_phan", "i": []}, "a": "special"}, {"s": 26, "n": "Giai đoạn 26 — Gia Nhập Tông Môn, Chọn Đạo", "h": "Gia nhập hoặc tự lập tông ở Tông Môn Quản Sự (Thành Thăng Long), rồi chọn một đạo — thỉnh tín vật ở sứ giả của đạo ấy.", "o": ["Gia nhập hoặc lập một tông môn", "Chọn một đạo: "], "p": {"m": "bat_quai_thach_phan", "i": []}, "a": "special"}, {"s": 27, "n": "Giai đoạn 27 — Lễ Nhập Môn, Đột Phá Kỹ Năng", "h": "Đứng ở đài đá (Tân Viên), mở Bí Tịch, đột phá một chiêu lên Tầng 1. Rồi nộp 3 Ngưu Sừng (Xích Nhãn Ngưu, Long Uyên) và 3 Nanh Hổ (Bạch Hổ Tuyết, Thung Lũng) cho Tông Môn Quản Sự.", "o": ["Thu Ngưu Sừng (Xích Nhãn Ngưu)", "Thu Nanh Hổ (Bạch Hổ Tuyết)", "Đột phá một chiêu lên Tầng 1 (đài đá → Bí Tịch → Đột Phá)"], "p": {"m": "long_uyen", "i": []}, "a": "partial"}, {"s": 28, "n": "Giai đoạn 28 — Xuyên Sơn Giáp", "h": "Hạ 5 Xuyên Sơn Giáp biến dị ở Bãi Đá Hang Gió, gom 10 Xuyên Sơn Giáp Phiến nộp Tông Môn Quản Sự.", "o": ["Hạ 5 Xuyên Sơn Giáp biến dị ở Bãi Đá Hang Gió", "Gom 10 Xuyên Sơn Giáp Phiến", "Nộp phiến cho Tông Môn Quản Sự"], "p": {"m": "bai_da_hang_gio", "i": []}, "a": "full"}, {"s": 29, "n": "Giai đoạn 29 — Tẩy Tâm Đan", "h": "Luyện 3 Tẩy Tâm Đan ở đan lô, câu một con trên 1 vạn cân ở Hồ Tây, rồi nộp đan cho Tông Môn Quản Sự.", "o": ["Luyện 3 Tẩy Tâm Đan ở đan lô", "Câu một con trên 1 vạn cân ở Hồ Tây", "Nộp đan cho Tông Môn Quản Sự"], "p": {"m": "van_can", "i": []}, "a": "partial"}, {"s": 30, "n": "Giai đoạn 30 — Hạ Tộc Trưởng", "h": "Lập tổ đội 2–6 người vào Yên Lãng Sơn (Nữ Tu Miếu Hoang), cùng hạ Tộc Trưởng.", "o": ["Hạ Tộc Trưởng ở Yên Lãng Sơn"], "p": {"m": "mieu_hoang", "i": [["nu_tu_mieu_hoang", 12, 6]]}, "a": "special"}, {"s": 31, "n": "Giai đoạn 31 — Hoàng Cửu Bảo, Huyền Không", "h": "Cùng tông môn vào Bí Cảnh Lãm Làng (Tông Môn Quản Sự), góp sức đánh Tà Soái Hoàng Cửu Bảo — không cần hạ. Hoàn thành 1 trận Huyền Không Cổ Viện (Ghép ngẫu nhiên ở Chấp Sự Đại Hội hoặc phòng tông).", "o": ["Vào Bí Cảnh Lãm Làng (Tông Môn Quản Sự), đánh trúng Tà Soái Hoàng Cửu Bảo", "Hoàn thành 1 trận Huyền Không Cổ Viện (Chấp Sự Đại Hội hoặc phòng tông)"], "p": {"m": "tan_vien", "i": [["chap_su_dai_hoi", 20, 11]]}, "a": "special"}, {"s": 32, "n": "Giai đoạn 32 — Tìm Hắc Thị", "h": "Hỏi Đại Phu, rồi gặp Lão Ăn Mày Gù ở Ma Động đổi ám hiệu lấy Quỷ Diện.", "o": ["Hỏi Đại Phu", "Gặp Lão Ăn Mày Gù (Ma Động)", "Mảnh giấy ám hiệu", "Nhận Quỷ Diện"], "p": {"m": "bai_da_hang_gio", "i": []}, "a": "special"}, {"s": 33, "n": "Giai đoạn 33 — Chuyến Hàng Đầu", "h": "Đóng 5 Yêu Đan Cấp 1 vào Tay Nải, qua Hắc Phong Lĩnh, giao cho Quỷ Nha.", "o": ["Đóng 5 Yêu Đan Cấp 1 vào Tay Nải (ngoài đèo)", "Qua Hắc Phong Lĩnh, đánh lui phục kích", "Giao hàng cho Quỷ Nha"], "p": {"m": "tan_vien", "i": [["van_bao_phuong", 12, 22]]}, "a": "special"}, {"s": 34, "n": "Giai đoạn 34 — Huyết Ngọc Chi", "h": "Bán hàng cho Quỷ Nha lấy 150 Hắc Phiếu, đổi Huyết Ngọc Chi. Góp sức hạ Linh Hổ Trấn Sơn (Yêu Thú Cấp 4) ở Thung Lũng.", "o": ["Bán hàng cho Quỷ Nha lấy Hắc Phiếu", "Đổi Huyết Ngọc Chi ở Quầy Đổi", "Góp sức hạ Linh Hổ Trấn Sơn (Yêu Thú Cấp 4) ở Thung Lũng"], "p": {"m": "thach_phong_thung_lung", "i": []}, "a": "special"}, {"s": 35, "n": "Giai đoạn 35 — Phá Quan Trung Kỳ", "h": "Luyện Ngưng Nguyên Đan, đột phá một chiêu lên Tầng 3, gom đủ vật phẩm, phá quan ở đài đá.", "o": ["Luyện Ngưng Nguyên Đan ở Đan Lô", "Đột phá một chiêu lên Tầng 3 (đài đá → Bí Tịch → Đột Phá)", "Gom 20 Yêu Đan cấp 2+, 30 Trúc Cơ Thảo, 10 Bảo Mệnh Phù", "Đầy Đạo Hạnh, phá quan ở đài đá", "Thắng Tâm Kiếp là lên Trung Kỳ"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "special"}, {"s": 36, "n": "Giai đoạn 36 — Lập Công", "h": "Giao 3 chuyến Tiêu Kỳ Đỏ trở lên (vận hay cướp), hạ 50 Thạch Quy biến dị ở Miếu Ông Trường Con, rồi nộp 50 Trừ Ma Lệnh hoặc 50 Tu Sĩ Hồn cùng 5 Mảnh Bia Thủy Mạch và 2 Xích Diễm Quy Đan cho Tông Môn Quản Sự.", "o": ["Giao 3 chuyến Tiêu Kỳ Đỏ trở lên (vận hay cướp đều tính)", "Hạ 50 Thạch Quy biến dị ở Miếu Ông Trường Con", "Gom 50 Trừ Ma Lệnh (Chính Đạo) hoặc 50 Tu Sĩ Hồn (Ma Đạo)", "Gom 5 Mảnh Bia Thủy Mạch + 2 Xích Diễm Quy Đan (rơi từ Thạch Quy)", "Nộp cho Tông Môn Quản Sự"], "p": {"m": "bat_quai_thach_phan", "i": []}, "a": "partial"}, {"s": 37, "n": "Giai đoạn 37 — Định Cơ Đan", "h": "Gom Toái Không Linh Chi (Vết Nứt), Vạn Hoang Huyết Lan (Chiến Trường), Định Cơ Đan Phương (Tam Lộ), rồi luyện Định Cơ Đan ở Đan Lô.", "o": ["Toái Không Linh Chi — Hòm Hư Không ở Vết Nứt", "Vạn Hoang Huyết Lan — khóm trên đảo Chiến Trường", "Định Cơ Đan Phương — đổi 20 Điểm Tam Lộ", "1 Yêu Đan cấp 5+, 30 Yêu Đan cấp 2+, 1 Huyết Ngọc Chi, 10 Phá Cảnh Đan", "Luyện Định Cơ Đan ở Đan Lô"], "p": {"m": "tan_vien", "i": [["dan_lo", 16, 11]]}, "a": "special"}, {"s": 38, "n": "Giai đoạn 38 — Phá Quan Hậu Kỳ", "h": "Đầy Đạo Hạnh, ra đài đá vào Tâm Kiếp. Thắng rồi mới gieo: kèm 10 Bảo Mệnh Phù chắc thành, không kèm 70%.", "o": ["Đầy Đạo Hạnh, ra đài đá phá quan", "Thắng Tâm Kiếp (thua: giữ đan, chờ 30 phút)", "Gieo: kèm 10 Bảo Mệnh Phù 100%, không kèm 70% — hỏng thì đan tan"], "p": {"m": "tan_vien", "i": [["dai_da", 22, 18]]}, "a": "special"}];
   function questStageData(stageNum) {
     if (stageNum == null) return null;
     for (var i = 0; i < QUEST_STAGES.length; i++) if (QUEST_STAGES[i].s === stageNum) return QUEST_STAGES[i];
@@ -28119,7 +28550,20 @@ function runSchedule(runId) {
     bat_com_linh_me: 'Bát Cơm Linh Mễ', linh_ke_can: 'Linh Kê Can',
     thiet_kiem: 'Thiết Kiếm', thiet_dao: 'Thiết Đao', thiet_thuong: 'Thiết Thương',
     yeu_cot: 'Yêu Cốt Vụn', doc_dang_doc_dich: 'Độc Đằng Độc Dịch', nguu_sung: 'Ngưu Sừng', nanh_ho: 'Nanh Hổ',
-    xuyen_son_giap_phien: 'Xuyên Sơn Giáp Phiến'
+    xuyen_son_giap_phien: 'Xuyên Sơn Giáp Phiến',
+    // v2.0.82: vật phẩm sau Trúc Cơ (GĐ25–38) theo ITEMS của mã client
+    yeu_dan_cap_4: 'Yêu Đan Cấp 4', yeu_dan_cap_5: 'Yêu Đan Cấp 5', yeu_dan_cap_6: 'Yêu Đan Cấp 6',
+    tru_ma_lenh: 'Trừ Ma Lệnh', tu_si_hon: 'Tu Sĩ Hồn', thuy_mach_bi_phien: 'Mảnh Bia Thủy Mạch',
+    xich_diem_quy_dan: 'Xích Diễm Quy Đan', toai_khong_linh_chi: 'Toái Không Linh Chi',
+    van_hoang_huyet_lan: 'Vạn Hoang Huyết Lan', dinh_co_dan_phuong: 'Định Cơ Đan Phương',
+    dinh_co_dan: 'Định Cơ Đan', huyet_ngoc_chi: 'Huyết Ngọc Chi', ngung_nguyen_dan: 'Ngưng Nguyên Đan',
+    tay_tam_dan: 'Tẩy Tâm Đan', thanh_tam_hoa: 'Thanh Tâm Hoa', phong_linh_thao: 'Phong Linh Thảo',
+    nam_linh_chi: 'Nấm Linh Chi Núi', manh_giay_am_hieu_1: 'Mảnh Giấy Ám Hiệu · Thượng',
+    manh_giay_am_hieu_2: 'Mảnh Giấy Ám Hiệu · Trung', manh_giay_am_hieu_3: 'Mảnh Giấy Ám Hiệu · Hạ',
+    hac_phieu: 'Hắc Phiếu', quy_dien: 'Quỷ Diện', so_sach_quy_nha: 'Sổ Sách Hắc Thị',
+    tran_ban_liet_hoa: 'Liệt Hỏa Trận Bàn', tran_ban_tu_linh: 'Tụ Linh Trận Bàn',
+    tran_ban_loan_loi_hoa: 'Loạn Lôi Hỏa Trận Bàn', tran_ban_tu_tuong: 'Tứ Tượng Trận Bàn',
+    tran_ban_dao_gia: 'Đạo Gia Bát Quái Trận Bàn', tran_ban_ma_dao: 'Ma Đạo Cửu U Trận Bàn'
   };
   function itemNameV123(id) { return ITEM_NAMES_V123[id] || id; }
   // Đếm vật phẩm trong túi qua bản lưu (bag + bound) — null nếu không đọc được bản lưu.
@@ -29270,7 +29714,10 @@ function runSchedule(runId) {
     { key: 'Nanh Hổ', item: 'nanh_ho', monster: 'Bạch Hổ Tuyết' },
     { key: 'Xuyên Sơn Giáp Phiến', item: 'xuyen_son_giap_phien', monster: 'Xuyên Sơn Giáp' },
     { key: 'Huyền Thiết Khoáng', item: 'huyen_thiet_khoang', monster: 'Thạch Giáp Yêu' },
-    { key: 'Linh Thúy', item: 'linh_thuy', monster: 'Dược Linh Thú' }
+    { key: 'Linh Thúy', item: 'linh_thuy', monster: 'Dược Linh Thú' },
+    // v2.0.82: GĐ36 — Mảnh Bia Thủy Mạch + Xích Diễm Quy Đan rơi từ Thạch Quy biến dị (mã client: biến dị 10%/5%)
+    { key: 'Mảnh Bia Thủy Mạch', item: 'thuy_mach_bi_phien', monster: 'Thạch Quy' },
+    { key: 'Xích Diễm Quy Đan', item: 'xich_diem_quy_dan', monster: 'Thạch Quy' }
   ];
   function findMonsterPoint(monsterName) {
     var mapIds = Object.keys(MAPS);
