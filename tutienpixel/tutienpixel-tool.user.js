@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.1
+// @version      2.1.2
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.1';
+    return '2.1.2';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -237,6 +237,12 @@
   // yen_lang_son w/h là biến trong mã client nên lấy khung rộng an toàn.
   yen_lang_son:{name:"Yên Lãng Sơn",w:40,h:71,spawn:[20,61],anchor:[20,61],anchorLabel:"điểm tập hợp chân núi",enemies:null,farm:null,farmCluster:null,monsterPoints:[["yl_ty_8",24,54],["yl_ty_7",23,53],["yl_son_ho_1",13,53],["yl_tv_2",25,52],["yl_ty_6",27,51],["yl_ty_5",21,50],["yl_ty_4",19,44],["yl_ty_3",14,42],["yl_tv_1",16,42],["yl_ty_2",18,40],["yl_ty_1",15,39],["yl_ty_13",17,32],["yl_ty_14",23,32],["yl_bia_3",20,29],["yl_ty_11",14,28],["yl_ty_12",26,28],["yl_hac_tien_1",20,26],["yl_bia_1",8,24],["yl_bia_2",32,24],["yl_ty_9",11,23],["yl_ty_10",29,23],["yl_hv_1",16,11],["yl_hv_2",24,11],["yl_boss",20,10]],bossBoards:[],npcs:[],signs:[],portals:[]},
   lam_lang:{name:"Lãm Làng",w:56,h:40,spawn:[12,25],anchor:[12,22],anchorLabel:"cạnh Giếng Làng",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
+  // v2.1.2 (Bui báo 21:36 ngày 2026-12-02: tool không di chuyển/đánh trong Tam Lộ):
+  // tam_lo trước đây KHÔNG có trong MAPS → NAME2ID thiếu tên "Tam Lộ Tranh Phong"
+  // (MapData.TAM_LO.name trong client) → readMapId() không bao giờ trả 'tam_lo' →
+  // runTamLo không xác nhận được đã vào trận, ngồi canh tới hạn 25 phút. Thêm
+  // tối thiểu như lam_lang/yen_lang_son (map trận vào qua banner, không cổng).
+  tam_lo:{name:"Tam Lộ Tranh Phong",w:112,h:112,spawn:[6,105],anchor:[6,105],anchorLabel:"suối đội Thanh Long",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
   phong_dia:{name:"Phong Địa",w:40,h:30,spawn:[37,14],anchor:[34,11],anchorLabel:"cạnh NPC Phong Địa Sứ",enemies:8,farm:null,farmCluster:{tx:12,ty:21,count:3,name:"Lợn Rừng Phong Địa"},monsterPoints:[{name:"Lợn Rừng Phong Địa",tx:5,ty:5,boss:false},{name:"Hắc Mao Lợn Rừng",tx:17,ty:3,boss:false},{name:"Lợn Rừng Đầu Đàn",tx:22,ty:4,boss:false}],bossBoards:[],npcs:[{id:"pd_su_gia",name:"Phong Địa Sứ",tx:35,ty:12}],signs:[[35,17]],portals:[{tx:39,ty:14,to:"mieu_hoang"},{tx:39,ty:15,to:"mieu_hoang"}]},
   van_can:{name:"Hồ Tây",w:56,h:36,spawn:[33,31],anchor:[34,29],anchorLabel:"cạnh NPC Lão Ngư Ông",enemies:21,farm:[33,31],farmCluster:{tx:7,ty:7,count:3,name:"Thiết Giáp Hà Giải"},monsterPoints:[{name:"Hồ Tây Thủy Yêu",tx:3,ty:5,boss:true},{name:"Thiết Giáp Hà Giải",tx:3,ty:10,boss:false},{name:"Thanh Lân Thủy Xà",tx:11,ty:3,boss:false}],bossBoards:[],npcs:[{id:"van_can_lao_ngu",name:"Lão Ngư Ông",tx:35,ty:30}],signs:[[49,15],[41,29]],portals:[{tx:55,ty:13,to:"duoc_vien"},{tx:55,ty:14,to:"duoc_vien"}]}
   ,
@@ -294,6 +300,13 @@
     // lưới → goToPath rơi xuống lái thẳng goToVia, kẹt dải nước hồ câu (x≈37–38) + rào/vách.
     lam_lang:{w:56,h:40,walk:"///////////////////P6v///w7ipwwAAMDI4QMoAADAAMAHgAAAwADAJwAAAMAAwIMEAADAQMBDgAAAAADAAwAAAMAAwgMgAADAQMDjAP+B/xDAAwEAgcAEwIMAAADRBMAHgAAAwAbAcxwAAcAEwHdcBwDABMADABcAwATAAwAwAMQEwAcAAACABegHACAAiAXgBwAAAIAFwAMQUADEBOAbAAAAwADAAwAAAAAAwBMAAAAAAOALAAAAwADABwAAAMAE4AcAAADAhOB3ABwAwAbAcwBcAIQF4Ac4AACABeADAIQAwgDAAxA0AAAAwPsDAACEAeALIAAAgAXIC4AAAMAEwCOgGgbARsD//////////////////w==",fly:"///////////////////P6v///w7iJwgAAACA4QMoAAAAAMAHAAAAAADABwAAAAAAwAMEAAAAAMADAAAAAADAAwAAAAAAwAMAAAAAAMBDAAAAAADAAwEAAAAAwIMAAAARAMAHAAAAAALAcxwAAAAAwHccBwAAAMADABcAAADAAwAAAAQAwAcAAAAAAOAHAAAAAADgBwAAAAAAwAMAAAAAAOADAAAAAADAAwAAAAAAwBMAAAAAAOADAAAAAADABwAAAAAA4AcAAAAAAOB3ABwAAALAcwAcAAAA4Ac4AAAAAOADAAQAAADAAwAQAAAAwAMAAAAEAOADIAAAAADAA4AAAAAAwCOgGgYARsD/////P////////3/+/w=="},
 
+    // v2.1.2: lưới tam_lo trích từ MapData.TAM_LO của client thật (game.9e1736b41564.js,
+    // extract-tamlo-grid.mjs: eval systems/tam_lo.js + world/map_tam_lo.js, dựng từ
+    // ground/legend; 112×112, chặn đi 5686/chặn bay 5610; kiểm BFS từ suối đội 0:
+    // hồ Rồng/Baron + 6 bãi + trung tâm tới được cả đi bộ, nhà chính là ô công trình
+    // nên A* tới ô trống gần nhất). Trước đây tam_lo KHÔNG có lưới → goToPath rơi
+    // xuống lái thẳng, kẹt tường rừng (~45% ô chặn).
+    tam_lo:{w:112,h:112,walk:"//////////////////////////////////////////////////9/AADA/////////////38AAMD/////////////fwAAwP////////////9/AADA/////////////38AAMD/////////////fwAAwP8fAAAAAAAAAAAAAADA/w8AAAAAAAAAAAAAcMD/BwAAAAAAAAAAAABwwP8DAEAAACAAgAAAAHDA/wEAAAAAAAAAAAAAAMD/AAAAAAAAAAAAAEAAwP8AAAAAAAAAAAAAAADA/wD8/z9+/AcPH38AAMD/APD/P37+hw8ffwAAwP8A4P8fcP7DBx5/AADA/wDA/w/g/uEDHH8ABMD/gID/D+Af4AG4fwAAwP+AAf8PAA/wAfg/AADA/4AD4w8AAAAA/B8AAMD/gAeADwAAAAD8DwAAwP+ADwAfwgAAAv4HAADA/4A/AB7gA+AH/wMAAMD/gD8ADuAD4J//A/AB//+AHwAMwwPgn/8B+AH//4AfAMzDB/Af+RD+Af//gB8AzIcPORxxAP8B//+APwDohw94GAOA/wH//4g/AOCHD3AQB4D/Af//gH8A8IePMBgHwD8B//+A/wDgj48AGAPgHwD//4D4A8APiCAZAfgfAP//APg/gA+CBBgA+P8B//8A+D8AH8AAHACA/wH//4D/BwAewOAfCAD+Af//gP8DABzh4R8AAP4B//+A/wEDGODhH0AA/gH//4D/wAcY4OEPQAD+Af//gAfgByDggQNQAH4Q//+AA/gHAPADAAgAHgD//wAA/AcA8AMACAAfAP//AAD8LwDwAwAMgP8B//8AAPz/APAHAA7H/wH//wAA/P8A+AcAzMf/Af//gAH+fwD4BwCMj/8B//+AB/4/APAPIYiP/wH//4Af/h8A4ANwgK//Af//gB/+BxjAAfiAjx8A//+AP/4DPsAAwICfBwD//4A/+IB/AACAgQMBAP//gD9gwP8AAACDAQAA//+IHwDA/wEAAYIAwAH//4AfAMDwA4ABgADwAf//gB8AQuAHwAPCAPgB//+AHwBDwAPgB0IA+AH//4APAAGAAcAPAwD4Af//gAMAQYAAgP8DAPgR//8AAIDBAAAA/wMG/AH//wCAwIEBAAD+AR/8Af//AOD5AQMAA3zAf/wB//8A+PEBH4ADGOB/+AH//4D/9QEOwAcA+H/4Af//gP/xEYTwDwD8f+AB//+A//ExAOAfAP5/gAH//4D/4zMA4B8A/z8AAP//gP/jcADgDwD/PwAA//+A/wEwAMAPAPQ/AAD//wD4ABAAwA8A4D8AAP//AHgAEADADwDgH8AB//8IfgAKwIEHBOAH4AH//4B/AALwhwcY4AP/Af//gH8AAviHBxjAgP8B//+AfwAA+IeHOADA/wH//4B/ABD4BwN4AOD/Af//gP8BADgAA/gA/B8A//+A/x8AGCBB8AH8HwD//wD4H4CYBBHwA8AfAf//APgHwBgA8fEHAP8B//+A/APgGAzx4Q8A/gH//4D/AeAIDvDhBwD8Ef//gP8BwBge8OEXAPwB//+A/wCOOJzw4TMA+AH//4B/CJ/4D+DDMwD4Af//gB+A//kHwMMwAPgB//+AD8D/+QfAB3AA/AH/AwAAwP/gB8AHeAD8Af8DAADgf0AAAEP4APAB/wMAAPA/AAAAAPAB4AH/AwAA+D8AAAAA8MfAAf8DAAD8H4AP8ADw/4AB/wMAAP4dgAf4B/D/AQH/AyAA/jjAh38H8P8DAP8DAAD+eODDfw74/wcA/wMAAP748OF/fvz/DwD/AwAA/vjw4D9+/P8/AP8DAAAAAAAAAAAAAAAA/wMAAgAAAAAAAAAAAAD/AwAAAAAAAAAAAAAAgP8DDgAAAAEABAAAAgDA/wMOAAAAAAAAAAAAAOD/Aw4AAAAAAAAAAAAA8P8DAAAAAAAAAAAAAAD4/wMAAP7/////////////AwAA/v////////////8DAAD+/////////////wMAAP7/////////////AwAA/v////////////8DAAD+//////////////////////////////////////////////////8=",fly:"//////////////////////////////////////////////////9/AADA/////////////38AAMD/////////////fwAAwP////////////9/AADA/////////////38AAMD/////////////fwAAwP8fAAAAAAAAAAAAAADA/w8AAAAAAAAAAAAAAMD/BwAAAAAAAAAAAAAAwP8DAAAAAAAAAAAAAADA/wEAAAAAAAAAAAAAAMD/AAAAAAAAAAAAAAAAwP8AAAAAAAAAAAAAAADA/wD8/z9+/AcPH38AAMD/APD/P37+hw8ffwAAwP8A4P8fcP7DBx5/AADA/wDA/w9g/uEDHH8AAMD/gID/D+Af4AG4fwAAwP+AAf8PAA/wAfg/AADA/4AD4w8AAAAA/B8AAMD/gAeADwAAAAD8DwAAwP+ADwAfwAAAAv4HAADA/4A/AB7gA+AH/wMAAMD/gD8ADuAD4J//A/AB//+AHwAMwwPgn/8B+AH//4AfAMzDB/Af+QD+Af//gB8AzIcPORxxAP8B//+APwDohw8IGAOA/wH//4A/AOCHDwAQB4D/Af//gH8A8IePABgHwD8B//+A/wDgj48AGAPgHwD//4D4A8APiAAYAfgfAP//APg/gA+ABBgA+P8B//8A+D8AH8AAHACA/wH//4D/BwAewOAfAAD+Af//gP8DABzg4R8AAP4B//+A/wEDGODhH0AA/gH//4D/wAcY4OEPQAD+Af//gAfgByDggQNQAH4A//+AA/gHAPADAAgAHgD//wAA/AcA8AMACAAfAP//AAD8DwDwAwAMgP8B//8AAPz/APAHAA7H/wH//wAA/P8A+AcAjMf/Af//gAH+fwD4BwCMj/8B//+AB/4/APAPIIiP/wH//4Af/h8A4ANwgI//Af//gB/+BxjAAfiAjx8A//+AP/4DPsAAwICfBwD//4A/+IB/AACAgQMBAP//gD9gwP8AAACDAQAA//+AHwDA/wEAAYIAwAH//4AfAMDwA4ABgADwAf//gB8AQuAHwAPAAPgB//+AHwADwAPgB0IA+AH//4APAAGAAcAPAwD4Af//gAMAQYAAgP8DAPgB//8AAIDBAAAA/wMG/AH//wCAwIEBAAD+AR/8Af//AOD5AQMAA3zAf/wB//8A+PEBH4ADGOB/+AH//4D/8QEOwAcA+H/4Af//gP/xEQTwDwD8f+AB//+A//ExAOAfAP5/gAH//4D/4zEA4B8A/z8AAP//gP/jcADgDwD/PwAA//+A/wEwAMAPAPA/AAD//wD4ABAAwA8A4D8AAP//AHgAEADADwDgH8AB//8AfgAKwIEHBOAH4AH//4B/AALwhwcY4AP/Af//gH8AAviHBxjAgP8B//+AfwAA+IcHOADA/wH//4B/AAD4BwN4AOD/Af//gP8BADgAA/gA/B8A//+A/x8AGCAB8AH8HwD//wD4H4AYABHwA8AfAf//APgHwBgA8fEHAP8B//+A/APgGADx4Q8A/gH//4D/AeAIAPDhBwD8Af//gP8BwBgQ8OEXAPwB//+A/wCOOJzw4TMA+AH//4B/AJ/4D+DDMwD4Af//gB+A//kHwMMwAPgB//+AD8D/+QfAB3AA/AH/AwAAwP/gB8AHeAD8Af8DAADgf0AAAAP4APAB/wMAAPA/AAAAAPAB4AH/AwAA+D8AAAAA8MfAAf8DAAD8H4AP8ADw/4AB/wMAAP4dgAf4B/D/AQH/AwAA/jjAh38G8P8DAP8DAAD+eODDfw74/wcA/wMAAP748OF/fvz/DwD/AwAA/vjw4D9+/P8/AP8DAAAAAAAAAAAAAAAA/wMAAAAAAAAAAAAAAAD/AwAAAAAAAAAAAAAAgP8DAAAAAAAAAAAAAADA/wMAAAAAAAAAAAAAAOD/AwAAAAAAAAAAAAAA8P8DAAAAAAAAAAAAAAD4/wMAAP7/////////////AwAA/v////////////8DAAD+/////////////wMAAP7/////////////AwAA/v////////////8DAAD+//////////////////////////////////////////////////8="}
   };
   var FARM_MAPS = Object.keys(MAPS); // 21 map có cổng (v1.41 thêm Thành Thăng Long) — danh sách chọn map trên bảng tool
   var NAME2ID = {};
@@ -4681,6 +4694,20 @@ var ITEM_SLOT = {};
   function moveGuard(runId, where) {
     return (async function () {
       if (S.moveNoFlyRun || isHaulingCart()) return true;
+      // v2.1.2 (Tam Lộ): trong map trận tam_lo di chuyển theo đường là đi bộ +
+      // Chạy (cơ chế trận: Auto mục tiêu 190px, đánh trụ/lính ở mặt đất) —
+      // không ép Phi Hành (bảng Luyện Khí 7–13 có thể chưa có pháp khí phi
+      // hành, ensureFly đốt ~9s mỗi chu kỳ thử lại). Chỉ cần Chạy BẬT.
+      if (readMapId() === 'tam_lo') {
+        var rTl = readRunState();
+        var runOnTl = rTl == null ? S.runBelief : rTl;
+        if (runOnTl) return true;
+        if (Date.now() - (S.moveGuardFailAt || 0) < 60000) return false;
+        var okRTl = await ensureRun(runId, true);
+        if (!alive(runId)) return false;
+        if (!okRTl) S.moveGuardFailAt = Date.now();
+        return !!okRTl;
+      }
       var f = readFlyState(), r = readRunState();
       var flyOn = f == null ? S.flyingBelief : f;
       var runOn = r == null ? S.runBelief : r;
@@ -4805,6 +4832,18 @@ var ITEM_SLOT = {};
   }
   function ensureCombatTrio(runId, where) {
     return (async function () {
+      // v2.1.2 (Tam Lộ): trong map trận tam_lo chỉ bật Chạy + Auto, không ép
+      // Phi Hành (đi bộ theo đường; bảng Luyện Khí có thể chưa có pháp khí
+      // phi hành) — xem moveGuard.
+      if (readMapId() === 'tam_lo') {
+        await ensureRun(runId, true);
+        if (!alive(runId)) return false;
+        await ensureAuto(runId, true);
+        if (!alive(runId)) return false;
+        var stTl = trioState();
+        log('Bắt đầu đánh (' + where + ') — Tam Lộ đi bộ theo đường: Chạy: ' + (stTl.run ? 'BẬT' : 'TẮT') + ', Auto: ' + (stTl.auto ? 'BẬT' : 'TẮT') + ' (không ép Phi Hành trong trận)');
+        return stTl.run && stTl.auto;
+      }
       await ensureFly(runId, true);
       if (!alive(runId)) return false;
       await ensureRun(runId, true);
@@ -28913,6 +28952,15 @@ function runSchedule(runId) {
     return best ? best.lane : 1;
   }
   function tlTankReady(minionsNearTower) { return (minionsNearTower || 0) >= TL_TANK_MIN; }
+  var TL_TANK_WAIT_MAX = 2; // SỐ TẠM v2.1.2: chờ lính tank tối đa 2 lượt × 12s rồi vẫn vào đánh
+  // Quyết định đánh trụ theo lính tank (hàm thuần, kiểm offline được):
+  // có tank → 'fight'; chưa có mà còn lượt chờ → 'wait'; hết lượt chờ →
+  // 'fight' (không đứng chờ vô hạn — lính ngoài vùng AOI không vẽ trên
+  // minimap nên có thể không bao giờ thấy đủ lính dù đợt lính đã tới).
+  function tlTankAction(minionsNearTower, waitsDone) {
+    if (tlTankReady(minionsNearTower)) return 'fight';
+    return (waitsDone || 0) < TL_TANK_WAIT_MAX ? 'wait' : 'fight';
+  }
   // An toàn ăn Rồng/Baron: không có người địch gần hồ, hoặc quân mình (kể cả
   // bản thân, tính ở nơi gọi) không ít hơn địch.
   function tlPitSafe(foePlayers, minePlayers) {
@@ -29003,7 +29051,10 @@ function runSchedule(runId) {
       var enterDeadline = Date.now() + (opts.enterWaitMs || 25 * 60000);
       var lastAcceptClick = 0, acceptClicks = 0, sawAcceptAt = 0, accepted = false;
       while (alive(runId) && Date.now() < enterDeadline) {
-        if (readMapId() === 'tam_lo') { entered = true; break; }
+        // v2.1.2: dự phòng nhận diện vào trận qua HUD trận #tl-hud đang hiện
+        // (TamLoUI chỉ hiện #tl-hud khi đang trong trận) — phòng khi đọc tên
+        // map lệch, không ngồi canh tới hạn 25 phút trong lúc trận đang chạy.
+        if (readMapId() === 'tam_lo' || tlShown($('#tl-hud'))) { entered = true; break; }
         // v2.0.80: bảng thiếu người thì dừng sớm thay vì chờ hết hạn 25 phút
         // — toast báo huỷ, hoặc đã qua chốt sổ 21:16 quá 5 phút (SỐ TẠM) mà
         // số người trên bảng vẫn < 10.
@@ -29116,7 +29167,7 @@ function runSchedule(runId) {
       async function tlTowerFight(st) {
         var tru0 = tlTruCount(team);
         var t0 = Date.now();
-        var seenTarget = false, tankLogged = false;
+        var seenTarget = false, tankLogged = false, tankWaits = 0; // v2.1.2: trần chờ tank
         while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - t0 < 90000) {
           if (tlResultShown() || tlGucShown()) return 'stop';
           var hpT = readHpPct();
@@ -29140,10 +29191,11 @@ function runSchedule(runId) {
             if (miniT) {
               var tankR = Math.ceil(tlTowerRangeTiles()) + 1;
               var tankN = tlCountNear(miniT.mineMin, st.x, st.y, tankR);
-              if (!tlTankReady(tankN)) {
-                if (!tankLogged) { tankLogged = true; log('Tam Lộ: chưa có lính nhà mình tank trụ (' + tankN + ' lính gần trụ) — chờ ngoài tầm trụ, tránh ăn đạn tăng dần'); }
+              if (tlTankAction(tankN, tankWaits) === 'wait') {
+                tankWaits++;
+                if (!tankLogged) { tankLogged = true; log('Tam Lộ: chưa có lính nhà mình tank trụ (' + tankN + ' lính gần trụ) — chờ ngoài tầm trụ, tránh ăn đạn tăng dần (tối đa ' + TL_TANK_WAIT_MAX + ' lượt chờ rồi vẫn vào đánh)'); }
                 var waitPt = tlRetreatPoint(st);
-                try { await goToTile(runId, waitPt.x, waitPt.y, 1, 15000); } catch (e) {}
+                try { await goToPath(runId, waitPt.x, waitPt.y, 1, 15000, 'điểm chờ tank ngoài tầm trụ'); } catch (e) {}
                 var wT0 = Date.now();
                 while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - wT0 < 12000 && Date.now() - t0 < 90000) {
                   if (tlResultShown() || tlGucShown()) return 'stop';
@@ -29154,8 +29206,8 @@ function runSchedule(runId) {
                   if (tlTankReady(tankN)) break;
                   await sleep(1500);
                 }
-                if (!tlTankReady(tankN)) continue; // vẫn chưa có tank — vòng ngoài kiểm lại (trần 90s)
-                log('Tam Lộ: lính nhà mình đã tới tank trụ (' + tankN + ' lính) — vào đánh trụ');
+                if (tlTankAction(tankN, tankWaits) === 'wait') continue; // vẫn chưa có tank + còn lượt chờ — vòng ngoài kiểm lại (trần 90s)
+                log('Tam Lộ: ' + (tlTankReady(tankN) ? 'lính nhà mình đã tới tank trụ (' + tankN + ' lính)' : 'chờ tank hết ' + TL_TANK_WAIT_MAX + ' lượt mà minimap vẫn thấy ' + tankN + ' lính (lính ngoài vùng AOI không vẽ) — vẫn vào đánh trụ theo nhịp vòng quanh + lùi xả đạn') + ' — vào đánh trụ');
               }
             }
           }
@@ -29165,7 +29217,7 @@ function runSchedule(runId) {
           if (tru0 != null && tru3 != null && tru3 > tru0) return 'down';
           if (st.kind !== 'nha') {
             var back = tlRetreatPoint(st);
-            try { await goToTile(runId, back.x, back.y, 1, 15000); } catch (e) {}
+            try { await goToPath(runId, back.x, back.y, 1, 15000, 'điểm lùi ngoài tầm trụ'); } catch (e) {}
             await sleep(1500);
           }
         }
@@ -29185,7 +29237,7 @@ function runSchedule(runId) {
             await sleep(600);
           }
         }
-        try { await goToTile(runId, spring.x, spring.y, 2, 60000); } catch (e) {}
+        try { await goToPath(runId, spring.x, spring.y, 2, 60000, 'suối hồi máu'); } catch (e) {}
         return true;
       }
       // v2.0.80: đọc tỉ số trận từ HUD (#tl-tru/#tl-ha chữ số, #tl-nha width %).
@@ -29216,9 +29268,14 @@ function runSchedule(runId) {
           var mins = [], pls = [];
           (list || []).forEach(function (d) {
             if (me && d.size < TL_MINI_BIG && Math.max(Math.abs(d.x - me.x), Math.abs(d.y - me.y)) <= 1) return; // lõi chấm bản thân
-            for (var i = 0; i < allStructPts.length; i++) {
-              var p = allStructPts[i];
-              if (Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 2) return; // chấm trụ/nhà
+            // v2.1.2: chỉ loại chấm LỚN sát công trình (trụ rect 4×4/nhà 7×7
+            // của veTieuDo) — chấm nhỏ sát công trình là lính đang tank ngay
+            // chân trụ, trước đây bị loại hết làm kiểm tank không bao giờ đủ.
+            if (d.size >= TL_MINI_BIG) {
+              for (var i = 0; i < allStructPts.length; i++) {
+                var p = allStructPts[i];
+                if (Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 2) return; // chấm trụ/nhà
+              }
             }
             if (d.size >= TL_MINI_BIG) pls.push(d); else mins.push(d);
           });
@@ -29294,7 +29351,7 @@ function runSchedule(runId) {
       while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - prepT0 < 60000) {
         if (tlResultShown()) break;
         var dongTxt = tlText('#tl-dong');
-        if (dongTxt && dongTxt !== 'Chuẩn bị') break;
+        if (dongTxt && dongTxt !== 'Chuẩn bị' && dongTxt !== '0:00') break; // v2.1.2: "0:00" là chữ tĩnh HTML trước tick UI đầu, chưa phải hết Chuẩn bị
         await sleep(1000);
       }
       var matchStart = Date.now();
@@ -29361,7 +29418,7 @@ function runSchedule(runId) {
           var meG = readPos();
           if (miniG && meG && hp != null && hp < 0.6 && tlCountNear(miniG.foePl, meG.x, meG.y, TL_GANK_R) >= 2) {
             log('Tam Lộ: thấy ≥2 người địch trong ' + TL_GANK_R + ' ô mà Khí Huyết ' + Math.round(hp * 100) + '% — lùi về phía suối tránh gank');
-            try { await goToTile(runId, mySpring.x, mySpring.y, 6, 30000); } catch (e) {}
+            try { await goToPath(runId, mySpring.x, mySpring.y, 6, 30000, 'suối tránh gank'); } catch (e) {}
             continue;
           }
           // Boss: Rồng/Baron đang sống (chip HUD) + đủ máu → tới hồ đánh vòng quanh
@@ -29371,7 +29428,7 @@ function runSchedule(runId) {
             if ((stacks == null || stacks < TAMLO.DRAGON_MAX) && tlPitCheck(TAMLO.DRAGON_PIT, 'Rồng')) {
               lastBossTry.rong = Date.now();
               log('Tam Lộ: Cổ Long đang sống — tới hồ Rồng đánh (vòng quanh kiểu săn boss)');
-              try { await goToTile(runId, Math.round(TAMLO.DRAGON_PIT.x), Math.round(TAMLO.DRAGON_PIT.y), 3, 60000); } catch (e) {}
+              try { await goToPath(runId, Math.round(TAMLO.DRAGON_PIT.x), Math.round(TAMLO.DRAGON_PIT.y), 3, 60000, 'hồ Rồng'); } catch (e) {}
               await tlOrbitFight(TAMLO.DRAGON_PIT, { maxMs: 45000, radius: 3, stopWhen: function () { return !tlChipAlive('#tl-rong'); } });
               didBoss = true;
             }
@@ -29379,7 +29436,7 @@ function runSchedule(runId) {
           if (!didBoss && hp != null && hp > 0.65 && elapsed > TAMLO.BARON_FIRST_MS && tlChipAlive('#tl-baron') && Date.now() - lastBossTry.baron > 90000 && tlPitCheck(TAMLO.BARON_PIT, 'Baron')) {
             lastBossTry.baron = Date.now();
             log('Tam Lộ: Baron đang sống — tới hồ Baron đánh (vòng quanh kiểu săn boss)');
-            try { await goToTile(runId, Math.round(TAMLO.BARON_PIT.x), Math.round(TAMLO.BARON_PIT.y), 3, 60000); } catch (e) {}
+            try { await goToPath(runId, Math.round(TAMLO.BARON_PIT.x), Math.round(TAMLO.BARON_PIT.y), 3, 60000, 'hồ Baron'); } catch (e) {}
             await tlOrbitFight(TAMLO.BARON_PIT, { maxMs: 60000, radius: 4, stopWhen: function () { return !tlChipAlive('#tl-baron'); } });
             // v2.0.80: Baron vừa chết sau khi mình đánh ở hồ → coi như đội
             // mình có buff 180s, đẩy mạnh trong cửa buff (lính +35%).
@@ -29405,7 +29462,7 @@ function runSchedule(runId) {
             }
             if (camp) {
               log('Tam Lộ: ghé ăn bãi ' + camp.ten + ' (' + Math.round(camp.x) + ',' + Math.round(camp.y) + ')');
-              try { await goToTile(runId, Math.round(camp.x), Math.round(camp.y), 2, 30000); } catch (e) {}
+              try { await goToPath(runId, Math.round(camp.x), Math.round(camp.y), 2, 30000, 'bãi ' + camp.ten); } catch (e) {}
               await tlOrbitFight(camp, { maxMs: 20000, radius: 2 });
               campReadyAt[camp.id] = Date.now() + camp.respawnSec * 1000;
               continue;
@@ -29418,7 +29475,7 @@ function runSchedule(runId) {
             var foeAtHome = tlCountNear(miniD.foeMin, homePt.x, homePt.y, TL_DEFEND_HOME_R) + tlCountNear(miniD.foePl, homePt.x, homePt.y, TL_DEFEND_HOME_R);
             if (foeAtHome > 0) {
               log('Tam Lộ: địch đang đẩy tới nhà mình (' + foeAtHome + ' chấm địch trong ' + TL_DEFEND_HOME_R + ' ô quanh nhà) — về thủ nhà');
-              try { await goToTile(runId, Math.round(homePt.x), Math.round(homePt.y), 3, 60000); } catch (e) {}
+              try { await goToPath(runId, Math.round(homePt.x), Math.round(homePt.y), 3, 60000, 'nhà mình thủ'); } catch (e) {}
               await tlOrbitFight(homePt, { maxMs: 30000, radius: 4 });
               continue;
             }
@@ -29432,7 +29489,7 @@ function runSchedule(runId) {
             }
             if (defendPt) {
               log('Tam Lộ: địch dồn lính đẩy trụ nhà mình (' + Math.round(defendPt.x) + ',' + Math.round(defendPt.y) + ') — về thủ trụ');
-              try { await goToTile(runId, Math.round(defendPt.x), Math.round(defendPt.y), 3, 60000); } catch (e) {}
+              try { await goToPath(runId, Math.round(defendPt.x), Math.round(defendPt.y), 3, 60000, 'trụ nhà mình thủ'); } catch (e) {}
               await tlOrbitFight(defendPt, { maxMs: 30000, radius: 4 });
               continue;
             }
@@ -29457,7 +29514,7 @@ function runSchedule(runId) {
           var st = laneStructs[curLane][laneProg[curLane]];
           var truBefore = tlTruCount(team);
           log('Tam Lộ: đẩy đường ' + TAMLO.LANES[curLane].ten + ' tới ' + (st.kind === 'nha' ? 'nhà chính địch' : st.kind === 'tru_nha' ? 'trụ nhà địch' : 'trụ địch tầng ' + st.tang) + ' (' + Math.round(st.x) + ',' + Math.round(st.y) + ') — đánh vòng quanh ra khỏi bệ đá');
-          try { await goToTile(runId, Math.round(st.x), Math.round(st.y), 3, 60000); } catch (e) { log('Tam Lộ: đi tới điểm trụ lỗi: ' + ((e && e.message) || e)); }
+          try { await goToPath(runId, Math.round(st.x), Math.round(st.y), 3, 60000, 'điểm trụ địch'); } catch (e) { log('Tam Lộ: đi tới điểm trụ lỗi: ' + ((e && e.message) || e)); }
           var fightRes = await tlTowerFight(st);
           var truAfter = tlTruCount(team);
           if (fightRes === 'down' || (truBefore != null && truAfter != null && truAfter > truBefore)) {
@@ -34110,6 +34167,7 @@ function runSchedule(runId) {
     hardLeadOf: hardLeadOf,
     hardEventsDue: hardEventsDue,
     hardWatchDecision: hardWatchDecision, // v2.1.1: canh khóa cứng toàn cục
+    tlTankAction: tlTankAction, // v2.1.2: trần chờ lính tank trụ Tam Lộ
     hardNextLeadMs: hardNextLeadMs,
     evResultClass: evResultClass,
     farmZonePickDecision: farmZonePickDecision,
