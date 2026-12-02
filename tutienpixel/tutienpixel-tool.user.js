@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.0
+// @version      2.1.1
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.0';
+    return '2.1.1';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -12455,6 +12455,10 @@ var ITEM_SLOT = {};
       await ensureRun(runId, true);
       await ensureFly(runId, true);
       await gotoWorkMap(runId, CONBANG.map, 'tới Hồ Tây câu Côn Bằng');
+      // v2.1.1: chưa tới được Hồ Tây thì trả về thử lại trong cửa giờ ngay —
+      // trước đây không kiểm kết quả di chuyển, vòng chờ HUD đốt hết khung
+      // Côn 6 phút rồi mới kết luận không vào được hồ.
+      if (readMapId() !== CONBANG.map) { log('Câu Côn Bằng: chưa tới được Hồ Tây (đang ở map ' + (readMapId() || '?') + ') — kết thúc lượt này để thử lại trong cửa giờ, không đốt khung Côn'); return schedStop('không tới được Hồ Tây'); }
       await ensureZone(runId, CONBANG.map, CONBANG.zone);
       log('Đã tự tới Hồ Tây (van_can, Khu 1) — tới điểm câu, chọn vị trí theo luồng cá xuất hiện trên map theo thời gian thực');
       // Nút vào khu câu .vc-vao ("Về khu câu") — bấm nếu hiện và không bị khóa đếm ngược Côn
@@ -20213,6 +20217,40 @@ var ITEM_SLOT = {};
     }, 10000);
   }
   function htWatchStop() { if (S.htWatchIv) { clearInterval(S.htWatchIv); S.htWatchIv = null; } }
+  // v2.1.1 (Bui báo 19:35 ngày 2026-12-02: tool không tự động câu Côn Bằng
+  // suất 19:30): canh sự kiện khóa cứng TOÀN CỤC — trước đây chỉ Lịch trình
+  // (dueEventFrame + farmPhase hardWatch), Auto Farm (hardEventFrame) và
+  // phiên chờ (htWait/manualidle) mới ngắt việc đi làm khóa cứng; mọi chế
+  // độ tay khác (Yên Lãng Sơn, Hắc Sát Giáo, Huyết Xích, Lãm Làng, boss,
+  // nhiệm vụ...) chạy xuyên qua giờ Côn Bằng 12:30/19:30 mà không ai ngắt.
+  // Nay mọi phiên chạy đều có canh 5s: tới giờ dẫn sự kiện khóa cứng là
+  // ngắt việc đang làm (stopToolRun → Lịch trình/chờ thao tác tay làm ngay
+  // qua dueEventFrame/hardEventFrame), đúng luật khóa cứng 12:50 ngày
+  // 2026-12-01 "đến giờ phải đi ngay, không chờ hết việc đang làm".
+  // Không canh khi: chính chế độ khóa cứng đang chạy (conbang/vantieu/
+  // daihoi), phiên chờ thao tác tay (tự canh), việc chính chưa chạy
+  // (chờ tù/Khảo Nghiệm/preflight), đang tù, Khảo Nghiệm đang mở, hoặc
+  // một runner sự kiện khóa cứng đang chạy trong Lịch trình/Auto Farm
+  // (S.hardEvRunning — tránh giết chính phiên Côn Bằng đang câu).
+  var HARD_WATCH_SKIP = { conbang: true, vantieu: true, daihoi: true, manualidle: true };
+  function hardWatchDecision(mode, mainRunning, jailed, knOpen, hardRunning, dueList) {
+    if (HARD_WATCH_SKIP[mode]) return null;
+    if (!mainRunning || jailed || knOpen || hardRunning) return null;
+    return (dueList && dueList.length) ? dueList[0] : null;
+  }
+  function hardWatchStart(runId, mode) {
+    hardWatchStop();
+    if (HARD_WATCH_SKIP[mode]) return;
+    S.hardWatchIv = setInterval(function () {
+      if (!alive(runId)) return;
+      var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
+      var ev = hardWatchDecision(mode, !!S.htMainRunning, prisonState().jailed, khaoNghiemOpen(), !!S.hardEvRunning, due);
+      if (!ev) return;
+      log('KHÓA CỨNG: tới giờ ' + ev.ten + ' suất ' + fmtTime(ev.startMs) + ' trong lúc đang chạy ' + modeLabel(mode) + ' — ngắt việc đang làm đi làm ngay (luật khóa cứng 12:50 ngày 2026-12-01: đến giờ phải đi ngay, không chờ hết việc đang làm)');
+      stopToolRun(runId, 'tới giờ sự kiện khóa cứng ' + ev.ten + ' — ngắt việc đang làm đi làm ngay (luật khóa cứng)');
+    }, 5000);
+  }
+  function hardWatchStop() { if (S.hardWatchIv) { clearInterval(S.hardWatchIv); S.hardWatchIv = null; } }
   // v1.82 (Bui lệnh 06:50 ngày 2026-11-28): chu kỳ lượt Chiến Bảng — lượt khiêu
   // chiến hồi lúc 22:00 VN (runChienBang đọc luotCon từ bảng .cbx-luot), nên mốc
   // "đã làm Chiến Bảng chu kỳ này" tính từ 22:00 gần nhất, không phải 00:00.
@@ -20395,7 +20433,9 @@ var ITEM_SLOT = {};
         if (!runner) { S.evDone[key] = true; continue; }
         log('KHÓA CỨNG: tới giờ ' + ev.ten + ' suất ' + fmtTime(ev.startMs) + ' — đi ngay (luật khóa cứng 12:50 ngày 2026-12-01: đến giờ phải làm, không chờ hết việc đang làm)');
         setDoing(ev.ten + ' suất ' + fmtTime(ev.startMs).slice(0, 5), null);
-        var evRes = await runner(runId, { schedule: true, regOnly: false });
+        S.hardEvRunning = true; // v2.1.1: canh khóa cứng toàn cục không giết chính runner đang làm sự kiện
+        var evRes;
+        try { evRes = await runner(runId, { schedule: true, regOnly: false }); } finally { S.hardEvRunning = false; }
         if (!alive(runId)) return 'none';
         log('KHÓA CỨNG: xong ' + ev.ten + ' (' + evRes + ') — quay lại việc đang làm');
         if (evRes === 'hp') return 'hp';
@@ -22381,6 +22421,13 @@ var ITEM_SLOT = {};
   }
   function dungeonContinue(runId, kind) {
     return (async function () {
+      // v2.1.1 (Bui báo 19:35 ngày 2026-12-02): tới giờ sự kiện khóa cứng thì
+      // không chạy tiếp phó bản — nhường khóa cứng đi làm ngay (luật khóa
+      // cứng 12:50 ngày 2026-12-01 thắng luật giữ phó bản khi đã tới giờ;
+      // trước đây khởi động tool trong phó bản lúc 19:15–19:36 là chạy tiếp
+      // phó bản tới hết, suất Côn Bằng 19:30 trôi mất).
+      var hdDg = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
+      if (hdDg.length) { log('Lịch trình: tới giờ sự kiện khóa cứng ' + hdDg[0].ten + ' suất ' + fmtTime(hdDg[0].startMs) + ' — không chạy tiếp phó bản, nhường khóa cứng đi làm ngay (luật khóa cứng: đến giờ phải đi ngay)'); return 'hardev'; }
       var res = 'none';
       try {
         if (kind === 'huyet') res = await runHuyetXich(runId, { schedule: true });
@@ -22404,6 +22451,7 @@ var ITEM_SLOT = {};
       var tWait = Date.now(), lastBeatW = 0, trioDone = false;
       while (alive(runId) && dungeonKindOf(readMapId())) {
         if (Date.now() - tWait > DUNGEON_HOLD_WAIT_MS) { log('Lịch trình: đã chờ trong phó bản ' + Math.round(DUNGEON_HOLD_WAIT_MS / 60000) + ' phút mà phó bản chưa kết thúc — dừng chờ, vào vòng lịch (vòng lịch sẽ tự tính lại theo map hiện tại)'); break; }
+        if (hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null).length) { log('Lịch trình: tới giờ sự kiện khóa cứng trong lúc chờ phó bản kết thúc — dừng chờ, nhường khóa cứng đi làm ngay'); break; }
         if (!trioDone) { trioDone = true; await ensureCombatTrio(runId, 'giữ trong phó bản chờ kết thúc'); }
         if (Date.now() - lastBeatW > 120000) {
           lastBeatW = Date.now();
@@ -23041,7 +23089,9 @@ function runSchedule(runId) {
           if (due.length > 1) log('Lịch trình: có ' + due.length + ' sự kiện trùng giờ — chọn ' + ev.ten + ' trước' + (HARD_EVENT_IDS[ev.id] ? ' vì là sự kiện KHÓA CỨNG (luật 12:50 ngày 2026-12-01)' : ' vì cửa vào đóng sớm nhất (' + fmtTime(ev.closeMs) + ')'));
           log('Lịch trình: ' + (HARD_EVENT_IDS[ev.id] ? 'KHÓA CỨNG — ' : '') + 'tới giờ sự kiện ' + ev.ten + ' suất ' + fmtTime(ev.startMs) + ' — tự bật công cụ ' + ev.ten + ' trong tool để thực hiện' + (playOn ? ' (tự ghi danh + tự làm/đánh)' : ' (chỉ tự đăng kí — nút Tự làm/đánh đang TẮT)') + (HARD_EVENT_IDS[ev.id] ? ' — đến giờ phải đi ngay, không chờ hết việc đang làm' : ''));
           setDoing(ev.ten + ' suất ' + fmtTime(ev.startMs).slice(0,5), scheduleNextText());
-          var evRes = await runner(runId, { schedule: true, regOnly: !playOn });
+          S.hardEvRunning = true; // v2.1.1: canh khóa cứng toàn cục không giết chính runner đang làm sự kiện
+          var evRes;
+          try { evRes = await runner(runId, { schedule: true, regOnly: !playOn }); } finally { S.hardEvRunning = false; }
           if (!alive(runId)) return 'none';
           log('Lịch trình: xong sự kiện ' + ev.ten + ' (' + evRes + ') — quay lại việc đang làm (vòng farm/boss)');
           if (evRes === 'hp') return 'hp';
@@ -32226,6 +32276,10 @@ function runSchedule(runId) {
     // tắt công tắc Lịch trình → vào phiên chờ thao tác tay (boss + khóa cứng
     // vẫn làm), không tự chạy lại Lịch trình — người chơi bật lại khi muốn.
     if (/thao tác tay.*tắt Lịch trình|tắt công tắc Lịch trình/.test(r)) return { kind: 'manualidle', mode: 'manualidle', delayMs: 2000 };
+    // v2.1.1: canh khóa cứng toàn cục ngắt việc đang làm → chạy lại ngay
+    // Lịch trình (hoặc phiên chờ thao tác tay nếu công tắc Lịch trình đang
+    // tắt) để dueEventFrame/hardEventFrame làm sự kiện khóa cứng ngay.
+    if (/sự kiện khóa cứng.*ngắt việc đang làm/.test(r)) return schedOn === false ? { kind: 'manualidle', mode: 'manualidle', delayMs: 2000 } : { kind: 'done', mode: 'schedule', delayMs: 2000 };
     var donePlan = schedOn === false
       ? { kind: 'manualidle', mode: 'manualidle', delayMs: 5000 } // công tắc Lịch trình tắt: xong việc tay → chờ thao tác tay, không về Lịch trình
       : { kind: 'done', mode: 'schedule', delayMs: 5000 };
@@ -32272,6 +32326,7 @@ function runSchedule(runId) {
     S.running = false; S.runId++;
     bgStop(); // v2.0.9: dừng nhịp nền song song cùng phiên
     htWatchStop(); // v2.0.59: dừng canh hẹn giờ cùng phiên
+    hardWatchStop(); // v2.1.1: dừng canh khóa cứng toàn cục cùng phiên
     stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; // v1.51: dừng canh Auto cùng phiên
     kaStop(); // v1.74: dừng giữ trang sống cùng phiên (tắt âm thanh + nhả khóa màn hình)
     randEventWatchStop(); // v1.99: dừng theo dõi thông báo Thiên Đạo cùng phiên
@@ -32451,6 +32506,7 @@ function runSchedule(runId) {
     // sang chạy Lịch trình (chức năng đó chạy theo lịch tuần). Hẹn giờ BẬT
     // giữ nguyên v2.0.59 (trong khung chạy, ngoài khung chờ khung).
     if (mode !== 'manualidle') htWatchStart(runId, mode); // phiên chờ thao tác tay không có hẹn giờ
+    hardWatchStart(runId, mode); // v2.1.1: canh khóa cứng toàn cục — mọi chế độ tới giờ Côn Bằng/Vận Tiêu/Đại Hội là ngắt việc đi làm ngay
     var htD0 = mode === 'manualidle' ? { action: 'run', reason: 'manualidle' } : htDecision(mode, Date.now(), htLoad(), schedOnGet(), htRealmKey());
     // v2.0.61 (chốt Bui 19:05 ngày 2026-12-01): người ẤN nút chức năng thì
     // chạy đúng chức năng đó ngay, kể cả khi hẹn giờ tắt + công tắc Lịch
@@ -34053,6 +34109,7 @@ function runSchedule(runId) {
     HARD_EVENT_IDS: HARD_EVENT_IDS, // v2.0.56
     hardLeadOf: hardLeadOf,
     hardEventsDue: hardEventsDue,
+    hardWatchDecision: hardWatchDecision, // v2.1.1: canh khóa cứng toàn cục
     hardNextLeadMs: hardNextLeadMs,
     evResultClass: evResultClass,
     farmZonePickDecision: farmZonePickDecision,
