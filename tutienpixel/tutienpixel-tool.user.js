@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.98
+// @version      2.0.99
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.98';
+    return '2.0.99';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -21220,6 +21220,23 @@ var ITEM_SLOT = {};
     });
     return { luotCon: isNaN(luot) ? null : luot, hangToi: hangToi, rows: rows };
   }
+  // v2.0.99 (Bui lệnh 18:04 ngày 2026-12-02): Chiến Bảng chọn khiêu
+  // chiến người CAO NHẤT có thể — thay luật cũ chọn cảnh giới thấp nhất.
+  // Cơ chế client (luật trong ChienBangUI): "Chỉ khiêu chiến tối đa
+  // KHIEU_CHIEN_TOI_DA (5) hạng phía trên. Thắng thì đổi chỗ." — dòng nào
+  // khiêu chiến được thì server đánh dấu danhDuoc (class danh-duoc +
+  // nút Khiêu chiến bật). Hạng cao nhất = số hạng nhỏ nhất trong các
+  // dòng khiêu chiến được. Chưa có tên trên bảng (hangToi null) thì các
+  // dòng danhDuoc là suất thắng để lên bảng — vẫn lấy hạng nhỏ nhất.
+  function cbPickHighest(cands) {
+    if (!cands || !cands.length) return null;
+    var sorted = cands.slice().sort(function (a, b) {
+      var ha = (a.hang == null || isNaN(a.hang)) ? Infinity : a.hang;
+      var hb = (b.hang == null || isNaN(b.hang)) ? Infinity : b.hang;
+      return ha - hb;
+    });
+    return sorted[0];
+  }
   function cbTierOfText(t) {
     if (!t) return null;
     var m = t.match(/Luyện Khí tầng (\d+)/);
@@ -21251,16 +21268,13 @@ var ITEM_SLOT = {};
         if (board.luotCon != null && board.luotCon <= 0) { log('Chiến Bảng: hôm nay hết lượt khiêu chiến (lượt hồi 22:00) — dừng, không mua thêm lượt'); break; }
         var cands = board.rows.filter(function (r) { return r.danhDuoc && !r.laToi && r.btn && !r.btnDisabled; });
         if (!cands.length) { log('Chiến Bảng: không có đối thủ khiêu chiến được lúc này (bảng có ' + board.rows.length + ' dòng, lượt còn ' + board.luotCon + ') — dừng'); break; }
-        cands.sort(function (a, b) {
-          var ta = cbTierOfText(a.canhGioi), tb = cbTierOfText(b.canhGioi);
-          var da = ta == null ? 99 : ta, db = tb == null ? 99 : tb;
-          if (da !== db) return da - db;
-          return (b.hang || 0) - (a.hang || 0);
-        });
-        var pick = cands[0];
+        // v2.0.99: chọn người hạng cao nhất khiêu chiến được (số hạng
+        // nhỏ nhất trong các dòng danhDuoc — tối đa 5 hạng phía trên
+        // theo luật client), thay luật cũ cảnh giới thấp nhất.
+        var pick = cbPickHighest(cands);
         fights++;
         setDoing('Chiến Bảng: trận ' + fights + ' — khiêu chiến hạng ' + pick.hang + ' ' + pick.ten, null);
-        log('Chiến Bảng: trận ' + fights + ' — khiêu chiến hạng ' + pick.hang + ' "' + pick.ten + '" (' + (pick.canhGioi || 'không rõ cảnh giới') + '), lượt còn ' + board.luotCon + ', hạng của mình ' + (board.hangToi ? '#' + board.hangToi : 'chưa có tên'));
+        log('Chiến Bảng: trận ' + fights + ' — khiêu chiến hạng ' + pick.hang + ' "' + pick.ten + '" (' + (pick.canhGioi || 'không rõ cảnh giới') + ') — hạng cao nhất khiêu chiến được trong ' + cands.length + ' đối thủ, lượt còn ' + board.luotCon + ', hạng của mình ' + (board.hangToi ? '#' + board.hangToi : 'chưa có tên'));
         var stonesBefore = readStones();
         pressDom(pick.btn);
         var inDai = await waitFor(function () { return readMapId() === CHIENBANG.mapDai ? true : null; }, 20000, 'vào Chiến Bảng Đài');
@@ -33824,6 +33838,7 @@ function runSchedule(runId) {
     weekEventsAround: weekEventsAround,
     evRunnerFor: evRunnerFor,
     cbTierOfText: cbTierOfText,
+    cbPickHighest: cbPickHighest,
     tmGhepOpen: tmGhepOpen,
     scheduleNextText: scheduleNextText,
     pickAltar: pickAltar,
