@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.95
+// @version      2.0.96
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.95';
+    return '2.0.96';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -2527,7 +2527,7 @@ var ITEM_SLOT = {};
           if (cheb(p2) <= tol) { log('Đã tới (' + tx + ',' + ty + ')'); return p2; }
           // v1.24: đợt lái bị ngắt vì bị quái đánh → đánh trả rồi lái tiếp (không tính là kẹt)
           if (res.reason === 'attacked') {
-            if (S.vtEscorting) { await vtEscortCombatCheck(runId); if (!alive(runId)) throw new Error('đã dừng'); continue; } // v2.0.94: kéo xe thì đánh trả khi di chuyển
+            if (S.vtEscorting) { await vtEscortCombatCheck(runId); if (!alive(runId)) throw new Error('đã dừng'); continue; } // v2.0.94: kéo xe thì giao chiến kiểu áp tải (chỉ đánh trả người/cướp khi di chuyển — v2.0.96)
             var capFb = readCaption();
             if (/đồ sát|tấn công|PK/i.test(capFb)) await pkCheck(runId, { aggressive: true });
             else {
@@ -17540,8 +17540,9 @@ var ITEM_SLOT = {};
   function fightBackCheck(runId, where, opts) {
     return (async function () {
       opts = opts || {};
-      // v2.0.94: đang kéo xe Vận Tiêu → đánh trả kiểu áp tải (trụ bắn không
-      // đánh trụ; cướp/quái đánh thì bật Auto đánh trả khi vẫn di chuyển)
+      // v2.0.94: đang kéo xe Vận Tiêu → giao chiến kiểu áp tải (trụ bắn
+      // không đánh trụ; quái đánh không đánh lại — v2.0.96; chỉ người/cướp
+      // đánh mới bật Auto đánh trả khi vẫn di chuyển)
       if (S.vtEscorting) { var vr94 = await vtEscortCombatCheck(runId); return vr94 === 'fighting'; }
       if (S.fbBusy || !alive(runId)) return false;
       if (Date.now() < (S.fbCooldownUntil || 0)) return false;
@@ -17862,6 +17863,11 @@ var ITEM_SLOT = {};
   function readTargetInfo() {
     var box = $('#hud-target');
     if (!box || box.classList.contains('hidden')) return null;
+    // v2.0.96: mục tiêu khóa là người chơi ⇔ #hud-target có class
+    // 'dao-huu' (người không thù địch) hoặc 'doi-thu' (người thù địch,
+    // kind duel/dosat) — client đặt 2 class này theo Targeting kind,
+    // quái/trụ/NPC không có (mã client game.9e1736b41564.js).
+    var isPlayer = box.classList.contains('dao-huu') || box.classList.contains('doi-thu');
     var name = (($('#target-name') || {}).textContent || '').trim();
     var txt = (($('#target-hp') || {}).textContent || '').trim();
     var pct = null;
@@ -17873,7 +17879,7 @@ var ITEM_SLOT = {};
       if (!isNaN(sw)) pct = Math.round(sw);
       else { var mp = txt.match(/(\d+)\s*%/); if (mp) pct = +mp[1]; }
     }
-    return { name: name, pct: pct };
+    return { name: name, pct: pct, isPlayer: isPlayer };
   }
   // Mức tụt Khí Huyết giữa 2 lần đọc (0..1) — hàm thuần để kiểm offline.
   function hpDropAmt(prev, now) {
@@ -20753,14 +20759,22 @@ var ITEM_SLOT = {};
   // bật bộ ba đứng yên đánh trụ (Auto tự khóa mục tiêu gần nhất là trụ),
   // xe đứng chờ, dễ quá hạn chuyến 6 phút (cứng 10 phút). Nay khi đang
   // kéo xe (S.vtEscorting): trụ bắn thì KHÔNG đánh trụ — tắt Auto, đi
-  // tiếp theo xe; quái/cướp đánh thì bật Auto + xả skill đánh trả NGAY khi
+  // tiếp theo xe; người/cướp đánh thì bật Auto + xả skill đánh trả NGAY khi
   // vẫn di chuyển (không đứng yên, không chạy trốn về điểm neo bỏ xe).
+  // v2.0.96 (Bui lệnh 17:59 ngày 2026-12-02): QUÁI đánh cũng KHÔNG đánh
+  // lại — đi tiếp theo xe; chỉ người/cướp (PK) mới đánh trả khi di chuyển.
+  // Phân biệt người/quái theo cơ chế client: caption đồ sát/tấn công/PK =
+  // người đang đánh (cơ chế pkCheck dùng từ trước: tụt máu không caption
+  // = quái); HUD mục tiêu #hud-target mang class 'dao-huu'/'doi-thu' khi
+  // mục tiêu khóa là người chơi (readTargetInfo.isPlayer), quái/trụ không
+  // có 2 class này.
   // Tên trụ theo định nghĩa quái có cờ tru:true trong mã client
   // game.9e1736b41564.js (kiểm 2026-12-02): Trụ Trấn Mạch (Mỏ Linh
   // Thạch, trên tuyến), Tà Mạch Trụ (Lãm Làng), Trấn Sơn Bia (Yên Lãng
   // Sơn), Trụ Băng + Trụ Hoả (Sỹ Sách Điện), Bia Phong Địa (Phong Địa).
   var VT_TOWER_NAMES = ['Trụ Trấn Mạch', 'Tà Mạch Trụ', 'Trấn Sơn Bia', 'Trụ Băng', 'Trụ Hoả', 'Bia Phong Địa'];
   var VT_TOWER_COOLDOWN_MS = 10000; // SỐ TẠM: đang qua vùng trụ (bán kính bắn 190px) thì bỏ qua tụt máu do trụ 10s
+  var VT_MONSTER_COOLDOWN_MS = 10000; // SỐ TẠM v2.0.96: đang qua vùng quái đánh thì bỏ qua tụt máu do quái 10s (không đánh lại, đi tiếp theo xe)
   var VT_ESCORT_CALM_MS = 4000; // SỐ TẠM: Khí Huyết yên 4s sau lần tụt cuối = hết giao chiến, tắt Auto kéo xe tiếp
   function isTowerTargetName(name) {
     if (!name) return false;
@@ -20769,17 +20783,22 @@ var ITEM_SLOT = {};
     return /^Trụ /.test(n) || / Trụ$/.test(n) || /(^| )Bia( |$)/.test(n);
   }
   // Quyết định giao chiến khi kéo xe (hàm thuần):
-  //  o = { attacked, pkCaption, targetName, autoOnByUs, calmMs, towerCooldown }
-  //  → 'tower-skip' (trụ bắn: không đánh trụ, đi tiếp) | 'fight-move' (bật
-  //  Auto đánh trả khi vẫn di chuyển) | 'calm-off' (yên rồi: tắt Auto) |
-  //  'none'.
+  //  o = { attacked, pkCaption, targetName, targetIsPlayer, hasTarget,
+  //        autoOnByUs, calmMs, towerCooldown, monsterCooldown }
+  //  → 'tower-skip' (trụ bắn: không đánh trụ, đi tiếp) | 'monster-skip'
+  //  (v2.0.96: quái đánh — không đánh lại, đi tiếp) | 'fight-move' (chỉ
+  //  người/cướp: bật Auto đánh trả khi vẫn di chuyển) | 'calm-off' (yên
+  //  rồi: tắt Auto) | 'none'.
   function vtEscortCombatDecision(o) {
     o = o || {};
     var hit = !!(o.attacked || o.pkCaption);
     if (hit) {
       if (o.towerCooldown && !o.pkCaption) return 'none'; // đang qua vùng trụ — tụt máu là đạn trụ, bỏ qua (cướp đánh thật có caption PK thì vẫn xử lý)
-      if (!o.pkCaption && isTowerTargetName(o.targetName)) return 'tower-skip';
-      return 'fight-move';
+      if (o.monsterCooldown && !o.pkCaption && !o.targetIsPlayer) return 'none'; // v2.0.96: đang qua vùng quái — tụt máu là quái đánh, bỏ qua (người đánh thật có caption PK/mục tiêu người thì vẫn xử lý)
+      if (o.pkCaption || o.targetIsPlayer) return 'fight-move'; // người/cướp đánh: đánh trả khi vẫn di chuyển (class người trên HUD thắng cả tên giống trụ)
+      if (isTowerTargetName(o.targetName)) return 'tower-skip';
+      if (o.autoOnByUs && !o.hasTarget) return 'fight-move'; // đang đánh trả người mà mất khóa mục tiêu tạm thời — giữ Auto tới khi yên (calm-off) hoặc thấy rõ mục tiêu quái/trụ
+      return 'monster-skip'; // v2.0.96: quái đánh — không đánh lại, đi tiếp theo xe
     }
     if (o.autoOnByUs && (o.calmMs || 0) >= VT_ESCORT_CALM_MS) return 'calm-off';
     return 'none';
@@ -20793,11 +20812,12 @@ var ITEM_SLOT = {};
       }
     })();
   }
-  // Kiểm tra giao chiến khi kéo xe (không chặn di chuyển): bị đánh thì bật
-  // Auto + xả skill đánh trả ngay, vòng lái vẫn đi tiếp theo xe; mục tiêu
-  // khóa là trụ thì tắt Auto không đánh trụ. Chỉ bật Auto (không Phi Hành/
-  // Chạy — game cấm bay khi áp tải, S.moveNoFlyRun vẫn giữ). Trả
-  // 'fighting' | 'tower' | 'calm' | 'none'.
+  // Kiểm tra giao chiến khi kéo xe (không chặn di chuyển): người/cướp đánh
+  // thì bật Auto + xả skill đánh trả ngay, vòng lái vẫn đi tiếp theo xe;
+  // trụ bắn hoặc quái đánh thì KHÔNG đánh lại (v2.0.96) — tắt Auto, đi
+  // tiếp. Chỉ bật Auto (không Phi Hành/Chạy — game cấm bay khi áp tải,
+  // S.moveNoFlyRun vẫn giữ). Trả 'fighting' | 'tower' | 'monster' | 'calm'
+  // | 'none'.
   function vtEscortCombatCheck(runId) {
     return (async function () {
       if (S.vtFbBusy || !alive(runId)) return 'none';
@@ -20814,9 +20834,12 @@ var ITEM_SLOT = {};
       var dec = vtEscortCombatDecision({
         attacked: attacked, pkCaption: pkCaption,
         targetName: ti0 ? ti0.name : null,
+        targetIsPlayer: !!(ti0 && ti0.isPlayer),
+        hasTarget: !!(ti0 && ti0.name),
         autoOnByUs: !!S.vtEscortAutoOn,
         calmMs: S.vtEscortLastDropAt ? now - S.vtEscortLastDropAt : 0,
-        towerCooldown: now < (S.vtTowerUntil || 0)
+        towerCooldown: now < (S.vtTowerUntil || 0),
+        monsterCooldown: now < (S.vtMonsterUntil || 0)
       });
       if (dec === 'none') return 'none';
       if (dec === 'calm-off') {
@@ -20830,6 +20853,12 @@ var ITEM_SLOT = {};
         log('Vận Tiêu: trụ "' + (ti0 ? ti0.name : '?') + '" bắn khi kéo xe — không đánh trụ, đi tiếp theo xe (lệnh Bui 17:51)');
         return 'tower';
       }
+      if (dec === 'monster-skip') {
+        S.vtMonsterUntil = now + VT_MONSTER_COOLDOWN_MS;
+        await vtEscortCombatCleanup(runId);
+        log('Vận Tiêu: quái' + (ti0 && ti0.name ? ' "' + ti0.name + '"' : '') + ' đánh khi kéo xe — không đánh lại, đi tiếp theo xe (lệnh Bui 17:59)');
+        return 'monster';
+      }
       // fight-move: bật Auto đánh trả, KHÔNG đứng yên — vòng lái vẫn di chuyển
       S.vtFbBusy = true;
       try {
@@ -20841,13 +20870,20 @@ var ITEM_SLOT = {};
           await sleep(900); // chờ game khóa mục tiêu rồi mới biết đang đánh ai
           if (!alive(runId)) return 'none';
           var ti1 = readTargetInfo();
-          if (!pkCaption && ti1 && isTowerTargetName(ti1.name)) {
+          var pk1 = /đồ sát|tấn công|PK/i.test(readCaption());
+          if (!pkCaption && !pk1 && ti1 && isTowerTargetName(ti1.name)) {
             S.vtTowerUntil = Date.now() + VT_TOWER_COOLDOWN_MS;
             await vtEscortCombatCleanup(runId);
             log('Vận Tiêu: mục tiêu khóa là trụ "' + ti1.name + '" bắn khi kéo xe — tắt Auto, không đánh trụ, đi tiếp theo xe (lệnh Bui 17:51)');
             return 'tower';
           }
-          log('Vận Tiêu: bị ' + (pkCaption ? 'người/cướp' : 'quái') + ' đánh khi kéo xe' + (ti1 && ti1.name ? ' (mục tiêu "' + ti1.name + '")' : '') + ' — bật Auto đánh trả khi vẫn di chuyển theo xe, không đứng yên (lệnh Bui 17:51)');
+          if (!pkCaption && !pk1 && ti1 && !ti1.isPlayer) {
+            S.vtMonsterUntil = Date.now() + VT_MONSTER_COOLDOWN_MS;
+            await vtEscortCombatCleanup(runId);
+            log('Vận Tiêu: mục tiêu khóa là quái "' + ti1.name + '" đánh khi kéo xe — tắt Auto, không đánh lại, đi tiếp theo xe (lệnh Bui 17:59)');
+            return 'monster';
+          }
+          log('Vận Tiêu: bị người/cướp đánh khi kéo xe' + (ti1 && ti1.name ? ' (mục tiêu "' + ti1.name + '")' : '') + ' — bật Auto đánh trả khi vẫn di chuyển theo xe, không đứng yên (lệnh Bui 17:51)');
         }
         return 'fighting';
       } finally {
@@ -20860,8 +20896,8 @@ var ITEM_SLOT = {};
     // v1.67: áp tải thì cấm moveGuard bật bay/chạy (game cấm bay khi áp tải) — bọc ngoài
     // để cờ luôn được xóa khi xong/lỗi, không kẹt sang việc khác.
     S.moveNoFlyRun = true;
-    S.vtEscorting = true; // v2.0.94: đang kéo xe — giao chiến kiểu áp tải (không đánh trụ, đánh trả khi di chuyển)
-    S.vtEscortLastDropAt = 0; S.vtTowerUntil = 0;
+    S.vtEscorting = true; // v2.0.94: đang kéo xe — giao chiến kiểu áp tải (không đánh trụ/quái, chỉ đánh trả người/cướp khi di chuyển — v2.0.96)
+    S.vtEscortLastDropAt = 0; S.vtTowerUntil = 0; S.vtMonsterUntil = 0;
     return vtEscortManualInner(runId, tripNo, yieldHard).then(
       function (r) { S.moveNoFlyRun = false; S.vtEscorting = false; return vtEscortCombatCleanup(runId).then(function () { return r; }); },
       function (e) { S.moveNoFlyRun = false; S.vtEscorting = false; vtEscortCombatCleanup(runId); throw e; });
