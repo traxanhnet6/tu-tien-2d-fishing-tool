@@ -705,7 +705,18 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             if (mode !== 'stop') {
               if (!document.querySelector('#ttpx-panel') && typeof t.buildPanel === 'function') { try { t.buildPanel(); } catch(e){} }
               var inp = document.querySelector('#ttpx-key-input');
-              if (inp && !inp.disabled) return 'locked';
+              // v25 (Bui báo 18:08 ngày 2026-12-02: nhấn lệnh tổng Auto
+              // Farm thì mã khóa đang mở lại bị khóa lại): đọc trạng thái
+              // khóa THẬT từ tool (state().keyUnlocked, tool ≥2.1.0) thay
+              // vì đoán qua ô nhập — bảng dựng sau lúc boot tự mở khóa
+              // từng hiện ô nhập bật + chữ "Đang khóa" cứng khiến lệnh bị
+              // kết luận locked oan, rồi áp mã/bấm mở khóa lại làm khóa
+              // luôn phiên đang mở. Tool cũ không có trường này thì lùi
+              // về cách đọc DOM như v24.
+              var ks = null;
+              try { ks = (typeof t.state === 'function') ? t.state() : null; } catch(e){}
+              if (ks && typeof ks.keyUnlocked === 'boolean') { if (!ks.keyUnlocked) return 'locked'; }
+              else if (inp && !inp.disabled) return 'locked';
             }
             if (btn) {
               var el = document.querySelector(btn);
@@ -813,7 +824,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         // tool đang khóa thì báo 'locked' để native áp mã đã lưu ở app
         // trước rồi gửi lại.
         let startSnippet = start
-            ? "if (!document.querySelector('#ttpx-panel') && typeof a.buildPanel === 'function') { try { a.buildPanel(); } catch(e){} } var inp = document.querySelector('#ttpx-key-input'); if (inp && !inp.disabled) return 'locked'; var b = document.querySelector('#ttpx-rua'); if (b) { b.click(); } else { a.startRua(); }"
+            ? "if (!document.querySelector('#ttpx-panel') && typeof a.buildPanel === 'function') { try { a.buildPanel(); } catch(e){} } var inp = document.querySelector('#ttpx-key-input'); var ks = null; try { ks = (typeof a.state === 'function') ? a.state() : null; } catch(e){} if (ks && typeof ks.keyUnlocked === 'boolean') { if (!ks.keyUnlocked) return 'locked'; } else if (inp && !inp.disabled) return 'locked'; var b = document.querySelector('#ttpx-rua'); if (b) { b.click(); } else { a.startRua(); }"
             : ""
         let js = """
         (function(){
@@ -997,9 +1008,27 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             var code = '\(safe)';
             var vn = new Date(Date.now() + 7 * 3600 * 1000);
             var day = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), 0, 0, 0) - 7 * 3600 * 1000;
-            function seed(){ try { localStorage.setItem('ttpx_key_v1', JSON.stringify({ key: code, day: day })); } catch(e){} }
+            // v25 (Bui báo 18:08 ngày 2026-12-02): giữ nguyên bản ghi cũ
+            // nếu cùng mã + cùng ngày VN — ghi đè {key,day} làm mất cờ
+            // verified:true của tool, lần tiêm sau tool phải kiểm lại
+            // server (đường verify) thay vì mở ngay.
+            function seed(){
+              try {
+                var old = JSON.parse(localStorage.getItem('ttpx_key_v1') || 'null');
+                if (old && String(old.key || '').trim().toUpperCase() === code && old.day === day) return;
+                localStorage.setItem('ttpx_key_v1', JSON.stringify({ key: code, day: day }));
+              } catch(e){}
+            }
             var a = window.__ttpxTool;
             if (!a) { seed(); return 'stored-notool'; }
+            // v25: đọc trạng thái khóa THẬT từ tool (state().keyUnlocked,
+            // tool ≥2.1.0) trước khi đụng mã khóa — DOM bảng có thể chưa
+            // đồng bộ (bảng dựng sau lúc boot tự mở khóa từng hiện "Đang
+            // khóa" cứng). Tool cũ không có trường này thì lùi về cách
+            // đọc DOM như v24.
+            var apiSt = null;
+            try { apiSt = (typeof a.state === 'function') ? a.state() : null; } catch(e){}
+            if (apiSt && apiSt.keyUnlocked === true) return 'already';
             if (!document.querySelector('#ttpx-panel')) { try { a.buildPanel(); } catch(e){} }
             var inp = document.querySelector('#ttpx-key-input');
             var btn = document.querySelector('#ttpx-key-unlock');
