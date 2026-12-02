@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.9
+// @version      2.1.10
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.9';
+    return '2.1.10';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -3444,7 +3444,15 @@ var ITEM_SLOT = {};
       var signs = (m && m.signs) || [];
       if (!signs.length) { log('Map ' + (m ? m.name : mapId) + ' không có bảng khu trong dữ liệu — không chọn được khu — farm ở khu hiện tại'); return false; }
       var cur0 = readCurrentZone();
-      if (cur0 === want) { log('Đã ở Khu ' + want + ' — không cần đổi'); return true; }
+      // v2.1.10 (Bui báo 05:49 ngày 2026-12-03: nhân vật chưa sang điểm
+      // mới lập đội): số khu đọc từ DOM bảng khu chỉ ĐÁNG TIN khi bảng
+      // đang mở — KhuUI.setMap chỉ vẽ lại khi bảng mở (mã client:
+      // n.isOpen()&&d()), bảng đóng mà đổi map thì DOM còn chữ của map
+      // trước (vd đang Khu 17 ở Phong Địa rồi sang Bãi Đá, DOM vẫn ghi
+      // 17 → tưởng đã đúng khu, đứng (19,18) sai khu, các acc không thấy
+      // nhau). Bảng đóng thì tới bảng mở đọc tươi rồi mới kết luận.
+      if (cur0 === want && khuPanelOpen()) { log('Đã ở Khu ' + want + ' — không cần đổi'); return true; }
+      if (cur0 === want) log('Bảng khu đang đóng ghi Khu ' + want + ' — chữ có thể cũ từ map trước, tới bảng kiểm chứng lại cho chắc');
       if (cur0 == null) log('Không đọc được khu hiện tại — vẫn tới bảng chọn Khu ' + want + ' (chọn trùng vô hại)');
       var board = signs[0];
       setStatus('Tới bảng khu (' + board[0] + ',' + board[1] + ') chọn Khu ' + want + '…');
@@ -14148,7 +14156,11 @@ var ITEM_SLOT = {};
         } catch (eRallyGo) {
           if (!alive(runId)) return;
           log('Tổ đội farm rùa: chưa đứng đúng ô cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ') (' + eRallyGo.message + ') — tới sát ô (dung sai 1) rồi lập đội');
-          await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 1, 60000, 'sát ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+          // v2.1.10: dự phòng dung sai 1 cũng có thể lỗi (kẹt đường/quá
+          // giờ) — bắt lỗi tại đây, ghi rõ rồi vào vòng chờ (vòng chờ tự
+          // quay lại đúng ô), không để lỗi ném ra giết cả phiên farm rùa.
+          try { await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 1, 60000, 'sát ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')'); }
+          catch (eRallyGo2) { if (!alive(runId)) return; log('Tổ đội farm rùa: tới sát ô cố định cũng chưa được (' + eRallyGo2.message + ') — đứng gần điểm hẹn chờ lập đội, vòng chờ sẽ quay lại đúng ô'); }
         }
         if (!alive(runId)) return;
         await ensureAuto(runId, false); // đứng yên ở điểm hẹn, không tự chạy đánh quái
@@ -14157,6 +14169,21 @@ var ITEM_SLOT = {};
         var rallyT0 = Date.now(), lastRallyBeat = 0;
         while (alive(runId)) {
           if (deadlineMs && Date.now() >= deadlineMs) { log('Tổ đội farm rùa: hết khung giờ Lịch trình trong lúc chờ đủ đội ở điểm hẹn — trả về vòng lịch'); return 'deadline'; }
+          // v2.1.10: điểm hẹn Bãi Đá là map farm có quái (khác làng an
+          // toàn) — quái có thể đánh gục nhân vật đang đứng chờ (Auto tắt
+          // ở điểm hẹn). Gục thì hồi sinh rồi quay lại đúng điểm hẹn chờ
+          // tiếp, không đứng gục chờ vô hạn.
+          if (isDowned()) {
+            log('Tổ đội farm rùa: nhân vật gục ở điểm hẹn ' + ruaRallyPt.label + ' (quái đánh lúc đứng chờ) — hồi sinh rồi quay lại điểm hẹn');
+            await handleDeath(runId);
+            if (!alive(runId)) return;
+            if (!(await gotoWorkMap(runId, ruaRallyPt.map, 'quay lại điểm hẹn sau hồi sinh'))) { log('Tổ đội farm rùa: hồi sinh xong không quay lại được điểm hẹn — vào miếu farm luôn'); return; }
+            if (ruaRallyPt.zone) await ensureZone(runId, ruaRallyPt.map, ruaRallyPt.zone);
+            if (!alive(runId)) return;
+            try { await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 0, 120000, 'ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')'); } catch (eReRally) { if (!alive(runId)) return; }
+            await ensureAuto(runId, false);
+            continue;
+          }
           // v2.0.44: giữ đúng ô cố định trong lúc chờ — lệch ô (bị đẩy/lái
           // trượt) thì quay lại đúng ô (19,16) rồi mới mời/chờ tiếp.
           var pRallyNow = readPos();
@@ -14320,7 +14347,13 @@ var ITEM_SLOT = {};
         var missingRally = ruaMissingNames(ruaNames, ruaMemberNameSet());
         // v2.0.30: có danh sách tên thì phải đủ mọi tên mới coi là đội đã lập
         // sẵn (cả vai đội viên có danh sách cũng chờ đủ ở làng).
-        var partyReady = psRally.inParty && psRally.count >= 2 && !(ruaNames.length && missingRally.length);
+        // v2.1.10 (Bui báo 05:49 ngày 2026-12-03: "nhân vật chưa sang điểm
+        // mới để tổ đội"): chỉ BỎ QUA pha tập hợp trong Lịch trình (khung
+        // giờ ngắn, đội đã lập sẵn thì vào miếu farm luôn). Ấn tay Tổ đội
+        // farm rùa (chế độ 'rua' thủ công) thì LUÔN tới điểm hẹn Bãi Đá
+        // Khu 17 (19,18) lập đội trước — đội đã lập sẵn thì pha tập hợp
+        // kiểm đủ đội rồi vào miếu ngay, không chờ thừa.
+        var partyReady = sched && psRally.inParty && psRally.count >= 2 && !(ruaNames.length && missingRally.length);
         if (partyReady) log('Tổ đội farm rùa: đội đã lập sẵn (' + partyStatusText() + (ruaNames.length ? ', đủ cả ' + ruaNames.length + ' tên trong danh sách' : '') + ') — bỏ qua pha tập hợp ở điểm hẹn, vào miếu farm luôn');
         else {
           var rallyRes = await turtleRally();
