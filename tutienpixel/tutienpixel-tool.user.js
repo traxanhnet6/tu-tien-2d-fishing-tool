@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.91
+// @version      2.0.92
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.91';
+    return '2.0.92';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -287,7 +287,12 @@
     vet_nut_2:{w:128,h:128,walk:"/////////////////////////////////////////////////////////////////////wf///P//////////////38A4w8A/v////////////8PAMADM/AB8AH8////////AwDAATPAARYAwP///////wEAwDAAAAAGAAwA//////8AAOAwgAEAAAAMAPz///8PAABgAICBAQAYAID5////BwAAcAYAgAEAGACM+f///wMAADAGABgAzIABDPD///8DABg8AAYYAMyAAQDw////AwMYfAAGAAMAAGAA+P///wMDAPwAAAADAABgAPz//x8AADb+AQAAAAAAAAD+//8PAAA29sE/+B/8B//B5///BwADAODBP/gf/Af/weP//wMAAwBAAA+AAcABfADA//8HABgAGAAPgAHAAXwAgP//BwJAwBgAD4ABwAF4AAD//wcDAPwAgB+AAcAD8AAA//+HDwB4AOBHgAHAD/AHAP7/xw8AGIzxR4ADwAfwBwD+/8GHAADM8YeGA8AH8AMG/P/AAwAAAMAHBgPAB/ABBvx/wAGAgQXABwA34A/gAQD4f8ABgOEDgAcAf8AD4AAA+H/AAQDgAQAwAH7AAwAAYPh/AAAw4wEAtwH/4ANgAGDwf8AAMMMAgIMBx/AD4AAA8H/AAALgAMADwAPwB+AAgOF/wAEC4ADgA8CD8Q/AMIDhD/iDA/AA8IPBgfEPwDAA4A/+gAP4AXyBwQHwB8ADAOAHPwAH/gA+AMAA8Df4zwDABx4Aj3/gDwAAAPg3/McA4AccAP4/wAcw8ADwA/wDAOAHHAD+H+ABMHgY8AP8wwDABxwA/g74AAZ8GOADwMMAwAcaAHwMfgAGPADgYwAADMAHAAAAwB8AMDw24GOAAwzgfwAAAMAHADAeNvMDgwMA8T8AAAzwAQAAzwDzAYMDAPE/AMAd+AAAgMcA8AGAD4D5HwDgCD4AAMADAPiBgf/A8R8AYAAeAwDoAQD4gbF/4PEPACDABwMw/CAA+ACwf/zAHwAx8AcAMH5gAHwAgP94wD8AmfEHQAY/YAB/AMB/IMA/AJnxDwCGHwCAPwDQPyDAfwA48AMAgB8wgH8A8L8BwP8AOPgDGMR/MIA/APCfAcD/Afj/AZj/jwGzBwDmAyDA/3P4/3EA/wcBswcA5oHhwP9/+P/AA/8DAYADAPCA4cH/P/x/gH//A4ABAABwAPzD/wf8PwD//wfmwQEAeAD8w/8D+D8A//8PxuFhAHgA/MH/A/AfAAD8H4DwYwB8APzB/wHwHwAAPD8A+AcAfgD44P8B8D8AABx+APwfAD8AwMD/AfB/AAAeHAD8HwA/AADAAwD8/wMADggA/g+AfwDwwBsE/gOCAwYAAP4AgP8A8MAbGP8DgAMHAAA/AMD/AfjBAxj+AwAABgCAFwDg/wB84AMY/EMAMA8AwAMA8H8AfvgDGNgTEDAPAOABAPg/AD/8AxiADwMDHwDwAYD4AwA+/AOYAQcDgz8A/gDA3wAAGP6DgQMHAIA/AP8A4N8AABD/g8EHwACAgQF/AP8HADAA/wPwD84AAICBP4D/AwAwAP4D+AcOAMABwB8A/gEAABj8A3AEBgDAYcAfAPwAAMIY/AM2wAcbwGCY3wZ8AADHAP8DNsAHG+AAGN8GPAzgD9z/AwCGBwDgAAAfAB4M/h/w/wMAhgcAcAAADwAAAP4/4PwDAAAHAHCAAYCDB0D8f0H4BwAABmA4gMGHwwNg+P8D8B8ADG5gOADwg+cB4Pj/D+AfAAxuABwA8IH/APDx/9/gA0AAD2AcAPABfwDwgf/f8ANgyA9gPAD4AT8A4AH+H/ADcDgOAGwA/AE/AMAB/B/4Az8MHgAOYH6APwCAADw//gM+BBwADmA/gD8AAMAA/v8DHAIAAAAAH+APAADGYPz/AxgAHAAGDB/gAwBgBmD4/+cBAD4ABowP4AEA8AAE+P//AVg8AAaAB/gBAPgACOD//zFceAAHwAP8APDwAQDA//8x3vAAD+ABHgD4gQGAm///Ad7hAR7wAA9g/AAB4Bv//zHPwwcecOAHYHwAAOAD/v8zxoMHPADwAwN+YADgA/z/A4ADHzg4+AEHf2Aw5gP8/4OZAT4wGPwA//8AMsYD/v/hmQN/cBz+gP//AAIAB/4f8IGP/3Acf4j/f8AGAAL/H+YBj/9hDH8c/w/ABhAA/x/GAY7/YQx/PP8IAQAwgP8/wAGP/2EMHxw/gAcAcID/P+CDj/9hDA8eHMBfQPiB/3/w4w/CcQyHBxDA/4H/wP9/+MEDwHEcxwMA4P+B/+D///yAAcBxHMcBAPDHgz/g////AAHAcRzHAQD4h+MT/P//fwAAxnEcxwMA/IHxAf///z8AwMdxHMcPQPwAcQD///8/APDHcRzHP0B8YHGA////Hwx8AAAAAHgARGBxAP///x8MHgAAAADgAAAAcYD///8/AAYAAAAAwMEAjBHA////fwwGAAAAAIDBAIwA4P////8MBgAAAACAAQBAAPD/////AQYAAAAAgAMAOED8/////wcGAAAAAIADAADA//////8PBwAAAADABYABwP//////vwcAAAAAwPCBwfD///////8PAAAAAPAIAPD9////////HwAAAAB8AADw//////////8AAADAHwAA+P///////////////wfg4/////////////////////////////////////////////////8=",fly:"/////////////////////////////////////////////////////////////////////wf///P//////////////38A4w8A/v////////////8PAMADM/AB8AH8////////AwDAATPAARYAwP///////wEAwDAAAAAGAAwA//////8AAOAwgAEAAAAMAPz///8PAABgAICBAQAYAID5////BwAAcAYAgAEAGACM+f///wMAADAGABgAzIABDPD///8DABg8AAYYAMyAAQDw////AwMYfAAGAAMAAGAA+P///wMDAPwAAAADAABgAPz//x8AADb+AQAAAAAAAAD+//8PAAA29sE/+B/8B//B5///BwADAODBP/gf/Af/weP//wMAAwBAAA+AAcABfADA//8HABgAGAAPgAHAAXwAgP//BwJAwBgAD4ABwAF4AAD//wcDAPwAgB+AAcAD8AAA//+HDwB4AOBHgAHAD/AHAP7/xw8AGIzxR4ADwAfwBwD+/8GHAADM8YeGA8AH8AMG/P/AAwAAAMAHBgPAB/ABBvx/wAGAgQXABwA34A/gAQD4f8ABgOEDgAcAf8AD4AAA+H/AAQDgAQAwAH7AAwAAYPh/AAAw4wEAtwH/4ANgAGDwf8AAMMMAgIMBx/AD4AAA8H/AAALgAMADwAPwB+AAgOF/wAEC4ADgA8CD8Q/AMIDhD/iDA/AA8IPBgfEPwDAA4A/+gAP4AXyBwQHwB8ADAOAHPwAH/gA+AMAA8Df4zwDABx4Aj3/gDwAAAPg3/McA4AccAP4/wAcw8ADwA/wDAOAHHAD+H+ABMHgY8AP8wwDABxwA/g74AAZ8GOADwMMAwAcaAHwMfgAGPADgYwAADMAHAAAAwB8AMDw24GOAAwzgfwAAAMAHADAeNvMDgwMA8T8AAAzwAQAAzwDzAYMDAPE/AMAd+AAAgMcA8AGAD4D5HwDgCD4AAMADAPiBgf/A8R8AYAAeAwDoAQD4gbF/4PEPACDABwMw/CAA+ACwf/zAHwAx8AcAMH5gAHwAgP94wD8AmfEHQAY/YAB/AMB/IMA/AJnxDwCGHwCAPwDQPyDAfwA48AMAgB8wgH8A8L8BwP8AOPgDGMR/MIA/APCfAcD/Afj/AZj/jwGzBwDmAyDA/3P4/3EA/wcBswcA5oHhwP9/+P/AA/8DAYADAPCA4cH/P/x/gH//A4ABAABwAPzD/wf8PwD//wfmwQEAeAD8w/8D+D8A//8PxuFhAHgA/MH/A/AfAAD8H4DwYwB8APzB/wHwHwAAPD8A+AcAfgD44P8B8D8AABx+APwfAD8AwMD/AfB/AAAeHAD8HwA/AADAAwD8/wMADggA/g+AfwDwwBsE/gOCAwYAAP4AgP8A8MAbGP8DgAMHAAA/AMD/AfjBAxj+AwAABgCAFwDg/wB84AMY/EMAMA8AwAMA8H8AfvgDGNgTEDAPAOABAPg/AD/8AxiADwMDHwDwAYD4AwA+/AOYAQcDgz8A/gDA3wAAGP6DgQMHAIA/AP8A4N8AABD/g8EHwACAgQF/AP8HADAA/wPwD84AAICBP4D/AwAwAP4D+AcOAMABwB8A/gEAABj8A3AEBgDAYcAfAPwAAMIY/AM2wAcbwGCY3wZ8AADHAP8DNsAHG+AAGN8GPAzgD9z/AwCGBwDgAAAfAB4M/h/w/wMAhgcAcAAADwAAAP4/4PwDAAAHAHCAAYCDB0D8f0H4BwAABmA4gMGHwwNg+P8D8B8ADG5gOADwg+cB4Pj/D+AfAAxuABwA8IH/APDx/9/gA0AAD2AcAPABfwDwgf/f8ANgyA9gPAD4AT8A4AH+H/ADcDgOAGwA/AE/AMAB/B/4Az8MHgAOYH6APwCAADw//gM+BBwADmA/gD8AAMAA/v8DHAIAAAAAH+APAADGYPz/AxgAHAAGDB/gAwBgBmD4/+cBAD4ABowP4AEA8AAE+P//AVg8AAaAB/gBAPgACOD//zFceAAHwAP8APDwAQDA//8x3vAAD+ABHgD4gQGAm///Ad7hAR7wAA9g/AAB4Bv//zHPwwcecOAHYHwAAOAD/v8zxoMHPADwAwN+YADgA/z/A4ADHzg4+AEHf2Aw5gP8/4OZAT4wGPwA//8AMsYD/v/hmQN/cBz+gP//AAIAB/4f8IGP/3Acf4j/f8AGAAL/H+YBj/9hDH8c/w/ABhAA/x/GAY7/YQx/PP8IAQAwgP8/wAGP/2EMHxw/gAcAcID/P+CDj/9hDA8eHMBfQPiB/3/w4w/CcQyHBxDA/4H/wP9/+MEDwHEcxwMA4P+B/+D///yAAcBxHMcBAPDHgz/g////AAHAcRzHAQD4h+MT/P//fwAAxnEcxwMA/IHxAf///z8AwMdxHMcPQPwAcQD///8/APDHcRzHP0B8YHGA////Hwx8AAAAAHgARGBxAP///x8MHgAAAADgAAAAcYD///8/AAYAAAAAwMEAjBHA////fwwGAAAAAIDBAIwA4P////8MBgAAAACAAQBAAPD/////AQYAAAAAgAMAOED8/////wcGAAAAAIADAADA//////8PBwAAAADABYABwP//////vwcAAAAAwPCBwfD///////8PAAAAAPAIAPD9////////HwAAAAB8AADw//////////8AAADAHwAA+P///////////////wfg4/////////////////////////////////////////////////8="},
     vet_nut_3:{w:128,h:128,walk:"///////////////////////////////////////////////////////////////////////////////z////////////Afj/////wfz/////////HzAA4P8PwAHg////////AYAxAOD/AYADwP///////wyDAQDgHwAAA8L//////38MAwAAAACAAQeH//////9/AAAADDAGmAGGP///////PwAAAAwwhhkwznj+/////x/MAMwAAIABMGw44P////8/zDDMAAAAAAAMAOD/////cQAwAABgABgADgDg/////+AAAAAAYAAYAAfgwP///3/AAQAAAAAAAIAH/ED///8fgIP/wR/8g3/wA4YH/v//DwCD/8Ef/IN/8IMHA/z//wcDAHgAB/AAHsCDAwP8//8HxwAYAAfwAB7Agg8w/v//A58AGAAH8AAeQOCP+P///4MfABgAD+ABPgDwH/8f///nAwQcBAfgAwwQ/I//D///YQMIHAyHYQAMAPwP/w/+/yACABwAg2AgDAD+D/4P/n8QEAA+AEdgAAzA+w9+APx/HPAAD+BDYAAMwOGPEAD8fxj4AAfgI3wAHsDAHwEw+D8w/AMH4AP4AfzgwD9GcPg/EPiDB8AD+AH84eAffDDwHwAA4A+AAfwA/MNADz448D8AAOAfgAH8APgDAcYYOPD/AAD4j4AB+AD4DwAEAH7w/wEQ/A+AAfgA/A8ABAB+8P8BGPwHgAH4gPwHAAQCDPj/ADj+A4AB+AD8BwTCBwT8/wge/APgAcwA0F9MwAEQ/P8JA+EDAADDAIB/wPAgGPw/GMHgBeABwAEAf4BxEDjcP/4DYADgAcAHAD7AIQB8zj/8A3AAwAOAAwB8wGAA/McfnAEAAMczgAMf/MHgCfzDHwwA8ADHQQADD+CDwAHwwR8GAPiAxwEAhw/gP8AAgMF/AID5AcEBAAcfgD8H8AHAHwCA/wHAAQAOD8B/DvgAwB8AgN8BwwAIAAjy/xz4YMAfQIIfAMABAB8Aw/8w/MDAH/iDD0LAAQAeAIH/YPzh/z/uwA8AyAEAfAAB/CGA8///B+APAMABAHgAAMgDAPP//wP+DwLAQBwwEAAEAALy//8H/gcAwAkccCACgA8GYv//B/wHAMAfGPAAAAAfBCD8/w/8BwCABwjgAQCAHwwQ8P///AcAwAMA4AMA4T8MAPD/P/wHAAAAAOATgOF/BgDAwz/ABwCAgwXAAf4D/gFwwIM5wH8AgIMogANIAPwAwMGDgMB/AIAD2IADAAD4gQDBg4DgfwCDA4CBBwAA+EEA/sOA/P8AggMAgAcAAPA7AP7H2Pn/BcADAIAf8AH4PwD8xxjw/yeABxjAP/4D+D8A/A8I8P//AQcA4PiHAeR/AP4HCPj//wAHAODwAwDCxwH/gwP4//8ADwB4wAMAgsPj/4MD+P8/wI8A/IAHAIKDAP6DAfD/H4DfgM8ADwCAAwD4hwMA4D8AfgDHAAYQgAMA+AcCAIB/ADwAAAgOSOADePgHBwCA/wA8AAAADkDCJ3j8j48AgP8BOAAgABwAwh8YwP8HAIDPA3AAMAA8AAAAAMD/BwQAhAPwABwA+ADgAADM/wMEAAAP8AEMAPiB4AAAwP+DQzgAP/ABDAD4w+AAAMD/g8E/gH2AAwAA/EfAAADA/wDADxx8gAcAAPhDwCAAwn8G4I8I+AB/AAD4wMEAgMMjB/CHAeABfuAA+MDBAMLHgwf+BwPgA/jhAfwAwACE54MBfgIDwAf45wvuAcAPgOcDAB7AAwAP+PcPziPAD4DnAwAf8EMAHvj3D4ABwAMB4wfcH/gHBFzw9B8AgMEDAcMP/D/OBzjYEMAfgIOBowPBj/8/hkN4wAPAPwBHgGMA4AP/DwLB/8MHwH8AJ4ABAPAD/weBAeEfD8B/AD+AAfD4B//BgQeBPz7I/wA/4AF4/Af/AMA/AD/8gP8DP+ABcPwHRwDgPwB//gP/Az8AQAL4hwMAgA8CD/wH/oc/4IAD+McBAIgPBAbAP/yHP/AAB/jvAwAJB3wGAH74Bw94AgD4/wcAHAY8AwD4AQcPfA8A+P8HADwGPwMA4AcHDz4fAPz/QRAYwj+AAYAPBo8ffo7//+ABGOB/gHMAAIbHD/+M/3/gAxj8+cD5ABwOwA/5gf8/4AccHnDy+RE4DuMP8ID/P+ABPA9w/P0/OAzjD/Dx/z/AAPEPcPz8MTgM4w/j4f//gIDgB/B8AHA4DOcfxPD//8FB4ME4OADgOAznf0T4///H48DhEDw4xDiM4xAE8P//hz/g4AEHMAY4juMABOD//wcf4OGBAdAPOI7jAATA//8HD8Hzg0CBPziO4wAM4P//Dw8AAkbAAf84juMI/OD//w8MBAA8YAD/OI7j+P/x//8PDAYEPGCA/ziO4/j//////xwHBBx+4gMAAAAA/P///38AEAQeAv4AAAAAAPD///9/ACAODAA+AAAAAADg////f4AAIAYAPgAAAAAA4P////+AITAGAB8AAAAAAOD/////AeAAgAEfAAAAAADg/////w/gAPADHwAAAAAA4P////8f4ABwABgAAAAAAOD///////ABMAA4AAAAAADg/////////zkAeAAAAAAA8P////////9/APgBAAAAAPz//////////wH8PwAAAMD///////////9n//////////////////////////////////////////////////////8=",fly:"///////////////////////////////////////////////////////////////////////////////z////////////Afj/////wfz/////////HzAA4P8PwAHg////////AYAxAOD/AYADwP///////wyDAQDgHwAAA8L//////38MAwAAAACAAQeH//////9/AAAADDAGmAGGP///////PwAAAAwwhhkwznj+/////x/MAMwAAIABMGw44P////8/zDDMAAAAAAAMAOD/////cQAwAABgABgADgDg/////+AAAAAAYAAYAAfgwP///3/AAQAAAAAAAIAH/ED///8fgIP/wR/8g3/wA4YH/v//DwCD/8Ef/IN/8IMHA/z//wcDAHgAB/AAHsCDAwP8//8HxwAYAAfwAB7Agg8w/v//A58AGAAH8AAeQOCP+P///4MfABgAD+ABPgDwH/8f///nAwQcBAfgAwwQ/I//D///YQMIHAyHYQAMAPwP/w/+/yACABwAg2AgDAD+D/4P/n8QEAA+AEdgAAzA+w9+APx/HPAAD+BDYAAMwOGPEAD8fxj4AAfgI3wAHsDAHwEw+D8w/AMH4AP4AfzgwD9GcPg/EPiDB8AD+AH84eAffDDwHwAA4A+AAfwA/MNADz448D8AAOAfgAH8APgDAcYYOPD/AAD4j4AB+AD4DwAEAH7w/wEQ/A+AAfgA/A8ABAB+8P8BGPwHgAH4gPwHAAQCDPj/ADj+A4AB+AD8BwTCBwT8/wge/APgAcwA0F9MwAEQ/P8JA+EDAADDAIB/wPAgGPw/GMHgBeABwAEAf4BxEDjcP/4DYADgAcAHAD7AIQB8zj/8A3AAwAOAAwB8wGAA/McfnAEAAMczgAMf/MHgCfzDHwwA8ADHQQADD+CDwAHwwR8GAPiAxwEAhw/gP8AAgMF/AID5AcEBAAcfgD8H8AHAHwCA/wHAAQAOD8B/DvgAwB8AgN8BwwAIAAjy/xz4YMAfQIIfAMABAB8Aw/8w/MDAH/iDD0LAAQAeAIH/YPzh/z/uwA8AyAEAfAAB/CGA8///B+APAMABAHgAAMgDAPP//wP+DwLAQBwwEAAEAALy//8H/gcAwAkccCACgA8GYv//B/wHAMAfGPAAAAAfBCD8/w/8BwCABwjgAQCAHwwQ8P///AcAwAMA4AMA4T8MAPD/P/wHAAAAAOATgOF/BgDAwz/ABwCAgwXAAf4D/gFwwIM5wH8AgIMogANIAPwAwMGDgMB/AIAD2IADAAD4gQDBg4DgfwCDA4CBBwAA+EEA/sOA/P8AggMAgAcAAPA7AP7H2Pn/BcADAIAf8AH4PwD8xxjw/yeABxjAP/4D+D8A/A8I8P//AQcA4PiHAeR/AP4HCPj//wAHAODwAwDCxwH/gwP4//8ADwB4wAMAgsPj/4MD+P8/wI8A/IAHAIKDAP6DAfD/H4DfgM8ADwCAAwD4hwMA4D8AfgDHAAYQgAMA+AcCAIB/ADwAAAgOSOADePgHBwCA/wA8AAAADkDCJ3j8j48AgP8BOAAgABwAwh8YwP8HAIDPA3AAMAA8AAAAAMD/BwQAhAPwABwA+ADgAADM/wMEAAAP8AEMAPiB4AAAwP+DQzgAP/ABDAD4w+AAAMD/g8E/gH2AAwAA/EfAAADA/wDADxx8gAcAAPhDwCAAwn8G4I8I+AB/AAD4wMEAgMMjB/CHAeABfuAA+MDBAMLHgwf+BwPgA/jhAfwAwACE54MBfgIDwAf45wvuAcAPgOcDAB7AAwAP+PcPziPAD4DnAwAf8EMAHvj3D4ABwAMB4wfcH/gHBFzw9B8AgMEDAcMP/D/OBzjYEMAfgIOBowPBj/8/hkN4wAPAPwBHgGMA4AP/DwLB/8MHwH8AJ4ABAPAD/weBAeEfD8B/AD+AAfD4B//BgQeBPz7I/wA/4AF4/Af/AMA/AD/8gP8DP+ABcPwHRwDgPwB//gP/Az8AQAL4hwMAgA8CD/wH/oc/4IAD+McBAIgPBAbAP/yHP/AAB/jvAwAJB3wGAH74Bw94AgD4/wcAHAY8AwD4AQcPfA8A+P8HADwGPwMA4AcHDz4fAPz/QRAYwj+AAYAPBo8ffo7//+ABGOB/gHMAAIbHD/+M/3/gAxj8+cD5ABwOwA/5gf8/4AccHnDy+RE4DuMP8ID/P+ABPA9w/P0/OAzjD/Dx/z/AAPEPcPz8MTgM4w/j4f//gIDgB/B8AHA4DOcfxPD//8FB4ME4OADgOAznf0T4///H48DhEDw4xDiM4xAE8P//hz/g4AEHMAY4juMABOD//wcf4OGBAdAPOI7jAATA//8HD8Hzg0CBPziO4wAM4P//Dw8AAkbAAf84juMI/OD//w8MBAA8YAD/OI7j+P/x//8PDAYEPGCA/ziO4/j//////xwHBBx+4gMAAAAA/P///38AEAQeAv4AAAAAAPD///9/ACAODAA+AAAAAADg////f4AAIAYAPgAAAAAA4P////+AITAGAB8AAAAAAOD/////AeAAgAEfAAAAAADg/////w/gAPADHwAAAAAA4P////8f4ABwABgAAAAAAOD///////ABMAA4AAAAAADg/////////zkAeAAAAAAA8P////////9/APgBAAAAAPz//////////wH8PwAAAMD///////////9n//////////////////////////////////////////////////////8="},
     vet_nut_4:{w:128,h:128,walk:"/////////////////////////////////////////////////+Hx//////////////////8A8P////9/wP//////////APD/////D4z//////////3jwPwDA/8EM/////////3/+/wMAAA/AAP///////8cH73/AAAAAAGD+//////8DgAMAzAAAwABm/v//////w48BAAwYAMAwBvz//////+HPAQAAGDAGMAD8/////w/k4cyMYQAwBgBg/P////8P5vDMjGEAAAAAYHz8////D/bgAQAAAAAAAAB++P///wD24AMAAAAAAAAAf/z//38wc+AHAAAAAAAAgH/8//8/+BAAH/zBP/gH/8E/////P3jAAxz8wT/4B//Bj+f//39EwAcAcAAP4AB8AI/B//9/A8AHAHAAD+AAfAAPgP//PwMABABwAA/AAHwAj4D//x+DMxgA+IAfwAD+gIeD//8PgjMYMP8BB8IA+OAzh/7/D4dzODB/AAbDAHjgMBz8/w/P93gkfxAHx2F46DgI/P8fzvP9D3+wJ+HheGgACPz//8zj/Q//kJ/gwf5IMAj4///Jw/kP/4AP4EH+APgI+P//wwPx33+AB/AB/Af/s/z/D8d/4M9/AIfHAfgHPwb//wcG/8Dnf4CPgwH4Bx8E/v8HBP/A43+I5wcAjI8fDP4fAAz+4OP/kpGCg4SfHw7+Hw4M/M/jf/YRiEOAvwcO/w//+cFf4H/AEcADgD8wJv+///ODH/wfwACAA4Af+Pb/n+NHhw/8AwAQgiGAH/jw958BAA8P+AHk4YMHBg988PGfAQA+H/iB9Mn5Aw8PfgDwn+Effx748XAQjAcfH38I4J/zz/8w/PFwAIAHH39+/PCf8+//cPz/cACAA0A//P3xD/vhf/D98XAQgJHAH/j9+Qf68D/8/SH4CICRgQ/4/f0H+uCD//0APAIBAIEP/Pj9B/sAwP/5ABwAwg8AD3zw/Mc5IMD/0QgcAPgPFIB/cPzvCPDB/wEOHiD8Dw7+Gzv458D55P8ADp4A+AcA/4E/+MPwXO7/AwwOAPjRAP/gH/jDsATP/xMABwD44AD+4Rf8wx8GBx8jAgcA8mAA/OHB+cMPBAMfQ4IDAOPwAPz54fPjDwgHH0AEQADG+AH8/fDDhw8I5x8BiP8AwPEA/MzxwwMPePMnIej/AMYBAPyGP8MDD3DwxzHgf8D3AAEYhj/AAw948ANw4PHg8wEPGAwf7AMPePAHcOPwcfoDIBiYH+wDEX74hwPgAED4swAAmB/sQ3B/+IcP4CEA8BMAPJgf7ENw//0DAPoBAPAQAH6DA+iDOP//gQD+D4D9EAB8D8HDox/8P4KI/x+A/3EAfw8BwCMf/B/E+P8fwP8fgH8D4cdDD/4fzAD/D4D/H4A/EP//A+D/HwgA4g+A/x+APxz8/0P4/z8AAIAPgP8fgD8G8P9n/D9+BwCAD8D/H4D/A/D/78gf/AcAgAeA+T8A/gPg/+8AD/w/AAIAAPF4AP4D4P8PAA78fwAYDwBwcAgeA/D/BwCc/v8BCA6g8AAAHgP4/wcAzB//PwD+MOEACA8G/MMHAOwI/38I/wDicPwPDh7DzwAkAP8/gP8T/jP5DwAMwv8BMJD/jwT+M/yT+w8CAMb/BxDY/4cE/Bf4x+PHJwD2/2cQyP8HBPzHwePHw38I9v8DP+z/Xwj4x8PBw8N/HPL/x0DkH34I8MODx8GD/9/w/weA4x9+GODHgc/gg//P4P9DgMMfeD/AHwEPcsf/B+D/eQDgf0H/AB+ADyAg3APh/30AwX8G/wA+zg8gPgAB4//8AONxDv4HPv6+AX4EAPEf/gPn4A78D390PAH+HwD5D/6H5+Ac/4//cTgn/B9j+A/+/+eJ8P8f/wE4TP5P/vAf/s/vO3D+H/4BMBj/x3zwH/+Hh/Nw+B/+YXAA/8Mh8J/PB4DzMPg85Hd8CP+Dgf2fjweDc3gAuMH/fNj/w+H9HwcPBzM7ALjh//zA/9/B/Q8AP3+Sf/Cwwz/4hB+cmf0HDn/+wP/4oZcecIQfPD34D+f3+OH/84c/PHDADzA8+I/3YADg//cHfjg48A8AAPj/8+Dww//nB358APABH/D9//nw/wfwhw/+/H784T/4/3/4+f9v8AMP//ge/gBg/P9/+Pn/b/ADz/9xHo8h8P//P/j9x0/wB+//YR6H5zH8/z/8+IPf8A/n/2GMh88fnP9/fPCD3/kv9v9jjI+fHwD/f33w0Z//5/D/c57vPwgA//85+Jgf/+fwx3EcxxMgDP//AXg8Dv71AMBxHAcAML7//8EzPhz+8OHHcRwHAHj+///DBz98fOD/x3Ecx2B4/v//44M//MHg/8dxHMf3fP7//+eBn/0A4P/HcRzH/z34////g8j5wOH/x3Ecx/89+P///yfg+8HxfwAAAADwPfj///9/wPPH9w8AAAAAwBH8////f8D35+MHAAAAAIAB/v/////g5+fDAwAAAACA4f//////4I/PgwMAAAAAgOH//////38GgocDAAAAAIDh//////8/AIDHAwAAAACA+f//////HwCD8wMAAAAAwP///////w8IH/MDAAAAAMD///////8P/H/4BwAAAADg////////D/h/8B8AAAAA+P///////3/8f/D/AQAAgP/////////////w//////////////////////////////////////////////////////8=",fly:"/////////////////////////////////////////////////+Hx//////////////////8A8P////9/wP//////////APD/////D4z//////////3jwPwDA/8EM/////////3/+/wMAAA/AAP///////8cH73/AAAAAAGD+//////8DgAMAzAAAwABm/v//////w48BAAwYAMAwBvz//////+HPAQAAGDAGMAD8/////w/k4cyMYQAwBgBg/P////8P5vDMjGEAAAAAYHz8////D/bgAQAAAAAAAAB++P///wD24AMAAAAAAAAAf/z//38wc+AHAAAAAAAAgH/8//8/+BAAH/zBP/gH/8E/////P3jAAxz8wT/4B//Bj+f//39EwAcAcAAP4AB8AI/B//9/A8AHAHAAD+AAfAAPgP//PwMABABwAA/AAHwAj4D//x+DMxgA+IAfwAD+gIeD//8PgjMYMP8BB8IA+OAzh/7/D4dzODB/AAbDAHjgMBz8/w/P93gkfxAHx2F46DgI/P8fzvP9D3+wJ+HheGgACPz//8zj/Q//kJ/gwf5IMAj4///Jw/kP/4AP4EH+APgI+P//wwPx33+AB/AB/Af/s/z/D8d/4M9/AIfHAfgHPwb//wcG/8Dnf4CPgwH4Bx8E/v8HBP/A43+I5wcAjI8fDP4fAAz+4OP/kpGCg4SfHw7+Hw4M/M/jf/YRiEOAvwcO/w//+cFf4H/AEcADgD8wJv+///ODH/wfwACAA4Af+Pb/n+NHhw/8AwAQgiGAH/jw958BAA8P+AHk4YMHBg988PGfAQA+H/iB9Mn5Aw8PfgDwn+Effx748XAQjAcfH38I4J/zz/8w/PFwAIAHH39+/PCf8+//cPz/cACAA0A//P3xD/vhf/D98XAQgJHAH/j9+Qf68D/8/SH4CICRgQ/4/f0H+uCD//0APAIBAIEP/Pj9B/sAwP/5ABwAwg8AD3zw/Mc5IMD/0QgcAPgPFIB/cPzvCPDB/wEOHiD8Dw7+Gzv458D55P8ADp4A+AcA/4E/+MPwXO7/AwwOAPjRAP/gH/jDsATP/xMABwD44AD+4Rf8wx8GBx8jAgcA8mAA/OHB+cMPBAMfQ4IDAOPwAPz54fPjDwgHH0AEQADG+AH8/fDDhw8I5x8BiP8AwPEA/MzxwwMPePMnIej/AMYBAPyGP8MDD3DwxzHgf8D3AAEYhj/AAw948ANw4PHg8wEPGAwf7AMPePAHcOPwcfoDIBiYH+wDEX74hwPgAED4swAAmB/sQ3B/+IcP4CEA8BMAPJgf7ENw//0DAPoBAPAQAH6DA+iDOP//gQD+D4D9EAB8D8HDox/8P4KI/x+A/3EAfw8BwCMf/B/E+P8fwP8fgH8D4cdDD/4fzAD/D4D/H4A/EP//A+D/HwgA4g+A/x+APxz8/0P4/z8AAIAPgP8fgD8G8P9n/D9+BwCAD8D/H4D/A/D/78gf/AcAgAeA+T8A/gPg/+8AD/w/AAIAAPF4AP4D4P8PAA78fwAYDwBwcAgeA/D/BwCc/v8BCA6g8AAAHgP4/wcAzB//PwD+MOEACA8G/MMHAOwI/38I/wDicPwPDh7DzwAkAP8/gP8T/jP5DwAMwv8BMJD/jwT+M/yT+w8CAMb/BxDY/4cE/Bf4x+PHJwD2/2cQyP8HBPzHwePHw38I9v8DP+z/Xwj4x8PBw8N/HPL/x0DkH34I8MODx8GD/9/w/weA4x9+GODHgc/gg//P4P9DgMMfeD/AHwEPcsf/B+D/eQDgf0H/AB+ADyAg3APh/30AwX8G/wA+zg8gPgAB4//8AONxDv4HPv6+AX4EAPEf/gPn4A78D390PAH+HwD5D/6H5+Ac/4//cTgn/B9j+A/+/+eJ8P8f/wE4TP5P/vAf/s/vO3D+H/4BMBj/x3zwH/+Hh/Nw+B/+YXAA/8Mh8J/PB4DzMPg85Hd8CP+Dgf2fjweDc3gAuMH/fNj/w+H9HwcPBzM7ALjh//zA/9/B/Q8AP3+Sf/Cwwz/4hB+cmf0HDn/+wP/4oZcecIQfPD34D+f3+OH/84c/PHDADzA8+I/3YADg//cHfjg48A8AAPj/8+Dww//nB358APABH/D9//nw/wfwhw/+/H784T/4/3/4+f9v8AMP//ge/gBg/P9/+Pn/b/ADz/9xHo8h8P//P/j9x0/wB+//YR6H5zH8/z/8+IPf8A/n/2GMh88fnP9/fPCD3/kv9v9jjI+fHwD/f33w0Z//5/D/c57vPwgA//85+Jgf/+fwx3EcxxMgDP//AXg8Dv71AMBxHAcAML7//8EzPhz+8OHHcRwHAHj+///DBz98fOD/x3Ecx2B4/v//44M//MHg/8dxHMf3fP7//+eBn/0A4P/HcRzH/z34////g8j5wOH/x3Ecx/89+P///yfg+8HxfwAAAADwPfj///9/wPPH9w8AAAAAwBH8////f8D35+MHAAAAAIAB/v/////g5+fDAwAAAACA4f//////4I/PgwMAAAAAgOH//////38GgocDAAAAAIDh//////8/AIDHAwAAAACA+f//////HwCD8wMAAAAAwP///////w8IH/MDAAAAAMD///////8P/H/4BwAAAADg////////D/h/8B8AAAAA+P///////3/8f/D/AQAAgP/////////////w//////////////////////////////////////////////////////8="},
-    vet_nut_5:{w:128,h:128,walk:"/////////////////////////////////////////////////4////////////////////+P//////////////////9/hP///z+A////////////fuDj//8BBvB/////////PwDwAf//AGYAAP7//////xxg/gDwHwBgMAz8/////z8AYH4MAAAAADAM+P////8fwCB+jBkAAAAAgPH/////P+AHPoAZGAaAAYDx/////z/ABz4AABgGmMEY4P////8/gw88AAAAABjAGPD/////AgcPeAAwAAAAAAD4////PwCeD/AAMAAAAAAA/P///z8AnsjBAQAAAAAAAD78//8fGB7wgQf/4A/+wQ8++P//P/E/wIMH/+AP/sEPPvz////x/wHHATyAA3gAAxj4////gf8B/wEcgAN4AAOI8P///4P/PPwBHAADeAADgPP///+Df374Ax4AB/iAB4Dz////gyf/wB8fE3/wAT8G4v//+8+D/0AcPgJ/cAA/RsD//4FEgf8BHDwEz2AAv7yA//8ACIb/H3h4HIdxIL85wP//AACG+H94OAzH8EC+g/v//2EAAODzcDgOB/gDvoH////DODjB4XEAwQf8AwyB///fgz/ww8EBP8AH+AMcg//5j4v/48MBgB/gB+QiHI9/8A8KxeEHQ+Af4gfDIB6PP/APGADwD8/AH8IH4QA+DCPwjxAI8D+PwD/GA+AAfwQC4I9g+Pg/jsEPxAPggTsAAOAPcb//P473AwQA/McxAADjB/8P/j+G/wH8wf/jAQDg/8f/A/59wP8B/+H/wXAA8P/H/wD+MPD/AX7gP8BhAPj/x38g/gD4/wE+8DjA5wD4/8c/8A8A/P8BH+A4gOMx+PiPP/gDAPx/gB/A+AHhH3zwj0B4gQT8D+A/A3gA4H988EeAOeAP/gfznwE8APB/fvAjgAjgfj4A/x8APwDzf378Y4AEP/w+EP8bAD8A8D8y/EPABD/4fhD/GAAPAPAEIP4DYAw//ECM/xAADwfwAAj+BzAOD/8AjP8AwA8v+AAc/IM4BAB/AIx/AIAPfv//Tv6TeWTgH2D+PwKAHwTn/2f4wwHg+A/A/x8CgH8A4/9g8MMD8P0DgP4fZ8x/BOP/AfDjQf7/Awb4iP//B4zj/wHwx0H8/8MHeIDH+APGx/8R/+cD+P+DAHgAAfCBY4aP8efzAwD/BwB/BADwgQOMjzPG8z8A/A8AfwDeAYgBhA8BwCMaAIAPhH8A/D8IsoQPAsCDgACAH+B/APg/POKIH4Dgg8EAgD+AfwDYPzwCwD/A8PPHAIAfgPAAAH54AOAfePDj/wGYDwDwAQD4eADgDzzwx/8HAB8A4QEA+HgA9A8w8M///wA+APADIPh4APwfIPDH//8DfADgD2L4PwD/fyHwx///AfwAwg/w/z8APw5A+Mf/fwD8A+APCP8/AD8GQPj//30Y/AP4HwD+PwA/AAD4//84ePzD+P8A8D8APwAA/P9/MHz4B8H/IeADgD8AIPj/fxj++A+A/wLgAYAfADD4/z8c//EPgH/g8OGADwD4+f8/D//hHwR4EADwgA8B/uH/Pwf+438GeBh4+JgP4P/D/x8H/+N/AHg4PPT4j5D/4/8Phz+DcAB/eDyA//8Y////H+EfgHAA/3EwAPx/CP///4/gHIPgHP9gMAD4fxj////BMACH4L//4PgD+D8I/v//4RgAh/AfPhD4n/2PAfz//3Ecggf4BT4OHof/hwH8/39w+J8f8AEAHh+B/4eRwP83ePifHwJgvA8fgD8AmoH/A/nAH4/nI/4BHxw+CB6P/wPhgR/ew2f8AQ4PAB4cnv8jh48P8MNj/CAeAT5wGB7455/Pn+DDw38YPmE/cDgQ8MfPgx/hw4d/AB7hP2A48PHP58Gf5+Mf/wAf4T9gfsDwH/LjjweHH/6En8EffPzD8A/C44cHnz/8gJ/AH3z84/EPhvHHH4d//PAf4A8+/Of/D8/w5w/Df/j4H/APHhjk/x//8f/H43/44Af9Tx4Q4P8f/8P/z8P/+MEH/8H/A4D/Hx7H/8bH/+DBQf/g/wcA/x8Cz2+ED//hwWHv4H8PAP4fAMMHgA/w4wNghzE/AAj+PwDAB8Ff8AfAcYA5PAAP/n8chMOLf+CHx3kAODC8H/9/vAfDHzggnsc4ADzw/4f/PzAG8z+AAQ7DOE489v+D/38wjPP5wAMc5xhPAIf/4f9/MPzjAMBxHOc8TwAG/vD//xD8YADg+A/zPGAABv74//8RPADg8SCO4zjgHgb2+P//+RDg+fMAjuM4AB8PwPn//+EB4PnjAI7jOAD+nwD///+DgET4gziO4zhG8MEH8P//B+AfGIE/juM4TgCAD/D//wf4PwDAP47jOP4AAAT4//9//j8A9D+O4zj+8wFg+P////9/4H8AAAAAwOcB4P3///////AfAAAAAAAOC/D//////8HzDwAAAAAAHD76/////wfB8w8AAAAAADgQ/P////8HwOEPAAAAAAAwEPj/////B8zBDwAAAAAA8Af4///////H4A8AAAAAAPAH+P//////B+APAAAAAAD4A/7//////w/4DwAAAAAA+ID///////8P+B8AAAAAAPzg////////HyB+AAAAAAD/+P////////8D/AcAAADw////////////D/////////////////////////////////////////////////////////8=",fly:"/////////////////////////////////////////////////4////////////////////+P//////////////////9/hP///z+A////////////fuDj//8BBvB/////////PwDwAf//AGYAAP7//////xxg/gDwHwBgMAz8/////z8AYH4MAAAAADAM+P////8fwCB+jBkAAAAAgPH/////P+AHPoAZGAaAAYDx/////z/ABz4AABgGmMEY4P////8/gw88AAAAABjAGPD/////AgcPeAAwAAAAAAD4////PwCeD/AAMAAAAAAA/P///z8AnsjBAQAAAAAAAD78//8fGB7wgQf/4A/+wQ8++P//P/E/wIMH/+AP/sEPPvz////x/wHHATyAA3gAAxj4////gf8B/wEcgAN4AAOI8P///4P/PPwBHAADeAADgPP///+Df374Ax4AB/iAB4Dz////gyf/wB8fE3/wAT8G4v//+8+D/0AcPgJ/cAA/RsD//4FEgf8BHDwEz2AAv7yA//8ACIb/H3h4HIdxIL85wP//AACG+H94OAzH8EC+g/v//2EAAODzcDgOB/gDvoH////DODjB4XEAwQf8AwyB///fgz/ww8EBP8AH+AMcg//5j4v/48MBgB/gB+QiHI9/8A8KxeEHQ+Af4gfDIB6PP/APGADwD8/AH8IH4QA+DCPwjxAI8D+PwD/GA+AAfwQC4I9g+Pg/jsEPxAPggTsAAOAPcb//P473AwQA/McxAADjB/8P/j+G/wH8wf/jAQDg/8f/A/59wP8B/+H/wXAA8P/H/wD+MPD/AX7gP8BhAPj/x38g/gD4/wE+8DjA5wD4/8c/8A8A/P8BH+A4gOMx+PiPP/gDAPx/gB/A+AHhH3zwj0B4gQT8D+A/A3gA4H988EeAOeAP/gfznwE8APB/fvAjgAjgfj4A/x8APwDzf378Y4AEP/w+EP8bAD8A8D8y/EPABD/4fhD/GAAPAPAEIP4DYAw//ECM/xAADwfwAAj+BzAOD/8AjP8AwA8v+AAc/IM4BAB/AIx/AIAPfv//Tv6TeWTgH2D+PwKAHwTn/2f4wwHg+A/A/x8CgH8A4/9g8MMD8P0DgP4fZ8x/BOP/AfDjQf7/Awb4iP//B4zj/wHwx0H8/8MHeIDH+APGx/8R/+cD+P+DAHgAAfCBY4aP8efzAwD/BwB/BADwgQOMjzPG8z8A/A8AfwDeAYgBhA8BwCMaAIAPhH8A/D8IsoQPAsCDgACAH+B/APg/POKIH4Dgg8EAgD+AfwDYPzwCwD/A8PPHAIAfgPAAAH54AOAfePDj/wGYDwDwAQD4eADgDzzwx/8HAB8A4QEA+HgA9A8w8M///wA+APADIPh4APwfIPDH//8DfADgD2L4PwD/fyHwx///AfwAwg/w/z8APw5A+Mf/fwD8A+APCP8/AD8GQPj//30Y/AP4HwD+PwA/AAD4//84ePzD+P8A8D8APwAA/P9/MHz4B8H/IeADgD8AIPj/fxj++A+A/wLgAYAfADD4/z8c//EPgH/g8OGADwD4+f8/D//hHwR4EADwgA8B/uH/Pwf+438GeBh4+JgP4P/D/x8H/+N/AHg4PPT4j5D/4/8Phz+DcAB/eDyA//8Y////H+EfgHAA/3EwAPx/CP///4/gHIPgHP9gMAD4fxj////BMACH4L//4PgD+D8I/v//4RgAh/AfPhD4n/2PAfz//3Ecggf4BT4OHof/hwH8/39w+J8f8AEAHh+B/4eRwP83ePifHwJgvA8fgD8AmoH/A/nAH4/nI/4BHxw+CB6P/wPhgR/ew2f8AQ4PAB4cnv8jh48P8MNj/CAeAT5wGB7455/Pn+DDw38YPmE/cDgQ8MfPgx/hw4d/AB7hP2A48PHP58Gf5+Mf/wAf4T9gfsDwH/LjjweHH/6En8EffPzD8A/C44cHnz/8gJ/AH3z84/EPhvHHH4d//PAf4A8+/Of/D8/w5w/Df/j4H/APHhjk/x//8f/H43/44Af9Tx4Q4P8f/8P/z8P/+MEH/8H/A4D/Hx7H/8bH/+DBQf/g/wcA/x8Cz2+ED//hwWHv4H8PAP4fAMMHgA/w4wNghzE/AAj+PwDAB8Ff8AfAcYA5PAAP/n8chMOLf+CHx3kAODC8H/9/vAfDHzggnsc4ADzw/4f/PzAG8z+AAQ7DOE489v+D/38wjPP5wAMc5xhPAIf/4f9/MPzjAMBxHOc8TwAG/vD//xD8YADg+A/zPGAABv74//8RPADg8SCO4zjgHgb2+P//+RDg+fMAjuM4AB8PwPn//+EB4PnjAI7jOAD+nwD///+DgET4gziO4zhG8MEH8P//B+AfGIE/juM4TgCAD/D//wf4PwDAP47jOP4AAAT4//9//j8A9D+O4zj+8wFg+P////9/4H8AAAAAwOcB4P3///////AfAAAAAAAOC/D//////8HzDwAAAAAAHD76/////wfB8w8AAAAAADgQ/P////8HwOEPAAAAAAAwEPj/////B8zBDwAAAAAA8Af4///////H4A8AAAAAAPAH+P//////B+APAAAAAAD4A/7//////w/4DwAAAAAA+ID///////8P+B8AAAAAAPzg////////HyB+AAAAAAD/+P////////8D/AcAAADw////////////D/////////////////////////////////////////////////////////8="}
+    vet_nut_5:{w:128,h:128,walk:"/////////////////////////////////////////////////4////////////////////+P//////////////////9/hP///z+A////////////fuDj//8BBvB/////////PwDwAf//AGYAAP7//////xxg/gDwHwBgMAz8/////z8AYH4MAAAAADAM+P////8fwCB+jBkAAAAAgPH/////P+AHPoAZGAaAAYDx/////z/ABz4AABgGmMEY4P////8/gw88AAAAABjAGPD/////AgcPeAAwAAAAAAD4////PwCeD/AAMAAAAAAA/P///z8AnsjBAQAAAAAAAD78//8fGB7wgQf/4A/+wQ8++P//P/E/wIMH/+AP/sEPPvz////x/wHHATyAA3gAAxj4////gf8B/wEcgAN4AAOI8P///4P/PPwBHAADeAADgPP///+Df374Ax4AB/iAB4Dz////gyf/wB8fE3/wAT8G4v//+8+D/0AcPgJ/cAA/RsD//4FEgf8BHDwEz2AAv7yA//8ACIb/H3h4HIdxIL85wP//AACG+H94OAzH8EC+g/v//2EAAODzcDgOB/gDvoH////DODjB4XEAwQf8AwyB///fgz/ww8EBP8AH+AMcg//5j4v/48MBgB/gB+QiHI9/8A8KxeEHQ+Af4gfDIB6PP/APGADwD8/AH8IH4QA+DCPwjxAI8D+PwD/GA+AAfwQC4I9g+Pg/jsEPxAPggTsAAOAPcb//P473AwQA/McxAADjB/8P/j+G/wH8wf/jAQDg/8f/A/59wP8B/+H/wXAA8P/H/wD+MPD/AX7gP8BhAPj/x38g/gD4/wE+8DjA5wD4/8c/8A8A/P8BH+A4gOMx+PiPP/gDAPx/gB/A+AHhH3zwj0B4gQT8D+A/A3gA4H988EeAOeAP/gfznwE8APB/fvAjgAjgfj4A/x8APwDzf378Y4AEP/w+EP8bAD8A8D8y/EPABD/4fhD/GAAPAPAEIP4DYAw//ECM/xAADwfwAAj+BzAOD/8AjP8AwA8v+AAc/IM4BAB/AIx/AIAPfv//Tv6TeWTgH2D+PwKAHwTn/2f4wwHg+A/A/x8CgH8A4/9g8MMD8P0DgP4fZ8x/BOP/AfDjQf7/Awb4iP//B4zj/wHwx0H8/8MHeIDH+APGx/8R/+cD+P+DAHgAAfCBY4aP8efzAwD/BwB/BADwgQOMjzPG8z8A/A8AfwDeAYgBhA8BwCMaAIAPhH8A/D8IsoQPAsCDgACAH+B/APg/POKIH4Dgg8EAgD+AfwDYPzwCwD/A8PPHAIAfgPAAAH54AOAfePDj/wGYDwDwAQD4eADgDzzwx/8HAB8A4QEA+HgA9A8w8M///wA+APADIPh4APwfIPDH//8DfADgD2L4PwD/fyHwx///AfwAwg/w/z8APw5A+Mf/fwD8A+APCP8/AD8GQPj//30Y/AP4HwD+PwA/AAD4//84ePzD+P8A8D8APwAA/P9/MHz4B8H/IeADgD8AIPj/fxj++A+A/wLgAYAfADD4/z8c//EPgH/g8OGADwD4+f8/D//hHwR4EADwgA8B/uH/Pwf+438GeBh4+JgP4P/D/x8H/+N/AHg4PPT4j5D/4/8Phz+DcAB/eDyA//8Y////H+EfgHAA/3EwAPx/CP///4/gHIPgHP9gMAD4fxj////BMACH4L//4PgD+D8I/v//4RgAh/AfPhD4n/2PAfz//3Ecggf4BT4OHof/hwH8/39w+J8f8AEAHh+B/4eRwP83ePifHwJgvA8fgD8AmoH/A/nAH4/nI/4BHxw+CB6P/wPhgR/ew2f8AQ4PAB4cnv8jh48P8MNj/CAeAT5wGB7455/Pn+DDw38YPmE/cDgQ8MfPgx/hw4d/AB7hP2A48PHP58Gf5+Mf/wAf4T9gfsDwH/LjjweHH/6En8EffPzD8A/C44cHnz/8gJ/AH3z84/EPhvHHH4d//PAf4A8+/Of/D8/w5w/Df/j4H/APHhjk/x//8f/H43/44Af9Tx4Q4P8f/8P/z8P/+MEH/8H/A4D/Hx7H/8bH/+DBQf/g/wcA/x8Cz2+ED//hwWHv4H8PAP4fAMMHgA/w4wNghzE/AAj+PwDAB8Ff8AfAcYA5PAAP/n8chMOLf+CHx3kAODC8H/9/vAfDHzggnsc4ADzw/4f/PzAG8z+AAQ7DOE489v+D/38wjPP5wAMc5xhPAIf/4f9/MPzjAMBxHOc8TwAG/vD//xD8YADg+A/zPGAABv74//8RPADg8SCO4zjgHgb2+P//+RDg+fMAjuM4AB8PwPn//+EB4PnjAI7jOAD+nwD///+DgET4gziO4zhG8MEH8P//B+AfGIE/juM4TgCAD/D//wf4PwDAP47jOP4AAAT4//9//j8A9D+O4zj+8wFg+P////9/4H8AAAAAwOcB4P3///////AfAAAAAAAOC/D//////8HzDwAAAAAAHD76/////wfB8w8AAAAAADgQ/P////8HwOEPAAAAAAAwEPj/////B8zBDwAAAAAA8Af4///////H4A8AAAAAAPAH+P//////B+APAAAAAAD4A/7//////w/4DwAAAAAA+ID///////8P+B8AAAAAAPzg////////HyB+AAAAAAD/+P////////8D/AcAAADw////////////D/////////////////////////////////////////////////////////8=",fly:"/////////////////////////////////////////////////4////////////////////+P//////////////////9/hP///z+A////////////fuDj//8BBvB/////////PwDwAf//AGYAAP7//////xxg/gDwHwBgMAz8/////z8AYH4MAAAAADAM+P////8fwCB+jBkAAAAAgPH/////P+AHPoAZGAaAAYDx/////z/ABz4AABgGmMEY4P////8/gw88AAAAABjAGPD/////AgcPeAAwAAAAAAD4////PwCeD/AAMAAAAAAA/P///z8AnsjBAQAAAAAAAD78//8fGB7wgQf/4A/+wQ8++P//P/E/wIMH/+AP/sEPPvz////x/wHHATyAA3gAAxj4////gf8B/wEcgAN4AAOI8P///4P/PPwBHAADeAADgPP///+Df374Ax4AB/iAB4Dz////gyf/wB8fE3/wAT8G4v//+8+D/0AcPgJ/cAA/RsD//4FEgf8BHDwEz2AAv7yA//8ACIb/H3h4HIdxIL85wP//AACG+H94OAzH8EC+g/v//2EAAODzcDgOB/gDvoH////DODjB4XEAwQf8AwyB///fgz/ww8EBP8AH+AMcg//5j4v/48MBgB/gB+QiHI9/8A8KxeEHQ+Af4gfDIB6PP/APGADwD8/AH8IH4QA+DCPwjxAI8D+PwD/GA+AAfwQC4I9g+Pg/jsEPxAPggTsAAOAPcb//P473AwQA/McxAADjB/8P/j+G/wH8wf/jAQDg/8f/A/59wP8B/+H/wXAA8P/H/wD+MPD/AX7gP8BhAPj/x38g/gD4/wE+8DjA5wD4/8c/8A8A/P8BH+A4gOMx+PiPP/gDAPx/gB/A+AHhH3zwj0B4gQT8D+A/A3gA4H988EeAOeAP/gfznwE8APB/fvAjgAjgfj4A/x8APwDzf378Y4AEP/w+EP8bAD8A8D8y/EPABD/4fhD/GAAPAPAEIP4DYAw//ECM/xAADwfwAAj+BzAOD/8AjP8AwA8v+AAc/IM4BAB/AIx/AIAPfv//Tv6TeWTgH2D+PwKAHwTn/2f4wwHg+A/A/x8CgH8A4/9g8MMD8P0DgP4fZ8x/BOP/AfDjQf7/Awb4iP//B4zj/wHwx0H8/8MHeIDH+APGx/8R/+cD+P+DAHgAAfCBY4aP8efzAwD/BwB/BADwgQOMjzPG8z8A/A8AfwDeAYgBhA8BwCMaAIAPhH8A/D8IsoQPAsCDgACAH+B/APg/POKIH4Dgg8EAgD+AfwDYPzwCwD/A8PPHAIAfgPAAAH54AOAfePDj/wGYDwDwAQD4eADgDzzwx/8HAB8A4QEA+HgA9A8w8M///wA+APADIPh4APwfIPDH//8DfADgD2L4PwD/fyHwx///AfwAwg/w/z8APw5A+Mf/fwD8A+APCP8/AD8GQPj//30Y/AP4HwD+PwA/AAD4//84ePzD+P8A8D8APwAA/P9/MHz4B8H/IeADgD8AIPj/fxj++A+A/wLgAYAfADD4/z8c//EPgH/g8OGADwD4+f8/D//hHwR4EADwgA8B/uH/Pwf+438GeBh4+JgP4P/D/x8H/+N/AHg4PPT4j5D/4/8Phz+DcAB/eDyA//8Y////H+EfgHAA/3EwAPx/CP///4/gHIPgHP9gMAD4fxj////BMACH4L//4PgD+D8I/v//4RgAh/AfPhD4n/2PAfz//3Ecggf4BT4OHof/hwH8/39w+J8f8AEAHh+B/4eRwP83ePifHwJgvA8fgD8AmoH/A/nAH4/nI/4BHxw+CB6P/wPhgR/ew2f8AQ4PAB4cnv8jh48P8MNj/CAeAT5wGB7455/Pn+DDw38YPmE/cDgQ8MfPgx/hw4d/AB7hP2A48PHP58Gf5+Mf/wAf4T9gfsDwH/LjjweHH/6En8EffPzD8A/C44cHnz/8gJ/AH3z84/EPhvHHH4d//PAf4A8+/Of/D8/w5w/Df/j4H/APHhjk/x//8f/H43/44Af9Tx4Q4P8f/8P/z8P/+MEH/8H/A4D/Hx7H/8bH/+DBQf/g/wcA/x8Cz2+ED//hwWHv4H8PAP4fAMMHgA/w4wNghzE/AAj+PwDAB8Ff8AfAcYA5PAAP/n8chMOLf+CHx3kAODC8H/9/vAfDHzggnsc4ADzw/4f/PzAG8z+AAQ7DOE489v+D/38wjPP5wAMc5xhPAIf/4f9/MPzjAMBxHOc8TwAG/vD//xD8YADg+A/zPGAABv74//8RPADg8SCO4zjgHgb2+P//+RDg+fMAjuM4AB8PwPn//+EB4PnjAI7jOAD+nwD///+DgET4gziO4zhG8MEH8P//B+AfGIE/juM4TgCAD/D//wf4PwDAP47jOP4AAAT4//9//j8A9D+O4zj+8wFg+P////9/4H8AAAAAwOcB4P3///////AfAAAAAAAOC/D//////8HzDwAAAAAAHD76/////wfB8w8AAAAAADgQ/P////8HwOEPAAAAAAAwEPj/////B8zBDwAAAAAA8Af4///////H4A8AAAAAAPAH+P//////B+APAAAAAAD4A/7//////w/4DwAAAAAA+ID///////8P+B8AAAAAAPzg////////HyB+AAAAAAD/+P////////8D/AcAAADw////////////D/////////////////////////////////////////////////////////8="},
+    // v2.0.92: lưới lam_lang trích từ MapData.LAM_LANG của client thật (game.9e1736b41564.js,
+    // extract-lamlang-grid.mjs: eval module MapData, dựng từ ground/legend/decorations/props;
+    // kiểm BFS: 41/41 điểm tool dùng tới được cả đi bộ lẫn bay). Trước đây lam_lang KHÔNG có
+    // lưới → goToPath rơi xuống lái thẳng goToVia, kẹt dải nước hồ câu (x≈37–38) + rào/vách.
+    lam_lang:{w:56,h:40,walk:"///////////////////P6v///w7ipwwAAMDI4QMoAADAAMAHgAAAwADAJwAAAMAAwIMEAADAQMBDgAAAAADAAwAAAMAAwgMgAADAQMDjAP+B/xDAAwEAgcAEwIMAAADRBMAHgAAAwAbAcxwAAcAEwHdcBwDABMADABcAwATAAwAwAMQEwAcAAACABegHACAAiAXgBwAAAIAFwAMQUADEBOAbAAAAwADAAwAAAAAAwBMAAAAAAOALAAAAwADABwAAAMAE4AcAAADAhOB3ABwAwAbAcwBcAIQF4Ac4AACABeADAIQAwgDAAxA0AAAAwPsDAACEAeALIAAAgAXIC4AAAMAEwCOgGgbARsD//////////////////w==",fly:"///////////////////P6v///w7iJwgAAACA4QMoAAAAAMAHAAAAAADABwAAAAAAwAMEAAAAAMADAAAAAADAAwAAAAAAwAMAAAAAAMBDAAAAAADAAwEAAAAAwIMAAAARAMAHAAAAAALAcxwAAAAAwHccBwAAAMADABcAAADAAwAAAAQAwAcAAAAAAOAHAAAAAADgBwAAAAAAwAMAAAAAAOADAAAAAADAAwAAAAAAwBMAAAAAAOADAAAAAADABwAAAAAA4AcAAAAAAOB3ABwAAALAcwAcAAAA4Ac4AAAAAOADAAQAAADAAwAQAAAAwAMAAAAEAOADIAAAAADAA4AAAAAAwCOgGgYARsD/////P////////3/+/w=="},
 
   };
   var FARM_MAPS = Object.keys(MAPS); // 21 map có cổng (v1.41 thêm Thành Thăng Long) — danh sách chọn map trên bảng tool
@@ -27353,7 +27358,24 @@ function runSchedule(runId) {
     laoBudgetMs: 120000,   // ngân sách canh lồng Giữa/Nam như cũ
     centerBudgetMs: 60000, // v2.0.74: ngân sách đánh Xích Ngưu trung tâm trước (PROVISIONAL)
     mocPhaThe: [78, 46],
-    mocTranNhan: [62, 37]
+    mocTranNhan: [62, 37],
+    // v2.0.92 (SỐ TẠM): vòng quanh Tà Soái 3s/điểm thay 6s — Tà Hỏa nổ tại
+    // chỗ đứng báo trước 1,6s (TA_HOA.BAO_TRUOC_MS) + 17 chiêu bí tịch báo
+    // trước 1,1–2,7s (BI_TICH.CHIEU[].bao): đứng yên 6s là ăn trọn đòn.
+    bossOrbitMs: 3000,
+    // v2.0.92 (SỐ TẠM): giữ ấn Trận Nhãn 10s/điểm thay 7,5s — GIU_MS=6500
+    // tính khi ĐỦ vòng cùng có người giữ; rời điểm ở 7,5s có thể cắt ngang
+    // lượt giữ vừa đủ người ở giây cuối. Trần lượt 32s (TOI_DA_MS) vẫn giữ.
+    tranNhanHoldMs92: 10000,
+    // v2.0.92 (SỐ TẠM): còn ≤150s nữa Tà Soái hiện (đọc đếm ngược .ll-gio =
+    // bossLuc || moLuc+BOSS_MUON_NHAT_MS) mà trụ còn → bỏ lồng còn lại, ưu
+    // tiên phá trụ (trụ còn = boss Giáp 80%/50% theo GIAP=[0,.5,.8]).
+    truFirstMs: 150000,
+    // v2.0.92 (SỐ TẠM): toạ hồi không được thì chờ hồi tự nhiên ở Giếng
+    // (Hồi Xuân Thệ hồi 3%/3s — THE.xuan.hoiMau/nhipMs) tối đa 60s, qua 50%
+    // là quay lại đánh thay vì bỏ lượt.
+    regenWaitMs: 60000,
+    regenOkPct: 0.50
   };
   // Phân tích chữ HUD .ll-boss (hàm thuần): "Tà Soái 62% · Giáp 50% · kháng
   // 30% · 2 Bóng Tàn · SUY YẾU · CỰC HẠN" → {hp, giap, bongTan, suyYeu, cucHan};
@@ -27421,6 +27443,39 @@ function runSchedule(runId) {
     var remainMs = lao.hanS * 1000 - elapsedMs - 15000;
     if (remainMs < 30000) remainMs = 30000;
     return Math.min(base, remainMs);
+  }
+  // Đọc đếm ngược HUD .ll-gio ("M:SS" do LamLang.giayDoc) → ms còn lại (hàm
+  // thuần). Trong Song Tuyến, .ll-gio đếm tới lúc Tà Soái hiện (bossLuc ||
+  // moLuc+BOSS_MUON_NHAT_MS theo LamLangUI._). Không đọc được → null.
+  function llParseGioMs(txt) {
+    var m = String(txt || '').match(/(\d+):(\d{2})/);
+    if (!m) return null;
+    return (+m[1] * 60 + +m[2]) * 1000;
+  }
+  // Nhận diện giao chiến tại điểm đánh (hàm thuần, v2.0.92): thay luật cũ
+  // "Khí Huyết tụt ≥2% trong 1 nhịp đọc 500ms" — acc khỏe giết canh trước
+  // khi tụt đủ 2%/nhịp, acc bị rỉa chậm (<2%/nhịp) cũng không bao giờ
+  // "fought" → kết luận 'none' giữa trận, phá lồng bị máy chủ từ chối.
+  // Tín hiệu thật: khung mục tiêu HUD (#hud-target qua readTargetInfo —
+  // cùng tín hiệu skillRotation requireTarget dùng) + tụt Khí Huyết.
+  // state = {fought, lastActiveAt, lastTargetName, lastTargetPct, lastHp};
+  // sample = {now, hp, targetName, targetPct}. "Đang đánh thật" khi: có mục
+  // tiêu mà % máu mục tiêu đang giảm/đổi mục tiêu, hoặc Khí Huyết mình tụt
+  // ≥1% so lần đọc trước. Trả {fought, quiet} — quiet khi đã fought mà
+  // ≥4s không còn hoạt động giao chiến nào (hết quái ở điểm).
+  function llCombatTick(state, sample) {
+    var active = false;
+    if (sample.targetName) {
+      if (state.lastTargetName !== sample.targetName) active = true;
+      else if (sample.targetPct != null && state.lastTargetPct != null && sample.targetPct < state.lastTargetPct) active = true;
+      else if (sample.targetPct == null) active = true;
+    }
+    if (sample.hp != null && state.lastHp != null && state.lastHp - sample.hp >= 0.01) active = true;
+    if (active) { state.fought = true; state.lastActiveAt = sample.now; }
+    state.lastTargetName = sample.targetName || '';
+    state.lastTargetPct = (sample.targetPct != null ? sample.targetPct : state.lastTargetPct);
+    if (sample.hp != null) state.lastHp = sample.hp;
+    return { fought: !!state.fought, quiet: !!(state.fought && state.lastActiveAt && sample.now - state.lastActiveAt >= 4000) };
   }
   function llHudText(sel) {
     var el = document.querySelector('#lam-lang-hud ' + sel);
@@ -27508,7 +27563,23 @@ function runSchedule(runId) {
         }
         if (!seated) {
           log('Bí Cảnh Lãm Làng: ngồi toạ mà Khí Huyết chưa tăng sau ~12s (lần ' + sitTries + '/2) — thử lại');
-          if (sitTries >= 2) { log('Bí Cảnh Lãm Làng: 2 lần ngồi toạ đều không hồi được máu — dừng lượt'); return 'fail'; }
+          if (sitTries >= 2) {
+            // v2.0.92: toạ không hồi được thì chờ hồi tự nhiên ở Giếng (Hồi
+            // Xuân Thệ hồi 3%/3s theo THE.xuan) thay vì bỏ lượt — gục mất 5
+            // Tông Mệnh, bỏ lượt mất cả người đánh. Qua 50% là quay lại đánh.
+            log('Bí Cảnh Lãm Làng: 2 lần ngồi toạ đều không hồi được máu — chờ hồi tự nhiên ở Giếng tối đa ' + Math.round(LL2.regenWaitMs / 1000) + 's (Hồi Xuân Thệ hồi 3%/3s), qua ' + Math.round(LL2.regenOkPct * 100) + '% là quay lại đánh');
+            var regenT0 = Date.now();
+            while (alive(runId) && Date.now() - regenT0 < LL2.regenWaitMs) {
+              if (readMapId() !== 'lam_lang') return 'map';
+              if (isDowned()) return 'downed';
+              var hpRg = readHpPct();
+              if (hpRg != null && hpRg > LL2.regenOkPct) { recovered = true; break; }
+              await sleep(2000);
+            }
+            if (recovered) break;
+            log('Bí Cảnh Lãm Làng: chờ hồi tự nhiên ở Giếng vẫn chưa qua ' + Math.round(LL2.regenOkPct * 100) + '% — dừng lượt hồi máu');
+            return 'fail';
+          }
           continue;
         }
         while (alive(runId) && Date.now() < deadline) {
@@ -27546,12 +27617,17 @@ function runSchedule(runId) {
     return (async function () {
       log('Bí Cảnh Lãm Làng: tới điểm "' + pt.name + '" (' + pt.tx + ',' + pt.ty + ') — đánh xong điểm này mới sang điểm kế');
       setStatus('Bí Cảnh Lãm Làng: đang đánh ' + pt.name);
+      // v2.0.92: ghi ngữ cảnh hồi sinh — gục trong bí cảnh thì handleDeath
+      // quay lại đúng điểm này trong lam_lang (trước đây không ghi nên
+      // handleDeath dùng ngữ cảnh chế độ cũ, cố travelTo ra map farm).
+      snapshotCtx('lamlang', 'lam_lang', pt.tx, pt.ty, true, true, true);
       await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng điểm ' + pt.name);
       var sk = skillRotation(runId, function () { return readMapId() === 'lam_lang'; }, { requireTarget: true });
       try {
         try { await goToPath(runId, pt.tx, pt.ty, 1, 60000, pt.name); }
         catch (e) { if (!alive(runId)) throw e; log('Bí Cảnh Lãm Làng: chưa tới được điểm ' + pt.name + ': ' + e.message + ' — đánh tại chỗ hiện tại'); }
         var t0 = Date.now(), pausedMs = 0, hpRef = readHpPct(), fought = false, lastDropAt = 0;
+        var llCs = { fought: false, lastActiveAt: 0, lastTargetName: '', lastTargetPct: null, lastHp: hpRef }; // v2.0.92: trạng thái nhận diện giao chiến (llCombatTick)
         var lastStepAt = Date.now(); // v2.0.72: mốc ngắt nhịp đạn trụ
         while (alive(runId)) {
           if (readMapId() !== 'lam_lang') return 'map';
@@ -27564,17 +27640,26 @@ function runSchedule(runId) {
             pausedMs += Date.now() - recT0;
             if (rec === 'map') return 'map';
             if (rec === 'downed') return 'downed';
-            if (rec === 'fail') return 'hp';
+            // v2.0.92: hồi máu thất bại không bỏ cả lượt bí cảnh — coi như
+            // hết ngân sách điểm này, vòng sau quét lại (đã chờ hồi tự nhiên
+            // ở Giếng trong llRetreatRecover; gục thì hồi sinh ở Giếng).
+            if (rec === 'fail') { log('Bí Cảnh Lãm Làng: hồi máu ở Giếng thất bại — tạm bỏ điểm ' + pt.name + ', vòng sau quét lại (không bỏ lượt bí cảnh)'); return 'timeout'; }
             try { await goToPath(runId, pt.tx, pt.ty, 1, 60000, pt.name); }
             catch (eR) { if (!alive(runId)) throw eR; log('Bí Cảnh Lãm Làng: hồi máu xong chưa quay lại được điểm ' + pt.name + ': ' + eR.message + ' — đánh tại chỗ hiện tại'); }
             hpRef = readHpPct();
             lastDropAt = Date.now();
+            llCs.lastActiveAt = Date.now(); llCs.lastHp = hpRef; // v2.0.92: hồi máu xong làm mới mốc hoạt động, tránh kết luận "hết giao chiến" oan ngay khi quay lại điểm
             continue;
           }
-          if (hp != null && hpRef != null && hpRef - hp >= 0.02) {
-            if (!fought) log('Bí Cảnh Lãm Làng: đang giao chiến tại điểm ' + pt.name + ' (Khí Huyết tụt) — đánh tới khi hết quái ở điểm này');
-            fought = true; lastDropAt = Date.now();
-          }
+          // v2.0.92: nhận diện giao chiến bằng khung mục tiêu HUD + tụt
+          // Khí Huyết (llCombatTick) thay luật cũ tụt ≥2%/1 nhịp — acc khỏe
+          // giết canh nhanh hoặc bị rỉa chậm đều nhận diện được.
+          var tiNow = null;
+          try { tiNow = readTargetInfo(); } catch (eTi) {}
+          var csNow = llCombatTick(llCs, { now: Date.now(), hp: hp, targetName: tiNow ? tiNow.name : '', targetPct: tiNow ? tiNow.pct : null });
+          if (csNow.fought && !fought) log('Bí Cảnh Lãm Làng: đang giao chiến tại điểm ' + pt.name + (tiNow && tiNow.name ? ' (mục tiêu "' + tiNow.name + '")' : ' (Khí Huyết tụt)') + ' — đánh tới khi hết quái ở điểm này');
+          fought = csNow.fought;
+          if (csNow.fought) lastDropAt = llCs.lastActiveAt;
           if (hp != null) hpRef = hp;
           // v2.0.72: ngắt nhịp đạn trụ — bước ra ngoài tầm 220px chờ đạn
           // nguội (đạn nóng dần +40%/phát vào cùng người), xong quay lại điểm.
@@ -27588,10 +27673,11 @@ function runSchedule(runId) {
             pausedMs += Date.now() - stepT0;
             hpRef = readHpPct();
             lastDropAt = Date.now();
+            llCs.lastActiveAt = Date.now(); llCs.lastHp = hpRef; // v2.0.92: ngắt đạn xong làm mới mốc hoạt động (bước ra ~5s, tránh "hết giao chiến" oan)
             continue;
           }
           var el = Date.now() - t0 - pausedMs;
-          if (fought && Date.now() - lastDropAt >= 4000) { log('Bí Cảnh Lãm Làng: điểm ' + pt.name + ' hết giao chiến — sang điểm kế'); return 'quiet'; }
+          if (csNow.quiet) { log('Bí Cảnh Lãm Làng: điểm ' + pt.name + ' hết giao chiến — sang điểm kế'); return 'quiet'; }
           if (!fought && el >= 8000) { log('Bí Cảnh Lãm Làng: điểm ' + pt.name + ' 8s không thấy giao chiến (quái đã chết/chưa ra) — sang điểm kế'); return 'none'; }
           if (el >= budgetMs) { log('Bí Cảnh Lãm Làng: điểm ' + pt.name + ' đánh quá ' + Math.round(budgetMs / 1000) + 's vẫn còn giao chiến — sang điểm kế, vòng sau quét lại'); return 'timeout'; }
           await sleep(500);
@@ -27621,6 +27707,13 @@ function runSchedule(runId) {
         if (doneAfter != null && doneBefore != null && doneAfter > doneBefore) { log('Bí Cảnh Lãm Làng: đã phá ' + lao.name + ' — cứu phàm dân (' + doneAfter + '/3 lồng, +4 Tông Mệnh)'); return true; }
         if (/đã phá|đã được cứu|cứu/.test(cap || '')) { log('Bí Cảnh Lãm Làng: đã phá ' + lao.name + ' (theo thông báo game)'); return true; }
         if (/canh lồng còn đứng/.test(cap || '')) { log('Bí Cảnh Lãm Làng: ' + lao.name + ' còn Tà Tu canh — đánh tiếp rồi phá lại'); return false; }
+        // v2.0.92: máy chủ từ chối vì đứng chưa sát lồng (LOI.lao_xa) — tới
+        // đúng ô lồng (tol 0) rồi phá lại thay vì thử lại cùng chỗ đứng.
+        if (/Đứng sát lồng/.test(cap || '')) {
+          log('Bí Cảnh Lãm Làng: game báo đứng chưa sát ' + lao.name + ' — tới đúng ô lồng rồi phá lại');
+          try { await goToPath(runId, lao.tx, lao.ty, 0, 30000, lao.name); } catch (eX) { if (!alive(runId)) throw eX; }
+          continue;
+        }
         log('Bí Cảnh Lãm Làng: đã bấm phá ' + lao.name + ' nhưng chưa thấy HUD đổi (lần ' + (attempt + 1) + '/3) — thử lại');
       }
       return false;
@@ -27650,11 +27743,20 @@ function runSchedule(runId) {
       var want = llTheForRealm(readRealmInfo());
       var wantRe = want.ten === 'Liệt Kiếm Thệ' ? /Liệt Kiếm/ : /Hồi Xuân/;
       log('Bí Cảnh Lãm Làng: chọn Thệ Nguyện theo cảnh giới — ' + want.lyDo);
-      var t0 = Date.now();
+      var t0 = Date.now(), theBtnClicked = false;
       while (alive(runId) && Date.now() - t0 < 25000) {
         if (readMapId() !== 'lam_lang') return false;
         var theTxt = llHudText('.ll-the');
         if (wantRe.test(theTxt)) { log('Bí Cảnh Lãm Làng: Thệ Nguyện đã là ' + want.ten); return true; }
+        // v2.0.92: thoại Thệ chỉ tự mở 1 lần/lượt khi chưa có thệ (LamLangUI._
+        // kiểm o!==runId) — lỡ nhịp đó là chờ vô ích. Nút .ll-the trên HUD
+        // bấm là mở thoại (moThe) bất cứ lúc nào trước Quyết Chiến: thoại
+        // chưa mở sau 3s thì tự bấm nút.
+        if (!theBtnClicked && !dialogOpen() && Date.now() - t0 > 3000) {
+          theBtnClicked = true;
+          var theBtn = document.querySelector('#lam-lang-hud .ll-the');
+          if (theBtn && !theBtn.disabled) { pressDom(theBtn); log('Bí Cảnh Lãm Làng: thoại Thệ Nguyện chưa tự mở — bấm nút Thệ trên HUD để mở thoại chọn'); }
+        }
         if (dialogOpen()) {
           // v2.0.18: dialogChoiceBtns trả {el,label} (ghi chú v2.0.0 ở runLamLang)
           // — bản cũ đọc b.textContent luôn rỗng nên không bao giờ thấy mục Thệ.
@@ -27699,6 +27801,7 @@ function runSchedule(runId) {
     return (async function () {
       log('Bí Cảnh Lãm Làng: Quyết Chiến — tới Tế Đàn đánh Tà Soái Hoàng Cửu Bảo (vòng quanh boss 2 ô, xả skill liên tục, tụt máu mạnh thì né; đòn phối hợp đọc banner + mốc máu boss)');
       setStatus('Bí Cảnh Lãm Làng: đang đánh Tà Soái');
+      snapshotCtx('lamlang', 'lam_lang', LL_BOSS.tx + 2, LL_BOSS.ty, true, true, true); // v2.0.92: gục thì hồi sinh quay lại Tế Đàn trong lam_lang
       await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng đánh Tà Soái');
       var sk = skillRotation(runId, function () { return readMapId() === 'lam_lang'; }, { requireTarget: true });
       var orbit = [[30, 26], [28, 24], [26, 26], [28, 28]], oi = 0;
@@ -27728,7 +27831,10 @@ function runSchedule(runId) {
             var rec = await llRetreatRecover(runId, 'Tà Soái');
             if (rec === 'map') return 'map';
             if (rec === 'downed') continue;
-            if (rec === 'fail') return 'hp';
+            // v2.0.92: hồi máu thất bại không bỏ trận boss — quay lại đánh
+            // tiếp (gục thì hồi sinh ở Giếng rồi quay lại; bỏ trận là mất
+            // người đánh tới hết lượt).
+            if (rec === 'fail') { log('Bí Cảnh Lãm Làng: hồi máu ở Giếng thất bại — quay lại Tế Đàn đánh tiếp thay vì bỏ trận'); }
             try { await goToPath(runId, LL_BOSS.tx + 2, LL_BOSS.ty, 1, 60000, 'Tế Đàn Tà Soái'); } catch (e3) { if (!alive(runId)) throw e3; }
             hpRef = readHpPct();
             hpSamplesL = []; // v2.0.1: lùi hồi máu xong xóa mẫu tụt cũ
@@ -27765,7 +27871,7 @@ function runSchedule(runId) {
           // Trận Nhãn: tới điểm giữ ấn, đứng yên giữ đủ nhịp; chưa trúng
           // điểm thì xoay điểm ứng viên kế trong trần 32s của lượt.
           if (mech.kind === 'tran_nhan') {
-            if (!mech.ringAt || nowM - mech.ringAt >= LL2.tranNhanHoldMs) {
+            if (!mech.ringAt || nowM - mech.ringAt >= LL2.tranNhanHoldMs92) {
               var spot = llRingSpot(LL_BOSS.tx, LL_BOSS.ty, mech.ringIdx);
               mech.ringIdx++;
               mech.ringAt = Date.now();
@@ -27797,7 +27903,9 @@ function runSchedule(runId) {
             continue;
           }
           if (hp != null) hpRef = hp;
-          if (Date.now() - lastOrbitAt >= 6000) {
+          // v2.0.92: Phá Thế là cửa 10s dồn sát thương — đang trong cửa thì
+          // đứng yên xả skill, không vòng quanh (đi bộ là hụt ngưỡng 4,5%).
+          if (mech.kind !== 'pha_the' && Date.now() - lastOrbitAt >= LL2.bossOrbitMs) {
             lastOrbitAt = Date.now();
             // v2.0.72: có Bóng Tàn (diệt +5 Tông Mệnh) thì mở rộng vòng quanh
             // Tế Đàn để chạm quái phụ; đòn phối hợp thì giữ vòng sát boss.
@@ -27821,6 +27929,11 @@ function runSchedule(runId) {
     return (async function () {
       brightAutoCheck();
       setStatus('Bí Cảnh Lãm Làng: đang trong bí cảnh');
+      // v2.0.92 (luật v2.0.86: vào map nào cũng bật Auto): đường runLamLang
+      // vào bí cảnh với Auto đang TẮT (tắt trước khi nói chuyện Quản Sự) —
+      // bật đủ trio ngay khi vào vòng đánh.
+      snapshotCtx('lamlang', 'lam_lang', LL_GIENG.tx, LL_GIENG.ty, true, true, true);
+      await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng vào bí cảnh');
       var tIn = Date.now(), lastPhase = '', lastMenh = '', theChosen = false, tSongTuyen = 0, llCenterDone = false;
       while (alive(runId) && readMapId() === 'lam_lang') {
         if (Date.now() - tIn > 16 * 60000) { log('Bí Cảnh Lãm Làng: đã ở trong bí cảnh 16 phút (một lượt 15 phút) — kết thúc lượt'); return 'timeout'; }
@@ -27888,6 +28001,16 @@ function runSchedule(runId) {
         for (var li = 0; li < LL_LAO.length && alive(runId); li++) {
           if (llPhase() === 'quyet_chien') break;
           if (laoDone != null && laoDone > li) continue;
+          // v2.0.92: Tà Soái sắp hiện (đếm ngược .ll-gio ≤150s) mà trụ còn
+          // nguyên → bỏ lồng còn lại, ưu tiên phá trụ: trụ còn là boss Giáp
+          // 80%/50% (GIAP=[0,.5,.8]) — đánh boss giáp 80% gần như không hạ
+          // nổi trong giờ còn lại; lồng bị huyết tế chỉ mất 10 Tông Mệnh.
+          var bossInMs = llParseGioMs(llHudText('.ll-gio'));
+          var truLeft = llTruDone();
+          if (bossInMs != null && bossInMs <= LL2.truFirstMs && (truLeft == null || truLeft < 2)) {
+            log('Bí Cảnh Lãm Làng: còn ' + Math.round(bossInMs / 1000) + 's nữa Tà Soái hiện mà Tà Mạch Trụ còn — bỏ ' + lao.name + ', ưu tiên phá trụ trước (trụ còn là boss còn Giáp)');
+            break;
+          }
           didWork = true;
           var lao = LL_LAO[li];
           var laoBudget = llLaoBudgetMs(lao, Date.now() - tSongTuyen);
@@ -27915,7 +28038,16 @@ function runSchedule(runId) {
           if (truDone != null && truDone > ti2) continue;
           didWork = true;
           var tru = LL_TRU[ti2];
-          var frG = await llFightAtPoint(runId, { name: 'Tà Vệ Binh canh ' + tru.name, tx: tru.gx, ty: tru.gy }, 90000);
+          // v2.0.92: kéo vệ binh RA NGOÀI tầm trụ mà đánh (TRU_BAN.TAM=220px
+          // ≈ 6,9 ô) — điểm canh cũ (gx,gy) cách trụ 3 ô (96px) vẫn trong
+          // tầm, trụ bắn suốt lúc đánh vệ. Điểm kéo = điểm ngắt đạn 8 ô phía
+          // nam trụ; vệ là cận chiến (thiết thương/đao) phải áp sát mới đánh
+          // được. Vệ không tới ('none') thì đánh tại điểm canh cũ.
+          var frG = await llFightAtPoint(runId, { name: 'Tà Vệ Binh canh ' + tru.name, tx: tru.tx, ty: tru.ty + LL2.truRangeTiles }, 90000);
+          if (frG === 'none' && alive(runId) && readMapId() === 'lam_lang' && llPhase() !== 'quyet_chien') {
+            log('Bí Cảnh Lãm Làng: vệ binh ' + tru.name + ' không ra khỏi tầm trụ — đánh tại điểm canh phía nam trụ như cũ');
+            frG = await llFightAtPoint(runId, { name: 'Tà Vệ Binh canh ' + tru.name, tx: tru.gx, ty: tru.gy }, 90000);
+          }
           if (!alive(runId)) return 'map';
           if (frG === 'map') return 'map';
           if (frG === 'hp') return 'hp';
@@ -28101,6 +28233,15 @@ function runSchedule(runId) {
       var llRes = await llDungeonLoop(runId);
       if (!alive(runId)) return;
       log('Bí Cảnh Lãm Làng: vòng đánh trong bí cảnh kết thúc (' + llRes + ')');
+      // v2.0.92: hết lượt game đưa mọi người ra sau 20s (DONG_SAU_MS) về
+      // Thành Thăng Long — chờ ra khỏi lam_lang rồi mới tới Quản Sự đổi
+      // Chiến Huân (trước đây gotoWorkMap từ trong bí cảnh không có cổng
+      // nào để đi, bước đổi bị bỏ qua mọi lượt).
+      if (readMapId() === 'lam_lang') {
+        log('Bí Cảnh Lãm Làng: chờ game đưa ra khỏi bí cảnh (20s sau khi kết thúc) rồi mới tới Quản Sự');
+        await waitFor(function () { return readMapId() !== 'lam_lang' ? true : null; }, 35000, 'ra khỏi Lãm Làng');
+        if (!alive(runId)) return;
+      }
       log('Bí Cảnh Lãm Làng: xong lượt — tới Tông Môn Quản Sự kiểm tra đổi Chiến Huân');
       if (await openQuanSu('đổi Chiến Huân')) {
         var dlg2 = readDialogText();
