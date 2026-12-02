@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.88
+// @version      2.0.89
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.88';
+    return '2.0.89';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -11391,6 +11391,30 @@ var ITEM_SLOT = {};
     var t = vcEdgeRecheckTile(luong);
     return t ? (luong.bac + '|' + t.x + ',' + t.y) : null;
   }
+  // v2.0.89 (Bui lệnh 14:40 ngày 2026-12-02: "khi câu xong phải quăng mới nếu
+  // luồng cá còn"): khóa định danh 1 dấu luồng — dấu có ô thật (vòng sóng/nhãn
+  // màn hình) khóa theo bậc+ô; dấu ước theo hướng (caption/chat) khóa theo
+  // bậc+hướng (cùng khóa vcRecordLuong dùng để gộp thông báo trùng).
+  function vcLuongKey(luong) {
+    if (!luong) return null;
+    if (luong.tile) return luong.bac + '|t:' + luong.tile.x + ',' + luong.tile.y;
+    if (luong.dirIdx != null && luong.dirIdx >= 0) return luong.bac + '|d:' + luong.dirIdx;
+    return null;
+  }
+  // Dấu vừa quăng vào có còn là dấu tươi nhất không: cùng bậc + cùng ô (lệch
+  // ≤1 ô do làm tròn vị trí blit vẫn coi là cùng dấu — dấu đứng yên tại tọa độ
+  // server gửi theo NGHIEN-CUU-CAU-DUNG-LUONG) hoặc cùng khóa hướng. Không
+  // chứng minh được là cùng dấu thì trả false → vòng câu quay lại cơ chế cũ
+  // (xem luồng mới / đổi ô theo luật), không giữ vị trí oan.
+  function vcLuongStillThere(castLuong, freshBest) {
+    if (!castLuong || !freshBest) return false;
+    if (castLuong.bac !== freshBest.bac) return false;
+    if (castLuong.tile && freshBest.tile) {
+      return Math.abs(castLuong.tile.x - freshBest.tile.x) <= 1 && Math.abs(castLuong.tile.y - freshBest.tile.y) <= 1;
+    }
+    var ka = vcLuongKey(castLuong), kb = vcLuongKey(freshBest);
+    return !!ka && ka === kb;
+  }
   function vcRecheckEdgeMark(runId, luong) {
     return (async function () {
       var t = vcEdgeRecheckTile(luong);
@@ -11991,7 +12015,7 @@ var ITEM_SLOT = {};
         if (cho !== 'stopped') log('Câu: thả xong 5s mà pha vẫn "' + vcPhase() + '" — game không nhận quăng (handler thả không tới game, lệnh quăng bị server từ chối, hoặc chưa sát mép nước)');
         return { r: cho === 'stopped' ? 'stopped' : 'denied', cast: false, pressOk: (hRead > 0 || phaLuc === 'luc') }; // v2.0.39: pressOk = nhấn giữ đã tới game (thanh lực >0% hoặc pha "luc" lúc thả)
       }
-      if (cho === 'conRanh') return { r: 'con-next', cast: true }; // Côn trồi giữa lúc chờ — vòng sau móc Côn
+      if (cho === 'conRanh') return { r: 'con-next', cast: true, castLuong: (plan && plan.luong) || null }; // Côn trồi giữa lúc chờ — vòng sau móc Côn; v2.0.89: castLuong = dấu thật đã quăng vào
       // v2.0.88 gợi ý 6: đo điểm rơi thật của phao (bắt qua canvas) so với
       // dự đoán, ghi hiệu chỉnh theo ô bờ đang đứng.
       if (plan && plan.land && S.vcPhaoSeen && S.vcPhaoSeen.t >= pressT + 450 && Date.now() - S.vcPhaoSeen.t <= 3000) {
@@ -12010,13 +12034,13 @@ var ITEM_SLOT = {};
         if (p === 'ranh') return 'gone';
         return null;
       }, VC_V3_CFG.waitBiteTimeoutMs, 'phao chìm (cá cắn)', 50);
-      if (bite === 'con') return { r: 'con-next', cast: true };
+      if (bite === 'con') return { r: 'con-next', cast: true, castLuong: (plan && plan.luong) || null };
       if (bite !== 'bite') {
         if (bite !== 'stopped') {
           if (vcThuCanBtn()) { log('Câu: chờ cắn quá 60s — thu cần, quăng lại'); await vcRetrieveLine(runId); }
           vcV3KhongCan(); // v3: không cắn ở vùng này → đếm để đổi vùng tìm chỗ
         }
-        return { r: bite === 'stopped' ? 'stopped' : 'miss', why: 'cá không cắn', cast: true, castMoi: castMoi, castVung: vungTen };
+        return { r: bite === 'stopped' ? 'stopped' : 'miss', why: 'cá không cắn', cast: true, castMoi: castMoi, castVung: vungTen, castLuong: (plan && plan.luong) || null };
       }
       vcV3Can(vungTen, castMoi, luatNow.id); // v3 ghiNhanCan: đã cắn ở vùng này → giữ vùng + ghi tỷ lệ + luồng suy từ cắn
       // Giật như v3: trễ ngẫu nhiên 80–250ms rồi tap giữ 60ms
@@ -12031,7 +12055,7 @@ var ITEM_SLOT = {};
         var p = vcPhase();
         return (p === 'keo' || p === 'conKeo') ? p : null;
       }, 2000, 'vào pha kéo sau giật', 30);
-      if (keo !== 'keo' && keo !== 'conKeo') { vcRelease(); if (keo !== 'stopped') log('Câu: giật xong 2s chưa vào pha kéo (pha hiện "' + vcPhase() + '", chữ nút "' + vcNutChu() + '") — cá nhả mồi hoặc game không nhận giật'); return { r: keo === 'stopped' ? 'stopped' : 'miss', why: 'giật hụt (cá nhả mồi)', cast: true }; }
+      if (keo !== 'keo' && keo !== 'conKeo') { vcRelease(); if (keo !== 'stopped') log('Câu: giật xong 2s chưa vào pha kéo (pha hiện "' + vcPhase() + '", chữ nút "' + vcNutChu() + '") — cá nhả mồi hoặc game không nhận giật'); return { r: keo === 'stopped' ? 'stopped' : 'miss', why: 'giật hụt (cá nhả mồi)', cast: true, castLuong: (plan && plan.luong) || null }; }
       var rr2 = await vcReel(runId, keo === 'conKeo');
       await sleep(800);
       var card = vcCatchCard();
@@ -12039,7 +12063,7 @@ var ITEM_SLOT = {};
       var why = null;
       if (!card && rr2.r === 'done') why = rr2.peakTen >= 2 ? 'có thể đứt dây (căng đỏ)' : (rr2.lastDist != null && rr2.lastDist >= 85) ? 'có thể sổng (cá chạy xa)' : 'hụt không rõ lý do';
       if (card && rr2.r === 'done') vcRateRecord('cauDuoc', vungTen, castMoi, luatNow.id); // kéo được cá (thẻ cá của game — tool chính đọc được, v3 chỉ suy từ kéo xong)
-      return { r: rr2.r === 'done' ? (card ? 'caught' : 'miss') : rr2.r, fish: card, why: why, cast: true, castMoi: castMoi, castVung: vungTen };
+      return { r: rr2.r === 'done' ? (card ? 'caught' : 'miss') : rr2.r, fish: card, why: why, cast: true, castMoi: castMoi, castVung: vungTen, castLuong: (plan && plan.luong) || null };
     })();
   }
   // v1.33 (tích hợp từ tệp v3 của Bui): "luồng suy từ dữ liệu cắn" — khi KHÔNG có luồng
@@ -12389,6 +12413,7 @@ var ITEM_SLOT = {};
       setStatus('Đang câu ở Hồ Tây — chờ Côn Bằng ' + fmtTime(win.start));
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu, chờ Côn lúc ' + fmtTime(win.start));
       var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
+      var keepSpotLuong = null; // v2.0.89: dấu luồng vừa quăng vào còn tươi → lượt kế giữ nguyên ô bờ, quăng tiếp vào luồng đó
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
       log('Câu Côn Bằng: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — tỷ lệ cắn đã lưu: ' + vcRatesText() + ' — vòng câu v3.0.0 (luồng Giao/Yêu → vùng Sâu vào luồng, không thì giữ nút 680ms vùng Sâu như v3; móc Côn tap 60ms)');
       var targetWin = conBangNext(Date.now()); // khung Côn đích của phiên này (cố định)
@@ -12454,11 +12479,16 @@ var ITEM_SLOT = {};
                   }
                 }
         vcNotePlanBac(plan);
+        var _keepLuong = keepSpotLuong; keepSpotLuong = null; // v2.0.89: cờ "luồng còn — giữ vị trí" chỉ áp cho lượt kế hoạch ngay sau lượt câu
         if (plan && plan.shore && (plan.shore[0] !== spot[0] || plan.shore[1] !== spot[1])) {
-          log('Câu: luồng cá ở hướng khác — chuyển ô bờ tới (' + plan.shore[0] + ',' + plan.shore[1] + ') vì ' + plan.why);
-          shoreIdx = plan.shoreIdx;
-          await gotoShore(shoreIdx);
-          if (!alive(runId)) return;
+          if (_keepLuong && plan.luong && vcLuongStillThere(_keepLuong, plan.luong)) {
+            log('Câu: luồng ' + plan.luong.bacTen + ' vẫn còn tươi — giữ nguyên ô bờ (' + spot[0] + ',' + spot[1] + '), quăng tiếp vào luồng này (không chuyển ô dù kế hoạch chấm ô khác tốt hơn)');
+          } else {
+            log('Câu: luồng cá ở hướng khác — chuyển ô bờ tới (' + plan.shore[0] + ',' + plan.shore[1] + ') vì ' + plan.why);
+            shoreIdx = plan.shoreIdx;
+            await gotoShore(shoreIdx);
+            if (!alive(runId)) return;
+          }
         }
         var res = await vcFishOnce(runId, plan);
         vcNoteShore(spot, res);
@@ -12466,13 +12496,25 @@ var ITEM_SLOT = {};
         vcNoteResult(res);
         deniedStreak = vcDeniedStreakNext(deniedStreak, res.r, res.pressOk); // v2.0.23 + v2.0.39: đếm quăng bị từ chối liên tiếp (chỉ lượt nhấn đã tới game) để nhận biết kịch trần
         if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
+        // v2.0.89 (Bui lệnh 14:40): câu xong (dính cá hay không) mà luồng vừa
+        // quăng vào vẫn còn tươi → quăng tiếp ngay vào luồng đó: không đổi vị
+        // trí (keepSpotLuong chặn bước chuyển ô ở lượt kế), không đổi ô vì 2
+        // lần không cắn, không nghỉ giữa lượt. Luồng hết → cơ chế cũ (xem
+        // luồng mới / đổi ô / kết thúc theo điều kiện ở đầu vòng).
+        var luongCon = false;
+        if (res.cast && res.r !== 'denied' && res.r !== 'stopped' && res.castLuong) {
+          var _freshAfter = null; try { _freshAfter = vcBestLuong(); } catch (e) {}
+          luongCon = vcLuongStillThere(res.castLuong, _freshAfter);
+          if (luongCon) log('Câu: luồng ' + res.castLuong.bacTen + ' vẫn còn tươi sau lượt câu — quăng tiếp ngay vào luồng này, không đổi vị trí');
+        }
+        keepSpotLuong = luongCon ? res.castLuong : null;
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
         if (res.r === 'caught' || res.r === 'con-done') noBiteStreak = 0;
         else if (res.r === 'miss' && res.why === 'cá không cắn') {
           noBiteStreak++;
           var luongCao = vcBestLuong();
-          if (noBiteStreak >= 2 && !(luongCao && (luongCao.bac === 'yeu' || luongCao.bac === 'giao'))) {
+          if (noBiteStreak >= 2 && !luongCon && !(luongCao && (luongCao.bac === 'yeu' || luongCao.bac === 'giao'))) {
             noBiteStreak = 0;
             var pickShore = vcPickShoreBySession(spot);
             if (pickShore && pickShore.shoreIdx >= 0) {
@@ -12524,7 +12566,7 @@ var ITEM_SLOT = {};
         } else {
           timeouts = 0;
         }
-        await sleep(vcRandInt(VC_V3_CFG.recastDelayMin, VC_V3_CFG.recastDelayMax)); // nghỉ giữa 2 lần quăng như v3 (1–3s)
+        if (!luongCon) await sleep(vcRandInt(VC_V3_CFG.recastDelayMin, VC_V3_CFG.recastDelayMax)); // nghỉ giữa 2 lần quăng như v3 (1–3s); v2.0.89: luồng còn tươi thì quăng tiếp ngay, không nghỉ
       }
       vcRelease();
       vcLogStats('Hết khung Côn Bằng — tổng kết phiên');
@@ -12639,6 +12681,7 @@ var ITEM_SLOT = {};
       setStatus('Đang câu cá ở Hồ Tây…');
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu liên tục');
       var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
+      var keepSpotLuong = null; // v2.0.89: dấu luồng vừa quăng vào còn tươi → lượt kế giữ nguyên ô bờ, quăng tiếp vào luồng đó
       var waitLuongSince = 0; // v2.0.47: mốc bắt đầu đợi luồng cá của lượt hiện tại (0 = không đang đợi)
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
       log('Câu cá Hồ Tây: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — vùng quăng ' + VC_ZONES[vcZoneGet()].ten + ' — chế độ quăng ' + VC_CAST_MODES[vcCastModeGet()].ten + ' — vòng câu v3.0.0 — tỷ lệ cắn đã lưu: ' + vcRatesText());
@@ -12781,11 +12824,16 @@ var ITEM_SLOT = {};
           }
         }
         vcNotePlanBac(plan);
+        var _keepLuong = keepSpotLuong; keepSpotLuong = null; // v2.0.89: cờ "luồng còn — giữ vị trí" chỉ áp cho lượt kế hoạch ngay sau lượt câu
         if (plan && plan.shore && (plan.shore[0] !== spot[0] || plan.shore[1] !== spot[1])) {
-          log('Câu: luồng cá ở hướng khác — chuyển ô bờ tới (' + plan.shore[0] + ',' + plan.shore[1] + ') vì ' + plan.why);
-          shoreIdx = plan.shoreIdx;
-          await gotoShore(shoreIdx);
-          if (!alive(runId)) return;
+          if (_keepLuong && plan.luong && vcLuongStillThere(_keepLuong, plan.luong)) {
+            log('Câu: luồng ' + plan.luong.bacTen + ' vẫn còn tươi — giữ nguyên ô bờ (' + spot[0] + ',' + spot[1] + '), quăng tiếp vào luồng này (không chuyển ô dù kế hoạch chấm ô khác tốt hơn)');
+          } else {
+            log('Câu: luồng cá ở hướng khác — chuyển ô bờ tới (' + plan.shore[0] + ',' + plan.shore[1] + ') vì ' + plan.why);
+            shoreIdx = plan.shoreIdx;
+            await gotoShore(shoreIdx);
+            if (!alive(runId)) return;
+          }
         }
         var res = await vcFishOnce(runId, plan);
         vcNoteShore(spot, res);
@@ -12793,13 +12841,25 @@ var ITEM_SLOT = {};
         vcNoteResult(res);
         deniedStreak = vcDeniedStreakNext(deniedStreak, res.r, res.pressOk); // v2.0.23 + v2.0.39: đếm quăng bị từ chối liên tiếp (chỉ lượt nhấn đã tới game) để nhận biết kịch trần
         if (res.r !== 'denied') deniedTried = {}; // v2.0.26: quăng được nhận → chuỗi denied kết thúc, quên các ô đã lệch thử
+        // v2.0.89 (Bui lệnh 14:40): câu xong (dính cá hay không) mà luồng vừa
+        // quăng vào vẫn còn tươi → quăng tiếp ngay vào luồng đó: không đổi vị
+        // trí (keepSpotLuong chặn bước chuyển ô ở lượt kế), không đổi ô vì 2
+        // lần không cắn, không nghỉ giữa lượt. Luồng hết → cơ chế cũ (xem
+        // luồng mới / đổi ô / kết thúc theo điều kiện ở đầu vòng).
+        var luongCon = false;
+        if (res.cast && res.r !== 'denied' && res.r !== 'stopped' && res.castLuong) {
+          var _freshAfter = null; try { _freshAfter = vcBestLuong(); } catch (e) {}
+          luongCon = vcLuongStillThere(res.castLuong, _freshAfter);
+          if (luongCon) log('Câu: luồng ' + res.castLuong.bacTen + ' vẫn còn tươi sau lượt câu — quăng tiếp ngay vào luồng này, không đổi vị trí');
+        }
+        keepSpotLuong = luongCon ? res.castLuong : null;
         // v1.33: luồng suy từ cắn — 2 lần liên tiếp không cắn ở ô này + không có luồng
         // server bậc cao thì đổi ô bờ theo tỷ lệ bắt phiên (hoặc ô kế trong 40 điểm câu).
         if (res.r === 'caught' || res.r === 'con-done') noBiteStreak = 0;
         else if (res.r === 'miss' && res.why === 'cá không cắn') {
           noBiteStreak++;
           var luongCao = vcBestLuong();
-          if (noBiteStreak >= 2 && !(luongCao && (luongCao.bac === 'yeu' || luongCao.bac === 'giao'))) {
+          if (noBiteStreak >= 2 && !luongCon && !(luongCao && (luongCao.bac === 'yeu' || luongCao.bac === 'giao'))) {
             noBiteStreak = 0;
             // v2.0.46: bay ra giữa hồ xem luồng thật trước khi đổi ô bờ mù —
             // thấy luồng thì chọn ô bờ + lực theo luồng đó, không thấy mới
@@ -12862,7 +12922,7 @@ var ITEM_SLOT = {};
         } else {
           timeouts = 0;
         }
-        await sleep(vcRandInt(VC_V3_CFG.recastDelayMin, VC_V3_CFG.recastDelayMax)); // nghỉ giữa 2 lần quăng như v3 (1–3s)
+        if (!luongCon) await sleep(vcRandInt(VC_V3_CFG.recastDelayMin, VC_V3_CFG.recastDelayMax)); // nghỉ giữa 2 lần quăng như v3 (1–3s); v2.0.89: luồng còn tươi thì quăng tiếp ngay, không nghỉ
       }
     })();
   }
@@ -33033,6 +33093,8 @@ function runSchedule(runId) {
     vcThuCanBtn: vcThuCanBtn,
     vcScanLuong: vcScanLuong,
     vcBestLuong: vcBestLuong,
+    vcLuongKey: vcLuongKey,
+    vcLuongStillThere: vcLuongStillThere,
     vcLuongEstPos: vcLuongEstPos,
     vcShoreSavedLoad: vcShoreSavedLoad,
     vcPlanCast: vcPlanCast,
