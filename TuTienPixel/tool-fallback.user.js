@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.86
+// @version      2.0.87
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.86';
+    return '2.0.87';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -10249,6 +10249,10 @@ var ITEM_SLOT = {};
           // v2.0.80: nhãn "ẨN" Tam Lộ khi nhân vật ẩn trong bụi (Pixel.text
           // trong TamLoUI.drawFront) — bằng chứng đang ẩn để quyết hồi thành.
           if (!tag && S.tlScreenOn) tag = tlAnLabelTagOf(text);
+          // v2.0.87: bảng tên nhân vật (nameplate) khi đang quét màn hình câu
+          // Hồ Tây — gắn thẻ chung để ghi vị trí người đứng quanh ô bờ (kiểm
+          // ô có người lúc hạ đất). Chỉ khi không thẻ nào khác khớp.
+          if (!tag && S.vcScreenOn) { var _nt = String(text == null ? '' : text).trim(); if (_nt && _nt.length <= 40) tag = { vcName: _nt }; }
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -10308,7 +10312,8 @@ var ITEM_SLOT = {};
                 var dw = img.width, dh = img.height;
                 if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
                 else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
-                if (tag.hxBoss || tag.hxBossCap) hxScreenBossRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
+                if (tag.vcName) vcNameplateRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas); // v2.0.87: bảng tên người đứng quanh hồ
+                else if (tag.hxBoss || tag.hxBossCap) hxScreenBossRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else if (tag.ylLoot) ylLootScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else if (tag.ylMa) ylMaScreenRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
                 else if (tag.gardenWaterSec != null || tag.gardenNoWater || tag.gardenHarvestText) gardenScreenTextRecord(tag, img, arguments[1] || 0, arguments[2] || 0, dw, dh, this.canvas);
@@ -11909,6 +11914,127 @@ var ITEM_SLOT = {};
     }
     return best;
   }
+  // ============ v2.0.87 (Bui lệnh 14:17 + bổ sung 14:18 ngày 2026-12-02:
+  // hạ đất câu mà ô có người đứng thì lui ra ô gần trống; nhiều người thì
+  // kiếm ô trống câu đúng vào luồng cá; luồng hết xem luồng mới ở đâu) ===
+  // Cơ chế: bảng tên nhân vật vẽ qua Pixel.text (canvas đệm + blit như nhãn
+  // luồng) — vá fillText gắn thẻ chung {vcName} khi đang quét màn hình câu,
+  // vá drawImage ghi vị trí ô của bảng tên (cùng phép đổi camera kẹp biên
+  // như vcScreenTileFromBlit, hàm riêng vcBlitTileWithDy để không chạm
+  // đường tọa độ luồng v2.0.66/v2.0.77). Tên không phải của mình / NPC /
+  // quái Hồ Tây → người chơi khác. Lúc hạ đất (gotoShore) chờ đứng yên rồi
+  // kiểm: ô đích có người → chọn ô bờ trống ưu tiên tầm quăng đáp trúng
+  // luồng tốt nhất (vcBestLuong), không có luồng thì ô trống gần nhất.
+  // Luồng tan → vcPlanCast tính lại mỗi vòng chọn ô theo luồng mới, và
+  // gotoShore kiểm người ở mọi lần tới bờ nên đường luồng mới cũng qua
+  // kiểm ô trống. Quăng bị từ chối (chat_ben) vẫn là đường dự phòng cũ.
+  var VC_NAME_FRESH_MS = 2500; // SỐ TẠM: bảng tên tươi 2,5s
+  var VC_NAME_DY_PX = 28; // SỐ TẠM: nhân vật ở dưới tâm bảng tên ~28px game
+  var VC_LAND_WAIT_MS = 700; // SỐ TẠM: đứng yên 700ms sau hạ đất mới tin bảng tên (camera đã snap, như nguyên tắc Huyết Lan v2.0.79)
+  var VC_LAND_TRY_MAX = 6; // SỐ TẠM: tối đa 6 lần đổi ô trong một lần tới bờ
+  var VC_CAST_BAND = [90, 230]; // SỐ TẠM: dải khoảng cách quăng thoải mái (tầm thật 56+194×lực = 56–250px)
+  function vcBlitTileWithDy(blit, cvW, cvH, pxTile, centerTile, dyGamePx) {
+    if (!blit || !(cvW > 0) || !(cvH > 0) || !(pxTile > 0) || !centerTile) return null;
+    var cx = blit.dx + blit.w / 2;
+    var cy = blit.dy + blit.h / 2 + (dyGamePx || 0) * pxTile / 32;
+    var mapWB = 56 * pxTile, mapHB = 36 * pxTile;
+    var ppX = (centerTile.x + 0.5) * pxTile, ppY = (centerTile.y + 0.5) * pxTile;
+    var camXB = mapWB <= cvW ? (mapWB - cvW) / 2 : Math.max(0, Math.min(mapWB - cvW, ppX - cvW / 2));
+    var camYB = mapHB <= cvH ? (mapHB - cvH) / 2 : Math.max(0, Math.min(mapHB - cvH, ppY - cvH / 2));
+    return {
+      x: Math.max(0, Math.min(55, Math.floor((camXB + cx) / pxTile))),
+      y: Math.max(0, Math.min(35, Math.floor((camYB + cy) / pxTile)))
+    };
+  }
+  function vcNameplateRecord(tag, img, dx, dy, dw, dh, destCanvas) {
+    if (!S.vcScreenOn || !tag || !tag.vcName || !destCanvas) return;
+    var gc = vcGameCanvasCached();
+    if (!gc || destCanvas !== gc) return;
+    var r = gc.getBoundingClientRect();
+    if (!(r.width > 0)) return;
+    var pxTile = (S.pxX || 32) * (gc.width / r.width);
+    var center = camAnchor || readPos();
+    var tile = vcBlitTileWithDy({ dx: dx, dy: dy, w: dw || img.width || 0, h: dh || img.height || 0 }, gc.width, gc.height, pxTile, center, VC_NAME_DY_PX);
+    if (!tile) return;
+    var now = Date.now();
+    var list = S.vcNameList || (S.vcNameList = []);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].text === tag.vcName) { list[i].tile = tile; list[i].lastSeen = now; return; }
+    }
+    list.push({ text: tag.vcName, tile: tile, lastSeen: now });
+    if (list.length > 40) list.splice(0, list.length - 40);
+  }
+  function vcNameFreshList() {
+    var now = Date.now();
+    S.vcNameList = (S.vcNameList || []).filter(function (n) { return now - n.lastSeen <= VC_NAME_FRESH_MS; });
+    return S.vcNameList;
+  }
+  var _vcNonPlayerNames = null;
+  function vcNonPlayerNames() {
+    if (_vcNonPlayerNames) return _vcNonPlayerNames;
+    var set = {};
+    try {
+      var m = MAPS && MAPS.van_can;
+      if (m) {
+        (m.npcs || []).forEach(function (n) { if (n.name) set[n.name] = 1; });
+        (m.monsterPoints || []).forEach(function (n) { if (n.name) set[n.name] = 1; });
+      }
+    } catch (e) {}
+    set['Côn Bằng'] = 1;
+    _vcNonPlayerNames = set;
+    return set;
+  }
+  function vcIsOtherPlayerName(text, tile) {
+    var t = String(text || '').trim();
+    if (!t) return false;
+    var own = '';
+    try { own = ownCharName(); } catch (e) {}
+    if (own && t === own) return false;
+    if (!own && tile) { var p = readPos(); if (p && p.x === tile.x && p.y === tile.y) return false; } // chưa đọc được tên mình: bảng tên trùng đúng ô mình coi là mình
+    if (vcNonPlayerNames()[t]) return false;
+    if (/^Luồng /.test(t)) return false;
+    return true;
+  }
+  // Ô bờ có người chơi khác đứng kề (Chebyshev ≤1) không — trả {name, tile} hoặc null.
+  function vcSpotOccupied(tile) {
+    if (!tile) return null;
+    var tx = tile[0] != null ? tile[0] : tile.x, ty = tile[1] != null ? tile[1] : tile.y;
+    var list = vcNameFreshList();
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (Math.abs(n.tile.x - tx) <= 1 && Math.abs(n.tile.y - ty) <= 1 && vcIsOtherPlayerName(n.text, n.tile)) return { name: n.text, tile: n.tile };
+    }
+    return null;
+  }
+  // Chọn ô bờ TRỐNG kế tiếp (v2.0.87, bổ sung 14:18): ưu tiên ô mà tầm
+  // quăng đáp trúng luồng tốt nhất (khoảng cách ô bờ → điểm luồng trong
+  // dải quăng VC_CAST_BAND), hòa thì gần tâm dải, rồi gần ô hiện tại.
+  // Không có luồng → ô trống gần nhất. tried = {"x,y":1} các ô đã thử.
+  function vcPickFreeShore(curSpot, tried) {
+    var luong = null;
+    try { luong = vcBestLuong(); } catch (e) {}
+    var lpx = null;
+    if (luong) {
+      if (luong.px) lpx = luong.px;
+      else { var est = null; try { est = vcLuongEstPos(luong); } catch (e) {} if (est) lpx = { x: est.x * 32 + 16, y: est.y * 32 + 16 }; }
+    }
+    var best = null, bestScore = Infinity;
+    for (var i = 0; i < CONBANG.shore.length; i++) {
+      var s = CONBANG.shore[i];
+      if (curSpot && s[0] === curSpot[0] && s[1] === curSpot[1]) continue;
+      if (tried && tried[s[0] + ',' + s[1]]) continue;
+      if (vcSpotOccupied(s)) continue;
+      var dCur = curSpot ? Math.abs(s[0] - curSpot[0]) + Math.abs(s[1] - curSpot[1]) : 0;
+      var score, dPx = null;
+      if (lpx) {
+        dPx = Math.hypot(s[0] * 32 + 16 - lpx.x, s[1] * 32 + 16 - lpx.y);
+        var band = (dPx < VC_CAST_BAND[0]) ? (VC_CAST_BAND[0] - dPx) : (dPx > VC_CAST_BAND[1]) ? (dPx - VC_CAST_BAND[1]) : 0;
+        score = band * 10 + Math.abs(dPx - 160) + dCur;
+      } else score = dCur;
+      if (score < bestScore) { bestScore = score; best = { shoreIdx: i, shore: s, why: lpx ? 'ô trống câu trúng luồng ' + (luong.bacTen || '') + ' (cách điểm luồng ~' + Math.round(dPx) + 'px, trong tầm quăng)' : 'ô trống gần nhất (cách ' + dCur + ' ô)' }; }
+    }
+    return best;
+  }
   function vcCapConclude(streak, baitOk) { return (streak || 0) >= VC_DENIED_CAP_STREAK && baitOk !== false; }
   function vcCapCaptionHit(text) { return /đủ cá|mai quay lại|đã đóng cửa/.test(String(text || '')); }
   function vcCapMarkDay(nowMs) { try { localStorage.setItem(vcCapDayKey(), String(vnDayStartMs(nowMs || Date.now(), 0))); } catch (e) {} }
@@ -12013,7 +12139,27 @@ var ITEM_SLOT = {};
         await goToPath(runId, s[0], s[1], 1, 180000, 'bờ hồ Hồ Tây');
         await ensureFly(runId, false); // hạ cánh đứng bờ câu
         await ensureAuto(runId, false);
-        return s;
+        // v2.0.87 (Bui lệnh 14:17+14:18): hạ đất mà ô có người đứng → lui ra
+        // ô trống gần đó; nhiều người → kiếm ô trống câu trúng luồng cá.
+        var triedLand = {}; triedLand[s[0] + ',' + s[1]] = 1;
+        for (var landTry = 0; landTry < VC_LAND_TRY_MAX; landTry++) {
+          await sleep(VC_LAND_WAIT_MS);
+          if (!alive(runId)) return spot;
+          var occ = vcSpotOccupied(spot);
+          if (!occ) break;
+          var pick = vcPickFreeShore(spot, triedLand);
+          if (!pick) { log('Câu: ô (' + spot[0] + ',' + spot[1] + ') có người (' + occ.name + ') nhưng không còn ô bờ trống chưa thử — đứng yên câu tại chỗ'); break; }
+          log('Câu: hạ đất ô (' + spot[0] + ',' + spot[1] + ') có người đứng (' + occ.name + ' ở ô ' + occ.tile.x + ',' + occ.tile.y + ') — lui ra ' + pick.why + ': ô (' + pick.shore[0] + ',' + pick.shore[1] + ')');
+          triedLand[pick.shore[0] + ',' + pick.shore[1]] = 1;
+          shoreIdx = pick.shoreIdx;
+          spot = pick.shore;
+          setStatus('Lui ra ô trống (' + spot[0] + ',' + spot[1] + ') câu…');
+          await ensureFly(runId, true);
+          await goToPath(runId, spot[0], spot[1], 1, 180000, 'ô bờ trống Hồ Tây');
+          await ensureFly(runId, false);
+          await ensureAuto(runId, false);
+        }
+        return spot;
       }
       await gotoShore(0);
       if (!vcHudOn()) {
@@ -12220,7 +12366,27 @@ var ITEM_SLOT = {};
         await goToPath(runId, s[0], s[1], 1, 180000, 'bờ hồ Hồ Tây');
         await ensureFly(runId, false); // hạ cánh đứng bờ câu
         await ensureAuto(runId, false);
-        return s;
+        // v2.0.87 (Bui lệnh 14:17+14:18): hạ đất mà ô có người đứng → lui ra
+        // ô trống gần đó; nhiều người → kiếm ô trống câu trúng luồng cá.
+        var triedLand = {}; triedLand[s[0] + ',' + s[1]] = 1;
+        for (var landTry = 0; landTry < VC_LAND_TRY_MAX; landTry++) {
+          await sleep(VC_LAND_WAIT_MS);
+          if (!alive(runId)) return spot;
+          var occ = vcSpotOccupied(spot);
+          if (!occ) break;
+          var pick = vcPickFreeShore(spot, triedLand);
+          if (!pick) { log('Câu: ô (' + spot[0] + ',' + spot[1] + ') có người (' + occ.name + ') nhưng không còn ô bờ trống chưa thử — đứng yên câu tại chỗ'); break; }
+          log('Câu: hạ đất ô (' + spot[0] + ',' + spot[1] + ') có người đứng (' + occ.name + ' ở ô ' + occ.tile.x + ',' + occ.tile.y + ') — lui ra ' + pick.why + ': ô (' + pick.shore[0] + ',' + pick.shore[1] + ')');
+          triedLand[pick.shore[0] + ',' + pick.shore[1]] = 1;
+          shoreIdx = pick.shoreIdx;
+          spot = pick.shore;
+          setStatus('Lui ra ô trống (' + spot[0] + ',' + spot[1] + ') câu…');
+          await ensureFly(runId, true);
+          await goToPath(runId, spot[0], spot[1], 1, 180000, 'ô bờ trống Hồ Tây');
+          await ensureFly(runId, false);
+          await ensureAuto(runId, false);
+        }
+        return spot;
       }
       // v2.0.46 (Bui lệnh 10:08 ngày 2026-11-30): bay ra giữa hồ quan sát các
       // luồng cá trên mặt hồ TRƯỚC, chọn vị trí câu theo luồng thật rồi mới

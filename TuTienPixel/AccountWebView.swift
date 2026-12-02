@@ -112,7 +112,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         let ucc = config.userContentController
         ucc.add(self, name: "ttpxNative")
         // Shim GM_* chạy trong page world, trước tool.
-        ucc.addUserScript(WKUserScript(source: Self.gmShimJS,
+        ucc.addUserScript(WKUserScript(source: Self.gmShimJS(toolVersion: ToolManager.shared.toolVersion),
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true,
                                        in: .page))
@@ -901,7 +901,14 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
 
     // MARK: - Shim GM_* (Tampermonkey API tối thiểu cho tool)
 
-    static let gmShimJS = """
+    /// v20: GM_info.script.version = @version thật của tool đang chạy
+    /// (ToolManager suy từ JS đã tải/nhúng) — trước đây đặt cứng 'ios1'
+    /// nên bảng tool trong game hiện 'vios1' thay vì phiên bản tool thật.
+    static func gmShimJS(toolVersion: String) -> String {
+        let safeVersion = toolVersion
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+        return """
     (function(){
       if (window.__ttpxShim) return; window.__ttpxShim = true;
       window.unsafeWindow = window;
@@ -927,9 +934,10 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
       window.GM_setValue = function(k, v){ try { localStorage.setItem('gm:' + k, JSON.stringify(v)); } catch(e){} };
       window.GM_deleteValue = function(k){ try { localStorage.removeItem('gm:' + k); } catch(e){} };
       window.GM_addStyle = function(css){ var s = document.createElement('style'); s.textContent = css; (document.head || document.documentElement).appendChild(s); return s; };
-      window.GM_info = { script: { name: 'TuTienPixel iOS', version: 'ios1' } };
+      window.GM_info = { script: { name: 'TuTienPixel iOS', version: '\(safeVersion)' } };
     })();
     """
+    }
 
     // MARK: - Shim rAF (đếm khung hình cho watchdog + đóng băng ô)
 
