@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.90
+// @version      2.0.91
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.90';
+    return '2.0.91';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -22337,6 +22337,10 @@ function runSchedule(runId) {
           if (!llOffLogDone) { llOffLogDone = true; log('Lịch trình: Bí Cảnh Lãm Làng đang TẮT TAY — bỏ qua khung Lãm Làng, tôn trọng lựa chọn (không tự bật lại trong phiên; bật lại ở mục Sự kiện nếu muốn)'); }
           return 'off';
         }
+        // v2.0.91 (Bui báo 17:25 ngày 2026-12-02): lần thử mở/vào trước chưa
+        // vào được — chờ hết nguội 10 phút mới thử lại (không lặp tới Quản Sự
+        // liên tục trong cùng vòng lịch).
+        if (S.llRetryAt && Date.now() < S.llRetryAt) return 'retry-wait';
         // v2.0.23 (Bui lệnh 11:30): kiểm cấp thật trước khi vào khung — Lãm
         // Làng cần Luyện Khí Tầng 7+ (mã client LamLang CANH_GIOI="luyen_khi_7").
         // Chưa đủ cấp thì bỏ qua khung (không đánh dấu xong ngày — phá quan lên
@@ -22360,6 +22364,24 @@ function runSchedule(runId) {
         if (!alive(runId)) return 'none';
         log('Lịch trình: xong khung Lãm Làng (' + llRes + ') — chuyển sang vòng farm/sự kiện/boss');
         if (/không mở được thoại/.test(String(llRes))) return 'retry'; // lỗi tạm — chưa đánh dấu xong, vòng sau thử lại
+        // v2.0.91 (Bui báo 17:25 ngày 2026-12-02: acc tông chủ chưa tự mở được):
+        // đã bấm Mở/Vào nhưng chưa vào được (vd lượt bị hủy vì chưa đủ 3 đồng
+        // môn trong 1 phút Tập Hợp — game ghi lượt hủy KHÔNG tính, mở lại
+        // được) thì KHÔNG đánh dấu xong ngày như bản cũ: thử lại sau 10 phút,
+        // tối đa 6 lần/ngày (acc tông chủ mở lại khi đồng môn online đông
+        // hơn). Hết số lần thử mới đánh dấu xong ngày. Các kết quả dứt khoát
+        // (đã vào xong, tông đã vào hôm nay, acc không phải Tông Chủ/Trưởng
+        // Lão, chưa có tông) vẫn đánh dấu xong ngày như cũ.
+        if (/chưa vào được/.test(String(llRes))) {
+          if (S.llTryDay !== today) { S.llTryDay = today; S.llTryCount = 0; }
+          S.llTryCount = (S.llTryCount || 0) + 1;
+          if (S.llTryCount < 6) {
+            S.llRetryAt = Date.now() + 10 * 60000;
+            log('Lịch trình: Lãm Làng chưa vào được (lần thử ' + S.llTryCount + '/6 hôm nay) — chưa đánh dấu xong ngày, thử lại sau 10 phút');
+            return 'retry';
+          }
+          log('Lịch trình: Lãm Làng đã thử 6 lần hôm nay vẫn chưa vào được — đánh dấu xong ngày, mai thử lại');
+        }
         lastLlDay = today;
         dailyLedgerMark('ll'); // v2.0.45: ghi sổ bền — hôm nay đã chạy khung Lãm Làng
         return 'ran';
@@ -27919,6 +27941,41 @@ function runSchedule(runId) {
       return 'map';
     })();
   }
+  // v2.0.91 (Bui báo 17:25 ngày 2026-12-02: acc tông chủ tool chưa tự mở Bí
+  // Cảnh Lãm Làng): phân loại bảng Bí Cảnh Lãm Làng (LamLangUI.moBang) từ
+  // danh sách lựa chọn thô (dialogChoicesRaw) để biết acc có phải Tông Chủ/
+  // Trưởng Lão không. Theo mã client: bảng vẽ lựa chọn từ t.ngoai (trạng
+  // thái máy chủ gửi qua "lamlang.xem", xemTruoc cập nhật t.ngoai nhưng
+  // KHÔNG vẽ lại bảng đang mở). Chưa có trạng thái: mục "Mở Bí Cảnh Lãm
+  // Làng" hiện ghi chú tạm "Chưa thuộc tông môn nào" mà KHÔNG khóa
+  // (disabled = !!h && !!t.ngoai) — dấu hiệu trạng thái chưa về
+  // ('mo-cho-state', phải đóng bảng mở lại mới thấy trạng thái thật). Có
+  // trạng thái thật: acc là Tông Chủ/Trưởng Lão (duQuyen) + tông chưa mở
+  // hôm nay + đủ cấp → mục Mở BẬT, ghi chú "Cần ít nhất 3 người lúc 01:00"
+  // ('mo'); không có quyền mở → khóa + ghi chú "Chỉ Tông Chủ / Trưởng Lão
+  // mở được" ('khong-quyen'); tông đã vào hôm nay / đạo hữu đã dự / chưa có
+  // tông / chưa đủ cấp → khóa kèm ghi chú tương ứng. Lượt đang mở → mục
+  // "Vào Lãm Làng"/"Vào lại Lãm Làng" ('vao', khóa = 'vao-khoa').
+  function llBangState(rawChoices) {
+    var vao = null, mo = null;
+    (rawChoices || []).forEach(function (c) {
+      if (/Vào (lại )?Lãm Làng/.test(c.label || '')) vao = c;
+      else if (/Mở Bí Cảnh Lãm Làng/.test(c.label || '')) mo = c;
+    });
+    if (vao) return { kind: vao.disabled ? 'vao-khoa' : 'vao', choice: vao };
+    if (!mo) return { kind: 'none', choice: null };
+    var note = mo.note || '';
+    if (!mo.disabled) {
+      if (/Chưa thuộc tông môn nào/.test(note)) return { kind: 'mo-cho-state', choice: mo };
+      return { kind: 'mo', choice: mo };
+    }
+    if (/Chỉ Tông Chủ \/ Trưởng Lão mở được/.test(note)) return { kind: 'khong-quyen', choice: mo };
+    if (/Hôm nay tông đã vào/.test(note)) return { kind: 'da-mo-hom-nay', choice: mo };
+    if (/Hôm nay đạo hữu đã dự/.test(note)) return { kind: 'da-du-hom-nay', choice: mo };
+    if (/Chưa thuộc tông môn nào/.test(note)) return { kind: 'chua-tong', choice: mo };
+    if (/Cần Luyện Khí tầng 7/.test(note)) return { kind: 'can-cap', choice: mo };
+    return { kind: 'mo-khoa-khac', choice: mo };
+  }
   function runLamLang(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -27960,38 +28017,73 @@ function runSchedule(runId) {
       // bật khi duQuyen (Tông Chủ/Trưởng Lão); khóa kèm ghi chú lý do. Bấm Mở → thoại
       // xác nhận "Mở lượt hôm nay cho cả tông?" → nút hành động "Mở bí cảnh" (gọi
       // lamlang.mo, người mở vào ngay, đồng môn online nhận lời mời).
-      var rawChoices = dialogChoicesRaw();
-      var findChoice = function (re) {
-        for (var ci = 0; ci < rawChoices.length; ci++) if (re.test(rawChoices[ci].label)) return rawChoices[ci];
-        return null;
-      };
-      var vaoChoice = findChoice(/Vào (lại )?Lãm Làng/);
-      var moChoice = findChoice(/Mở Bí Cảnh Lãm Làng/);
-      if (vaoChoice && !vaoChoice.disabled) {
-        pressDom(vaoChoice.el);
-        log('Bí Cảnh Lãm Làng: lượt của tông đang mở — bấm "' + vaoChoice.label + '" vào ngay');
-      } else if (moChoice) {
-        if (moChoice.disabled) {
-          var moNote = moChoice.note || '';
-          if (/Chưa đủ quyền/.test(moNote)) {
-            log('Bí Cảnh Lãm Làng: mục "Mở Bí Cảnh Lãm Làng" đang khóa — "' + moNote + '" (acc không phải Tông Chủ/Trưởng Lão) — chỉ vào khi tông đã mở, lần này tông chưa mở nên dừng');
-            closeDialogIfOpen();
-            return schedStop('Bí Cảnh Lãm Làng: chưa đủ quyền mở (không phải Tông Chủ/Trưởng Lão), tông chưa mở');
-          }
-          log('Bí Cảnh Lãm Làng: mục "Mở Bí Cảnh Lãm Làng" đang khóa — lý do game ghi: "' + (moNote || '(không ghi)') + '" — dừng lượt này');
-          closeDialogIfOpen();
-          return schedStop('Bí Cảnh Lãm Làng: chưa mở được — ' + (moNote || 'mục Mở đang khóa'));
-        }
-        pressDom(moChoice.el);
-        log('Bí Cảnh Lãm Làng: acc có quyền Tông Chủ/Trưởng Lão — bấm "Mở Bí Cảnh Lãm Làng" mở lượt hôm nay cho cả tông');
+      // v2.0.91 (Bui báo 17:25 ngày 2026-12-02: acc tông chủ tool chưa tự mở):
+      // bảng vẽ lựa chọn từ t.ngoai ngay lúc mở; xemTruoc ("lamlang.xem") cập
+      // nhật t.ngoai nhưng KHÔNG vẽ lại bảng đang mở — đọc 1 lần sau 1,2s như
+      // bản cũ dễ trúng ghi chú tạm "Chưa thuộc tông môn nào" (mục Mở không
+      // khóa khi trạng thái chưa về). Nay phân loại bằng llBangState: gặp
+      // 'mo-cho-state' thì đóng bảng, chờ trạng thái về, nói chuyện lại với
+      // Quản Sự mở lại bảng (tối đa 2 lần mở lại) rồi mới quyết định theo ghi
+      // chú thật — mục Mở bật + ghi chú "Cần ít nhất..." = acc là Tông Chủ/
+      // Trưởng Lão, tự bấm Mở + xác nhận; ghi chú "Chỉ Tông Chủ / Trưởng Lão
+      // mở được" = acc thường, giữ nguyên chờ tông mở/lời mời.
+      var llSt = llBangState(dialogChoicesRaw());
+      for (var llRound = 0; llSt.kind === 'mo-cho-state' && llRound < 2; llRound++) {
+        log('Bí Cảnh Lãm Làng: bảng đang hiện ghi chú tạm (trạng thái máy chủ chưa về) — đóng bảng chờ trạng thái rồi mở lại (lần ' + (llRound + 1) + '/2)');
+        closeDialogIfOpen();
+        await sleep(900);
+        if (!alive(runId)) return;
+        if (!(await openQuanSu('đăng ký'))) return schedStop('không mở được thoại Tông Môn Quản Sự');
+        if (!clickDialogChoice(['Bí Cảnh Lãm Làng'], 'Bí Cảnh Lãm Làng')) { closeDialogIfOpen(); return schedStop('không chọn được mục Bí Cảnh Lãm Làng'); }
+        await sleep(1200);
+        llSt = llBangState(dialogChoicesRaw());
+      }
+      var llChoice = llSt.choice;
+      var llNote = (llChoice && llChoice.note) || '';
+      if (llSt.kind === 'vao') {
+        pressDom(llChoice.el);
+        log('Bí Cảnh Lãm Làng: lượt của tông đang mở — bấm "' + llChoice.label + '" vào ngay');
+      } else if (llSt.kind === 'vao-khoa') {
+        log('Bí Cảnh Lãm Làng: mục "' + llChoice.label + '" đang khóa — "' + llNote + '" (lượt của tông đã khóa cửa hoặc đạo hữu đã dự hôm nay) — xong ngày');
+        closeDialogIfOpen();
+        return schedStop('Bí Cảnh Lãm Làng: lượt của tông đã khóa cửa/đã dự hôm nay — xong ngày');
+      } else if (llSt.kind === 'mo') {
+        pressDom(llChoice.el);
+        log('Bí Cảnh Lãm Làng: acc là Tông Chủ/Trưởng Lão (mục "Mở Bí Cảnh Lãm Làng" bật, ghi chú "' + llNote + '") — tự bấm Mở lượt hôm nay cho cả tông');
         await sleep(1200);
         var actMo = dialogActionBtn();
         if (actMo && /Mở bí cảnh/.test(actMo.textContent || '')) {
           pressDom(actMo);
           log('Bí Cảnh Lãm Làng: đã xác nhận "Mở bí cảnh" — người mở vào ngay, đồng môn đang trực tuyến nhận lời mời (cần ít nhất 3 người trong 1 phút Tập Hợp)');
         } else if (!clickDialogChoice(['Mở bí cảnh'], 'xác nhận Mở bí cảnh')) {
-          log('Bí Cảnh Lãm Làng: bấm Mở xong chưa thấy nút xác nhận "Mở bí cảnh" — thoại: "' + readDialogText().slice(0, 200) + '"');
+          log('Bí Cảnh Lãm Làng: bấm Mở xong chưa thấy nút xác nhận "Mở bí cảnh" — thoại: "' + readDialogText().slice(0, 200) + '" — chưa vào được, Lịch trình sẽ thử lại sau');
+          closeDialogIfOpen();
+          return schedStop('Bí Cảnh Lãm Làng: đã bấm Mở nhưng chưa thấy nút xác nhận — chưa vào được');
         }
+      } else if (llSt.kind === 'khong-quyen') {
+        log('Bí Cảnh Lãm Làng: mục "Mở Bí Cảnh Lãm Làng" đang khóa — "' + llNote + '" (acc không phải Tông Chủ/Trưởng Lão) — chỉ vào khi tông đã mở, lần này tông chưa mở nên dừng, chờ lời mời');
+        closeDialogIfOpen();
+        return schedStop('Bí Cảnh Lãm Làng: acc không phải Tông Chủ/Trưởng Lão — tông chưa mở, chờ lời mời');
+      } else if (llSt.kind === 'da-mo-hom-nay' || llSt.kind === 'da-du-hom-nay') {
+        log('Bí Cảnh Lãm Làng: mục "Mở Bí Cảnh Lãm Làng" đang khóa — "' + llNote + '" — xong ngày');
+        closeDialogIfOpen();
+        return schedStop('Bí Cảnh Lãm Làng: ' + llNote + ' — xong ngày');
+      } else if (llSt.kind === 'chua-tong') {
+        log('Bí Cảnh Lãm Làng: mục "Mở Bí Cảnh Lãm Làng" đang khóa — "' + llNote + '" — chưa đủ điều kiện');
+        closeDialogIfOpen();
+        return schedStop('Bí Cảnh Lãm Làng: chưa có tông môn — chưa đủ điều kiện');
+      } else if (llSt.kind === 'can-cap') {
+        log('Bí Cảnh Lãm Làng: mục "Mở Bí Cảnh Lãm Làng" đang khóa — "' + llNote + '" — chưa đủ cấp');
+        closeDialogIfOpen();
+        return schedStop('Bí Cảnh Lãm Làng: cần Luyện Khí tầng 7');
+      } else if (llSt.kind === 'mo-cho-state') {
+        log('Bí Cảnh Lãm Làng: mở lại bảng 2 lần vẫn chưa đọc được trạng thái thật (ghi chú tạm) — chưa vào được, Lịch trình sẽ thử lại sau');
+        closeDialogIfOpen();
+        return schedStop('Bí Cảnh Lãm Làng: chưa đọc được trạng thái bí cảnh — chưa vào được');
+      } else if (llSt.kind === 'mo-khoa-khac') {
+        log('Bí Cảnh Lãm Làng: mục "Mở Bí Cảnh Lãm Làng" đang khóa — lý do game ghi: "' + (llNote || '(không ghi)') + '" — dừng lượt này');
+        closeDialogIfOpen();
+        return schedStop('Bí Cảnh Lãm Làng: chưa mở được — ' + (llNote || 'mục Mở đang khóa'));
       } else {
         var act = dialogActionBtn();
         if (act) { pressDom(act); log('Bí Cảnh Lãm Làng: đã bấm nút hành động "' + (act.textContent || '').trim() + '"'); }
