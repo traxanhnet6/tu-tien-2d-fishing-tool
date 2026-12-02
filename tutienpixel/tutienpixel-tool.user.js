@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.89
+// @version      2.0.90
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.89';
+    return '2.0.90';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -11064,15 +11064,17 @@ var ITEM_SLOT = {};
     // v2.0.64: có tọa độ px THẬT của dấu (vòng sóng) thì tính điểm rơi theo
     // đúng px đó, không qua ô nguyên (ô nguyên sai tới ±16px).
     var sx = luong.px ? luong.px.x : tgt.x * VC_HO_PX + 16, sy = luong.px ? luong.px.y : tgt.y * VC_HO_PX + 16;
-    var bestHit = null, bestAny = null;
+    var bestHit = null, bestAny = null, bestCurHit = null, curOcc = false;
     for (var i = 0; i < CONBANG.shore.length; i++) {
       var sh = CONBANG.shore[i];
-      var usePx = (opts.playerPx && curSpot && sh[0] === curSpot[0] && sh[1] === curSpot[1]) ? opts.playerPx : null;
+      var isCur = !!(curSpot && sh[0] === curSpot[0] && sh[1] === curSpot[1]);
+      var usePx = (opts.playerPx && isCur) ? opts.playerPx : null;
       var cx = usePx ? usePx.x : sh[0] * VC_HO_PX + 16, cy = usePx ? usePx.y : sh[1] * VC_HO_PX + 16;
       var dir = vcHuongRa(cx, cy);
       if (!dir) continue;
       var walk = curSpot ? Math.hypot(sh[0] - curSpot[0], sh[1] - curSpot[1]) : 0;
       var occ = opts.occupiedFn ? !!opts.occupiedFn(sh) : false;
+      if (isCur) curOcc = occ;
       var bias = opts.landBiasFn ? opts.landBiasFn(sh[0] + ',' + sh[1]) : null;
       for (var li = 5; li <= 95; li++) {
         var luc = li / 100;
@@ -11083,18 +11085,29 @@ var ITEM_SLOT = {};
         var cand = { shoreIdx: i, shore: sh, luc: luc, land: { x: land.x, y: land.y }, errPx: err, walk: walk, occ: occ, clamped: !!land.clamped, peakPen: Math.max(0, luc - 0.7) };
         if (!bestAny || err < bestAny.errPx - 0.001 || (Math.abs(err - bestAny.errPx) <= 0.001 && walk < bestAny.walk)) bestAny = cand;
         if (err <= 58 && (!bestHit || vcStreamHitBetter(cand, bestHit))) bestHit = cand;
+        if (isCur && err <= 58 && (!bestCurHit || vcStreamHitBetter(cand, bestCurHit))) bestCurHit = cand;
       }
     }
-    var best = bestHit || bestAny;
+    // v2.0.90 (Bui lệnh 14:50 ngày 2026-12-02: "Khi quăng nó có dấu hiện thì
+    // nếu dấu ở luồng cá thì quăng còn không phải chuyển điểm ngay để
+    // quăng"): dấu với tới từ ô đang đứng (lệch ≤58px) → quăng ngay tại chỗ,
+    // không chuyển ô dù ô khác chấm tốt hơn theo hòa trúng gợi ý 7+8 — trừ
+    // khi ô đang đứng có người (quăng sẽ bị từ chối chat_ben) thì chuyển
+    // sang ô trống quăng trúng dấu như cũ. Không với tới từ ô đang đứng →
+    // ô quăng trúng dấu tốt nhất (bestHit); không ô nào trúng trong 58px →
+    // ô gần dấu nhất (bestAny) để chuyển điểm ngay tới đó quăng vào dấu.
+    var best = (bestCurHit && !curOcc) ? bestCurHit : (bestHit || bestAny);
     if (!best) return null;
     var zk = vcZoneKeyOfVungTen(vcVungOfLuc(best.luc));
     var srcTxt = luong.px ? 'vòng sóng dấu — tọa độ px thật' : 'quét màn hình — ô thật';
+    var atCur = !!(curSpot && best.shore[0] === curSpot[0] && best.shore[1] === curSpot[1]);
+    var moveTxt = atCur ? ' — dấu với tới từ ô đang đứng, quăng ngay tại chỗ (v2.0.90)' : ' — dấu không với tới từ ô đang đứng, chuyển điểm ngay tới ô này để quăng (v2.0.90)';
     return {
       shoreIdx: best.shoreIdx, shore: best.shore, luc: best.luc, holdMs: Math.round(best.luc * 800),
       distPx: vcTamQuang(best.luc), luong: luong, bac: luong.bac, bacTen: luong.bacTen,
-      errPx: best.errPx, land: best.land, hitMark: best.errPx <= 58, exact: true, clamped: best.clamped, occ: best.occ,
+      errPx: best.errPx, land: best.land, hitMark: best.errPx <= 58, exact: true, clamped: best.clamped, occ: best.occ, atCur: atCur,
       zoneKey: zk, zoneSrc: 'luồng ' + luong.bacTen + ' (' + srcTxt + ' — tự chọn vị trí quăng vào luồng)',
-      why: 'luồng ' + luong.bacTen + ' tại ' + (luong.px ? 'px (' + luong.px.x + ',' + luong.px.y + ')' + (tgt ? ' ô (' + tgt.x + ',' + tgt.y + ')' : '') : 'ô (' + tgt.x + ',' + tgt.y + ')') + ' (' + srcTxt + ') → tự chọn ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') trong ' + CONBANG.shore.length + ' ô bờ, thả lực ' + Math.round(best.luc * 100) + '% (vùng ' + VC_ZONES[zk].vungTen + ', giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' + (best.clamped ? ', điểm rơi bị kẹp mép nước' : ', nước liên tục dọc tia') + (best.occ ? ', ô có người đứng kề' : ', ô trống') : 'ngoài 58px — ô bờ/lực gần dấu nhất có thể') + '; điểm rơi cuối server quyết)'
+      why: 'luồng ' + luong.bacTen + ' tại ' + (luong.px ? 'px (' + luong.px.x + ',' + luong.px.y + ')' + (tgt ? ' ô (' + tgt.x + ',' + tgt.y + ')' : '') : 'ô (' + tgt.x + ',' + tgt.y + ')') + ' (' + srcTxt + ') → tự chọn ô bờ (' + best.shore[0] + ',' + best.shore[1] + ') trong ' + CONBANG.shore.length + ' ô bờ, thả lực ' + Math.round(best.luc * 100) + '% (vùng ' + VC_ZONES[zk].vungTen + ', giữ ' + Math.round(best.luc * 800) + 'ms): điểm rơi dự đoán theo huongRa+diemPhao của game tại (' + best.land.x + ',' + best.land.y + ')px, lệch tâm dấu ~' + Math.round(best.errPx) + 'px (' + (best.errPx <= 58 ? 'trong 58px DAU_R — trúng dấu' + (best.clamped ? ', điểm rơi bị kẹp mép nước' : ', nước liên tục dọc tia') + (best.occ ? ', ô có người đứng kề' : ', ô trống') : 'ngoài 58px — ô bờ/lực gần dấu nhất có thể') + '; điểm rơi cuối server quyết)' + moveTxt
     };
   }
   // v2.0.66: lực quăng tốt nhất từ MỘT ô đứng cụ thể vào luồng (hàm thuần) —
@@ -11528,17 +11541,23 @@ var ITEM_SLOT = {};
     var luong = vcScanLuong();
     var missWhy = '';
     // v2.0.88 gợi ý 1+2: chỉ quăng theo dấu khi có tọa độ thật (px vòng
-    // sóng / ô nhãn màn hình) VÀ lệch dự đoán ≤58px; ước hướng không tính
-    // lực, dấu không ô bờ nào với tới thì câu theo độ sâu/vùng như cũ.
+    // sóng / ô nhãn màn hình); ước hướng không tính lực.
+    // v2.0.90 (Bui lệnh 14:50 ngày 2026-12-02: "Khi quăng nó có dấu hiện
+    // thì nếu dấu ở luồng cá thì quăng còn không phải chuyển điểm ngay để
+    // quăng"): có dấu hiện mà dấu không với tới từ ô đang đứng thì CHUYỂN
+    // ĐIỂM NGAY tới ô bờ quăng trúng được dấu (không ô nào trúng trong
+    // 58px thì ô gần dấu nhất) rồi quăng — thay đường "câu theo độ sâu/
+    // vùng tại chỗ" của gợi ý 1 v2.0.88. Chỉ khi không tính được kế hoạch
+    // theo dấu (sp null — không ô bờ nào có hướng ra nước) mới rơi xuống
+    // độ sâu/vùng như cũ.
     if (luong && (luong.px || luong.tile)) {
       var sp = vcStreamPlan(luong, curSpot, { occupiedFn: vcSpotOccupied, playerPx: vcPlayerPx(), landBiasFn: vcLandBiasOf });
-      if (sp && sp.hitMark) {
+      if (sp) {
         var zoneMode0 = vcZoneGet();
         if (!opts.conBang && zoneMode0 !== 'auto' && sp.zoneKey !== zoneMode0) sp.why += ' — luồng thắng lựa chọn vùng ' + VC_ZONES[zoneMode0].ten + ' trên bảng (thấy luồng là tự chọn vị trí quăng vào luồng)';
         return sp;
       }
-      if (sp) missWhy = ' (luồng ' + luong.bacTen + ' còn tươi nhưng không ô bờ nào quăng trúng trong 58px — lệch gần nhất ~' + Math.round(sp.errPx) + 'px — câu theo độ sâu/vùng)';
-      else missWhy = ' (luồng ' + luong.bacTen + ' còn tươi nhưng không tính được vị trí quăng vào luồng)';
+      missWhy = ' (luồng ' + luong.bacTen + ' còn tươi nhưng không tính được vị trí quăng vào luồng)';
     } else if (luong) {
       missWhy = ' (luồng ' + luong.bacTen + ' mới chỉ có ước hướng từ thông báo — chưa có tọa độ thật nên chưa quăng theo dấu, câu theo độ sâu/vùng)';
     }
@@ -12481,7 +12500,16 @@ var ITEM_SLOT = {};
         vcNotePlanBac(plan);
         var _keepLuong = keepSpotLuong; keepSpotLuong = null; // v2.0.89: cờ "luồng còn — giữ vị trí" chỉ áp cho lượt kế hoạch ngay sau lượt câu
         if (plan && plan.shore && (plan.shore[0] !== spot[0] || plan.shore[1] !== spot[1])) {
+          // v2.0.90 (Bui lệnh 14:50): luồng còn tươi chỉ giữ vị trí khi ô
+          // đang đứng còn với tới dấu (lệch ≤58px) và ô trống — không với
+          // tới (hoặc có người đứng) thì chuyển điểm ngay tới ô quăng
+          // trúng được dấu, không giữ chỗ quăng hụt.
+          var _keepOk = false;
           if (_keepLuong && plan.luong && vcLuongStillThere(_keepLuong, plan.luong)) {
+            var _reKeep = null; try { _reKeep = vcLucForShore(plan.luong, { x: spot[0], y: spot[1] }, vcPlayerPx()); } catch (e) {}
+            _keepOk = !!(_reKeep && _reKeep.errPx <= 58) && !vcSpotOccupied(spot);
+          }
+          if (_keepOk) {
             log('Câu: luồng ' + plan.luong.bacTen + ' vẫn còn tươi — giữ nguyên ô bờ (' + spot[0] + ',' + spot[1] + '), quăng tiếp vào luồng này (không chuyển ô dù kế hoạch chấm ô khác tốt hơn)');
           } else {
             log('Câu: luồng cá ở hướng khác — chuyển ô bờ tới (' + plan.shore[0] + ',' + plan.shore[1] + ') vì ' + plan.why);
@@ -12826,7 +12854,16 @@ var ITEM_SLOT = {};
         vcNotePlanBac(plan);
         var _keepLuong = keepSpotLuong; keepSpotLuong = null; // v2.0.89: cờ "luồng còn — giữ vị trí" chỉ áp cho lượt kế hoạch ngay sau lượt câu
         if (plan && plan.shore && (plan.shore[0] !== spot[0] || plan.shore[1] !== spot[1])) {
+          // v2.0.90 (Bui lệnh 14:50): luồng còn tươi chỉ giữ vị trí khi ô
+          // đang đứng còn với tới dấu (lệch ≤58px) và ô trống — không với
+          // tới (hoặc có người đứng) thì chuyển điểm ngay tới ô quăng
+          // trúng được dấu, không giữ chỗ quăng hụt.
+          var _keepOk = false;
           if (_keepLuong && plan.luong && vcLuongStillThere(_keepLuong, plan.luong)) {
+            var _reKeep = null; try { _reKeep = vcLucForShore(plan.luong, { x: spot[0], y: spot[1] }, vcPlayerPx()); } catch (e) {}
+            _keepOk = !!(_reKeep && _reKeep.errPx <= 58) && !vcSpotOccupied(spot);
+          }
+          if (_keepOk) {
             log('Câu: luồng ' + plan.luong.bacTen + ' vẫn còn tươi — giữ nguyên ô bờ (' + spot[0] + ',' + spot[1] + '), quăng tiếp vào luồng này (không chuyển ô dù kế hoạch chấm ô khác tốt hơn)');
           } else {
             log('Câu: luồng cá ở hướng khác — chuyển ô bờ tới (' + plan.shore[0] + ',' + plan.shore[1] + ') vì ' + plan.why);
@@ -18835,15 +18872,19 @@ var ITEM_SLOT = {};
   // bấm tay. Chỉ tự bật 1 lần/phiên trang và chỉ khi chưa chạy chế độ nào
   // (đang chạy việc khác thì không chen ngang đổi chế độ). Chưa vào game thì
   // preflight của Lịch trình tự bấm vào game (v2.0.17) rồi mới chạy lịch.
+  // v2.0.90 (Bui lệnh 14:51 ngày 2026-12-02): mở tool là công tắc Lịch
+  // trình tự BẬT sẵn — kể cả khi phiên trước người chơi đã tắt tay.
   function scheduleAutoOnAtUnlock() {
     if (S.scheduleAutoStarted) return;
     S.scheduleAutoStarted = true;
-    // v2.0.61 (chốt Bui 19:06 ngày 2026-12-01): công tắc Lịch trình đang TẮT
-    // (người chơi tự tắt, lưu bền) thì mở khoá KHÔNG tự bật Lịch trình —
-    // tool chờ thao tác tay; người chơi bật lại công tắc khi muốn chạy lịch.
+    // v2.0.90 (Bui lệnh 14:51 ngày 2026-12-02: "phần Lịch trình khi mở
+    // tool phải tự động bật — tool khởi động là Lịch trình bật sẵn, không
+    // cần người dùng bấm bật tay"): mở tool (mở khoá) là công tắc Lịch
+    // trình tự BẬT — thay chốt v2.0.61 "công tắc đang TẮT thì không tự
+    // bật". Tắt tay/lái tay vẫn tắt được TRONG phiên (phần đó của v2.0.61
+    // giữ nguyên), nhưng mở tool lần sau công tắc lại tự BẬT.
     if (!schedOnGet()) {
-      log('Mở khoá xong: công tắc Lịch trình đang TẮT (người chơi tự tắt) — không tự bật Lịch trình; bấm chức năng trên bảng tool để chạy theo người ấn, hoặc bật lại công tắc Lịch trình khi muốn chạy lịch');
-      return;
+      schedSetOn(true, 'mở tool — Lịch trình tự bật sẵn, không cần bấm bật tay (Bui lệnh 14:51 ngày 2026-12-02)');
     }
     if (S.running || (S.modeQueue && S.modeQueue.length)) {
       log('Mở khoá xong: tool đang chạy chế độ khác — không tự bật Lịch trình chen ngang (lệnh 11:15 chỉ áp khi chưa chạy gì)');
@@ -19926,10 +19967,12 @@ var ITEM_SLOT = {};
   //   lái nhân vật bằng chạm/phím thật ngoài bảng tool) → công tắc tự TẮT,
   //   Lịch trình dừng, tool làm theo người ấn; người chơi bật lại công tắc
   //   (hoặc bấm nút Lịch trình) khi muốn — không tự bật lại theo giờ.
-  // - Công tắc TẮT: không tự bật Lịch trình khi mở khoá; hẹn giờ tắt → chạy
-  //   riêng như v2.0.59; việc tay xong → phiên "chờ thao tác tay" (nhân vật
-  //   đứng yên theo người lái, canh boss nền + 3 sự kiện khóa cứng vẫn làm
-  //   đúng giờ — chỉ nút Dừng mới dừng hẳn).
+  // - Công tắc TẮT: hẹn giờ tắt → chạy riêng như v2.0.59; việc tay xong →
+  //   phiên "chờ thao tác tay" (nhân vật đứng yên theo người lái, canh boss
+  //   nền + 3 sự kiện khóa cứng vẫn làm đúng giờ — chỉ nút Dừng mới dừng
+  //   hẳn). (v2.0.90, Bui lệnh 14:51 ngày 2026-12-02: mở tool là công tắc
+  //   tự BẬT lại — tắt tay chỉ có hiệu lực trong phiên, mở tool lần sau
+  //   Lịch trình tự bật sẵn, không cần bấm bật tay.)
   var SCHED_ON_KEY = 'ttpx_sched_on_v1';
   function schedOnParse(raw) { // hàm thuần: chưa lưu/hỏng → BẬT (mặc định như v2.0.60)
     if (raw == null) return true;
