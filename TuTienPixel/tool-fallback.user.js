@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.99
+// @version      2.1.0
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.99';
+    return '2.1.0';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -32828,6 +32828,19 @@ function runSchedule(runId) {
   // verified + ghi lại cờ verified vào storage (app ghi đè làm mất cờ
   // thì tool tự khôi phục). Chỉ khóa lại giữa phiên khi server xác
   // nhận mã đã đổi (keyLockMismatch xóa cả cờ phiên).
+  // v2.1.0 (Bui báo 18:08 ngày 2026-12-02: nhấn lệnh tổng Auto Farm ở
+  // app thì mã khóa đang mở lại bị khóa lại — lần sửa khóa thứ 3, đọc
+  // cơ chế thật): keyTryAutoUnlock thoát sớm khi đã mở khóa mà không
+  // gọi keyRenderStatus() → bảng dựng SAU lúc boot tự mở khóa vẫn hiện
+  // ô nhập BẬT + chữ "Đang khóa..." cứng trong HTML → app đọc DOM kết
+  // luận locked → áp mã (ghi đè ttpx_key_v1 mất cờ verified) + bấm Mở
+  // khóa → ttpxKeyUnlock tải lỗi/mã app cũ là đặt keyUnlocked=false,
+  // khóa luôn phiên đang mở. Sửa: (a) đã mở khóa vẫn keyRenderStatus()
+  // ở keyTryAutoUnlock + cuối buildPanel để DOM luôn đúng trạng thái
+  // thật; (b) ttpxKeyUnlock đã mở khóa thì không kiểm lại; (c) kiểm
+  // lại nền + đường verify chỉ khóa/xóa mã khi server trả mã 6 ký tự
+  // đúng dạng mà khác — nội dung lạ/rỗng coi như lỗi tải, giữ nguyên;
+  // (d) state()/keyState() cho app đọc trạng thái khóa thật.
   var KEY_STORE = 'ttpx_key_v1';
   var keyUnlocked = false;
   function keyNorm(s) { return String(s == null ? '' : s).trim().toUpperCase(); }
@@ -32946,11 +32959,18 @@ function runSchedule(runId) {
   // được xác nhận lúc nhập — lỗi mạng thoáng qua không bắt nhập lại).
   function keyBgReverify(savedKey) {
     keyFetchServer().then(function (txt) {
-      if (!keyMatches(savedKey, txt)) keyLockMismatch();
+      var sc = keyServerCode(txt);
+      // v2.1.0: chỉ khóa lại khi server trả mã 6 ký tự đúng dạng mà khác
+      // mã đã nhớ; nội dung lạ/rỗng (lỗi cầu/trang lỗi) thì giữ mở khóa.
+      if (!/^[A-Z0-9]{6}$/.test(sc)) { log('Mã khóa: kiểm lại nền không đọc được mã ngày từ server — giữ mở khóa hôm nay'); return; }
+      if (sc !== keyNorm(savedKey)) keyLockMismatch();
     }).catch(function () { /* giữ mở khóa — kiểm lại ở lượt mở tool sau */ });
   }
   function keyTryAutoUnlock(reason) {
-    if (keyUnlocked) return true;
+    // v2.1.0: đã mở khóa vẫn phải đồng bộ DOM — bảng dựng sau lúc boot
+    // tự mở khóa mà không render thì ô nhập vẫn bật + chữ "Đang khóa"
+    // cứng, app đọc DOM tưởng đang khóa rồi áp mã/bấm mở khóa lại.
+    if (keyUnlocked) { keyRenderStatus(); return true; }
     var saved = keyLoad();
     var dec = keyAutoDecision(saved, Date.now(), keySessionGet());
     if (dec === 'none') { keyRenderStatus(); return false; }
@@ -32971,14 +32991,7 @@ function runSchedule(runId) {
     var attempt = 0;
     (function tryOnce() {
       attempt++;
-      keyFetchServer().then(function (txt) {
-        keyAutoBusy = false;
-        if (keyMatches(saved.key, txt)) {
-          keySave(saved.key); // nâng cấp cờ verified cho các lần mở sau
-          log('Mã khóa: mã đã nhớ khớp mã ngày trên server — tool đã mở khóa hôm nay');
-          keyUnlockSuccess('saved');
-        } else keyLockMismatch();
-      }).catch(function (err) {
+      function onErr(err) {
         if (attempt < KEY_AUTO_RETRY_MAX && !keyUnlocked) {
           keyRenderStatus('Chưa tải được mã ngày từ server — đang tự thử lại (' + attempt + '/' + KEY_AUTO_RETRY_MAX + ')…');
           setTimeout(tryOnce, KEY_AUTO_RETRY_MS);
@@ -32987,12 +33000,29 @@ function runSchedule(runId) {
         keyAutoBusy = false;
         keyRenderStatus('Không tải được mã ngày từ server (' + (err && err.message ? err.message : err) + ') — mã đã nhớ đã điền sẵn, bấm Mở khóa để thử lại');
         log('Mã khóa: không tải được mã ngày từ server (' + (err && err.message ? err.message : err) + ') — tool đang khóa, mã đã nhớ đã điền sẵn trong ô nhập, bấm Mở khóa để thử lại');
-      });
+      }
+      keyFetchServer().then(function (txt) {
+        var sc = keyServerCode(txt);
+        // v2.1.0: nội dung server không phải mã 6 ký tự đúng dạng (trang
+        // lỗi/cầu native trả rỗng) thì coi như lỗi tải để thử lại — không
+        // kết luận mã sai mà khóa + xóa mã đã nhớ.
+        if (!/^[A-Z0-9]{6}$/.test(sc)) { onErr(new Error('nội dung key.txt không đọc được')); return; }
+        keyAutoBusy = false;
+        if (sc === keyNorm(saved.key)) {
+          keySave(saved.key); // nâng cấp cờ verified cho các lần mở sau
+          log('Mã khóa: mã đã nhớ khớp mã ngày trên server — tool đã mở khóa hôm nay');
+          keyUnlockSuccess('saved');
+        } else keyLockMismatch();
+      }).catch(onErr);
     })();
     return false;
   }
   function keyVerifySaved() { keyTryAutoUnlock('panel'); }
   function ttpxKeyUnlock() {
+    // v2.1.0: đã mở khóa hôm nay thì không kiểm lại — lượt bấm Mở khóa
+    // thừa (app áp mã lại) mà tải lỗi/mã app cũ là đặt keyUnlocked=false
+    // khóa luôn phiên đang mở (đúng lỗi Bui báo 18:08).
+    if (keyUnlocked) { keyRenderStatus(); return; }
     var inp = $('#ttpx-key-input');
     var entered = keyNorm(inp ? inp.value : '');
     if (!/^[A-Z0-9]{6}$/.test(entered)) {
@@ -33205,6 +33235,7 @@ function runSchedule(runId) {
     var keyBtn = $('#ttpx-key-unlock');
     if (keyBtn) keyBtn.addEventListener('click', ttpxKeyUnlock);
     keyVerifySaved();
+    if (keyUnlocked) keyRenderStatus(); // v2.1.0: bảng vừa dựng phải hiện đúng trạng thái đã mở khóa (ô nhập tắt + chữ Đã mở khóa)
     // v2.0.97: mở khóa từ lúc boot (trước khi bảng dựng) thì tự bật
     // Lịch trình hoãn tới đây; có lệnh đang chờ thì lệnh đó đã chạy
     // trong keyUnlockSuccess nên không chen ngang.
@@ -34161,7 +34192,8 @@ function runSchedule(runId) {
     seed: readSeedState,
     destinations: destinationsFor,
     calibrate: function () { S.running = true; var id = ++S.runId; return calibrate(id).then(function () { return { pxX: S.pxX, pxY: S.pxY, ok: S.calibOk, pos: readPos() }; }); },
-    state: function () { return { running: S.running, mode: S.mode, status: S.status, pos: readPos(), map: readMapId(), hp: readHpPct(), autoSig: autoSig(), calibOk: S.calibOk, calibDone: S.calibDone, steerMethod: S.steerMethod, flyingBelief: S.flyingBelief, runState: readRunState(), zone: readCurrentZone(), fishing: fishingActive(), dailyChecked: S.dailyChecked }; },
+    state: function () { return { running: S.running, mode: S.mode, status: S.status, pos: readPos(), map: readMapId(), hp: readHpPct(), autoSig: autoSig(), calibOk: S.calibOk, calibDone: S.calibDone, steerMethod: S.steerMethod, flyingBelief: S.flyingBelief, runState: readRunState(), zone: readCurrentZone(), fishing: fishingActive(), dailyChecked: S.dailyChecked, keyUnlocked: keyUnlocked }; },
+    keyState: function () { return { unlocked: keyUnlocked, day: keyDayKey(Date.now()) }; }, // v2.1.0: app đọc trạng thái khóa thật (không đoán qua ô nhập/chữ trạng thái trên DOM)
     fly: function () { manualFlyToggle(); return S.flyingBelief; },
     tap: function (dx, dy) { return tapCanvas(dx, dy); },
     keyDown: keyDown, keyUp: keyUp, releaseKeys: releaseAllKeys,
