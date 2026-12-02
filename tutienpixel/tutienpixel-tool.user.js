@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.10
+// @version      2.1.11
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.10';
+    return '2.1.11';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20537,7 +20537,7 @@ var ITEM_SLOT = {};
         if (d.action === 'run') { log('Hẹn giờ: tới khung ' + label + ' (' + d.from + '–' + d.to + ' giờ VN' + (d.realm ? ', khung ' + (d.realm === 'tc' ? 'Trúc Cơ' : 'Luyện Khí') : '') + ') — bắt đầu chạy'); return true; }
         if (d.action === 'schedule') { log('Hẹn giờ: ' + label + ' đã tắt hẹn giờ trong lúc chờ khung → chuyển Lịch trình (chốt Bui 18:45 ngày 2026-12-01)'); return 'schedule'; }
         var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
-        if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; continue; }
+        if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; if (resumeCmdCheck(runId)) return false; continue; } // v2.1.11: xong khóa cứng quay lại lệnh cứng đang chờ
         setStatus('Hẹn giờ: ' + label + ' chờ khung ' + d.from + '–' + d.to);
         setDoing('Chờ khung hẹn giờ ' + label + ' (' + d.from + '–' + d.to + ')', 'săn boss + khóa cứng vẫn làm');
         if (Date.now() - lastBeat >= 60000) {
@@ -20561,7 +20561,7 @@ var ITEM_SLOT = {};
       var lastBeat = 0;
       while (alive(runId)) {
         var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
-        if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; continue; }
+        if (due.length) { await hardEventFrame(runId); if (!alive(runId)) return false; if (resumeCmdCheck(runId)) return false; continue; } // v2.1.11: xong khóa cứng quay lại lệnh cứng đang chờ
         var hunted = await maybeBossInterrupt(runId, 'chờ thao tác tay');
         if (!alive(runId)) return false;
         if (hunted) continue;
@@ -20586,6 +20586,7 @@ var ITEM_SLOT = {};
     if (HT_ALWAYS[mode]) return;
     S.htWatchIv = setInterval(function () {
       if (!alive(runId) || !S.htMainRunning) return;
+      if (S.htBypassRunId === runId) return; // v2.1.11: phiên lệnh cứng (người ấn/app chọn) — hẹn giờ không cắt ngang
       var d = htDecision(mode, Date.now(), htLoad(), schedOnGet(), htRealmKey());
       if (d.action !== 'wait' && d.action !== 'schedule') return;
       if (prisonState().jailed) return;
@@ -20628,10 +20629,26 @@ var ITEM_SLOT = {};
       var ev = hardWatchDecision(mode, !!S.htMainRunning, prisonState().jailed, khaoNghiemOpen(), !!S.hardEvRunning, due);
       if (!ev) return;
       log('KHÓA CỨNG: tới giờ ' + ev.ten + ' suất ' + fmtTime(ev.startMs) + ' trong lúc đang chạy ' + modeLabel(mode) + ' — ngắt việc đang làm đi làm ngay (luật khóa cứng 12:50 ngày 2026-12-01: đến giờ phải đi ngay, không chờ hết việc đang làm)');
+      // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): phiên bị ngắt là lệnh
+      // người ấn/app chọn (lệnh cứng) thì ghi nhớ để xong sự kiện khóa
+      // cứng quay lại đúng chức năng đó — lệnh cứng không bị nuốt mất.
+      if (S.cmdRunId === runId && S.cmdMode === mode) { S.resumeMode = mode; log('Lệnh cứng: ' + modeLabel(mode) + ' là chức năng người ấn/app vừa chọn — làm xong ' + ev.ten + ' sẽ quay lại ' + modeLabel(mode)); }
       stopToolRun(runId, 'tới giờ sự kiện khóa cứng ' + ev.ten + ' — ngắt việc đang làm đi làm ngay (luật khóa cứng)');
     }, 5000);
   }
   function hardWatchStop() { if (S.hardWatchIv) { clearInterval(S.hardWatchIv); S.hardWatchIv = null; } }
+  // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): xong sự kiện khóa cứng
+  // trong phiên chờ/Lịch trình mà còn chức năng lệnh cứng chờ quay lại
+  // → dừng mềm phiên hiện tại để chạy lại đúng chức năng đó (kế hoạch
+  // 'quay lại chức năng người ấn' trong softStopPlan). Còn suất khóa
+  // cứng khác tới lượt thì làm nốt đã. Trả true nếu đã dừng phiên.
+  function resumeCmdCheck(runId) {
+    if (!S.resumeMode) return false;
+    if (hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null).length) return false;
+    log('Lệnh cứng: xong sự kiện khóa cứng — quay lại chức năng người ấn/app đã chọn: ' + modeLabel(S.resumeMode));
+    stopToolRun(runId, 'xong sự kiện khóa cứng — quay lại chức năng người ấn (lệnh cứng Bui 05:57 ngày 2026-12-03)');
+    return true;
+  }
   // v1.82 (Bui lệnh 06:50 ngày 2026-11-28): chu kỳ lượt Chiến Bảng — lượt khiêu
   // chiến hồi lúc 22:00 VN (runChienBang đọc luotCon từ bảng .cbx-luot), nên mốc
   // "đã làm Chiến Bảng chu kỳ này" tính từ 22:00 gần nhất, không phải 00:00.
@@ -23651,6 +23668,7 @@ function runSchedule(runId) {
       var de0 = await dueEventFrame();
       if (!alive(runId)) return;
       if (de0 === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm sự kiện — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
+      if (resumeCmdCheck(runId)) return; // v2.1.11: xong khóa cứng quay lại lệnh cứng đang chờ
       // v1.87: căn giờ boss song song — mở phiên mà đã tới giờ xuất phát đi boss
       // thì săn boss trước các khung đầu phiên, xong quay lại rút bí tịch/Dược Công
       var b0 = await bossFrame();
@@ -23804,6 +23822,7 @@ function runSchedule(runId) {
         var deRes = await dueEventFrame();
         if (!alive(runId)) return;
         if (deRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi làm sự kiện — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
+        if (resumeCmdCheck(runId)) return; // v2.1.11: xong khóa cứng quay lại lệnh cứng đang chờ
         if (deRes === 'ran') continue;
         // v2.0.49/v2.0.50: khung Vận Tiêu 12:00–12:45 — sau sự kiện có giờ
         // (Côn Bằng/Đại Hội vẫn thắng khi tới lượt), trước các khung còn chờ:
@@ -32713,9 +32732,14 @@ function runSchedule(runId) {
     var r = String(reason || '');
     return r === 'người chơi bấm Dừng' || r === 'CDP';
   }
-  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap, schedOn, realmKey) {
+  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap, schedOn, realmKey, resumeMode) {
     var r = String(reason || '');
     if (hasQueue) return { kind: 'queue', delayMs: 2000 };
+    // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): xong sự kiện khóa cứng mà
+    // còn chức năng lệnh cứng đang chờ quay lại → chạy lại đúng chức năng
+    // đó (kèm cờ cmd để startTool chạy như lệnh người ấn — không chờ
+    // khung hẹn giờ, không chuyển Lịch trình).
+    if (/quay lại chức năng người ấn/.test(r) && resumeMode) return { kind: 'other', mode: resumeMode, delayMs: 2000, cmd: true };
     // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): người thao tác tay /
     // tắt công tắc Lịch trình → vào phiên chờ thao tác tay (boss + khóa cứng
     // vẫn làm), không tự chạy lại Lịch trình — người chơi bật lại khi muốn.
@@ -32790,6 +32814,7 @@ function runSchedule(runId) {
     }
     if (userStop) {
       if (S.modeQueue.length) { log('Hàng đợi chế độ: người chơi bấm Dừng — xóa hàng đợi (' + S.modeQueue.map(modeLabel).join(', ') + ')'); S.modeQueue = []; renderQueueLine(); }
+      S.resumeMode = null; S.cmdMode = null; S.cmdRunId = 0; // v2.1.11: người chơi bấm Dừng/lệnh mới — xóa ghi nhớ quay lại lệnh cứng cũ
       log('Dừng tool: ' + (reason || ''));
       setStatus('Đã dừng (' + (reason || '') + ')');
       setDoing('—', null);
@@ -32798,11 +32823,12 @@ function runSchedule(runId) {
     // Dừng mềm: lên lịch tự chạy lại (token restartSeq — người chơi bấm Dừng
     // hoặc bấm chạy chế độ khác trong lúc chờ là hủy lượt tự chạy lại này).
     var seq = S.restartSeq;
-    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0, Date.now(), null, schedOnGet(), htRealmKey());
+    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0, Date.now(), null, schedOnGet(), htRealmKey(), S.resumeMode || null);
+    if (plan.cmd) S.resumeMode = null; // v2.1.11: đã lên lịch quay lại chức năng lệnh cứng — xóa ghi nhớ
     function restartNow() {
       if (seq !== S.restartSeq || S.running) return;
       if (plan.kind === 'queue') { queueAdvance(); return; }
-      startTool(plan.mode);
+      startTool(plan.mode, plan.cmd ? { manual: true, app: true } : undefined); // v2.1.11: quay lại lệnh cứng chạy như lệnh người ấn
     }
     if (plan.kind === 'queue') {
       var qDelay = queueDelayMs(stoppedMode, plan.delayMs); // v2.0.37: Lịch trình kết thúc → chạy chế độ kế ngay, không chờ 2s
@@ -32880,7 +32906,21 @@ function runSchedule(runId) {
     if (S.running) {
       // v2.0.9: chế độ chính loại trừ nhau — bấm chế độ khác khi đang chạy thì
       // xếp hàng chạy tiếp sau lượt hiện tại (thay vì bắt bấm Dừng trước).
-      if (mode === S.mode) { log(modeLabel(mode) + ' đang chạy rồi — không xếp hàng trùng'); return; }
+      if (mode === S.mode) {
+        // v2.1.11 (Bui lệnh 05:57 + 05:58 ngày 2026-12-03: chọn chức năng
+        // ở app là lệnh cứng, không đợi hàng chờ phiên nào): đang đúng chế
+        // độ đó nhưng việc chính chưa chạy thật (đang chờ khung hẹn giờ/
+        // chờ tù/Khảo Nghiệm/preflight) mà người ấn/app chọn lại → khởi
+        // động lại phiên để chạy ngay. Việc chính đang chạy thật thì giữ
+        // nguyên, không khởi động lại vô ích.
+        if (appCmdImmediate(opts, mode) && !S.htMainRunning) {
+          log('Lệnh cứng (Bui lệnh 05:57 ngày 2026-12-03): ' + modeLabel(mode) + ' đang ở phiên chờ (việc chính chưa chạy) — khởi động lại để chạy ngay theo lệnh vừa chọn');
+          stopTool('người chơi bấm Dừng');
+          startTool(mode, opts);
+          return;
+        }
+        log(modeLabel(mode) + ' đang chạy rồi — không xếp hàng trùng'); return;
+      }
       // v2.0.61: đang ở phiên chờ thao tác tay mà bấm chức năng → chạy ngay
       // chức năng đó (phiên chờ không tự kết thúc nên không xếp hàng).
       if (S.mode === 'manualidle') {
@@ -32945,12 +32985,21 @@ function runSchedule(runId) {
         keyRenderStatus();
         return;
       }
-      log('Tool đang KHÓA — nhập mã khóa 6 ký tự của hôm nay trên bảng tool rồi bấm Mở khóa mới chạy được');
+      // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03: lệnh app là lệnh cứng):
+      // không còn mã đã nhớ thì vẫn NHỚ lệnh đang chờ — mở khóa xong
+      // (nhập mã tay/app áp mã) là chạy đúng lệnh đó, không nuốt lệnh.
+      keyPendingMode = { mode: mode, opts: opts };
+      log('Tool đang KHÓA — nhập mã khóa 6 ký tự của hôm nay trên bảng tool rồi bấm Mở khóa mới chạy được (lệnh ' + modeLabel(mode) + ' đã ghi nhớ, mở khóa xong chạy luôn)');
       setStatus('Đang khóa — nhập mã khóa hôm nay');
       keyRenderStatus();
       return;
     }
     S.running = true; S.mode = mode; var runId = ++S.runId;
+    // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): ghi phiên này do lệnh
+    // người ấn/app chọn (lệnh cứng) để (a) hẹn giờ không cắt ngang,
+    // (b) bị khóa cứng ngắt thì xong sự kiện quay lại đúng chức năng.
+    S.htBypassRunId = 0;
+    if (opts && (opts.manual || opts.app)) { S.cmdMode = mode; S.cmdRunId = runId; S.resumeMode = null; }
     if (mode === 'schedule') schedSetOn(true); // v2.0.61: chạy Lịch trình (bấm nút/tự bật) = công tắc Lịch trình BẬT
     S.restartSeq = (S.restartSeq || 0) + 1; // v2.0.38: phiên mới bắt đầu là hủy mọi lượt tự chạy lại đang chờ của phiên trước (kể cả lượt khôi phục 10s sau lỗi) — bấm công cụ nào thì công cụ đó chạy, phiên cũ không hồi sinh chen ngang
     statsSnapshot(); updateStatsLine(); // v2.0.0 mục 26: chụp mốc thống kê phiên
@@ -32984,6 +33033,19 @@ function runSchedule(runId) {
     if (htD0.action === 'schedule' && manualPress) {
       log('Thao tác tay (chốt Bui 19:05): người chơi ấn ' + modeName + ' — chạy ngay theo người ấn, không chuyển Lịch trình dù hẹn giờ đang tắt');
       htD0 = { action: 'run', reason: 'manual' };
+    }
+    // v2.1.11 (Bui lệnh 05:57 + 05:58 ngày 2026-12-03: "Khi app chọn là
+    // lệnh cứng cho tools làm" + "lệnh app không phải đợi hàng chờ phiên
+    // nào"): lệnh người ấn/app chọn chức năng thì chạy NGAY kể cả đang
+    // ngoài khung hẹn giờ — không vào phiên chờ khung. Hẹn giờ chỉ còn
+    // áp cho đường tự động (hàng đợi/tự chạy lại/Lịch trình). Phiên lệnh
+    // cứng được đánh dấu htBypassRunId để canh hết khung (htWatch) không
+    // cắt ngang giữa chừng. Ngoại lệ Côn Bằng giữ nguyên (appCmdImmediate
+    // loại 'conbang' — Côn Bằng vốn HT_ALWAYS nên không qua nhánh chờ).
+    if (htD0.action === 'wait' && appCmdImmediate(opts, mode)) {
+      log('Lệnh cứng (Bui lệnh 05:57 ngày 2026-12-03): ' + modeName + ' đang ngoài khung hẹn giờ ' + htD0.from + '–' + htD0.to + ' nhưng là lệnh vừa chọn — chạy ngay, không chờ khung');
+      htD0 = { action: 'run', reason: 'appcmd' };
+      S.htBypassRunId = runId;
     }
     if (htD0.action === 'schedule') {
       log('Hẹn giờ: ' + modeName + ' chưa bật hẹn giờ → chạy theo Lịch trình (chốt Bui 18:45 ngày 2026-12-01: "Hẹn giờ không bật thì làm theo lịch trình") — chức năng này chạy theo lịch tuần của Lịch trình, không chạy riêng mọi giờ nữa. Muốn chạy riêng ngoài lịch thì mở chi tiết, bật "Chỉ chạy trong khung giờ" và đặt khung (00:00–23:59 = chạy mọi giờ như cũ). Săn boss + sự kiện khóa cứng vẫn làm theo Lịch trình; chỉ nút Dừng mới dừng hẳn');
@@ -34581,6 +34643,7 @@ function runSchedule(runId) {
     hardEventsDue: hardEventsDue,
     hardWatchDecision: hardWatchDecision, // v2.1.1: canh khóa cứng toàn cục
     appCmdImmediate: appCmdImmediate, // v2.1.3: lệnh app/người ấn chạy ngay không hàng đợi (trừ Côn Bằng)
+    resumeCmdCheck: resumeCmdCheck, // v2.1.11: xong khóa cứng quay lại chức năng lệnh cứng đang chờ
     tlTankAction: tlTankAction, // v2.1.2: trần chờ lính tank trụ Tam Lộ
     hardNextLeadMs: hardNextLeadMs,
     evResultClass: evResultClass,
@@ -34721,7 +34784,7 @@ function runSchedule(runId) {
     seed: readSeedState,
     destinations: destinationsFor,
     calibrate: function () { S.running = true; var id = ++S.runId; return calibrate(id).then(function () { return { pxX: S.pxX, pxY: S.pxY, ok: S.calibOk, pos: readPos() }; }); },
-    state: function () { return { running: S.running, mode: S.mode, status: S.status, pos: readPos(), map: readMapId(), hp: readHpPct(), autoSig: autoSig(), calibOk: S.calibOk, calibDone: S.calibDone, steerMethod: S.steerMethod, flyingBelief: S.flyingBelief, runState: readRunState(), zone: readCurrentZone(), fishing: fishingActive(), dailyChecked: S.dailyChecked, keyUnlocked: keyUnlocked }; },
+    state: function () { return { running: S.running, mode: S.mode, status: S.status, pos: readPos(), map: readMapId(), hp: readHpPct(), autoSig: autoSig(), calibOk: S.calibOk, calibDone: S.calibDone, steerMethod: S.steerMethod, flyingBelief: S.flyingBelief, runState: readRunState(), zone: readCurrentZone(), fishing: fishingActive(), dailyChecked: S.dailyChecked, keyUnlocked: keyUnlocked, mainRunning: !!S.htMainRunning, resumeMode: S.resumeMode || null }; }, // v2.1.11: app phân biệt được phiên đang chạy thật / đang chờ
     keyState: function () { return { unlocked: keyUnlocked, day: keyDayKey(Date.now()) }; }, // v2.1.0: app đọc trạng thái khóa thật (không đoán qua ô nhập/chữ trạng thái trên DOM)
     fly: function () { manualFlyToggle(); return S.flyingBelief; },
     tap: function (dx, dy) { return tapCanvas(dx, dy); },
