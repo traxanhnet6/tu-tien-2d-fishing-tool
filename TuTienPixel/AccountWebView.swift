@@ -668,28 +668,115 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     /// bảng rồi `document.querySelector(btn).click()`. Selector nút
     /// phải khớp `^#ttpx-[a-z0-9-]+$` mới được chèn vào JS (chặn
     /// chèn mã lạ); tên api chỉ giữ chữ/số như cũ.
+    /// v24 (Bui báo 18:00 + 18:02 + 18:03 + 18:04 ngày 2026-12-02: lệnh
+    /// tổng ở app mà tool không làm theo / ấn lệnh app thì tool đang khóa
+    /// / tool đã mở khóa mà lệnh app làm thành đang khóa / lệnh phải chạy
+    /// đúng chức năng đã chọn). Nguyên nhân gốc đọc từ mã tool 2.0.95/96
+    /// (hàm `startTool`): (1) hàm api `startX()` gọi `startTool(mode)`
+    /// KHÔNG có `{manual:true}` → không phải thao tác tay: tool rảnh +
+    /// hẹn giờ tắt (mặc định) thì `htDecision` trả 'schedule' → chạy
+    /// Lịch trình thay vì chức năng đã chọn; chỉ nút bảng bấm mới có
+    /// `{manual:true}`. (2) Tool đang khóa thì `startTool` trả về im
+    /// lặng. Cầu mới: dựng bảng nếu chưa có → kiểm khóa (ô
+    /// `#ttpx-key-input` chưa disable = đang khóa → trả 'locked', native
+    /// áp mã đã lưu ở app 1 lần rồi gửi lại; đã mở khóa thì KHÔNG đụng mã
+    /// khóa, chỉ gửi lệnh chức năng) → ƯU TIÊN bấm nút bảng (thao tác tay
+    /// thật, chạy đúng chức năng đã chọn) → chế độ không có nút (Rút bí
+    /// tịch) đi api kèm mở khung hẹn giờ tạm 00:00–23:59 rồi khôi phục.
+    /// Gửi xong kiểm chứng bằng `__ttpxTool.state()`. Tool chưa nhúng
+    /// thì thử lại tối đa 4 lần cách 2s thay vì mất lệnh.
     func startToolMode(item: ToolModeItem) {
+        startToolMode(item: item, attemptsLeft: 4, keyTried: false)
+    }
+
+    private func startToolMode(item: ToolModeItem, attemptsLeft: Int, keyTried: Bool) {
         let safeApi = item.api.filter { $0.isLetter || $0.isNumber }
         let safeBtn = Self.isValidPanelButtonSelector(item.btn) ? item.btn : ""
+        let safeMode = item.mode.filter { $0.isLowercase && $0.isLetter }
         guard !safeApi.isEmpty || !safeBtn.isEmpty else { return }
         let js = """
         (function(){
           try {
             var t = window.__ttpxTool;
+            if (!t) return 'notool';
+            var mode = \(Self.jsonString(safeMode));
             var api = \(Self.jsonString(safeApi));
             var btn = \(Self.jsonString(safeBtn));
-            if (t && api && typeof t[api] === 'function') { t[api](); return 'ok-api'; }
+            if (mode !== 'stop') {
+              if (!document.querySelector('#ttpx-panel') && typeof t.buildPanel === 'function') { try { t.buildPanel(); } catch(e){} }
+              var inp = document.querySelector('#ttpx-key-input');
+              if (inp && !inp.disabled) return 'locked';
+            }
             if (btn) {
               var el = document.querySelector(btn);
-              if (!el && t && typeof t.buildPanel === 'function') { t.buildPanel(); el = document.querySelector(btn); }
+              if (!el && typeof t.buildPanel === 'function') { try { t.buildPanel(); } catch(e){} el = document.querySelector(btn); }
               if (el) { el.click(); return 'ok-btn'; }
-              return 'nobtn';
+            }
+            if (api && typeof t[api] === 'function') {
+              if (mode === 'gachafree') {
+                var prev = null;
+                try { prev = (typeof t.htGet === 'function') ? t.htGet('gachafree') : null; } catch(e){}
+                try { if (typeof t.htSet === 'function') t.htSet('gachafree', { on: true, from: '00:00', to: '23:59' }); } catch(e){}
+                t[api]();
+                var seen = false, tries = 0;
+                var iv = setInterval(function(){
+                  tries++;
+                  var st = null;
+                  try { st = t.state(); } catch(e){}
+                  if (st && st.running && st.mode === 'gachafree') seen = true;
+                  if ((seen && (!st || !st.running || st.mode !== 'gachafree')) || tries > 150) {
+                    clearInterval(iv);
+                    try { if (typeof t.htSet === 'function') t.htSet('gachafree', prev || { on: false, from: '00:00', to: '23:59' }); } catch(e){}
+                  }
+                }, 2000);
+                return 'ok-api';
+              }
+              t[api](); return 'ok-api';
             }
             return 'noapi';
           } catch(e){ return 'err'; }
         })()
         """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self = self else { return }
+            let r = result as? String ?? "err"
+            switch r {
+            case "ok-btn", "ok-api":
+                // Kiểm chứng lệnh đã áp: đang chạy đúng chế độ (hoặc xếp
+                // hàng sau chế độ đang chạy — đúng luật tool) là đạt;
+                // tool rảnh hẳn mà không chạy gì (trừ chế độ chạy nhanh
+                // Gift Code/Rút bí tịch/Dừng) thì gửi lại 1 lần.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                    guard let self = self else { return }
+                    let stateJs = "(function(){try{var t=window.__ttpxTool;if(!t||typeof t.state!=='function')return 'notool';var s=t.state();return (s.running?'run':'idle')+':'+(s.mode||'');}catch(e){return 'err';}})()"
+                    self.webView.evaluateJavaScript(stateJs) { [weak self] sresult, _ in
+                        guard let self = self else { return }
+                        let st = sresult as? String ?? "err"
+                        let fastModes = ["giftcode", "gachafree", "stop", ""]
+                        if st == "idle:" && !fastModes.contains(safeMode) && attemptsLeft > 1 {
+                            self.startToolMode(item: item, attemptsLeft: attemptsLeft - 1, keyTried: keyTried)
+                        }
+                    }
+                }
+            case "locked":
+                if !keyTried {
+                    // Kích hoạt mở khóa bằng mã đã lưu ở app rồi gửi lại
+                    // lệnh (applyKeyCode tự poll tới khi tool báo kết quả).
+                    self.applyKeyCode(Self.savedKeyCode()) { [weak self] keyResult in
+                        guard let self = self else { return }
+                        if keyResult == "unlocked" || keyResult == "already" {
+                            self.startToolMode(item: item, attemptsLeft: attemptsLeft, keyTried: true)
+                        }
+                    }
+                }
+            default:
+                if attemptsLeft > 1 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                        self?.startToolMode(item: item, attemptsLeft: attemptsLeft - 1, keyTried: keyTried)
+                    }
+                }
+            }
+        }
     }
 
     /// Kiểm selector nút bảng tool khớp `^#ttpx-[a-z0-9-]+$` trước
@@ -721,6 +808,13 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         let namesJSON = (try? JSONSerialization.data(withJSONObject: [names]))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         let namesLiteral = String(namesJSON.dropFirst().dropLast())
+        // v24: bắt đầu qua nút bảng #ttpx-rua (thao tác tay thật) thay vì
+        // startRua() (không manual → hẹn giờ tắt là chuyển Lịch trình);
+        // tool đang khóa thì báo 'locked' để native áp mã đã lưu ở app
+        // trước rồi gửi lại.
+        let startSnippet = start
+            ? "if (!document.querySelector('#ttpx-panel') && typeof a.buildPanel === 'function') { try { a.buildPanel(); } catch(e){} } var inp = document.querySelector('#ttpx-key-input'); if (inp && !inp.disabled) return 'locked'; var b = document.querySelector('#ttpx-rua'); if (b) { b.click(); } else { a.startRua(); }"
+            : ""
         let js = """
         (function(){
           try {
@@ -730,7 +824,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             a.ruaRoleSet('\(safeRole)');
             a.ruaZoneSet(\(safeZone));
             a.ruaRallySet('village');
-            \(start ? "a.startRua();" : "")
+            \(startSnippet)
             return 'ok';
           } catch(e){ return 'err'; }
         })()
@@ -742,6 +836,17 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                     self?.applyTurtleParty(names: names, role: safeRole, zone: safeZone,
                                            start: start, attemptsLeft: attemptsLeft - 1,
                                            completion: completion)
+                }
+            } else if r == "locked" && attemptsLeft > 1 {
+                self?.applyKeyCode(Self.savedKeyCode()) { [weak self] keyResult in
+                    guard let self = self else { completion?("locked"); return }
+                    if keyResult == "unlocked" || keyResult == "already" {
+                        self.applyTurtleParty(names: names, role: safeRole, zone: safeZone,
+                                              start: start, attemptsLeft: attemptsLeft - 1,
+                                              completion: completion)
+                    } else {
+                        completion?("locked")
+                    }
                 }
             } else {
                 completion?(r)
@@ -892,14 +997,21 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             var code = '\(safe)';
             var vn = new Date(Date.now() + 7 * 3600 * 1000);
             var day = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), 0, 0, 0) - 7 * 3600 * 1000;
-            try { localStorage.setItem('ttpx_key_v1', JSON.stringify({ key: code, day: day })); } catch(e){}
+            function seed(){ try { localStorage.setItem('ttpx_key_v1', JSON.stringify({ key: code, day: day })); } catch(e){} }
             var a = window.__ttpxTool;
-            if (!a) return 'stored-notool';
+            if (!a) { seed(); return 'stored-notool'; }
             if (!document.querySelector('#ttpx-panel')) { try { a.buildPanel(); } catch(e){} }
             var inp = document.querySelector('#ttpx-key-input');
             var btn = document.querySelector('#ttpx-key-unlock');
-            if (!inp || !btn) return 'stored-nopanel';
+            if (!inp || !btn) { seed(); return 'stored-nopanel'; }
+            // v24 (Bui báo 18:03 ngày 2026-12-02: tool đã mở khóa mà lệnh
+            // app làm thành đang khóa): tool ĐÃ mở khóa thì trả 'already'
+            // NGAY, không ghi đè localStorage ttpx_key_v1 (mã lưu ở app có
+            // thể cũ hơn mã người chơi đã nhập tay trong bảng — ghi đè là
+            // lần tải sau tool kiểm mã cũ không khớp → khóa lại) và không
+            // bấm Mở khóa lại (ttpxKeyUnlock sai mã đặt keyUnlocked=false).
             if (inp.disabled) return 'already';
+            seed();
             inp.value = code;
             inp.dispatchEvent(new Event('input', {bubbles:true}));
             inp.dispatchEvent(new Event('change', {bubbles:true}));
