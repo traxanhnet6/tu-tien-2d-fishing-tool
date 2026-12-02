@@ -48,7 +48,7 @@ for (const e of entries) {
 }
 check('gachafree là mục duy nhất không có nút (đi api)', [...new Set(entries.filter((e) => !e.btn && e.mode !== 'stop').map((e) => e.mode))].join() === 'gachafree');
 check('Vận Tiêu ở vị trí 3 (hồi quy v23)', entries[2] && entries[2].mode === 'vantieu');
-check('tool nhúng @version 2.0.96', /@version\s+2\.0\.96/.test(tool));
+check('tool nhúng @version 2.0.99', /@version\s+2\.0\.99/.test(tool));
 check('tool có state() để kiểm chứng', tool.includes('state: function () { return { running: S.running, mode: S.mode'));
 
 // ---------- 2) Cầu startToolMode v24 ----------
