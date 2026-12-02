@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.78
+// @version      2.0.79
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.78';
+    return '2.0.79';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -934,6 +934,7 @@ var ITEM_SLOT = {};
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
     vcScreenLuongList: [], vcScreenOn: false, vnLootOn: false, vnLootList: [], vnLootChest: null, vnLootTileAt: null, vnLootLogAt: 0, // v2.0.70: pha nhặt đồ Khe Nứt (blit Quang Cầu 32/36px)
+    ctScreenOn: false, ctHlList: [], ctHlTileAt: null, ctHlLogAt: 0, // v2.0.79: bắt tọa độ Huyết Lan qua canvas Chiến Trường (vòng sáng 255,90,110 + sprite 48×42)
      vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
     vcRippleCells: {}, vcRippleSeq: 0, vcRippleCenter: null, vcRippleCenterAt: 0, vcRippleLogAt: 0, // v2.0.64: tọa độ THẬT của dấu cá từ vòng sóng (fillRect 1×1 màu bậc cá quanh tâm dấu) — nguồn tọa độ chính, xem khối v2.0.64 dưới vcScreenLuongFresh
     hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, hxThuBar: null, hxLastHarvestedId: null, // v2.0.11: thanh tiến độ kênh thu hoạch (canvas) + điểm thật vừa thu (ghi đúng điểm) // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
@@ -9572,6 +9573,8 @@ var ITEM_SLOT = {};
   var VC_LABEL_RE = /^Luồng (Phàm Ngư|Linh Ngư|Yêu Ngư|Giao Ngư)$/;
   var VC_SCREEN_FRESH_MS = 20000; // dấu rời màn hình quá 20s → bỏ khỏi danh sách màn hình
   var _vcLabelCanvases = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  var _ctGradInfo = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.0.79: gradient → {ctx,cx,cy,r} để bắt vòng sáng Huyết Lan
+  var _ctHlSpriteVerdicts = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.0.79: canvas sprite 48×42 → có phải Huyết Lan (lấy mẫu pixel 1 lần)
   var _vcGameCanvasCache = null;
   function vcGameCanvasCached() {
     if (_vcGameCanvasCache && _vcGameCanvasCache.isConnected) return _vcGameCanvasCache;
@@ -10266,6 +10269,12 @@ var ITEM_SLOT = {};
               ((img.width === 32 && img.height === 32) || (img.width === 36 && img.height === 36))) {
             vnLootRecord(this, img.width === 36 ? 'phong' : 'qc', arguments[1] || 0, arguments[2] || 0, img.width, img.height);
           }
+          // v2.0.79: sprite Huyết Lan 48×42 (depthItems vẽ drawImage 3 tham
+          // số lên canvas đệm thế giới) — nhận diện bằng lấy mẫu pixel 1 lần
+          // (dự phòng khi chữ ký vòng sáng đổi màu).
+          if (S.ctScreenOn && img && img.tagName === 'CANVAS' && arguments.length === 3 && img.width === 48 && img.height === 42) {
+            if (ctHlSpriteVerdict(img)) ctHlRecord(this, 'sprite', arguments[1] || 0, arguments[2] || 0);
+          }
           if (img && img.tagName === 'CANVAS' && this.canvas) {
             var tag = _vcLabelCanvases.get(img);
             if (tag) {
@@ -10335,6 +10344,28 @@ var ITEM_SLOT = {};
         } catch (e) {}
         return origFill.apply(this, arguments);
       };
+      // v2.0.79: vá createRadialGradient/addColorStop bắt vòng sáng Huyết
+      // Lan (rgba(255,90,110,...) — chỉ Huyết Lan dùng, rương vàng là
+      // 255,224,120) — tâm vòng sáng = điểm neo khóm trên canvas đệm.
+      var origCreateRadialGradient = Ctx.prototype.createRadialGradient;
+      var GradProto = PAGE_WIN.CanvasGradient && PAGE_WIN.CanvasGradient.prototype;
+      var origAddColorStop = GradProto && GradProto.addColorStop;
+      if (typeof origCreateRadialGradient === 'function' && typeof origAddColorStop === 'function' && _ctGradInfo) {
+        Ctx.prototype.createRadialGradient = function (x0, y0, r0, x1, y1, r1) {
+          var g = origCreateRadialGradient.apply(this, arguments);
+          try { if (g && S.ctScreenOn) _ctGradInfo.set(g, { ctx: this, cx: x1, cy: y1, r: r1, recorded: false }); } catch (e) {}
+          return g;
+        };
+        GradProto.addColorStop = function (offset, color) {
+          try {
+            if (S.ctScreenOn) {
+              var info = _ctGradInfo.get(this);
+              if (info && !info.recorded && ctHlColorIsGlow(color)) { info.recorded = true; ctHlRecord(info.ctx, 'gradient', info.cx, info.cy); }
+            }
+          } catch (e) {}
+          return origAddColorStop.apply(this, arguments);
+        };
+      }
       S.vcScreenHookInstalled = true;
       return true;
     } catch (e) { return false; }
@@ -15544,16 +15575,25 @@ var ITEM_SLOT = {};
       // Luyện Khí Tầng 13+ (mã client VetNut CANH_TOI_THIEU="luyen_khi_13").
       var riVN = readRealmInfo();
       if (realmTierAtLeast(riVN, 13) === false) { log('Khe Nứt: cần Luyện Khí Tầng 13 trở lên (mã client VetNut CANH_TOI_THIEU) — nhân vật đang ' + riVN.name + ', chưa đủ cấp — bỏ qua, làm việc khác'); return vnStop('chưa đủ cảnh giới Vết Nứt (cần Luyện Khí Tầng 13+)'); }
+      // v2.0.79 (luật Bui 07:09 ngày 2026-12-02): đang trong phó bản Vết Nứt
+      // (trình duyệt mới khởi động giữa lượt) → bỏ pha kiểm vé/canh toast/vào,
+      // chạy tiếp phần trong phó bản ở bước 6 (vé đã tiêu khi vào lượt).
+      var vnHud0 = $('#vn-hud');
+      var vnInsideNow = /^vet_nut_/.test(readMapId() || '') || !!(vnHud0 && !vnHud0.classList.contains('hidden'));
+      if (vnInsideNow) log('Khe Nứt: nhân vật đang trong phó bản Vết Nứt — chạy tiếp phần trong phó bản, không canh toast/vào lại');
       // v2.0.42 (Bui lệnh 21:11): kiểm Lệnh Bài (Hư Không Lệnh) trong túi
       // trước khi đi — không có thì ghi nhật ký rõ + không đi vô ích.
-      var vnTp = vnTicketPlan(countItem(VETNUT.ticket));
-      if (!vnTp.go) { log('Khe Nứt: ' + vnTp.why); return vnStop('thiếu Hư Không Lệnh'); }
-      log('Khe Nứt: ' + vnTp.why);
+      if (!vnInsideNow) {
+        var vnTp = vnTicketPlan(countItem(VETNUT.ticket));
+        if (!vnTp.go) { log('Khe Nứt: ' + vnTp.why); return vnStop('thiếu Hư Không Lệnh'); }
+        log('Khe Nứt: ' + vnTp.why);
+      }
       log('Bắt đầu Khe Nứt (Vết Nứt Không Gian)…');
       await flyCheckAtStart(runId, 'Khe Nứt', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
       await ensureFly(runId, true);
+      if (!vnInsideNow) {
       // 1) Canh toast: chưa hiện thì chờ (mở 22:00 giờ VN mỗi tối). v2.0.71:
       // toast thu gọn thành pill vẫn tính là đang hiện; chờ có hạn — qua
       // 22:15 giờ VN (PROVISIONAL) mà toast chưa hiện thì dừng, không chờ vô hạn.
@@ -15694,8 +15734,9 @@ var ITEM_SLOT = {};
           }
         }
       }
-      if (!entered) return vnStop('chưa vào được Vết Nứt');
-      log('Đã vào Vết Nứt Không Gian — bật Bay + Chạy + Auto farm quái trong mê cung; bật Map sáng (mê cung tối tầm nhìn 192px — lọc sáng để nhìn thấy quái/hòm trong vùng tối)');
+      } // hết pha canh toast/vào (bỏ qua khi đang trong phó bản — v2.0.79)
+      if (!vnInsideNow && !entered) return vnStop('chưa vào được Vết Nứt');
+      log(vnInsideNow ? 'Khe Nứt: đang trong phó bản — chạy tiếp phần trong phó bản (đường cố định + pha nhặt đồ)' : 'Đã vào Vết Nứt Không Gian — bật Bay + Chạy + Auto farm quái trong mê cung; bật Map sáng (mê cung tối tầm nhìn 192px — lọc sáng để nhìn thấy quái/hòm trong vùng tối)');
       setMapBright(true);
       setStatus('Khe Nứt: đang farm trong phó bản');
       await ensureCombatTrio(runId, 'farm trong Vết Nứt Không Gian');
@@ -20273,6 +20314,68 @@ var ITEM_SLOT = {};
       return 'done';
     })();
   }
+  // ============ v2.0.79 (Bui lệnh 07:09 ngày 2026-12-02: trình duyệt mới
+  // khởi động mà nhân vật đang trong bí cảnh/phó bản thì Lịch trình KHÔNG
+  // tự hủy/rời phó bản — giữ trong phó bản, chạy tiếp việc trong phó bản)
+  // Cơ chế cũ: khung đầu phiên (rút bí tịch/Dược Công/boss...) gọi travelTo
+  // → escapePlan thấy không có đường cổng → thoát map phụ bằng nút Rời phó
+  // bản (hxLeaveDungeon) hoặc cổng ngược — làm mất lượt phó bản đang dở
+  // (Huyết Xích không hoàn lượt). Sửa: Lịch trình kiểm map ngay khi khởi
+  // động; đang trong phó bản thì chạy tiếp vòng việc của chính phó bản đó
+  // (các run* đều tự nhận biết đang ở trong: hxRunOnce bỏ đăng ký, runYenLang
+  // bỏ pha đội/đăng ký, runTamLo/runTamMa/runHuThien bỏ pha vào, runVetNut
+  // bỏ pha canh toast/vào — v2.0.79) tới khi phó bản kết thúc rồi mới vào
+  // vòng lịch. Chạy tiếp mà vẫn còn trong phó bản (vd Khí Huyết thấp làm
+  // vòng việc từ chối) thì đứng chờ trong phó bản tới khi game đưa ra —
+  // tuyệt đối không travelTo ra ngoài.
+  var DUNGEON_HOLD_WAIT_MS = 35 * 60000; // SỐ TẠM: trần chờ trong phó bản khi vòng việc từ chối chạy tiếp
+  function dungeonKindOf(mapId) {
+    if (!mapId) return null;
+    if (HUYET.maps.indexOf(mapId) >= 0) return { kind: 'huyet', label: 'Huyết Xích Cấm Địa' };
+    if (mapId === 'yen_lang_son') return { kind: 'yenlang', label: 'Yên Lãng Sơn' };
+    if (mapId === 'lam_lang') return { kind: 'lamlang', label: 'Bí Cảnh Lãm Làng' };
+    if (/^vet_nut_/.test(mapId)) return { kind: 'vetnut', label: 'Vết Nứt Không Gian' };
+    if (mapId === 'chien_truong' || mapId === 'chien_truong_cho') return { kind: 'chientruong', label: 'Vạn Hoang Chiến Trường' };
+    if (mapId === 'tam_lo') return { kind: 'tamlo', label: 'Tam Lộ Tranh Phong' };
+    if (mapId === 'tam_ma') return { kind: 'tamma', label: 'Huyền Không Cổ Viện (Tam Ma)' };
+    if (/^hu_thien_/.test(mapId)) return { kind: 'huthien', label: 'Sỹ Sách Điện/Hư Thiên' };
+    return null;
+  }
+  function dungeonContinue(runId, kind) {
+    return (async function () {
+      var res = 'none';
+      try {
+        if (kind === 'huyet') res = await runHuyetXich(runId, { schedule: true });
+        else if (kind === 'yenlang') res = await runYenLang(runId, { schedule: true });
+        else if (kind === 'lamlang') { dailyLedgerMark('ll'); await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng (đang trong bí cảnh)'); res = await llDungeonLoop(runId); }
+        else if (kind === 'vetnut') res = await runVetNut(runId, { schedule: true });
+        else if (kind === 'chientruong') res = await runChienTruong(runId, { schedule: true });
+        else if (kind === 'tamlo') res = await runTamLo(runId, { schedule: true });
+        else if (kind === 'tamma') res = await runTamMa(runId, { schedule: true });
+        else if (kind === 'huthien') res = await runHuThien(runId, { schedule: true });
+      } catch (e) {
+        if (!alive(runId)) throw e;
+        log('Lịch trình: chạy tiếp việc trong phó bản lỗi (' + e.message + ') — giữ nhân vật trong phó bản, chờ phó bản kết thúc');
+        res = 'lỗi: ' + e.message;
+      }
+      if (!alive(runId)) return res;
+      // Vòng việc kết thúc mà vẫn còn trong phó bản (vd Khí Huyết thấp làm
+      // vòng việc từ chối, hoặc phó bản chưa tới giờ kết thúc): đứng chờ
+      // trong phó bản tới khi game đưa ra — KHÔNG travelTo ra ngoài.
+      var tWait = Date.now(), lastBeatW = 0, trioDone = false;
+      while (alive(runId) && dungeonKindOf(readMapId())) {
+        if (Date.now() - tWait > DUNGEON_HOLD_WAIT_MS) { log('Lịch trình: đã chờ trong phó bản ' + Math.round(DUNGEON_HOLD_WAIT_MS / 60000) + ' phút mà phó bản chưa kết thúc — dừng chờ, vào vòng lịch (vòng lịch sẽ tự tính lại theo map hiện tại)'); break; }
+        if (!trioDone) { trioDone = true; await ensureCombatTrio(runId, 'giữ trong phó bản chờ kết thúc'); }
+        if (Date.now() - lastBeatW > 120000) {
+          lastBeatW = Date.now();
+          log('Lịch trình: đang giữ nhân vật trong phó bản ' + mapNameOf(readMapId()) + ' chờ phó bản kết thúc (đã chờ ' + Math.round((Date.now() - tWait) / 60000) + ' phút) — không tự rời phó bản');
+          setStatus('Lịch trình: đang trong phó bản — chờ kết thúc');
+        }
+        await sleep(10000);
+      }
+      return res;
+    })();
+  }
 function runSchedule(runId) {
     return (async function () {
       log('Lịch trình tuần (Thứ 2→Chủ Nhật): Dược Công → farm (map/điểm đang chọn) → boss sắp ra (có mặt trước 5 phút) → tới giờ sự kiện nào tự ghi danh/làm sự kiện đó (trùng giờ ưu tiên cửa vào sắp đóng trước). Căn giờ boss chạy SONG SONG với lịch trình (v1.87, Bui lệnh 07:54 ngày 2026-11-28): đang làm việc khác mà tới giờ xuất phát đi boss thì chen ngang săn boss (đứng chờ lệch điểm boss 3 ô, trận bàn đặt ở chỗ boss), săn xong quay lại việc đang làm. Lịch trình tự cài theo cảnh giới đọc từ HUD (v2.0.15, Bui chốt 09:19 + bổ sung 09:21 ngày 2026-11-29): Luyện Khí không săn boss, chỉ auto Côn Bằng 12:30/19:30 + 4 suất Đại Hội; Trúc Cơ trở lên săn boss + Côn Bằng luôn bật + suất Đại Hội Trúc Cơ — không cần chọn tay. Bấm Dừng để dừng bất cứ lúc nào.');
@@ -21024,6 +21127,19 @@ function runSchedule(runId) {
             log('Lịch trình: tới giờ sự kiện ' + e.ten + ' (' + fmtTime(e.startMs) + ') — tool CHƯA có công cụ tự làm cho sự kiện này, chỉ ghi nhắc, không tự làm (không bịa)');
           }
         });
+      }
+      // v2.0.79 (Bui lệnh 07:09 ngày 2026-12-02): trình duyệt mới khởi động
+      // mà nhân vật đang trong bí cảnh/phó bản → KHÔNG tự hủy/rời phó bản —
+      // chạy tiếp việc trong phó bản tới khi kết thúc rồi mới vào vòng lịch
+      // (các khung đầu phiên gọi travelTo sẽ thoát map phụ/nút Rời làm mất
+      // lượt phó bản đang dở).
+      var dg0 = dungeonKindOf(readMapId());
+      if (dg0) {
+        log('Lịch trình: nhân vật đang trong phó bản ' + mapNameOf(readMapId()) + ' (' + dg0.label + ') lúc khởi động — KHÔNG tự rời phó bản, chạy tiếp việc trong phó bản tới khi kết thúc rồi mới vào vòng lịch (luật Bui 07:09 ngày 2026-12-02)');
+        setDoing('Đang trong phó bản ' + dg0.label + ' — chạy tiếp việc trong phó bản', scheduleNextText());
+        var dgRes = await dungeonContinue(runId, dg0.kind);
+        if (!alive(runId)) return;
+        log('Lịch trình: xong phần việc trong phó bản ' + dg0.label + ' (' + dgRes + ') — vào vòng lịch bình thường');
       }
       // Sự kiện đang tới lượt thì làm NGAY trước các khung đầu phiên (không lỡ ghi danh).
       noteOnlyFrame();
@@ -22379,6 +22495,124 @@ function runSchedule(runId) {
     var kind = ctMoKind(b.textContent || '');
     return kind ? { btn: b, kind: kind } : null;
   }
+  // ============ v2.0.79 (Bui duyệt 07:08 ngày 2026-12-02: bắt tọa độ Huyết
+  // Lan qua canvas — nghiên cứu NGHIEN-CUU-BAT-TOA-DO-HUYET-LAN-2026-12-02.md)
+  // Cơ chế thật (mã client ChienTruongUI.depthItems): khóm Huyết Lan vẽ mỗi
+  // khung hình lên canvas đệm thế giới khi trong khung hình +40px — vòng
+  // sáng radial rgba(255,90,110) tâm (i+24, r+22) bán kính 34 rồi
+  // drawImage(sprite 48×42, i, r) với i=round(t.x-24-camX),
+  // r=round(t.y-32-camY). Lớp tối drawSuong phủ sau cùng nên vá bắt được
+  // lượt vẽ kể cả chưa bật Map sáng. Tọa độ khóm nằm trong closure — tool
+  // bắt qua 2 chữ ký canvas: (1) màu vòng sáng 255,90,110 (chỉ Huyết Lan),
+  // (2) sprite 48×42 lấy mẫu pixel (3 bông đỏ + tâm vàng).
+  var CT_HL_FRESH_MS = 4000; // bản ghi khóm còn tươi (vẽ lại mỗi khung hình) (số tạm, như Quang Cầu)
+  var CT_HL_STILL_MS = 700; // đứng yên đủ lâu cho camera hết damp mới tin tọa độ (bài học v2.0.66)
+  var CT_HL_BLACKLIST_MS = 20000; // SỐ TẠM: tới ô khóm mà không thấy nút Hái (khóm đã bị hái) → bỏ qua tạm
+  var CT_HL_GLOW_RGB = '255,90,110'; // màu vòng sáng Huyết Lan (rương vàng là 255,224,120)
+  function ctHlColorIsGlow(color) {
+    var s = String(color || '').replace(/\s+/g, '');
+    return s.indexOf('rgba(' + CT_HL_GLOW_RGB + ',') === 0 || s.indexOf('rgb(' + CT_HL_GLOW_RGB + ')') === 0;
+  }
+  // Đổi điểm neo khóm (px canvas đệm) → ô map (hàm thuần): điểm neo thế
+  // giới = cam + điểm vẽ theo công thức camera kẹp biên (vcRippleWorldPx),
+  // map Chiến Trường 128×128 ô.
+  function ctTileFromGradientCenter(cx, cy, vw, vh, playerTile) {
+    var w = vcRippleWorldPx(cx, cy + 10, vw, vh, playerTile, 128 * 32, 128 * 32); // tâm vòng sáng thấp hơn điểm neo khóm 10px (r+22 so với t.y-32)
+    if (!w) return null;
+    return { x: Math.max(0, Math.min(127, Math.floor(w.x / 32))), y: Math.max(0, Math.min(127, Math.floor(w.y / 32))) };
+  }
+  function ctTileFromSpriteBlit(dx, dy, vw, vh, playerTile) {
+    var w = vcRippleWorldPx(dx + 24, dy + 32, vw, vh, playerTile, 128 * 32, 128 * 32); // điểm neo khóm = (dx+24, dy+32) theo depthItems
+    if (!w) return null;
+    return { x: Math.max(0, Math.min(127, Math.floor(w.x / 32))), y: Math.max(0, Math.min(127, Math.floor(w.y / 32))) };
+  }
+  // Sprite 48×42 có phải Huyết Lan không (hàm thuần trên dữ liệu pixel):
+  // cụm đỏ #b3142a/#e8384e/#4a0610 (3 bông) + tâm vàng #ffd36a. Rương
+  // thường nâu #8a5a2b / rương vàng #d9a62a không có cụm đỏ này.
+  function ctHlSpriteLooksLikeHl(data, w, h) {
+    if (!data || !(w > 0) || !(h > 0)) return false;
+    function near(r, g, b, R, G, B, tol) { return Math.abs(r - R) <= tol && Math.abs(g - G) <= tol && Math.abs(b - B) <= tol; }
+    var red = 0, yellow = 0;
+    for (var i = 0; i + 3 < data.length; i += 4) {
+      if (data[i + 3] < 200) continue;
+      var r = data[i], g = data[i + 1], b = data[i + 2];
+      if (near(r, g, b, 179, 20, 42, 28) || near(r, g, b, 232, 56, 78, 28) || near(r, g, b, 74, 6, 16, 24)) red++;
+      else if (near(r, g, b, 255, 211, 106, 30)) yellow++;
+    }
+    return red >= 12 && yellow >= 2; // SỐ TẠM: ngưỡng cụm đỏ + tâm vàng
+  }
+  function ctHlSpriteVerdict(img) {
+    if (!img || !_ctHlSpriteVerdicts) return false;
+    var v = _ctHlSpriteVerdicts.get(img);
+    if (v != null) return v;
+    v = false;
+    try {
+      var c2 = img.getContext ? img.getContext('2d') : null;
+      if (c2) { var d = c2.getImageData(0, 0, img.width, img.height); v = ctHlSpriteLooksLikeHl(d.data, img.width, img.height); }
+    } catch (e) { v = false; }
+    try { _ctHlSpriteVerdicts.set(img, v); } catch (e) {}
+    return v;
+  }
+  // Chọn khóm kế để đi hái (hàm thuần): bản ghi còn tươi + thấy ≥2 lượt vẽ,
+  // không trong blacklist, gần nhân vật nhất (Chebyshev).
+  function ctHlPickTarget(records, playerTile, now, blacklist) {
+    if (!playerTile) return null;
+    var best = null, bestD = Infinity;
+    (records || []).forEach(function (r) {
+      if (!r || !r.tile || now - r.lastSeen > CT_HL_FRESH_MS || (r.seen || 0) < 2) return;
+      var k = r.tile.x + ',' + r.tile.y;
+      if (blacklist && blacklist[k] && blacklist[k] > now) return;
+      var d = Math.max(Math.abs(r.tile.x - playerTile.x), Math.abs(r.tile.y - playerTile.y));
+      if (d < bestD) { bestD = d; best = r; }
+    });
+    return best;
+  }
+  // Ghi 1 lượt vẽ khóm Huyết Lan (gọi từ vá canvas khi S.ctScreenOn): chỉ
+  // ghi khi đang trong map chien_truong + nhân vật đã đứng yên ≥700ms
+  // (camera hết damp), ô khóm trong bán kính đảo.
+  function ctHlRecord(ctx, source, a, b) {
+    if (!S.ctScreenOn || !S.running || !ctx || !ctx.canvas) return;
+    if (readMapId() !== 'chien_truong') return;
+    var cv = ctx.canvas;
+    if (!(cv.width > 0)) return;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var vw = cv.width / scale, vh = cv.height / scale;
+    var gc = vcGameCanvasCached();
+    var okCanvas = (gc && cv === gc) || (S._vcBufferCanvas && cv === S._vcBufferCanvas) || (!S._vcBufferCanvas && vw >= 200);
+    if (!okCanvas) return;
+    var now = Date.now();
+    var p = readPos();
+    if (!p) return;
+    if (!S.ctHlTileAt || S.ctHlTileAt.x !== p.x || S.ctHlTileAt.y !== p.y) {
+      S.ctHlTileAt = { x: p.x, y: p.y, at: now };
+      return; // vừa đổi ô — camera còn đuổi, chưa tin tọa độ
+    }
+    if (now - S.ctHlTileAt.at < CT_HL_STILL_MS) return;
+    var tile = source === 'gradient' ? ctTileFromGradientCenter(a, b, vw, vh, p) : ctTileFromSpriteBlit(a, b, vw, vh, p);
+    if (!tile) return;
+    if (Math.hypot(tile.x - CT_CENTER.tx, tile.y - CT_CENTER.ty) > CT_R_TILES + 2) return; // ngoài đảo — chữ ký nhầm
+    var list = S.ctHlList || (S.ctHlList = []);
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (Math.abs(r.tile.x - tile.x) <= 1 && Math.abs(r.tile.y - tile.y) <= 1) {
+        r.tile = tile; r.lastSeen = now; r.seen = (r.seen || 0) + 1; r.src = source; return;
+      }
+    }
+    list.push({ tile: tile, lastSeen: now, seen: 1, src: source });
+    if (list.length > 20) list.splice(0, list.length - 20);
+    if (now - (S.ctHlLogAt || 0) > 5000) {
+      S.ctHlLogAt = now;
+      log('Chiến Trường: thấy khóm Huyết Lan tại ô (' + tile.x + ',' + tile.y + ') qua canvas (' + (source === 'gradient' ? 'vòng sáng 255,90,110' : 'sprite 48×42') + ')');
+    }
+  }
+  function ctScreenWatchStart() {
+    var ok = installVcScreenHook();
+    S.ctScreenOn = true; S.ctHlList = []; S.ctHlTileAt = null;
+    log('Chiến Trường: ' + (ok ? 'ĐÃ BẬT bắt tọa độ Huyết Lan qua canvas (vòng sáng 255,90,110 + sprite 48×42) — thấy khóm trong khung hình là đi thẳng tới hái, chưa thấy thì quét lưới như cũ' : 'chưa cài được vá canvas — quét lưới tìm khóm như cũ'));
+    return ok;
+  }
+  function ctScreenWatchStop() { S.ctScreenOn = false; }
   function runChienTruong(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -22449,12 +22683,14 @@ function runSchedule(runId) {
       if (!alive(runId)) return;
       log('Chiến Trường: đã vào ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' — bật đủ Bay + Chạy + Auto + kỹ năng theo nhịp; bật Map sáng + canh hái Vạn Hoang Huyết Lan (10 khóm/kỳ trên đảo, vị trí server quyết — di chuyển quét, đứng kề khóm game hiện nút "Hái Huyết Lan" thì bấm hái ngay)');
       setMapBright(true);
+      ctScreenWatchStart(); // v2.0.79: bắt tọa độ Huyết Lan qua canvas trong trận
       setStatus('Chiến Trường: đang trong trận');
       await ensureCombatTrio(runId, 'Vạn Hoang Chiến Trường');
       var ctRot = skillRotation(runId, function () { return true; });
       var tIn = Date.now(), lastBeatIn = 0, lowHpLogged = false, lastHasat = '', hlCount = 0, hlLastBao = '', chestCount = 0;
       // v2.0.78: lái theo vòng bo + quét lưới tìm rương/khóm thay vì đi ngẫu nhiên.
       var sweep = ctSweepPoints(4), sweepIdx = 0, visited = {};
+      var ctHlBlacklist = {}, lastHlTargetKey = '', hlSticky = null; // v2.0.79: khóm đã hái/không thấy nút Hái → bỏ qua tạm; hlSticky giữ mục tiêu khi đang đi tới (bản ghi chỉ tươi khi đứng yên)
       var outsideLogged = false, cautiousLogged = false, hideTries = 0, lastStage = 0;
       function ctStepToward(tx, ty) {
         var p = readPos();
@@ -22463,6 +22699,13 @@ function runSchedule(runId) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) <= 1) return true;
         tapCanvas(Math.sign(dx) * Math.min(3, Math.abs(dx)) * (S.pxX || 32), Math.sign(dy) * Math.min(3, Math.abs(dy)) * (S.pxY || 32));
         return false;
+      }
+      function ctHlBlacklistNear(ms) {
+        var pB = readPos(); if (!pB) return;
+        (S.ctHlList || []).forEach(function (r) {
+          if (Math.max(Math.abs(r.tile.x - pB.x), Math.abs(r.tile.y - pB.y)) <= 3) ctHlBlacklist[r.tile.x + ',' + r.tile.y] = Date.now() + ms;
+        });
+        hlSticky = null;
       }
       while (alive(runId)) {
         if (!inMatch()) break;
@@ -22500,6 +22743,7 @@ function runSchedule(runId) {
           }
           if (aborted) {
             log('Chiến Trường: đang ' + (mo.kind === 'hl' ? 'hái' : 'mở rương') + ' mà Khí Huyết tụt mạnh (địch đánh lén) — bỏ, né đi hướng khác');
+            if (mo.kind === 'hl') ctHlBlacklistNear(CT_HL_BLACKLIST_MS); // v2.0.79: bị đánh lén khi hái — tạm bỏ khóm này
             tapCanvas(3 * (S.pxX || 32), 3 * (S.pxY || 32));
             await sleep(2000);
             continue;
@@ -22514,6 +22758,7 @@ function runSchedule(runId) {
             } else {
               log('Chiến Trường: đã bấm Hái Huyết Lan (chưa đọc được xác nhận vào túi qua #ct-bao/caption — kiểm túi sau trận)');
             }
+            ctHlBlacklistNear(30000); // v2.0.79: khóm vừa hái xong — bỏ qua ô này, không quay lại
           } else {
             chestCount++;
             var buffTxt = (($('#ct-buff') || {}).textContent || '').replace(/\s+/g, ' ').trim();
@@ -22551,6 +22796,32 @@ function runSchedule(runId) {
           continue;
         }
         lowHpLogged = false; hideTries = 0;
+        // (3b) v2.0.79: thấy khóm Huyết Lan trong khung hình qua canvas →
+        // đi thẳng tới hái thay vì quét lưới mù (chưa thấy khóm nào thì
+        // quét lưới như cũ ở bước 4). hlSticky giữ mục tiêu khi đang đi
+        // tới (bản ghi chỉ được ghi khi đứng yên nên sẽ hết tươi giữa đường).
+        var hlTgt = ctHlPickTarget(S.ctHlList || [], readPos(), Date.now(), ctHlBlacklist);
+        if (hlTgt) hlSticky = { tile: hlTgt.tile, until: Date.now() + 30000 }; // SỐ TẠM: giữ mục tiêu 30s khi đang đi tới
+        else if (hlSticky && Date.now() < hlSticky.until && !(ctHlBlacklist[hlSticky.tile.x + ',' + hlSticky.tile.y] > Date.now())) hlTgt = hlSticky;
+        else hlSticky = null;
+        if (hlTgt) {
+          var hlKey = hlTgt.tile.x + ',' + hlTgt.tile.y;
+          var pHl = readPos();
+          var hlDist = pHl ? Math.max(Math.abs(hlTgt.tile.x - pHl.x), Math.abs(hlTgt.tile.y - pHl.y)) : 99;
+          if (hlDist <= 1) {
+            // Đã tới ô khóm mà bước (1) không thấy nút Hái — khóm có thể đã
+            // bị người khác hái: bỏ qua tạm, quay về quét lưới.
+            ctHlBlacklist[hlKey] = Date.now() + CT_HL_BLACKLIST_MS;
+            hlSticky = null;
+            log('Chiến Trường: tới ô khóm Huyết Lan (' + hlKey + ') mà không thấy nút Hái — khóm có thể đã bị hái, bỏ qua tạm ' + Math.round(CT_HL_BLACKLIST_MS / 1000) + 's, quét tiếp');
+          } else {
+            if (hlKey !== lastHlTargetKey) { lastHlTargetKey = hlKey; log('Chiến Trường: thấy khóm Huyết Lan tại ô (' + hlKey + ') qua canvas — đi thẳng tới hái'); }
+            setStatus('Chiến Trường: tới khóm Huyết Lan (' + hlKey + ')');
+            ctStepToward(hlTgt.tile.x, hlTgt.tile.y);
+            await sleep(1500);
+            continue;
+          }
+        }
         // (4) Quét lưới tìm rương/khóm: điểm kế trong bán kính bo ước tính.
         var rEst = ctBoRadiusTiles(stage) + 6;
         var target = null;
@@ -22566,6 +22837,7 @@ function runSchedule(runId) {
         await sleep(1500);
       }
       ctRot.stop();
+      ctScreenWatchStop(); // v2.0.79: tắt bắt tọa độ Huyết Lan qua canvas khi rời trận
       if (!alive(runId)) return;
       await ensureAuto(runId, false);
       var hudEnd = ctReadHud();
@@ -29734,6 +30006,14 @@ function runSchedule(runId) {
     ctMoKind: ctMoKind, // v2.0.78: loại nút #ct-mo (hl/vang/ruong)
     ctCautious: ctCautious, // v2.0.78: thế thận trọng (vòng bo ≥4 hoặc còn 1 mạng)
     ctSweepPoints: ctSweepPoints, // v2.0.78: điểm quét rương/khóm trên đảo
+    ctHlColorIsGlow: ctHlColorIsGlow, // v2.0.79: chữ ký màu vòng sáng Huyết Lan
+    ctTileFromGradientCenter: ctTileFromGradientCenter, // v2.0.79: tâm vòng sáng → ô khóm
+    ctTileFromSpriteBlit: ctTileFromSpriteBlit, // v2.0.79: lượt vẽ sprite 48×42 → ô khóm
+    ctHlSpriteLooksLikeHl: ctHlSpriteLooksLikeHl, // v2.0.79: nhận diện sprite Huyết Lan bằng pixel
+    ctHlPickTarget: ctHlPickTarget, // v2.0.79: chọn khóm còn tươi gần nhất
+    CT_HL_FRESH_MS: CT_HL_FRESH_MS,
+    dungeonKindOf: dungeonKindOf, // v2.0.79: nhận diện map bí cảnh/phó bản
+    dungeonContinue: dungeonContinue, // v2.0.79: chạy tiếp việc trong phó bản khi khởi động
     vcCapHudDecision: vcCapHudDecision, // v2.0.77: quyết định trần từ HUD (capped/near/ok/unknown)
     vcReadNguLan: vcReadNguLan, // v2.0.77: đọc trần Ngư Lân từ HUD + dự báo còn bao nhiêu tới trần
     VC_NEAR_CAP_NL: VC_NEAR_CAP_NL,
