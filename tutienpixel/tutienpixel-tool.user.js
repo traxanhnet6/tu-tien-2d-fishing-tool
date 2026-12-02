@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.96
+// @version      2.0.97
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.96';
+    return '2.0.97';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -32394,6 +32394,20 @@ function runSchedule(runId) {
     // v1.83 (Bui lệnh 06:53 ngày 2026-11-28): mã khóa 6 ký tự làm mới mỗi ngày —
     // chưa mở khóa hôm nay thì KHÔNG chạy bất kỳ chế độ nào.
     if (!keyUnlocked) {
+      // v2.0.97 (Bui bổ sung 18:02 ngày 2026-12-02): lệnh chức năng tới
+      // lúc tool đang khóa (app gửi lệnh / bấm nút) mà còn mã đã nhớ
+      // trong ngày thì tự mở khóa rồi chạy luôn lệnh đó — không hiện
+      // "đang khóa", không bắt nhập lại. Mã verified mở ngay (đồng bộ);
+      // mã chưa verified kiểm server xong mới chạy (keyPendingMode).
+      var sv97 = keyLoad();
+      if (keySavedValid(sv97, Date.now())) {
+        keyPendingMode = { mode: mode, opts: opts };
+        log('Tool đang khóa nhưng còn mã đã nhớ trong ngày — tự mở khóa rồi chạy ' + modeLabel(mode));
+        if (keyTryAutoUnlock('command')) return; // verified: keyUnlockSuccess đã chạy lệnh đang chờ
+        setStatus('Đang tự mở khóa bằng mã đã nhớ…');
+        keyRenderStatus();
+        return;
+      }
       log('Tool đang KHÓA — nhập mã khóa 6 ký tự của hôm nay trên bảng tool rồi bấm Mở khóa mới chạy được');
       setStatus('Đang khóa — nhập mã khóa hôm nay');
       keyRenderStatus();
@@ -32775,6 +32789,20 @@ function runSchedule(runId) {
   // phải nhập lại, qua 00:00 VN ngày mới thì khóa lại. Bui đổi mã mỗi ngày: sửa
   // key.txt trên server tool (~/workspace/tutienpixel-tool-host/tutienpixel/key.txt)
   // rồi git push origin tutienpixel-host.
+  // v2.0.97 (Bui lệnh 18:01 + bổ sung 18:02 ngày 2026-12-02): cập nhật
+  // tool trong ngày KHÔNG bắt nhập lại khóa; app gửi lệnh chức năng khi
+  // tool đang khóa thì tool tự mở khóa bằng khóa đã nhớ trong ngày rồi
+  // chạy lệnh. Nguyên nhân cũ: keyVerifySaved chỉ chạy ở cuối
+  // buildPanel() mà buildPanel thoát sớm khi bảng DOM đã có (app tiêm
+  // lại tool bản mới vào cùng trang) → bản mới keyUnlocked=false, không
+  // ai kiểm mã đã nhớ; tải key.txt lỗi thoáng qua cũng để khóa + ô
+  // nhập trống. Sửa: keySave ghi thêm verified:true (chỉ ghi sau khi
+  // server khớp); keyTryAutoUnlock chạy ngay lúc boot + cuối buildPanel
+  // + tại cổng khóa của startTool — mã verified mở khóa ngay, kiểm lại
+  // server ở nền (khớp giữ nguyên, không khớp mới khóa + xóa mã, lỗi
+  // tải thì giữ mở); mã chưa verified (bản cũ/app ghi) kiểm server như
+  // cũ nhưng tự thử lại khi lỗi tải + điền sẵn ô nhập để không phải gõ
+  // lại. Chỉ bắt nhập lại khi qua 00:00 VN hoặc mã server đã đổi.
   var KEY_STORE = 'ttpx_key_v1';
   var keyUnlocked = false;
   function keyNorm(s) { return String(s == null ? '' : s).trim().toUpperCase(); }
@@ -32795,13 +32823,22 @@ function runSchedule(runId) {
     return null;
   }
   function keySave(k) {
-    try { localStorage.setItem(KEY_STORE, JSON.stringify({ key: keyNorm(k), day: keyDayKey(Date.now()) })); } catch (e) {}
+    // v2.0.97: verified:true — keySave chỉ được gọi sau khi mã đã khớp
+    // key.txt trên server, nên lần mở tool/cập nhật sau trong ngày được
+    // mở khóa ngay bằng mã này (kiểm lại server ở nền).
+    try { localStorage.setItem(KEY_STORE, JSON.stringify({ key: keyNorm(k), day: keyDayKey(Date.now()), verified: true })); } catch (e) {}
   }
   function keyClear() { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
   function keyRenderStatus(msg) {
     var el = $('#ttpx-key-status');
     if (el) el.textContent = msg || (keyUnlocked ? 'Đã mở khóa hôm nay' : 'Đang khóa — nhập mã khóa 6 ký tự của hôm nay');
     var inp = $('#ttpx-key-input');
+    // v2.0.97: ô nhập trống mà có mã đã nhớ còn hiệu lực hôm nay thì
+    // điền sẵn — người dùng không phải gõ lại mã sau mỗi lần cập nhật.
+    if (inp && !keyUnlocked && !inp.value) {
+      var sv = keyLoad();
+      if (keySavedValid(sv, Date.now())) inp.value = keyNorm(sv.key);
+    }
     if (inp) inp.disabled = keyUnlocked;
     var b = $('#ttpx-key-unlock');
     if (b) b.disabled = keyUnlocked;
@@ -32812,28 +32849,89 @@ function runSchedule(runId) {
     // kiểm được. APK giữ đường fetch (đã shim qua cầu native TtpxKeyBridge).
     return serverFetchText(TOOL_SERVER_BASE + 'key.txt?t=' + Date.now());
   }
-  function keyVerifySaved() {
-    var saved = keyLoad();
-    if (!keySavedValid(saved, Date.now())) { keyUnlocked = false; keyRenderStatus(); return; }
-    keyRenderStatus('Đang kiểm tra mã đã nhớ với server…');
-    keyFetchServer().then(function (txt) {
-      if (keyMatches(saved.key, txt)) {
-        keyUnlocked = true;
-        keyRenderStatus('Đã mở khóa hôm nay (mã đã nhớ)');
-        log('Mã khóa: mã đã nhớ khớp mã ngày trên server — tool đã mở khóa hôm nay');
-        bossAutoOnAtUnlock(); // v2.0.19: mở khoá xong tự bật săn boss (tôn trọng tắt tay + luật cảnh giới)
-        scheduleAutoOnAtUnlock(); // v2.0.22: mở khoá xong tự bật Lịch trình (lệnh 11:15)
-      } else {
-        keyUnlocked = false; keyClear();
-        keyRenderStatus('Mã đã nhớ không còn khớp mã ngày trên server — nhập mã mới của hôm nay');
-        log('Mã khóa: mã đã nhớ không khớp mã ngày trên server (mã đã đổi) — tool đang khóa, nhập mã mới của hôm nay');
-      }
-    }).catch(function (err) {
-      keyUnlocked = false;
-      keyRenderStatus('Không tải được mã ngày từ server (' + (err && err.message ? err.message : err) + ') — bấm Mở khóa để thử lại');
-      log('Mã khóa: không tải được mã ngày từ server (' + (err && err.message ? err.message : err) + ') — tool đang khóa, bấm Mở khóa để thử lại');
-    });
+  // v2.0.97: quyết định tự mở khóa từ mã đã nhớ (hàm thuần, test được):
+  // 'none' = không có mã nhớ còn hiệu lực hôm nay (qua 00:00 VN / chưa
+  // nhập / sai dạng) → giữ khóa; 'instant' = mã đã được server xác
+  // nhận (verified) → mở khóa ngay, kiểm lại server ở nền; 'verify' =
+  // mã nhớ chưa có cờ verified (bản tool cũ ghi hoặc app ghi ttpx_key_v1
+  // trước khi kiểm) → phải kiểm server như cũ rồi mới mở.
+  function keyAutoDecision(saved, nowMs) {
+    if (!keySavedValid(saved, nowMs)) return 'none';
+    return saved.verified ? 'instant' : 'verify';
   }
+  var KEY_AUTO_RETRY_MAX = 4; // SỐ TẠM: số lần tự kiểm lại mã chưa verified khi tải key.txt lỗi
+  var KEY_AUTO_RETRY_MS = 5000; // SỐ TẠM: khoảng cách giữa các lần tự kiểm lại
+  var keyAutoBusy = false; // đang có lượt kiểm mã đã nhớ chạy (chống chạy trùng boot/panel/lệnh)
+  var keyPendingMode = null; // lệnh chức năng (app/bảng) tới lúc đang khóa — mở khóa xong chạy luôn
+  var keySchedPending = false; // mở khóa trước khi bảng dựng xong — hoãn tự bật Lịch trình tới khi có bảng
+  function keyUnlockSuccess(source) {
+    keyUnlocked = true;
+    keyRenderStatus(source === 'saved' ? 'Đã mở khóa hôm nay (mã đã nhớ)' : 'Đã mở khóa hôm nay');
+    bossAutoOnAtUnlock(); // v2.0.19: mở khoá xong tự bật săn boss (tôn trọng tắt tay + luật cảnh giới)
+    // v2.0.97: có lệnh chức năng đang chờ (app gửi lúc tool khóa) thì
+    // chạy đúng lệnh đó, không tự bật Lịch trình chen ngang.
+    if (keyPendingMode) {
+      var pm = keyPendingMode; keyPendingMode = null;
+      log('Mã khóa: đã tự mở khóa bằng mã đã nhớ trong ngày — chạy lệnh ' + modeLabel(pm.mode) + ' đang chờ');
+      startTool(pm.mode, pm.opts);
+      return;
+    }
+    if ($('#ttpx-panel')) scheduleAutoOnAtUnlock(); // v2.0.22: mở khoá xong tự bật Lịch trình (lệnh 11:15)
+    else keySchedPending = true; // bảng chưa dựng (boot sớm) — buildPanel xong sẽ tự bật
+  }
+  function keyLockMismatch() {
+    keyUnlocked = false; keyClear(); keyPendingMode = null;
+    keyRenderStatus('Mã đã nhớ không còn khớp mã ngày trên server — nhập mã mới của hôm nay');
+    log('Mã khóa: mã đã nhớ không khớp mã ngày trên server (mã đã đổi) — tool đang khóa, nhập mã mới của hôm nay');
+  }
+  // Kiểm lại server ở nền cho mã verified đã mở khóa ngay: server báo
+  // không khớp mới khóa lại + xóa mã; lỗi tải thì GIỮ mở khóa (mã đã
+  // được xác nhận lúc nhập — lỗi mạng thoáng qua không bắt nhập lại).
+  function keyBgReverify(savedKey) {
+    keyFetchServer().then(function (txt) {
+      if (!keyMatches(savedKey, txt)) keyLockMismatch();
+    }).catch(function () { /* giữ mở khóa — kiểm lại ở lượt mở tool sau */ });
+  }
+  function keyTryAutoUnlock(reason) {
+    if (keyUnlocked) return true;
+    var saved = keyLoad();
+    var dec = keyAutoDecision(saved, Date.now());
+    if (dec === 'none') { keyRenderStatus(); return false; }
+    if (dec === 'instant') {
+      log('Mã khóa: mã đã nhớ trong ngày còn hiệu lực — tự mở khóa ngay (không bắt nhập lại sau cập nhật tool)');
+      keyUnlockSuccess('saved');
+      keyBgReverify(saved.key);
+      return true;
+    }
+    // 'verify': mã nhớ chưa có cờ verified — kiểm server như cũ, lỗi
+    // tải thì tự thử lại (không để khóa + ô trống bắt gõ lại).
+    if (keyAutoBusy) return false;
+    keyAutoBusy = true;
+    keyRenderStatus('Đang kiểm tra mã đã nhớ với server…');
+    var attempt = 0;
+    (function tryOnce() {
+      attempt++;
+      keyFetchServer().then(function (txt) {
+        keyAutoBusy = false;
+        if (keyMatches(saved.key, txt)) {
+          keySave(saved.key); // nâng cấp cờ verified cho các lần mở sau
+          log('Mã khóa: mã đã nhớ khớp mã ngày trên server — tool đã mở khóa hôm nay');
+          keyUnlockSuccess('saved');
+        } else keyLockMismatch();
+      }).catch(function (err) {
+        if (attempt < KEY_AUTO_RETRY_MAX && !keyUnlocked) {
+          keyRenderStatus('Chưa tải được mã ngày từ server — đang tự thử lại (' + attempt + '/' + KEY_AUTO_RETRY_MAX + ')…');
+          setTimeout(tryOnce, KEY_AUTO_RETRY_MS);
+          return;
+        }
+        keyAutoBusy = false;
+        keyRenderStatus('Không tải được mã ngày từ server (' + (err && err.message ? err.message : err) + ') — mã đã nhớ đã điền sẵn, bấm Mở khóa để thử lại');
+        log('Mã khóa: không tải được mã ngày từ server (' + (err && err.message ? err.message : err) + ') — tool đang khóa, mã đã nhớ đã điền sẵn trong ô nhập, bấm Mở khóa để thử lại');
+      });
+    })();
+    return false;
+  }
+  function keyVerifySaved() { keyTryAutoUnlock('panel'); }
   function ttpxKeyUnlock() {
     var inp = $('#ttpx-key-input');
     var entered = keyNorm(inp ? inp.value : '');
@@ -32847,11 +32945,9 @@ function runSchedule(runId) {
     keyRenderStatus('Đang kiểm tra mã với server…');
     keyFetchServer().then(function (txt) {
       if (keyMatches(entered, txt)) {
-        keyUnlocked = true; keySave(entered);
-        keyRenderStatus('Đã mở khóa hôm nay');
+        keySave(entered);
         log('Mã khóa: mã đúng — tool đã mở khóa hôm nay, bấm chức năng để chạy');
-        bossAutoOnAtUnlock(); // v2.0.19: mở khoá xong tự bật săn boss (tôn trọng tắt tay + luật cảnh giới)
-        scheduleAutoOnAtUnlock(); // v2.0.22: mở khoá xong tự bật Lịch trình (lệnh 11:15)
+        keyUnlockSuccess('manual'); // v2.0.97: mở khóa + chạy lệnh đang chờ (nếu có) / tự bật Lịch trình
       } else {
         keyUnlocked = false;
         keyRenderStatus('Mã sai — nhập đúng mã khóa 6 ký tự của hôm nay');
@@ -33049,6 +33145,10 @@ function runSchedule(runId) {
     var keyBtn = $('#ttpx-key-unlock');
     if (keyBtn) keyBtn.addEventListener('click', ttpxKeyUnlock);
     keyVerifySaved();
+    // v2.0.97: mở khóa từ lúc boot (trước khi bảng dựng) thì tự bật
+    // Lịch trình hoãn tới đây; có lệnh đang chờ thì lệnh đó đã chạy
+    // trong keyUnlockSuccess nên không chen ngang.
+    if (keySchedPending && keyUnlocked && !keyPendingMode) { keySchedPending = false; scheduleAutoOnAtUnlock(); }
     // v1.74: ô giữ trang sống Safari — nhớ lựa chọn; bật giữa phiên thì bắt đầu ngay
     // (sự kiện change là chạm tay thật nên Safari cho phát âm thanh + cấp Wake Lock)
     var kaCb = $('#ttpx-keepalive');
@@ -33512,6 +33612,10 @@ function runSchedule(runId) {
   }
   (function bootUI() {
     try { console.log('[TTPX] boot v' + TOOL_VERSION + ' — đang khởi tạo giao diện'); } catch (e) {}
+    // v2.0.97: tự mở khóa bằng mã đã nhớ trong ngày ngay lúc boot —
+    // cập nhật tool (tiêm lại script, bảng cũ còn đó khiến buildPanel
+    // thoát sớm) không còn bắt nhập lại khóa.
+    try { keyTryAutoUnlock('boot'); } catch (e) {}
     var fabTries = 0;
     (function fabTick() {
       if (ensureFab()) return;
