@@ -32,11 +32,14 @@ enum ProxyPool {
         var kind: SlotProxyConfig.Kind
         var host: String
         var port: Int
+        var user: String = ""
+        var pass: String = ""
         var key: String { "\(kind.rawValue)|\(host)|\(port)" }
     }
 
     struct Found {
         var config: SlotProxyConfig
+        var password: String = ""
         var latencyMs: Int
         var exitIp: String?
     }
@@ -58,6 +61,69 @@ enum ProxyPool {
         let octets = host.split(separator: ".")
         guard octets.count == 4, octets.allSatisfy({ Int($0) != nil && (0...255).contains(Int($0)!) }) else { return nil }
         return Candidate(kind: kind, host: host, port: port)
+    }
+
+    // MARK: - Danh sách proxy riêng (v19 — Bui lệnh 13:58 ngày 2026-12-02)
+
+    private static let customListKey = "ttpx.proxy.customList"
+
+    /// Nguyên văn danh sách proxy riêng đã lưu (rỗng nếu chưa có).
+    static func customListText() -> String {
+        UserDefaults.standard.string(forKey: customListKey) ?? ""
+    }
+
+    /// Lưu danh sách proxy riêng; trả số proxy hợp lệ.
+    @discardableResult
+    static func saveCustomListText(_ text: String) -> Int {
+        UserDefaults.standard.set(text, forKey: customListKey)
+        return parseCustomList(text).count
+    }
+
+    /// Phân tích một dòng proxy riêng "[scheme://][user:pass@]host:port"
+    /// (host có thể là tên miền); nil nếu sai dạng.
+    static func parseCustomLine(_ line: String) -> Candidate? {
+        var s = line.trimmingCharacters(in: .whitespaces)
+        guard !s.isEmpty else { return nil }
+        var kind: SlotProxyConfig.Kind = .http
+        if let r = s.range(of: "://") {
+            let scheme = s[..<r.lowerBound].lowercased()
+            kind = (scheme == "socks5") ? .socks5 : .http
+            s = String(s[r.upperBound...])
+        }
+        var user = ""
+        var pass = ""
+        if let at = s.lastIndex(of: "@") {
+            let auth = String(s[..<at])
+            s = String(s[s.index(after: at)...])
+            if let colon = auth.firstIndex(of: ":") {
+                user = String(auth[..<colon])
+                pass = String(auth[auth.index(after: colon)...])
+            } else {
+                user = auth
+            }
+        }
+        guard let colon = s.lastIndex(of: ":"),
+              let port = Int(s[s.index(after: colon)...]),
+              (1...65535).contains(port) else { return nil }
+        let host = String(s[..<colon])
+        guard !host.isEmpty, !host.contains(" ") else { return nil }
+        return Candidate(kind: kind, host: host, port: port, user: user, pass: pass)
+    }
+
+    /// Phân tích toàn bộ danh sách proxy riêng (nhiều dòng), khử trùng theo key.
+    static func parseCustomList(_ text: String) -> [Candidate] {
+        var seen: [String: Candidate] = [:]
+        var order: [String] = []
+        for line in text.split(separator: "\n") {
+            guard let c = parseCustomLine(String(line)) else { continue }
+            if seen[c.key] == nil { seen[c.key] = c; order.append(c.key) }
+        }
+        return order.compactMap { seen[$0] }
+    }
+
+    /// Ứng viên từ danh sách proxy riêng đã lưu.
+    static func customCandidates() -> [Candidate] {
+        parseCustomList(customListText())
     }
 
     /// Tải + gộp + khử trùng ứng viên từ mọi nguồn (nền).
@@ -84,20 +150,10 @@ enum ProxyPool {
         return order.compactMap { found[$0] }.shuffled()
     }
 
-    /// Tìm một proxy còn sống cho ô `slot`, khác proxy các ô khác đang dùng.
-    /// Kiểm tối đa 60 ứng viên song song, lấy 5 cái sống đầu tiên rồi chọn
-    /// độ trễ thấp nhất (như APK). Trả nil nếu không tìm được.
-    static func findForSlot(_ slot: Int) async -> Found? {
-        let usedByOthers = Set((0..<ProxyStore.slotCount)
-            .filter { $0 != slot }
-            .map { ProxyStore.load(slot: $0) }
-            .filter { $0.isUsable }
-            .map { "\($0.kind.rawValue)|\($0.host)|\($0.port)" })
-        let candidates = Array(await fetchCandidates()
-            .filter { !usedByOthers.contains($0.key) }
-            .prefix(60))
-        guard !candidates.isEmpty else { return nil }
-
+    /// Kiểm một loạt ứng viên song song; dừng khi đủ `want` proxy sống.
+    /// Trả danh sách sống đã sắp xếp độ trễ thấp nhất trước.
+    static func testBatch(_ candidates: [Candidate], want: Int) async -> [(Candidate, Int)] {
+        guard !candidates.isEmpty, want > 0 else { return [] }
         var alive: [(Candidate, Int)] = []
         await withTaskGroup(of: (Candidate, Int)?.self) { group in
             for c in candidates {
@@ -108,17 +164,88 @@ enum ProxyPool {
             }
             for await r in group {
                 if let r = r { alive.append(r) }
-                if alive.count >= 5 { group.cancelAll(); break }
+                if alive.count >= want { group.cancelAll(); break }
             }
         }
-        guard let best = alive.min(by: { $0.1 < $1.1 }) else { return nil }
+        return alive.sorted { $0.1 < $1.1 }
+    }
+
+    private static func makeFound(_ c: Candidate, latencyMs: Int) async -> Found {
         var cfg = SlotProxyConfig()
         cfg.enabled = true
-        cfg.kind = best.0.kind
-        cfg.host = best.0.host
-        cfg.port = best.0.port
+        cfg.kind = c.kind
+        cfg.host = c.host
+        cfg.port = c.port
+        cfg.username = c.user
         let ip = await exitIp(config: cfg)
-        return Found(config: cfg, latencyMs: best.1, exitIp: ip)
+        return Found(config: cfg, password: c.pass, latencyMs: latencyMs, exitIp: ip)
+    }
+
+    /// Tìm một proxy còn sống cho ô `slot`, khác proxy các ô khác đang dùng.
+    /// Ưu tiên danh sách proxy riêng của Bui trước (v19), thiếu mới lấy từ
+    /// danh sách công khai (kiểm tối đa 60 ứng viên, lấy 5 cái sống đầu tiên
+    /// rồi chọn độ trễ thấp nhất — như APK). Trả nil nếu không tìm được.
+    static func findForSlot(_ slot: Int) async -> Found? {
+        let usedByOthers = Set((0..<ProxyStore.slotCount)
+            .filter { $0 != slot }
+            .map { ProxyStore.load(slot: $0) }
+            .filter { $0.isUsable }
+            .map { "\($0.kind.rawValue)|\($0.host)|\($0.port)" })
+        let custom = customCandidates().filter { !usedByOthers.contains($0.key) }
+        var alive = await testBatch(custom, want: 5)
+        if alive.isEmpty {
+            let candidates = Array(await fetchCandidates()
+                .filter { !usedByOthers.contains($0.key) }
+                .prefix(60))
+            alive = await testBatch(candidates, want: 5)
+        }
+        guard let best = alive.first else { return nil }
+        return await makeFound(best.0, latencyMs: best.1)
+    }
+
+    /// v19: tìm proxy còn sống KHÁC NHAU cho mọi ô cùng lúc (nút "Gán proxy
+    /// cho mọi ô"): kiểm danh sách riêng trước, thiếu mới lấy từ danh sách
+    /// công khai. Trả map slot -> Found (ô nào không có là chưa tìm được).
+    static func findForAllSlots() async -> [Int: Found] {
+        let slots = Array(0..<ProxyStore.slotCount)
+        var excluded = Set<String>()
+        var alive: [(Candidate, Int)] = []
+        let custom = customCandidates()
+        for r in await testBatch(custom, want: slots.count + 4) {
+            if alive.count >= slots.count { break }
+            if excluded.contains(r.0.key) { continue }
+            alive.append(r)
+            excluded.insert(r.0.key)
+        }
+        if alive.count < slots.count {
+            let candidates = Array(await fetchCandidates()
+                .filter { !excluded.contains($0.key) }
+                .prefix(60))
+            for r in await testBatch(candidates, want: slots.count - alive.count + 4) {
+                if alive.count >= slots.count { break }
+                if excluded.contains(r.0.key) { continue }
+                alive.append(r)
+                excluded.insert(r.0.key)
+            }
+        }
+        var result: [Int: Found] = [:]
+        for (i, slot) in slots.enumerated() {
+            guard i < alive.count else { break }
+            result[slot] = await makeFound(alive[i].0, latencyMs: alive[i].1)
+        }
+        return result
+    }
+
+    /// Kiểm sống một cấu hình proxy đã lưu (watchdog 5 phút): CONNECT tới cả
+    /// 2 đích game. Trả độ trễ (ms) hoặc nil nếu chết.
+    static func testConfig(_ config: SlotProxyConfig, password: String) async -> Int? {
+        guard config.isUsable else { return nil }
+        let c = Candidate(kind: config.kind,
+                          host: config.host.trimmingCharacters(in: .whitespaces),
+                          port: config.port,
+                          user: config.username,
+                          pass: password)
+        return await testProxy(c, timeoutSec: 4)
     }
 
     /// Kiểm sống: CONNECT qua proxy tới cả 2 đích game. Trả độ trễ tổng (ms).
@@ -162,9 +289,9 @@ enum ProxyPool {
                 switch state {
                 case .ready:
                     if c.kind == .socks5 {
-                        socks5Handshake(conn, queue: queue, host: host, port: port, done: finish)
+                        socks5Handshake(conn, queue: queue, host: host, port: port, user: c.user, pass: c.pass, done: finish)
                     } else {
-                        httpConnect(conn, queue: queue, host: host, port: port, done: finish)
+                        httpConnect(conn, queue: queue, host: host, port: port, user: c.user, pass: c.pass, done: finish)
                     }
                 case .failed, .cancelled:
                     finish(false)
@@ -177,8 +304,14 @@ enum ProxyPool {
     }
 
     private static func httpConnect(_ conn: NWConnection, queue: DispatchQueue,
-                                    host: String, port: UInt16, done: @escaping (Bool) -> Void) {
-        let req = "CONNECT \(host):\(port) HTTP/1.1\r\nHost: \(host):\(port)\r\nProxy-Connection: keep-alive\r\n\r\n"
+                                    host: String, port: UInt16, user: String, pass: String,
+                                    done: @escaping (Bool) -> Void) {
+        var auth = ""
+        if !user.isEmpty {
+            let raw = Data("\(user):\(pass)".utf8).base64EncodedString()
+            auth = "Proxy-Authorization: Basic \(raw)\r\n"
+        }
+        let req = "CONNECT \(host):\(port) HTTP/1.1\r\nHost: \(host):\(port)\r\nProxy-Connection: keep-alive\r\n\(auth)\r\n"
         conn.send(content: Data(req.utf8), completion: .contentProcessed { err in
             if err != nil { done(false); return }
             readUntil(conn, queue: queue, marker: "\r\n\r\n", done: { text in
@@ -188,29 +321,52 @@ enum ProxyPool {
     }
 
     private static func socks5Handshake(_ conn: NWConnection, queue: DispatchQueue,
-                                        host: String, port: UInt16, done: @escaping (Bool) -> Void) {
-        // Greeting: VER=5, NMETHODS=1, METHOD=0 (không xác thực).
-        conn.send(content: Data([0x05, 0x01, 0x00]), completion: .contentProcessed { err in
+                                        host: String, port: UInt16, user: String, pass: String,
+                                        done: @escaping (Bool) -> Void) {
+        // Greeting: VER=5; có tài khoản thì chào cả 2 method (0=no-auth, 2=user/pass).
+        let greeting: [UInt8] = user.isEmpty ? [0x05, 0x01, 0x00] : [0x05, 0x02, 0x00, 0x02]
+        conn.send(content: Data(greeting), completion: .contentProcessed { err in
             if err != nil { done(false); return }
             conn.receive(minimumIncompleteLength: 2, maximumLength: 2) { data, _, _, err in
-                guard err == nil, let data = data, data.count == 2, data[0] == 0x05, data[1] == 0x00 else {
+                guard err == nil, let data = data, data.count == 2, data[0] == 0x05, data[1] != 0xFF else {
                     done(false); return
                 }
-                // CONNECT theo tên miền (ATYP=3) để proxy tự phân giải DNS.
-                let hostBytes = Array(host.utf8)
-                var req: [UInt8] = [0x05, 0x01, 0x00, 0x03, UInt8(hostBytes.count)]
-                req.append(contentsOf: hostBytes)
-                req.append(UInt8(port >> 8)); req.append(UInt8(port & 0xff))
-                conn.send(content: Data(req), completion: .contentProcessed { err in
-                    if err != nil { done(false); return }
-                    conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { data, _, _, err in
-                        guard err == nil, let data = data, data.count == 4,
-                              data[0] == 0x05, data[1] == 0x00 else { done(false); return }
-                        done(true)
-                    }
-                })
+                if data[1] == 0x02 {
+                    // Xác thực user/pass (RFC 1929).
+                    let u = Array(user.utf8), p = Array(pass.utf8)
+                    guard u.count <= 255, p.count <= 255 else { done(false); return }
+                    var auth: [UInt8] = [0x01, UInt8(u.count)]
+                    auth.append(contentsOf: u)
+                    auth.append(UInt8(p.count))
+                    auth.append(contentsOf: p)
+                    conn.send(content: Data(auth), completion: .contentProcessed { err in
+                        if err != nil { done(false); return }
+                        conn.receive(minimumIncompleteLength: 2, maximumLength: 2) { data, _, _, err in
+                            guard err == nil, let data = data, data.count == 2,
+                                  data[0] == 0x01, data[1] == 0x00 else { done(false); return }
+                            sendConnect()
+                        }
+                    })
+                } else {
+                    sendConnect()
+                }
             }
         })
+        func sendConnect() {
+            // CONNECT theo tên miền (ATYP=3) để proxy tự phân giải DNS.
+            let hostBytes = Array(host.utf8)
+            var req: [UInt8] = [0x05, 0x01, 0x00, 0x03, UInt8(hostBytes.count)]
+            req.append(contentsOf: hostBytes)
+            req.append(UInt8(port >> 8)); req.append(UInt8(port & 0xff))
+            conn.send(content: Data(req), completion: .contentProcessed { err in
+                if err != nil { done(false); return }
+                conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { data, _, _, err in
+                    guard err == nil, let data = data, data.count == 4,
+                          data[0] == 0x05, data[1] == 0x00 else { done(false); return }
+                    done(true)
+                }
+            })
+        }
     }
 
     /// Đọc dữ liệu tới khi gặp marker (header HTTP) hoặc lỗi/hết dữ liệu.

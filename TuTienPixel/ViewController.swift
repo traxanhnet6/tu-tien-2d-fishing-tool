@@ -49,6 +49,11 @@ final class ViewController: UIViewController {
     private var frozenSlots: Set<Int> = Set((UserDefaults.standard.array(forKey: "ttpx.frozenSlots") as? [Int]) ?? [])
     private var orientationMode = UserDefaults.standard.integer(forKey: "ttpx.orientationMode") // 0 tự, 1 dọc, 2 ngang
     private var statusTimer: Timer?
+    // v19 (Bui lệnh 13:58 ngày 2026-12-02): watchdog proxy 5 phút — ô nào ở
+    // chế độ Tự động mà proxy chết (hoặc chưa có proxy) thì tự tìm proxy sống
+    // khác (danh sách riêng trước) + dựng lại ô đó.
+    private var proxyWatchTimer: Timer?
+    private var proxyWatchBusy = false
     private var dragStartCenter: CGPoint = .zero
     // v10: nút tròn nổi + menu tròn chọn nhanh chế độ tool.
     private let toolMenu = ToolModeRadialMenu()
@@ -96,6 +101,9 @@ final class ViewController: UIViewController {
         updateRotateButton()
         statusTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             self?.updateStatus()
+        }
+        proxyWatchTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            self?.checkAutoProxies()
         }
         // v9 (lệnh 23:47): giữ nền bằng âm thanh im lặng + nhịp tim cho tool.
         KeepAliveManager.shared.onHeartbeat = { [weak self] in
@@ -414,6 +422,33 @@ final class ViewController: UIViewController {
 
     @objc private func reloadAll() {
         cells.forEach { $0.reload() }
+    }
+
+    // v19: watchdog proxy — mỗi 5 phút kiểm lại proxy các ô đang ở chế độ
+    // Tự động; chết (hoặc chưa có proxy dùng được) thì tự tìm proxy sống
+    // khác (danh sách riêng trước) rồi dựng lại ô đó. Proxy miễn phí chết
+    // nhanh nên vòng này là đường giữ mạng cho các ô tự động.
+    private func checkAutoProxies() {
+        guard !proxyWatchBusy else { return }
+        proxyWatchBusy = true
+        Task { @MainActor in
+            defer { self.proxyWatchBusy = false }
+            for slot in 0..<ProxyStore.slotCount {
+                guard UserDefaults.standard.bool(forKey: "ttpx.slot.\(slot).proxyAuto") else { continue }
+                let cfg = ProxyStore.load(slot: slot)
+                var needNew = !cfg.isUsable
+                if !needNew {
+                    let alive = await ProxyPool.testConfig(cfg, password: ProxyStore.password(slot: slot))
+                    needNew = alive == nil
+                }
+                guard needNew, let found = await ProxyPool.findForSlot(slot) else { continue }
+                ProxyStore.save(slot: slot, config: found.config, password: found.password)
+                for cell in self.cells where cell.slotIndex == slot {
+                    cell.rebuildWithCurrentTool()
+                }
+            }
+            self.updateStatus()
+        }
     }
 
     // v6: mở màn hình chọn proxy từng ô; lưu xong dựng lại ô nào đổi proxy

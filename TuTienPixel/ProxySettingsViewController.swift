@@ -13,6 +13,10 @@ final class ProxySettingsViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
     private var forms: [SlotForm] = []
+    // v19 (Bui lệnh 13:58 ngày 2026-12-02): khối gán proxy 1 nút cho mọi ô
+    // + danh sách proxy riêng (ưu tiên trước proxy miễn phí).
+    private let customListView = UITextView()
+    private let bulkStatusLabel = UILabel()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -104,6 +108,114 @@ final class ProxySettingsViewController: UIViewController {
         intro.font = .systemFont(ofSize: 12)
         intro.numberOfLines = 0
         contentStack.addArrangedSubview(intro)
+
+        buildBulkSection()
+    }
+
+    /// v19: gán proxy 1 nút cho mọi ô + danh sách proxy riêng.
+    private func buildBulkSection() {
+        let card = UIView()
+        card.backgroundColor = UIColor(white: 0.14, alpha: 1)
+        card.layer.cornerRadius = 10
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 8
+        card.addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12)
+        ])
+
+        let title = UILabel()
+        title.text = "Gán proxy cho mọi ô (1 nút)"
+        title.textColor = .white
+        title.font = .systemFont(ofSize: 15, weight: .bold)
+        stack.addArrangedSubview(title)
+
+        let hint = UILabel()
+        hint.text = "Danh sách proxy riêng (mỗi dòng một proxy, vd socks5://user:pass@host:port) — được kiểm sống và dùng TRƯỚC proxy miễn phí. Proxy miễn phí không ổn định (chết nhanh, chậm) và đi qua proxy lạ có rủi ro tài khoản — khuyến nghị dùng danh sách riêng."
+        hint.textColor = UIColor(white: 0.75, alpha: 1)
+        hint.font = .systemFont(ofSize: 12)
+        hint.numberOfLines = 0
+        stack.addArrangedSubview(hint)
+
+        customListView.text = ProxyPool.customListText()
+        customListView.textColor = .white
+        customListView.backgroundColor = UIColor(white: 0.22, alpha: 1)
+        customListView.layer.cornerRadius = 6
+        customListView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        customListView.autocapitalizationType = .none
+        customListView.autocorrectionType = .no
+        customListView.heightAnchor.constraint(equalToConstant: 90).isActive = true
+        stack.addArrangedSubview(customListView)
+
+        let saveCustom = UIButton(type: .system)
+        saveCustom.setTitle("Lưu danh sách riêng", for: .normal)
+        saveCustom.contentHorizontalAlignment = .leading
+        saveCustom.addTarget(self, action: #selector(saveCustomTapped), for: .touchUpInside)
+        stack.addArrangedSubview(saveCustom)
+
+        let assignAll = UIButton(type: .system)
+        assignAll.setTitle("Gán proxy cho mọi ô", for: .normal)
+        assignAll.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        assignAll.addTarget(self, action: #selector(assignAllTapped), for: .touchUpInside)
+        let offAll = UIButton(type: .system)
+        offAll.setTitle("Tắt proxy mọi ô", for: .normal)
+        offAll.addTarget(self, action: #selector(offAllTapped), for: .touchUpInside)
+        let row = UIStackView(arrangedSubviews: [assignAll, offAll])
+        row.axis = .horizontal
+        row.distribution = .fillEqually
+        row.spacing = 8
+        stack.addArrangedSubview(row)
+
+        bulkStatusLabel.textColor = UIColor(white: 0.75, alpha: 1)
+        bulkStatusLabel.font = .systemFont(ofSize: 12)
+        bulkStatusLabel.numberOfLines = 0
+        stack.addArrangedSubview(bulkStatusLabel)
+
+        contentStack.addArrangedSubview(card)
+    }
+
+    @objc private func saveCustomTapped() {
+        let n = ProxyPool.saveCustomListText(customListView.text ?? "")
+        bulkStatusLabel.text = "Đã lưu danh sách riêng: \(n) proxy hợp lệ"
+    }
+
+    /// 1 nút: tìm proxy sống khác nhau cho mọi ô (danh sách riêng trước),
+    /// điền + lưu + dựng lại các ô đổi proxy ngay.
+    @objc private func assignAllTapped() {
+        ProxyPool.saveCustomListText(customListView.text ?? "")
+        bulkStatusLabel.text = "Đang tìm proxy sống cho mọi ô (kiểm tới 2 đích game)…"
+        Task { @MainActor in
+            let found = await ProxyPool.findForAllSlots()
+            var assigned = 0
+            for form in forms {
+                form.modeControl.selectedSegmentIndex = 1
+                form.findButton.isHidden = false
+                if let f = found[form.slot] {
+                    form.fillFound(f)
+                    assigned += 1
+                } else if !form.readConfig().0.isUsable {
+                    form.enabledSwitch.isOn = false
+                    form.resultLabel.text = "Chưa tìm được proxy sống — app tự tìm lại mỗi 5 phút"
+                }
+            }
+            bulkStatusLabel.text = "Đã gán proxy cho \(assigned)/\(forms.count) ô — đang lưu…"
+            saveTapped()
+        }
+    }
+
+    /// 1 nút: tắt proxy mọi ô, về mạng thường ngay.
+    @objc private func offAllTapped() {
+        for form in forms {
+            form.enabledSwitch.isOn = false
+            form.modeControl.selectedSegmentIndex = 0
+            form.findButton.isHidden = true
+        }
+        saveTapped()
     }
 
     private func buildForms() {
@@ -355,8 +467,8 @@ private final class SlotForm {
         kindControl.selectedSegmentIndex = SlotForm.index(for: found.config.kind)
         hostField.text = found.config.host
         portField.text = String(found.config.port)
-        userField.text = ""
-        passField.text = ""
+        userField.text = found.config.username
+        passField.text = found.password
         let ipText = found.exitIp.map { " · IP ra \($0)" } ?? ""
         resultLabel.text = "Tìm được: \(found.config.host):\(found.config.port) (\(found.latencyMs)ms)\(ipText) — bấm Lưu để áp dụng"
     }
