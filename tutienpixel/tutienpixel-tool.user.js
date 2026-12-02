@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.2
+// @version      2.1.3
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.2';
+    return '2.1.3';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -19258,7 +19258,7 @@ var ITEM_SLOT = {};
     if (!el) return;
     el.textContent = S.modeQueue.length
       ? 'Hàng đợi chế độ: ' + S.modeQueue.map(modeLabel).join(' → ') + ' (chạy tiếp khi lượt hiện tại xong; bấm Dừng là xóa hàng đợi)'
-      : 'Hàng đợi chế độ: trống (bấm chế độ khác khi đang chạy để xếp hàng)';
+      : 'Hàng đợi chế độ: trống (lệnh app/bấm nút chạy ngay không hàng đợi — chỉ Côn Bằng mới xếp hàng chờ giờ)';
   }
   function queueAdvance() {
     if (S.running || !S.modeQueue.length) { renderQueueLine(); return; }
@@ -32473,6 +32473,16 @@ function runSchedule(runId) {
   function scheduleSwitchNow(runningMode, wantMode) {
     return runningMode === 'schedule' && !!wantMode && wantMode !== 'schedule';
   }
+  // v2.1.3 (Bui lệnh 00:34 ngày 2026-12-03: "Lệnh từ app chung phải làm
+  // luôn không hàng đợi trừ câu Côn Bằng"): lệnh người ấn trên bảng
+  // (manual) hoặc lệnh app qua api startX (app) phải ngắt việc đang làm
+  // chạy ngay, không xếp S.modeQueue chờ lượt hiện tại xong. Ngoại lệ
+  // duy nhất: lệnh Côn Bằng giữ cơ chế xếp hàng/chờ đúng giờ như cũ.
+  // Đường tự động nội bộ (không manual/app) giữ nguyên hàng đợi. Hàm
+  // thuần để kiểm offline được.
+  function appCmdImmediate(opts, wantMode) {
+    return !!(opts && (opts.manual || opts.app)) && !!wantMode && wantMode !== 'conbang';
+  }
   // Độ trễ chạy chế độ kế trong hàng đợi sau khi lượt hiện tại kết thúc:
   // Lịch trình kết thúc/dừng thì chạy ngay (0ms), chế độ khác giữ nhịp cũ.
   function queueDelayMs(stoppedMode, planDelayMs) {
@@ -32501,6 +32511,20 @@ function runSchedule(runId) {
       if (scheduleSwitchNow(S.mode, mode)) {
         schedSetOn(false, 'người chơi ấn ' + modeLabel(mode) + ' trong lúc Lịch trình đang chạy — làm theo người ấn (chốt Bui 19:05 ngày 2026-12-01)');
         log('Thao tác tay thắng Lịch trình (chốt Bui 19:05): dừng Lịch trình, chạy ' + modeLabel(mode) + ' luôn theo người ấn — công tắc Lịch trình đã TẮT, bật lại trên bảng tool khi muốn chạy lịch');
+        stopTool('người chơi bấm Dừng');
+        startTool(mode, opts);
+        return;
+      }
+      // v2.1.3 (Bui lệnh 00:34 ngày 2026-12-03): lệnh người ấn/app gửi
+      // tới lúc đang chạy chế độ khác → ngắt việc đang làm, chạy lệnh đó
+      // luôn, không xếp hàng đợi (trước đây xếp S.modeQueue chờ lượt hiện
+      // tại xong — chế độ vô hạn không tự kết thúc nên lệnh nằm chờ vô
+      // hạn). Hàng đợi cũ bị xóa (lệnh mới nhất của người ấn thắng).
+      // NGOẠI LỆ: lệnh Côn Bằng vẫn xếp hàng/chờ đúng giờ như cũ
+      // (appCmdImmediate loại 'conbang'). Đường tự động nội bộ (không
+      // manual/app) vẫn xếp hàng như cũ.
+      if (appCmdImmediate(opts, mode)) {
+        log('Lệnh làm luôn không hàng đợi (Bui lệnh 00:34 ngày 2026-12-03): ngắt ' + modeLabel(S.mode) + ' đang chạy, chạy ' + modeLabel(mode) + ' ngay theo lệnh vừa gửi' + (S.modeQueue.length ? ' — xóa hàng đợi cũ (' + S.modeQueue.map(modeLabel).join(', ') + ')' : ''));
         stopTool('người chơi bấm Dừng');
         startTool(mode, opts);
         return;
@@ -33297,7 +33321,7 @@ function runSchedule(runId) {
           '<b>Tính năng nền — chạy song song với chế độ chính</b>' +
           '<div style="margin:3px 0"><label style="margin-right:8px"><input type="checkbox" id="ttpx-bg-hk"> Việc nhà nền (đeo đồ mạnh hơn + mở rương/túi quà)</label>' +
           '<label><input type="checkbox" id="ttpx-bg-boss" checked disabled> Canh giờ boss + chen ngang săn boss (luôn bật)</label></div>' +
-          '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác khi đang chạy sẽ xếp hàng chạy tiếp.</div>' +
+          '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác (hoặc lệnh từ app) khi đang chạy sẽ ngắt việc đang làm chạy ngay, không hàng đợi; chỉ lệnh Côn Bằng mới xếp hàng chờ đúng giờ.</div>' +
           '<div id="ttpx-queue" style="margin-top:3px">Hàng đợi chế độ: trống</div></div>' +
         '<div id="ttpx-events" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px"></div>' +
         // v2.0.59 (Bui lệnh 18:37 ngày 2026-12-01): mục Hẹn giờ theo từng chức
@@ -33847,13 +33871,13 @@ function runSchedule(runId) {
 
   // Móc cho kiểm thử qua CDP (không dùng trong chơi thường)
   var __ttpxApi = { // v1.95: móc kiểm thử hiện ở cả window trang game lẫn sandbox
-    startFarm: function () { startTool('autofarm'); }, // v2.0.54: Đi farm đã gộp vào Auto Farm — móc cũ trỏ về Auto Farm
-    startAutoFarm: function () { startTool('autofarm'); },
-    startDC: function () { startTool('dc'); },
-    startFish: function () { startTool('fishing'); },
-    startConBang: function () { startTool('conbang'); },
-    startHoTay: function () { startTool('hotay'); },
-    startRua: function () { startTool('rua'); },
+    startFarm: function () { startTool('autofarm', { manual: true, app: true }); }, // v2.0.54: Đi farm đã gộp vào Auto Farm — móc cũ trỏ về Auto Farm
+    startAutoFarm: function () { startTool('autofarm', { manual: true, app: true }); },
+    startDC: function () { startTool('dc', { manual: true, app: true }); },
+    startFish: function () { startTool('fishing', { manual: true, app: true }); },
+    startConBang: function () { startTool('conbang', { manual: true, app: true }); }, // v2.1.3: Côn Bằng là ngoại lệ — vẫn xếp hàng/chờ giờ như cũ
+    startHoTay: function () { startTool('hotay', { manual: true, app: true }); },
+    startRua: function () { startTool('rua', { manual: true, app: true }); },
     partyStatus: partyStatus,
     partyMembersDetail: partyMembersDetail,
     partySelfIndex: partySelfIndex,
@@ -34116,13 +34140,13 @@ function runSchedule(runId) {
     PD_HANG: PD_HANG,
     VC_MOI: VC_MOI,
     claimDailyReward: claimDailyReward,
-    startHuyet: function () { startTool('huyet'); },
-    startBoss: function () { startTool('boss'); },
-    startQuest: function () { startTool('quest'); },
-    startVetNut: function () { startTool('vetnut'); },
-    startSchedule: function () { startTool('schedule'); },
-    startCayCap: function () { startTool('caycap'); },
-    startGachaFree: function () { startTool('gachafree'); },
+    startHuyet: function () { startTool('huyet', { manual: true, app: true }); },
+    startBoss: function () { startTool('boss', { manual: true, app: true }); },
+    startQuest: function () { startTool('quest', { manual: true, app: true }); },
+    startVetNut: function () { startTool('vetnut', { manual: true, app: true }); },
+    startSchedule: function () { startTool('schedule', { manual: true, app: true }); },
+    startCayCap: function () { startTool('caycap', { manual: true, app: true }); },
+    startGachaFree: function () { startTool('gachafree', { manual: true, app: true }); },
     gachaFreeUsedToday: gachaFreeUsedToday,
     gachaNgayVN: gachaNgayVN,
     questStageData: questStageData,
@@ -34144,10 +34168,10 @@ function runSchedule(runId) {
     chainStagePassed: chainStagePassed,
     CHAIN_TIER_MILESTONE: CHAIN_TIER_MILESTONE,
     classifyObjective: classifyObjective,
-    startGather: function () { startTool('gather'); },
-    startDaiHoi: function () { startTool('daihoi'); },
-    startChienTruong: function () { startTool('chientruong'); },
-    startSySach: function () { startTool('sysach'); },
+    startGather: function () { startTool('gather', { manual: true, app: true }); },
+    startDaiHoi: function () { startTool('daihoi', { manual: true, app: true }); },
+    startChienTruong: function () { startTool('chientruong', { manual: true, app: true }); },
+    startSySach: function () { startTool('sysach', { manual: true, app: true }); },
     GUIDE_TAN_THU: GUIDE_TAN_THU,
     guideLine: guideLine,
     nextWeeklySessionMs: nextWeeklySessionMs,
@@ -34167,6 +34191,7 @@ function runSchedule(runId) {
     hardLeadOf: hardLeadOf,
     hardEventsDue: hardEventsDue,
     hardWatchDecision: hardWatchDecision, // v2.1.1: canh khóa cứng toàn cục
+    appCmdImmediate: appCmdImmediate, // v2.1.3: lệnh app/người ấn chạy ngay không hàng đợi (trừ Côn Bằng)
     tlTankAction: tlTankAction, // v2.1.2: trần chờ lính tank trụ Tam Lộ
     hardNextLeadMs: hardNextLeadMs,
     evResultClass: evResultClass,
