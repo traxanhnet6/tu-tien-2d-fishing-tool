@@ -16,7 +16,10 @@ Thêm tính năng tự động tìm proxy + 1 nút chuyển mạng theo proxy ch
 - **Chưa kiểm chứng máy thật — đã dựng, chờ Bui ký + cài thử.** Giới hạn đã chứng minh: máy ảo này bị chặn TCP tùy ý nên không health-check proxy thật từ đây được; không biên dịch Swift trên VM Linux được.
 
 ## Kết quả dựng
-- (Điền sau khi GitHub Actions xong: run, IPA md5, Drive, ios-app.json build 19.)
+- GitHub Actions run `46830376593` (head `31a4e11`): **completed / success** — biên dịch Swift thật trên macos-latest OK.
+- Release `ios-v19-26`: https://github.com/traxanhnet6/tu-tien-2d-fishing-tool/releases/download/ios-v19-26/TuTienPixel-unsigned.ipa
+- IPA đã tải về đối chiếu: `builds/TuTienPixel-2026-12-02-v19-unsigned.ipa` 925.712 byte, md5 `97ce6d264135a5a62858a0ecfaed6e16`; tool-fallback.user.js trong IPA = **2.0.86** (đọc trực tiếp từ tệp IPA).
+- Drive + `ios-app.json` build 19: chờ bước bàn giao của parent.
 
 ## Cách Bui kiểm lại trên máy thật
 1. Ký + cài IPA v19 (đè bản cũ, giữ dữ liệu ô).
