@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.80
+// @version      2.0.81
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.80';
+    return '2.0.81';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -230,7 +230,7 @@
   long_uyen:{name:"Long Uyên Cốc",w:40,h:30,spawn:[2,14],anchor:[24,5],anchorLabel:"cạnh NPC Lão Đạo Hành Cước",enemies:null,farm:null,farmCluster:{tx:15,ty:7,count:1,name:"Xích Lân Long Tích"},monsterPoints:[{name:"Xích Lân Long Tích",tx:15,ty:7,boss:false}],bossBoards:[{tx:7,ty:17,bossMap:"long_uyen"}],npcs:[{id:"lao_dao_hang_cave",name:"Lão Đạo Hành Cước",tx:25,ty:5}],signs:[],portals:[{tx:0,ty:14,to:"thanh_truc_lam"},{tx:0,ty:15,to:"thanh_truc_lam"},{tx:22,ty:4,to:"hang_dong_co"}]},
   hu_thien_1:{name:"Sỹ Sách Điện · Dược Viên",w:60,h:40,spawn:[7,20],anchor:[7,20],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:59,ty:19,to:"hu_thien_2"},{tx:59,ty:20,to:"hu_thien_2"},{tx:59,ty:21,to:"hu_thien_2"}]},
   hu_thien_2:{name:"Sỹ Sách Điện · Băng Hỏa Trận",w:52,h:36,spawn:[4,18],anchor:[4,18],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:0,ty:17,to:"hu_thien_1"},{tx:0,ty:18,to:"hu_thien_1"},{tx:0,ty:19,to:"hu_thien_1"},{tx:51,ty:17,to:"hu_thien_3"},{tx:51,ty:18,to:"hu_thien_3"},{tx:51,ty:19,to:"hu_thien_3"}]},
-  hu_thien_3:{name:"Sỹ Sách Điện · Nội Điện",w:56,h:44,spawn:[28,40],anchor:[28,40],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:26,ty:43,to:"hu_thien_2"},{tx:27,ty:43,to:"hu_thien_2"},{tx:28,ty:43,to:"hu_thien_2"},{tx:29,ty:43,to:"hu_thien_2"},{tx:30,ty:43,to:"hu_thien_2"}]},
+  hu_thien_3:{name:"Sỹ Sách Điện · Nội Điện",w:56,h:44,spawn:[28,40],anchor:[28,40],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:26,ty:43,to:"hu_thien_2"},{tx:27,ty:43,to:"hu_thien_2"},{tx:28,ty:43,to:"hu_thien_2"},{tx:29,ty:43,to:"hu_thien_2"},{tx:30,ty:43,to:"hu_thien_2"},{tx:28,ty:30,to:"hu_thien_4"}]},
   hu_thien_4:{name:"Sỹ Sách Điện · Mật Thất",w:32,h:24,spawn:[16,19],anchor:[16,19],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[{tx:15,ty:23,to:"hu_thien_3"},{tx:16,ty:23,to:"hu_thien_3"},{tx:17,ty:23,to:"hu_thien_3"}]},
   // v1.59: 2 map bí cảnh vào qua NPC (không có cổng thường) — thêm tối thiểu để farmPhase/
   // recoverToMap hoạt động trong bí cảnh; lam_lang 56×40 theo MapData.LAM_LANG,
@@ -934,6 +934,7 @@ var ITEM_SLOT = {};
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
     vcScreenLuongList: [], vcScreenOn: false, vnLootOn: false, vnLootList: [], vnLootChest: null, vnLootTileAt: null, vnLootLogAt: 0, // v2.0.70: pha nhặt đồ Khe Nứt (blit Quang Cầu 32/36px)
+    htLootOn: false, htLootList: [], htLootTileAt: null, htLootLogAt: 0, // v2.0.81: pha nhặt đồ Đỉnh Hư Thiên Ải 3 (cùng blit Quang Cầu 32/36px, map 56×44)
     ctScreenOn: false, ctHlList: [], ctHlTileAt: null, ctHlLogAt: 0, // v2.0.79: bắt tọa độ Huyết Lan qua canvas Chiến Trường (vòng sáng 255,90,110 + sprite 48×42)
     tlScreenOn: false, tlAnAt: 0, // v2.0.80: Tam Lộ — bắt nhãn "ẨN" (Pixel.text) khi nhân vật ẩn trong bụi, qua cùng vá canvas
      vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
@@ -10272,6 +10273,12 @@ var ITEM_SLOT = {};
           if (S.vnLootOn && img && img.tagName === 'CANVAS' && arguments.length === 3 &&
               ((img.width === 32 && img.height === 32) || (img.width === 36 && img.height === 36))) {
             vnLootRecord(this, img.width === 36 ? 'phong' : 'qc', arguments[1] || 0, arguments[2] || 0, img.width, img.height);
+          }
+          // v2.0.81: Quang Cầu đồ Đỉnh Hư Thiên Ải 3 vẽ cùng VetNut.veQuangCau
+          // (canvas đệm 32×32 / Phong Ấn 36×36) — ghi ô đồ khi pha nhặt Đỉnh bật.
+          if (S.htLootOn && img && img.tagName === 'CANVAS' && arguments.length === 3 &&
+              ((img.width === 32 && img.height === 32) || (img.width === 36 && img.height === 36))) {
+            htLootRecord(this, img.width === 36 ? 'phong' : 'qc', arguments[1] || 0, arguments[2] || 0, img.width, img.height);
           }
           // v2.0.79: sprite Huyết Lan 48×42 (depthItems vẽ drawImage 3 tham
           // số lên canvas đệm thế giới) — nhận diện bằng lấy mẫu pixel 1 lần
@@ -20094,6 +20101,546 @@ var ITEM_SLOT = {};
     var st = msAtVN(day, 22, 30);
     return st > nowMs ? st : st + 86400000;
   }
+  // ============ v2.0.81 (Bui duyệt 07:23 ngày 2026-12-02: chơi trận Tam Ma
+  // thật theo nghiên cứu NGHIEN-CUU-TAM-MA-2026-12-02.md) ============
+  // Cơ chế theo mã client (TamMa + TamMaUI + map_tam_ma): trận suy luận xã
+  // hội 5–15 người, KHÔNG quái/boss. Map tam_ma 78×58, spawn (36,34).
+  // DOM đọc được: .tmk-gio (pha), .tmk-tiendo-chu ("Hộ Sơn Đại Trận X%"),
+  // .tmk-kiep (Kiếp đang chạy), .tmk-vai (class ma/th/dt + .tmk-vai-mat tên
+  // mình), .tmk-viec (class xong, span tên việc, small "bước/tổng · tên
+  // bước"), .tmk-cho (phòng chờ), nút hành động .tmk-nut-hd <key> (dung/bao/
+  // van/phap/anh/linhphu/phe/don/huyen/banh/kiep/hon/roi), họp .tmk-hop
+  // (.tmk-hop-gio, thẻ .tmk-hop-the, nhật ký .tmk-hop-dong), màn kết
+  // .tmk-ket-thuong + nút "Về phòng chờ". Mini-game (mở khi bấm Dùng tại
+  // điểm việc, di chuyển >40px là đóng): den (bấm đúng tên mình trong
+  // .tmk-g-den-o), kim (bấm "Dừng" khi .kim trong vùng .lua, 3 lần), chu
+  // (chọn chữ đúng, 2 câu), hanh (nối ngũ hành sinh), nuoc (giữ rót thả ở
+  // 66–86%), cham (bấm hết 6 .tmk-g-dom), giu (giữ nút tới khi disabled).
+  // Kiếp: Âm Vụ hoá giải châm Đèn Linh Quang (41,6); Trận Nhãn Nứt giữ 2 đầu
+  // Tây (3,12)/Đông (74,44) trong 45s — modal .tmk-game nút "Đặt tay".
+  // Ma: Giết tầm 56px hồi 25s, Độn trên Ma Ấn (6 điểm), bày Kiếp hồi 30s
+  // (modal .tmk-hop-hep nút .tmk-nut-dai). Đò A (23,23) ↔ B (56,40).
+  // Từ chối ghép: co_doi/ghep_khoa (5 phút)/ghep_ip/trong_thuong/dang_tran/
+  // dang_giao_chien/dang_giam/mang_an/dat_pk. Số PROVISIONAL gom ở TM81.
+  var TM81 = {
+    capMs: 35 * 60000,      // trần ở trong trận (như cũ)
+    dungWaitMs: 6000,       // chờ nút Dùng hiện tại điểm việc (số tạm)
+    gameTimeoutMs: 30000,   // trần chơi 1 mini-game (số tạm)
+    datTayWaitMs: 52000,    // chờ hoá giải Kiếp sau Đặt tay (Trận Nhãn 45s + dư)
+    voteMinMentions: 2,     // số lần bị nhắc nghi ngờ tối thiểu để bỏ phiếu (số tạm)
+    ferryWaitMs: 26000,     // chờ đò: chờ 6s + đi 14s + dư (số tạm)
+    maWanderMs: 4000        // vai Ma: đứng giả làm việc tại điểm (số tạm)
+  };
+  var TM_POINTS = {
+    hon_dang: { tx: 34, ty: 25, game: 'den', label: 'Hồn Đăng — Thắp Bản Mệnh Đăng' },
+    luyen_dan: { tx: 59, ty: 12, game: 'kim', label: 'Luyện Đan' },
+    chep_kinh: { tx: 36, ty: 4, game: 'chu', label: 'Chép Kinh' },
+    noi_mach: { tx: 11, ty: 10, game: 'hanh', label: 'Nối Linh Mạch' },
+    tuoi_thao: { tx: 20, ty: 47, game: 'nuoc', label: 'Tưới Linh Thảo' },
+    quet_tuyet: { tx: 67, ty: 43, game: 'cham', label: 'Quét Tuyết' },
+    lau_kinh: { tx: 47, ty: 54, game: 'cham', label: 'Lau Thủy Kính' },
+    quay_toi: { tx: 16, ty: 34, game: 'giu', label: 'Quay Tời Cầu' },
+    thap_huong: { tx: 24, ty: 34, game: 'giu', label: 'Thắp Hương Tổ Sư' },
+    gieng: { tx: 36, ty: 51, game: 'giu', label: 'Gánh Linh Thủy — múc ở Linh Tuyền' },
+    do_dan: { tx: 59, ty: 6, game: 'giu', label: 'Gánh Linh Thủy — đổ Đan Đỉnh' },
+    do_vien: { tx: 13, ty: 46, game: 'giu', label: 'Gánh Linh Thủy — tưới Dược Viên' }
+  };
+  var TM_DEN_LINH_QUANG = { tx: 41, ty: 6 };
+  var TM_TRAN_NHAN_TAY = { tx: 3, ty: 12 };
+  var TM_TRAN_NHAN_DONG = { tx: 74, ty: 44 };
+  var TM_CHUONG = { tx: 36, ty: 30 };
+  var TM_DO_A = { tx: 23, ty: 23 };
+  var TM_DO_B = { tx: 56, ty: 40 };
+  var TM_MA_AN = [[15, 6], [60, 49], [44, 8], [33, 51], [54, 15], [5, 49]];
+  // Pha trận từ chữ .tmk-gio (hàm thuần): "Lộ vai…" / "Đêm" / "Huyết Nguyệt
+  // Xs" / "Vân Triều Xs" / "Nghị Sự" / "Kết thúc" / "Còn Xs" (Kiếp đang chạy).
+  function tmParseGio(text) {
+    var t = String(text || '');
+    var m = t.match(/(\d+)\s*s/);
+    var sec = m ? +m[1] : null;
+    if (/Lộ vai/.test(t)) return { phase: 'lo_vai', sec: sec };
+    if (/Kết thúc/.test(t)) return { phase: 'xong', sec: sec };
+    if (/Nghị Sự/.test(t)) return { phase: 'hop', sec: sec };
+    if (/Huyết Nguyệt/.test(t)) return { phase: 'dem', sec: sec, huyetNguyet: true };
+    if (/Vân Triều/.test(t)) return { phase: 'dem', sec: sec, vanTrieu: true };
+    if (/Còn/.test(t)) return { phase: 'dem', sec: sec, kiepSec: sec };
+    if (/Đêm/.test(t)) return { phase: 'dem', sec: sec };
+    return { phase: '', sec: sec };
+  }
+  // Tiến độ Hộ Sơn Đại Trận từ .tmk-tiendo-chu (hàm thuần).
+  function tmParseTienDo(text) {
+    var m = String(text || '').match(/Hộ Sơn Đại Trận\s*(\d+)\s*%/);
+    return m ? +m[1] : null;
+  }
+  // Kiếp đang chạy từ .tmk-kiep (hàm thuần): "TênKiếp — cách hoá giải",
+  // Trận Nhãn thêm "(Tây ✓/· Đông ✓/·)".
+  function tmParseKiep(text) {
+    var t = String(text || '').trim();
+    if (!t) return null;
+    var parts = t.split('—');
+    var name = (parts[0] || '').trim();
+    var fix = parts.slice(1).join('—').trim();
+    var kind = '';
+    if (/Âm Vụ/.test(name)) kind = 'am_vu';
+    else if (/Trận Nhãn/.test(name)) kind = 'tran_nhan';
+    else if (/Đục Thủy Kính/.test(name)) kind = 'duc_thuy_kinh';
+    else if (/Kẹt Thuyền/.test(name)) kind = 'ket_thuyen';
+    else if (/Đoạn Kiều/.test(name)) kind = 'doan_kieu';
+    else kind = 'khac';
+    return { kind: kind, name: name, fix: fix, tay: /Tây\s*✓/.test(t), dong: /Đông\s*✓/.test(t) };
+  }
+  // Điểm việc theo tên Tông Vụ + bước hiện tại (hàm thuần): name = chữ span
+  // .tmk-viec, stepIdx = số bước từ small "bước/tổng" (0-based). Gánh Linh
+  // Thủy 3 bước: gieng → do_dan → do_vien.
+  function tmTaskPoint(name, stepIdx) {
+    var n = String(name || '');
+    var step = stepIdx || 0;
+    if (/Gánh Linh Thủy/.test(n)) {
+      var steps = [
+        { tx: 36, ty: 51, game: 'giu', key: 'gieng', label: 'Gánh Linh Thủy — múc ở Linh Tuyền (36,51)' },
+        { tx: 59, ty: 6, game: 'giu', key: 'do_dan', label: 'Gánh Linh Thủy — đổ Đan Đỉnh (59,6)' },
+        { tx: 13, ty: 46, game: 'giu', key: 'do_vien', label: 'Gánh Linh Thủy — tưới Dược Viên (13,46)' }
+      ];
+      return steps[Math.min(step, steps.length - 1)];
+    }
+    if (/Bản Mệnh Đăng/.test(n)) return { tx: 34, ty: 25, game: 'den', key: 'hon_dang', label: 'Thắp Bản Mệnh Đăng (34,25)' };
+    if (/Luyện Đan/.test(n)) return { tx: 59, ty: 12, game: 'kim', key: 'luyen_dan', label: 'Luyện Đan (59,12)' };
+    if (/Chép Kinh/.test(n)) return { tx: 36, ty: 4, game: 'chu', key: 'chep_kinh', label: 'Chép Kinh (36,4)' };
+    if (/Nối Linh Mạch/.test(n)) return { tx: 11, ty: 10, game: 'hanh', key: 'noi_mach', label: 'Nối Linh Mạch (11,10)' };
+    if (/Tưới Linh Thảo/.test(n)) return { tx: 20, ty: 47, game: 'nuoc', key: 'tuoi_thao', label: 'Tưới Linh Thảo (20,47)' };
+    if (/Quét Tuyết/.test(n)) return { tx: 67, ty: 43, game: 'cham', key: 'quet_tuyet', label: 'Quét Tuyết (67,43)' };
+    if (/Lau Thủy Kính/.test(n)) return { tx: 47, ty: 54, game: 'cham', key: 'lau_kinh', label: 'Lau Thủy Kính (47,54)' };
+    if (/Quay Tời Cầu|Tời Cầu/.test(n)) return { tx: 16, ty: 34, game: 'giu', key: 'quay_toi', label: 'Quay Tời Cầu (16,34)' };
+    if (/Thắp Hương/.test(n)) return { tx: 24, ty: 34, game: 'giu', key: 'thap_huong', label: 'Thắp Hương Tổ Sư (24,34)' };
+    return null;
+  }
+  // Đáp án mini-game Chép Kinh (hàm thuần, bảng câu của mã client).
+  function tmChuAnswer(cau) {
+    var t = String(cau || '');
+    var dict = [
+      ['Tu tâm', 'dưỡng'], ['Thượng thiện', 'nhược'], ['Ninh tĩnh', 'trí'],
+      ['Tích thiểu thành', 'đa'], ['Vạn sự', 'như'], ['Thủy', 'tích'],
+      ['Thiên đạo', 'thù'], ['Đạo pháp tự', 'nhiên'], ['Nhất', 'niệm']
+    ];
+    for (var i = 0; i < dict.length; i++) if (t.indexOf(dict[i][0]) >= 0) return dict[i][1];
+    return null;
+  }
+  // Ngũ hành tương sinh (hàm thuần): Kim→Thủy→Mộc→Hỏa→Thổ→Kim.
+  function tmHanhSinh(x) {
+    var m = { 'Kim': 'Thủy', 'Thủy': 'Mộc', 'Mộc': 'Hỏa', 'Hỏa': 'Thổ', 'Thổ': 'Kim' };
+    return m[String(x || '')] || null;
+  }
+  // Mini-game kim: kim trong vùng lửa [lua, lua+20%] (hàm thuần).
+  function tmKimHit(kimPct, luaPct) {
+    if (kimPct == null || luaPct == null) return false;
+    return kimPct >= luaPct && kimPct <= luaPct + 20;
+  }
+  // Mini-game nuoc: thả khi mức 66–86% (hàm thuần).
+  function tmNuocRelease(pct) {
+    if (pct == null) return false;
+    return pct >= 66 && pct <= 86;
+  }
+  // Chọn người bỏ phiếu từ nhật ký chat họp (hàm thuần, PROVISIONAL): đếm
+  // số dòng nhắc tên kèm từ khóa nghi ngờ; ≥ minMentions mới bỏ phiếu,
+  // không thì null (Bỏ qua). lines = [{from, text}], names = [tên...].
+  function tmVotePick(lines, names, selfName, minMentions) {
+    var kw = ['ma', 'giết', 'xác', 'độn', 'phá', 'thấy', 'khả nghi', 'tâm ma', 'huyết', 'gần xác'];
+    var counts = {};
+    (lines || []).forEach(function (ln) {
+      var txt = String((ln && ln.text) || '').toLowerCase();
+      var hasKw = kw.some(function (k) { return txt.indexOf(k) >= 0; });
+      if (!hasKw) return;
+      (names || []).forEach(function (nm) {
+        if (!nm || nm === selfName) return;
+        if (txt.indexOf(String(nm).toLowerCase()) >= 0) counts[nm] = (counts[nm] || 0) + 1;
+      });
+    });
+    var best = null, bestN = 0;
+    Object.keys(counts).forEach(function (nm) { if (counts[nm] > bestN) { bestN = counts[nm]; best = nm; } });
+    return bestN >= (minMentions || 2) ? best : null;
+  }
+  // Lý do từ chối ghép Tam Ma từ chữ caption/thoại (hàm thuần, bảng viLoi).
+  function tmRefusalFromText(text) {
+    var t = String(text || '');
+    if (/Rời tổ đội trước khi vào/.test(t)) return 'co_doi';
+    if (/Vừa bỏ ván ghép/.test(t)) return 'ghep_khoa';
+    if (/Mạng này đã có người trong phòng ghép/.test(t)) return 'ghep_ip';
+    if (/trọng thương/i.test(t)) return 'trong_thuong';
+    if (/đang (trong )?trận khác|đang trận/i.test(t)) return 'dang_tran';
+    if (/vừa giao chiến/i.test(t)) return 'dang_giao_chien';
+    if (/đang bị giam|đang giam/i.test(t)) return 'dang_giam';
+    if (/án Thiên Lao|còn án/i.test(t)) return 'mang_an';
+    if (/đất PK/i.test(t)) return 'dat_pk';
+    if (/phòng (đã )?đủ|đủ 15 người/i.test(t)) return 'phong_day';
+    return null;
+  }
+  // Thưởng màn kết từ .tmk-ket-thuong (hàm thuần): "+X Linh Thạch · còn Y
+  // ván thưởng hôm nay".
+  function tmParseReward(text) {
+    var t = String(text || '');
+    var m1 = t.match(/\+\s*([\d.,]+)\s*Linh Thạch/);
+    var m2 = t.match(/còn\s*(\d+)\s*ván thưởng hôm nay/);
+    return { linhThach: m1 ? parseInt(m1[1].replace(/[.,]/g, ''), 10) : null, conLai: m2 ? +m2[1] : null };
+  }
+  // Ma Ấn gần nhất (hàm thuần): points = [[tx,ty]...].
+  function tmNearestMaAn(pos, points) {
+    if (!pos || !points || !points.length) return null;
+    var best = null, bestD = 1e9;
+    points.forEach(function (p) {
+      var d = Math.max(Math.abs(p[0] - pos.x), Math.abs(p[1] - pos.y));
+      if (d < bestD) { bestD = d; best = { tx: p[0], ty: p[1] }; }
+    });
+    return best;
+  }
+  // Chọn Kiếp để bày khi là Ma (hàm thuần): ưu tiên Âm Vụ (che giết), rồi
+  // Trận Nhãn Nứt, rồi lựa chọn đầu tiên có chữ.
+  function tmPickKiep(options) {
+    var opts = (options || []).map(function (o) { return String(o || ''); });
+    for (var i = 0; i < opts.length; i++) if (/Âm Vụ/.test(opts[i])) return i;
+    for (var j = 0; j < opts.length; j++) if (/Trận Nhãn/.test(opts[j])) return j;
+    for (var k = 0; k < opts.length; k++) if (opts[k].trim()) return k;
+    return -1;
+  }
+  // Giữ nút (pointerdown không thả) cho mini-game nuoc/giu.
+  function tmHoldDown(el) {
+    if (!el) return false;
+    var r = el.getBoundingClientRect();
+    var opts = { bubbles: true, cancelable: true, pointerId: 7, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerType: PTR_TYPE, isPrimary: true };
+    el.dispatchEvent(new PointerEvent('pointerdown', opts));
+    return true;
+  }
+  function tmHoldUp(el) {
+    if (!el) return false;
+    var r = el.getBoundingClientRect();
+    var opts = { bubbles: true, cancelable: true, pointerId: 7, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerType: PTR_TYPE, isPrimary: true };
+    el.dispatchEvent(new PointerEvent('pointerup', opts));
+    return true;
+  }
+  function tmBtn(key) {
+    var el = document.querySelector('.tmk-nut-hd.' + key);
+    return el && elShown(el) ? el : null;
+  }
+  // Đọc toàn bộ trạng thái trận qua DOM.
+  function tmReadState() {
+    var gioEl = document.querySelector('.tmk-gio');
+    var vaiEl = document.querySelector('.tmk-vai');
+    var vai = '';
+    if (vaiEl) {
+      if (vaiEl.classList.contains('ma')) vai = 'ma';
+      else if (vaiEl.classList.contains('th')) vai = 'tau_hoa';
+      else if (vaiEl.classList.contains('dt')) vai = 'de_tu';
+    }
+    var matEl = document.querySelector('.tmk-vai-mat');
+    var viec = [];
+    var vEls = document.querySelectorAll('.tmk-viec');
+    for (var i = 0; i < vEls.length; i++) {
+      var sp = vEls[i].querySelector('span');
+      var sm = vEls[i].querySelector('small');
+      var smTxt = sm ? (sm.textContent || '').trim() : '';
+      var mStep = smTxt.match(/^(\d+)\s*\/\s*(\d+)/);
+      viec.push({ name: sp ? (sp.textContent || '').trim() : '', xong: vEls[i].classList.contains('xong'), stepIdx: mStep ? +mStep[1] : 0, stepText: smTxt });
+    }
+    var hopEl = document.querySelector('.tmk-hop');
+    var ketEl = document.querySelector('.tmk-ket-thuong');
+    var choEl = document.querySelector('.tmk-cho');
+    var pheEl = tmBtn('phe');
+    return {
+      gio: tmParseGio(gioEl ? gioEl.textContent : ''),
+      gioGap: !!(gioEl && gioEl.classList.contains('gap')),
+      tienDo: tmParseTienDo((document.querySelector('.tmk-tiendo-chu') || {}).textContent),
+      kiep: tmParseKiep((document.querySelector('.tmk-kiep') || {}).textContent),
+      vai: vai,
+      selfName: matEl ? (matEl.textContent || '').trim() : '',
+      viec: viec,
+      choText: choEl && elShown(choEl) ? (choEl.textContent || '').trim() : '',
+      hopShown: !!(hopEl && elShown(hopEl)),
+      ketText: ketEl && elShown(ketEl) ? (ketEl.textContent || '').trim() : '',
+      gameShown: !!document.querySelector('.tmk-game'),
+      dung: tmBtn('dung'), bao: tmBtn('bao'), don: tmBtn('don'), kiepBtn: tmBtn('kiep'),
+      phe: pheEl, pheSan: !!(pheEl && pheEl.classList.contains('san')),
+      pheText: pheEl ? (pheEl.textContent || '').trim() : ''
+    };
+  }
+  // Đi tới điểm trong map tam_ma: ưu tiên đò A↔B khi qua phía Tuyết Đài từ
+  // phía tây (đò chờ 6s + đi 14s), không lên được đò thì đi đường cầu.
+  function tmGoTo(runId, tx, ty, label) {
+    return (async function () {
+      var p = readPos();
+      if (p && p.x < 30 && tx > 50) {
+        try { await goToPath(runId, TM_DO_A.tx, TM_DO_A.ty, 1, 120000, 'bến đò A'); } catch (e) { if (!alive(runId)) throw e; }
+        if (!alive(runId)) return false;
+        var dung = tmBtn('dung');
+        if (dung) {
+          log('Tam Ma: lên Linh Thuyền ở bến A (23,23) sang bến B (56,40) — đò chờ 6s, đi 14s');
+          pressDom(dung);
+          var t0 = Date.now();
+          while (alive(runId) && Date.now() - t0 < TM81.ferryWaitMs) {
+            var q = readPos();
+            if (q && Math.max(Math.abs(q.x - TM_DO_B.tx), Math.abs(q.y - TM_DO_B.ty)) <= 6) { log('Tam Ma: đò đã tới bến B'); break; }
+            await sleep(1000);
+          }
+          if (!alive(runId)) return false;
+        }
+      }
+      try { await goToPath(runId, tx, ty, 1, 180000, label || 'điểm Tam Ma'); return true; } catch (e) { if (!alive(runId)) throw e; return false; }
+    })();
+  }
+  // Chơi mini-game đang mở trong .tmk-game theo DOM thật. Trả true nếu bảng
+  // game đã đóng (xong việc). Đứng yên tại chỗ — di chuyển >40px là game đóng.
+  function tmPlayGame(runId, selfName) {
+    return (async function () {
+      var t0 = Date.now();
+      function gameOpen() { return !!document.querySelector('.tmk-game'); }
+      while (alive(runId) && gameOpen() && Date.now() - t0 < TM81.gameTimeoutMs) {
+        // Đặt tay hoá giải Kiếp
+        var btns = document.querySelectorAll('.tmk-game .tmk-nut');
+        var datTay = null;
+        for (var bi = 0; bi < btns.length; bi++) if ((btns[bi].textContent || '').trim() === 'Đặt tay') datTay = btns[bi];
+        if (datTay) {
+          log('Tam Ma: bấm "Đặt tay" giữ hoá giải Kiếp — đứng yên chờ Kiếp hết');
+          pressDom(datTay);
+          var t1 = Date.now();
+          while (alive(runId) && gameOpen() && Date.now() - t1 < TM81.datTayWaitMs) await sleep(1000);
+          return !gameOpen();
+        }
+        if (document.querySelector('.tmk-g-den')) {
+          var os = document.querySelectorAll('.tmk-g-den-o');
+          var hit = null;
+          for (var oi = 0; oi < os.length; oi++) if ((os[oi].textContent || '').trim() === selfName) hit = os[oi];
+          if (hit) { pressDom(hit); await sleep(600); }
+          else await sleep(500);
+          continue;
+        }
+        if (document.querySelector('.tmk-g-kim')) {
+          var kim = document.querySelector('.tmk-g-kim .kim');
+          var lua = document.querySelector('.tmk-g-kim .lua');
+          var dungBtn = null;
+          var bs = document.querySelectorAll('.tmk-game .tmk-nut');
+          for (var bj = 0; bj < bs.length; bj++) if ((bs[bj].textContent || '').trim() === 'Dừng') dungBtn = bs[bj];
+          if (kim && lua && dungBtn) {
+            var kp = parseFloat(kim.style.left), lp = parseFloat(lua.style.left);
+            if (tmKimHit(kp, lp)) { pressDom(dungBtn); await sleep(250); }
+            else await sleep(30);
+          } else await sleep(300);
+          continue;
+        }
+        if (document.querySelector('.tmk-g-cau')) {
+          var cau = (document.querySelector('.tmk-g-cau').textContent || '').trim();
+          var ans = tmChuAnswer(cau);
+          var chons = document.querySelectorAll('.tmk-g-chon .tmk-nut');
+          var cHit = null;
+          for (var ci = 0; ci < chons.length; ci++) if ((chons[ci].textContent || '').trim() === ans) cHit = chons[ci];
+          if (cHit) { pressDom(cHit); await sleep(500); }
+          else await sleep(500);
+          continue;
+        }
+        if (document.querySelector('.tmk-g-hanh')) {
+          var cols = document.querySelectorAll('.tmk-g-hanh > div');
+          if (cols.length >= 2) {
+            var lefts = cols[0].querySelectorAll('.tmk-g-hanh-o');
+            var rights = cols[1].querySelectorAll('.tmk-g-hanh-o');
+            for (var li = 0; li < lefts.length; li++) {
+              if (lefts[li].disabled) continue;
+              var sinh = tmHanhSinh((lefts[li].textContent || '').trim());
+              pressDom(lefts[li]);
+              await sleep(150);
+              for (var ri = 0; ri < rights.length; ri++) {
+                if ((rights[ri].textContent || '').trim() === sinh && !rights[ri].disabled) { pressDom(rights[ri]); break; }
+              }
+              await sleep(200);
+              if (!gameOpen()) break;
+            }
+          }
+          await sleep(400);
+          continue;
+        }
+        if (document.querySelector('.tmk-g-binh')) {
+          var rotBtn = null;
+          var bs2 = document.querySelectorAll('.tmk-game .tmk-nut');
+          for (var bk = 0; bk < bs2.length; bk++) if ((bs2[bk].textContent || '').trim() === 'Giữ để rót') rotBtn = bs2[bk];
+          var lvlEl = document.querySelector('.tmk-g-binh i');
+          if (rotBtn && lvlEl) {
+            tmHoldDown(rotBtn);
+            var t2 = Date.now();
+            while (alive(runId) && Date.now() - t2 < 6000) {
+              var pct = parseFloat(lvlEl.style.height);
+              if (tmNuocRelease(pct) || pct >= 90) break;
+              await sleep(30);
+            }
+            tmHoldUp(rotBtn);
+            await sleep(500);
+          } else await sleep(300);
+          continue;
+        }
+        if (document.querySelector('.tmk-g-cham')) {
+          var doms = document.querySelectorAll('.tmk-g-dom');
+          for (var di = 0; di < doms.length; di++) if (!doms[di].classList.contains('het')) { pressDom(doms[di]); await sleep(120); }
+          await sleep(400);
+          continue;
+        }
+        if (document.querySelector('.tmk-g-vong')) {
+          var giuBtn = null;
+          var bs3 = document.querySelectorAll('.tmk-game .tmk-nut');
+          for (var bg = 0; bg < bs3.length; bg++) if ((bs3[bg].textContent || '').trim() === 'Giữ') giuBtn = bs3[bg];
+          if (giuBtn) {
+            tmHoldDown(giuBtn);
+            var t3 = Date.now();
+            while (alive(runId) && Date.now() - t3 < 8000) {
+              if (giuBtn.disabled || !gameOpen()) break;
+              await sleep(100);
+            }
+            tmHoldUp(giuBtn);
+            await sleep(500);
+          } else await sleep(300);
+          continue;
+        }
+        await sleep(500);
+      }
+      return !gameOpen();
+    })();
+  }
+  // Làm 1 Tông Vụ: tới điểm → chờ nút Dùng → bấm → chơi mini-game.
+  function tmDoTask(runId, task, selfName) {
+    return (async function () {
+      var pt = tmTaskPoint(task.name, task.stepIdx);
+      if (!pt) { log('Tam Ma: việc "' + task.name + '" chưa có điểm trong bảng của tool — bỏ qua việc này'); return 'skip'; }
+      log('Tam Ma: làm Tông Vụ "' + task.name + '" tại ' + pt.label);
+      setDoing('Tam Ma: ' + task.name, null);
+      if (!(await tmGoTo(runId, pt.tx, pt.ty, pt.label))) return 'fail';
+      if (!alive(runId)) return 'none';
+      var dung = await waitFor(function () { return tmBtn('dung'); }, TM81.dungWaitMs, 'nút Dùng tại ' + pt.label, 400);
+      if (!dung) { log('Tam Ma: tới ' + pt.label + ' mà nút Dùng không hiện — thử lại lượt sau'); return 'fail'; }
+      pressDom(dung);
+      await sleep(600);
+      var okGame = await tmPlayGame(runId, selfName);
+      log('Tam Ma: Tông Vụ "' + task.name + '" — ' + (okGame ? 'mini-game xong' : 'mini-game chưa xong (hết thời gian chờ)'));
+      return okGame ? 'done' : 'fail';
+    })();
+  }
+  // Hoá giải Kiếp đang chạy: Âm Vụ → Đèn Linh Quang (41,6); Trận Nhãn → đầu
+  // gần hơn (3,12)/(74,44); Đục Thủy Kính → Lau Thủy Kính (47,54); Đoạn
+  // Kiều → Quay Tời Cầu (16,34). Tới điểm → Dùng → Đặt tay (trong tmPlayGame).
+  function tmHandleKiep(runId, kiep, selfName) {
+    return (async function () {
+      var pt = null;
+      if (kiep.kind === 'am_vu') pt = { tx: TM_DEN_LINH_QUANG.tx, ty: TM_DEN_LINH_QUANG.ty, label: 'Đèn Linh Quang (41,6) châm đèn hoá giải Âm Vụ' };
+      else if (kiep.kind === 'tran_nhan') {
+        var p = readPos();
+        var dTay = p ? Math.max(Math.abs(p.x - TM_TRAN_NHAN_TAY.tx), Math.abs(p.y - TM_TRAN_NHAN_TAY.ty)) : 1e9;
+        var dDong = p ? Math.max(Math.abs(p.x - TM_TRAN_NHAN_DONG.tx), Math.abs(p.y - TM_TRAN_NHAN_DONG.ty)) : 1e9;
+        var near = dTay <= dDong ? TM_TRAN_NHAN_TAY : TM_TRAN_NHAN_DONG;
+        pt = { tx: near.tx, ty: near.ty, label: 'Trận Nhãn ' + (dTay <= dDong ? 'Tây (3,12)' : 'Đông (74,44)') + ' giữ đầu hoá giải Trận Nhãn Nứt' };
+      } else if (kiep.kind === 'duc_thuy_kinh') pt = { tx: 47, ty: 54, label: 'Lau Thủy Kính (47,54) hoá giải Đục Thủy Kính' };
+      else if (kiep.kind === 'doan_kieu') pt = { tx: 16, ty: 34, label: 'Quay Tời Cầu (16,34) hoá giải Đoạn Kiều' };
+      else if (kiep.kind === 'ket_thuyen') { log('Tam Ma: Kiếp Kẹt Thuyền — chờ hết (15s), không có điểm hoá giải'); await sleep(16000); return 'waited'; }
+      if (!pt) { log('Tam Ma: Kiếp "' + kiep.name + '" chưa có cách hoá giải trong tool — làm việc khác'); return 'skip'; }
+      log('Tam Ma: Kiếp "' + kiep.name + '" đang chạy — tới ' + pt.label);
+      setDoing('Tam Ma: hoá giải ' + kiep.name, null);
+      if (!(await tmGoTo(runId, pt.tx, pt.ty, pt.label))) return 'fail';
+      if (!alive(runId)) return 'none';
+      var dung = await waitFor(function () { return tmBtn('dung'); }, TM81.dungWaitMs, 'nút Dùng tại điểm hoá giải', 400);
+      if (!dung) { log('Tam Ma: tới điểm hoá giải mà nút Dùng không hiện'); return 'fail'; }
+      pressDom(dung);
+      await sleep(600);
+      var okGame = await tmPlayGame(runId, selfName);
+      log('Tam Ma: hoá giải Kiếp "' + kiep.name + '" — ' + (okGame ? 'đã Đặt tay giữ xong' : 'chưa xong'));
+      return okGame ? 'done' : 'fail';
+    })();
+  }
+  // Pha họp: đọc nhật ký chat → bỏ phiếu người bị nhắc nghi ngờ ≥2 lần,
+  // không thì Bỏ qua. Bấm thẻ 1 lần chọn, lần nữa chốt (theo mã client).
+  function tmHandleMeeting(runId, selfName) {
+    return (async function () {
+      log('Tam Ma: vào pha họp (Nghị Sự) — đọc nhật ký bàn bạc để bỏ phiếu');
+      var voted = false, t0 = Date.now();
+      while (alive(runId) && Date.now() - t0 < 240000) {
+        var st = tmReadState();
+        if (!st.hopShown) break;
+        var gioEl = document.querySelector('.tmk-hop-gio');
+        var gioTxt = gioEl ? (gioEl.textContent || '').trim() : '';
+        if (!voted && /Bỏ phiếu/.test(gioTxt)) {
+          var cards = [];
+          var cEls = document.querySelectorAll('.tmk-hop-the');
+          for (var i = 0; i < cEls.length; i++) {
+            var b = cEls[i].querySelector('b');
+            cards.push({ el: cEls[i], name: b ? (b.textContent || '').trim() : '', toi: cEls[i].classList.contains('toi'), chet: cEls[i].classList.contains('chet'), disabled: !!cEls[i].disabled });
+          }
+          var lines = [];
+          var lEls = document.querySelectorAll('.tmk-hop-dong');
+          for (var j = 0; j < lEls.length; j++) {
+            var lb = lEls[j].querySelector('b');
+            lines.push({ from: lb ? (lb.textContent || '').replace(/:\s*$/, '').trim() : '', text: (lEls[j].textContent || '').trim() });
+          }
+          var names = cards.filter(function (c) { return !c.chet && !c.toi; }).map(function (c) { return c.name; });
+          var pick = tmVotePick(lines, names, selfName, TM81.voteMinMentions);
+          var card = pick ? cards.filter(function (c) { return c.name === pick; })[0] : null;
+          if (card && !card.disabled) {
+            log('Tam Ma: bỏ phiếu phong ấn "' + pick + '" (bị nhắc nghi ngờ trong nhật ký họp)');
+            pressDom(card.el);
+            await sleep(500);
+            pressDom(card.el);
+          } else {
+            var boQua = null;
+            var chan = document.querySelector('.tmk-hop-chan');
+            if (chan) { var bs = chan.querySelectorAll('button'); for (var k = 0; k < bs.length; k++) if ((bs[k].textContent || '').trim() === 'Bỏ qua') boQua = bs[k]; }
+            if (boQua) { log('Tam Ma: nhật ký họp chưa đủ dấu hiệu nghi ngờ ai — Bỏ qua phiếu'); pressDom(boQua); }
+            else log('Tam Ma: không tìm thấy nút Bỏ qua — để phiếu trắng');
+          }
+          voted = true;
+        }
+        await sleep(1500);
+      }
+      log('Tam Ma: pha họp kết thúc');
+      return 'done';
+    })();
+  }
+  // Vai Tâm Ma một nhịp: bày Kiếp khi nút Phá sẵn (ưu tiên Âm Vụ), giết khi
+  // nút Giết có mục tiêu trong tầm (class san, hết hồi), giết xong độn Ma
+  // Ấn gần nhất; ngoài ra đi giả làm việc quanh các điểm Tông Vụ.
+  function tmMaTick(runId, st) {
+    return (async function () {
+      if (st.kiepBtn && !/Phá\s*\d+s/.test((st.kiepBtn.textContent || '').trim())) {
+        pressDom(st.kiepBtn);
+        await sleep(600);
+        var opts = document.querySelectorAll('.tmk-hop-hep .tmk-nut-dai');
+        if (opts.length) {
+          var texts = [];
+          for (var i = 0; i < opts.length; i++) texts.push((opts[i].textContent || '').trim());
+          var idx = tmPickKiep(texts);
+          if (idx >= 0) { log('Tam Ma (Ma): bày Kiếp "' + texts[idx] + '"'); pressDom(opts[idx]); await sleep(600); return 'kiep'; }
+        }
+        var dongBtns = document.querySelectorAll('.tmk-hop-hep .tmk-nut');
+        for (var j = 0; j < dongBtns.length; j++) if ((dongBtns[j].textContent || '').trim() === 'Đóng') pressDom(dongBtns[j]);
+      }
+      if (st.phe && st.pheSan && st.pheText === 'Giết') {
+        log('Tam Ma (Ma): có đệ tử lẻ loi trong tầm 56px — bấm Giết');
+        pressDom(st.phe);
+        await sleep(800);
+        var an = tmNearestMaAn(readPos(), TM_MA_AN);
+        if (an) {
+          log('Tam Ma (Ma): giết xong — tới Ma Ấn (' + an.tx + ',' + an.ty + ') độn trốn');
+          if (await tmGoTo(runId, an.tx, an.ty, 'Ma Ấn độn trốn')) {
+            var don = await waitFor(function () { return tmBtn('don'); }, 4000, 'nút Độn trên Ma Ấn', 400);
+            if (don) { pressDom(don); log('Tam Ma (Ma): đã độn Ma Ấn'); }
+          }
+        }
+        return 'giet';
+      }
+      var todo = (st.viec || []).filter(function (v) { return !v.xong; });
+      if (todo.length) {
+        var pt = tmTaskPoint(todo[0].name, todo[0].stepIdx);
+        if (pt) {
+          await tmGoTo(runId, pt.tx, pt.ty, pt.label);
+          if (!alive(runId)) return 'none';
+          await sleep(TM81.maWanderMs);
+          return 'wander';
+        }
+      }
+      await sleep(2000);
+      return 'idle';
+    })();
+  }
+
   function runTamMa(runId, opts) {
     opts = opts || {};
     var end = function (r) { if (opts.schedule || opts.chain) { log('Tam Ma (' + (opts.chain ? 'trong chuỗi nhiệm vụ' : 'lịch trình') + '): kết thúc — ' + r); return r; } stopToolRun(runId, r); return r; };
@@ -20114,29 +20661,104 @@ var ITEM_SLOT = {};
           }
           if (!alive(runId)) return;
         }
+        // v2.0.81: kiểm lý do từ chối trước khi ghép — đang có tổ đội thì game
+        // từ chối (co_doi "Rời tổ đội trước khi vào."). Không tự rời tổ đội.
+        var psTM = partyStatus();
+        if (psTM.inParty) { log('Tam Ma: đang có tổ đội (' + psTM.count + '/' + psTM.max + ' người) — game từ chối ghép khi còn tổ đội (co_doi: "Rời tổ đội trước khi vào.") — dừng, rời tổ đội rồi chạy lại'); return end('đang có tổ đội — Tam Ma từ chối ghép'); }
         setDoing('Tam Ma: tới Chấp Sự Đại Hội ghép trận', null);
         log('Tam Ma: giờ ghép đang mở (22:30–23:30, đủ ' + TAMMA.du + ' người) — tới Chấp Sự Đại Hội bấm ghép');
         var opened = await openChienSanh(runId, 'huyenkhong', 'Huyền Không Cổ Viện', 'Tam Ma');
         if (!alive(runId)) return;
         if (!opened) return end('không bấm được ghép Tam Ma');
-        log('Tam Ma: đã bấm ghép — chờ đủ người vào trận');
-        var entered = await waitFor(function () { return readMapId() === TAMMA.map ? true : null; }, 600000, 'vào Huyền Không Cổ Viện', 3000);
+        log('Tam Ma: đã bấm ghép — chờ đủ người vào trận (canh lý do từ chối trên caption: khóa ghép 5 phút/1 IP 1 người...)');
+        var refusalTM = null;
+        var entered = await waitFor(function () {
+          if (readMapId() === TAMMA.map) return true;
+          var cap = readCaption();
+          var rf = tmRefusalFromText(cap);
+          if (rf) { refusalTM = { key: rf, text: cap }; return true; }
+          return null;
+        }, 600000, 'vào Huyền Không Cổ Viện', 3000);
+        if (refusalTM) { log('Tam Ma: ghép bị từ chối — lý do game ghi: "' + refusalTM.text + '" (mã ' + refusalTM.key + ') — dừng lượt này'); return end('ghép Tam Ma bị từ chối: ' + refusalTM.key); }
         if (!entered) { log('Tam Ma: chờ 10 phút chưa vào được trận (chưa đủ người hoặc ghép đã đóng) — dừng'); return end('chưa vào được trận Tam Ma'); }
       }
-      log('Tam Ma: đã vào Huyền Không Cổ Viện — trận suy luận tìm Tâm Ma giữa ' + TAMMA.du + ' người; tool ở trong trận tới khi kết thúc, bấm Đóng các bảng phụ của trận');
+      log('Tam Ma: đã vào Huyền Không Cổ Viện — chơi trận thật (v2.0.81): đọc vai/việc/tiến độ/Kiếp qua DOM; Đệ Tử làm Tông Vụ + mini-game theo cụm đảo, thấy xác Báo Tang, hoá giải Kiếp (Âm Vụ châm Đèn Linh Quang, Trận Nhãn giữ 2 đầu), bỏ phiếu pha họp; Ma giết khi nạn nhân lẻ loi + độn Ma Ấn + bày Kiếp; màn kết bấm "Về phòng chờ"');
       brightAutoCheck();
-      var tIn = Date.now(), lastBeat = 0;
+      var tIn = Date.now(), lastBeat = 0, lastKiepKey = '', vaiLogged = '', rewardLogged = false;
       while (alive(runId) && readMapId() === TAMMA.map) {
-        if (Date.now() - tIn > 35 * 60000) { log('Tam Ma: đã ở trong trận 35 phút — dừng theo dõi'); break; }
-        var closeBtns = document.querySelectorAll('.tmk-nut');
-        for (var i = 0; i < closeBtns.length; i++) {
-          var tx = (closeBtns[i].textContent || '').trim();
-          if (tx === 'Đóng' || tx === 'Bỏ dở') pressDom(closeBtns[i]);
+        if (Date.now() - tIn > TM81.capMs) { log('Tam Ma: đã ở trong trận 35 phút — dừng theo dõi'); break; }
+        var st = tmReadState();
+        if (st.vai && st.vai !== vaiLogged) {
+          vaiLogged = st.vai;
+          log('Tam Ma: vai của đạo hữu là ' + (st.vai === 'ma' ? 'TÂM MA' : st.vai === 'tau_hoa' ? 'TẨU HỎA ĐỆ TỬ' : 'ĐỆ TỬ') + ' (tên "' + st.selfName + '"), Tông Vụ ' + st.viec.filter(function (v) { return v.xong; }).length + '/' + st.viec.length + ', Hộ Sơn Đại Trận ' + (st.tienDo == null ? '?' : st.tienDo + '%'));
+        }
+        // Màn kết: đọc thưởng + bấm Về phòng chờ để kết thúc lượt
+        if (st.ketText || st.gio.phase === 'xong') {
+          if (st.ketText && !rewardLogged) {
+            rewardLogged = true;
+            var rw = tmParseReward(st.ketText);
+            log('Tam Ma: màn kết thưởng — "' + st.ketText + '"' + (rw.linhThach != null ? ' (nhận ' + rw.linhThach + ' Linh Thạch' : '') + (rw.conLai != null ? ', còn ' + rw.conLai + ' ván thưởng hôm nay)' : rw.linhThach != null ? ')' : ''));
+          }
+          var veBtn = null;
+          var allBtns = document.querySelectorAll('.tmk-nut.chinh');
+          for (var vi = 0; vi < allBtns.length; vi++) if ((allBtns[vi].textContent || '').trim() === 'Về phòng chờ') veBtn = allBtns[vi];
+          if (veBtn) {
+            log('Tam Ma: bấm "Về phòng chờ" ở màn kết');
+            pressDom(veBtn);
+            await sleep(3000);
+            var st2 = tmReadState();
+            if (readMapId() === TAMMA.map && st2.choText) { log('Tam Ma: đã về phòng chờ (' + st2.choText + ') — kết thúc lượt, không ghép tiếp ván mới'); break; }
+            if (readMapId() !== TAMMA.map) break;
+          }
+          await sleep(2000);
+          continue;
+        }
+        // Pha họp
+        if (st.hopShown || st.gio.phase === 'hop') { await tmHandleMeeting(runId, st.selfName); if (!alive(runId)) return; continue; }
+        // Phòng chờ / lộ vai: chờ pha đêm
+        if (st.choText || st.gio.phase === 'lo_vai' || st.gio.phase === '') {
+          if (Date.now() - lastBeat > 30000) { lastBeat = Date.now(); setDoing('Tam Ma: ' + (st.choText || 'chờ vào trận'), null); log('Tam Ma: đang chờ — ' + (st.choText || 'pha ' + (st.gio.phase || '?'))); }
+          await sleep(2000);
+          continue;
+        }
+        // Pha đêm
+        if (st.vai === 'ma') { await tmMaTick(runId, st); if (!alive(runId)) return; continue; }
+        // Đệ Tử / Tẩu Hỏa: Kiếp trước, xác Báo Tang, rồi Tông Vụ
+        if (st.kiep) {
+          var kiepKey = st.kiep.kind + '|' + st.kiep.name;
+          if (kiepKey !== lastKiepKey) {
+            lastKiepKey = kiepKey;
+            log('Tam Ma: Kiếp "' + st.kiep.name + '" đang chạy' + (st.kiep.fix ? ' — cách hoá giải: ' + st.kiep.fix : ''));
+            await tmHandleKiep(runId, st.kiep, st.selfName);
+            if (!alive(runId)) return;
+            continue;
+          }
+        } else lastKiepKey = '';
+        if (st.bao) {
+          log('Tam Ma: thấy xác gần đây — bấm Báo Tang mở họp');
+          pressDom(st.bao);
+          await sleep(1500);
+          continue;
+        }
+        var todo = st.viec.filter(function (v) { return !v.xong; });
+        if (todo.length) {
+          // Việc theo cụm đảo: chọn việc có điểm gần nhân vật nhất
+          var pNow = readPos();
+          var bestTask = todo[0], bestD = 1e9;
+          todo.forEach(function (v) {
+            var pt2 = tmTaskPoint(v.name, v.stepIdx);
+            if (!pt2 || !pNow) return;
+            var d = Math.max(Math.abs(pt2.tx - pNow.x), Math.abs(pt2.ty - pNow.y));
+            if (d < bestD) { bestD = d; bestTask = v; }
+          });
+          await tmDoTask(runId, bestTask, st.selfName);
+          if (!alive(runId)) return;
+          continue;
         }
         if (Date.now() - lastBeat > 60000) {
           lastBeat = Date.now();
-          setDoing('Tam Ma: đang trong trận (' + Math.round((Date.now() - tIn) / 60000) + ' phút)', null);
-          log('Tam Ma: đang trong trận ' + Math.round((Date.now() - tIn) / 60000) + ' phút — caption: "' + (readCaption() || '(trống)') + '"');
+          setDoing('Tam Ma: đã xong hết Tông Vụ, chờ kết thúc trận', null);
+          log('Tam Ma: đã xong hết Tông Vụ — Hộ Sơn Đại Trận ' + (st.tienDo == null ? '?' : st.tienDo + '%') + ', chờ trận kết thúc');
         }
         await sleep(3000);
       }
@@ -24501,6 +25123,383 @@ function runSchedule(runId) {
       return schedStop('Yên Lãng Sơn: đã chạy ' + turnsDone + ' lượt — hết lượt hôm nay hoặc đủ số lượt đọc được từ thoại');
     })();
   }
+  // ============ v2.0.81 (Bui duyệt 07:27 ngày 2026-12-02: sửa Sỹ Sách Điện
+  // theo nghiên cứu NGHIEN-CUU-SY-SACH-DIEN-2026-12-02.md) ============
+  // Cơ chế theo mã client (HuThien + HuThienUI + MapData.HU_THIEN_1..4):
+  // Ải 1 Dược Viên (60×40, spawn 7,20, sảnh an toàn (3,16)–(11,24)): hạ Thủ
+  // Vệ 9 điểm, Ngọc Phù hút vào người đánh nhiều nhất, tối đa 3/người, tông
+  // đủ 3 viên cửa tự mở qua Trận Pháp (55,20); Ải 1 đóng sau 15 phút.
+  // Ải 2 Băng Hỏa Trận (52×36, spawn 4,18): Trụ Băng (20,7) + Trụ Hoả (20,29)
+  // mỗi trụ 70.000 máu bắn 240px nhịp 1,1s; sập cả 2 hàng rào mở cho mọi
+  // tông; hành lang (30,16)–(45,20) luôn đốt máu, bay được. Thạch Ma (7,6).
+  // Ải 3 Nội Điện (56×44, spawn 28,40): Sỹ Sách Đỉnh (28,19) 19.200 máu,
+  // còn 10–20% phun lửa r=170; Đỉnh vỡ đồ Quang Cầu chạm cầm giữ 30s
+  // (CAM_MS=3e4), Phong Ấn đứng vòng sáng r=72 3s; đang cầm không qua cửa.
+  // Ải 4 Mật Thất (32×24, spawn 16,19): vòng xoáy Ải 3 (28,30), Lôi Thú
+  // (16,9) 12.800 máu. HUD #hu-thien-hud: .htd-m2/.htd-m3 theo ải, .htd-m4
+  // hạ sát. Thẻ điều kiện ở thoại NPC: .htd-the (Tông/Tư cách, class tot/xau)
+  // + .htd-vao-ghi (lý do) + nút .htd-vao. Hồi sinh ở Cổng Ngoại Điện Ải 1.
+  // Số PROVISIONAL gom ở HT81.
+  var HT81 = {
+    thuvetBudgetMs: 45000,  // ngân sách đánh 1 điểm Thủ Vệ Ải 1 (số tạm)
+    truBudgetMs: 90000,     // ngân sách đánh 1 trụ Ải 2 mỗi lượt (số tạm)
+    dinhBudgetMs: 60000,    // ngân sách dồn Đỉnh mỗi lượt (số tạm)
+    loiBudgetMs: 60000,     // ngân sách đánh Lôi Thú mỗi lượt (số tạm)
+    dinhDodgeTiles: 6,      // né lửa Đỉnh r=170px ≈ 5,3 ô → lùi 6 ô (số tạm)
+    camHoldMs: 31000,       // giữ yên khi đang cầm Quang Cầu (CAM_MS 30s + dư)
+    lootStandMs: 1300,      // đứng tại điểm đồ thường (số tạm, như Khe Nứt)
+    phongStandMs: 3500,     // đứng vòng Phong Ấn (PHONG.dungMs 3000 + dư)
+    lootPhaseMs: 300000,    // trần pha nhặt đồ Đỉnh (số tạm)
+    lootBlacklistMs: 20000, // điểm đồ đã thử, chờ trước khi thử lại (số tạm)
+    lootRoomTiles: 14,      // chỉ tin đồ trong vòng 14 ô quanh Đỉnh (số tạm)
+    healUntilPct: 0.75,     // hồi máu ở sảnh an toàn tới trên 75% (số tạm)
+    healMaxMs: 180000,      // trần chờ hồi máu ở sảnh an toàn (số tạm)
+    capMs: 35 * 60000       // trần ở trong điện (sự kiện 30 phút + dư)
+  };
+  var HT_AI1_THUVE = [[20, 18], [28, 16], [34, 22], [42, 18], [48, 21], [31, 25], [16, 27], [44, 13], [52, 16]];
+  var HT_AI1_HAI = [[20, 6], [24, 6], [28, 6], [32, 6], [20, 9], [24, 9], [28, 9], [32, 9], [22, 12], [30, 12]];
+  var HT_AI1_DA = [[40, 27], [44, 27], [48, 27], [52, 27], [42, 31], [46, 31], [50, 31], [44, 34], [48, 34]];
+  var HT_TRAN_PHAP = { tx: 55, ty: 20 };
+  var HT_TRU_BANG = { tx: 20, ty: 7 };
+  var HT_TRU_HOA = { tx: 20, ty: 29 };
+  var HT_DINH = { tx: 28, ty: 19 };
+  var HT_XOAY = { tx: 28, ty: 30 };
+  var HT_LOI_THU = { tx: 16, ty: 9 };
+  var HT_SANH_AN_TOAN = { tx: 7, ty: 20 };
+  // Phân tích chữ HUD #hu-thien-hud theo ải (hàm thuần): m2/m3/m4 là text
+  // của .htd-m2/.htd-m3/.htd-m4, ai = 1..4. Chữ game ghi thật theo
+  // HuThienUI (nghiên cứu 2026-12-02); không khớp → trường tương ứng null.
+  function htHudParse(m2, m3, m4, ai) {
+    var a = String(m2 || ''), b = String(m3 || ''), c = String(m4 || '');
+    var out = { ngocPhu: null, ngocPhuMine: null, cuaMo: false, ai1Dong: false, ai1CloseSec: null, raoMo: false, truBang: null, truHoa: null, dinhPct: null, dinhNga: false, dinhChuaHien: false, satThuongDinh: null, haSatTong: null, haSatBan: null, guc: null };
+    var m;
+    if (ai === 1) {
+      if (/Cửa Ải 1 đã mở/.test(a)) out.cuaMo = true;
+      m = a.match(/Ngọc Phù:\s*(\d+)\s*\/\s*3/); if (m) out.ngocPhu = +m[1];
+      m = a.match(/đạo hữu mang\s*(\d+)\s*\/\s*3/); if (m) out.ngocPhuMine = +m[1];
+      if (/Ải 1 đã đóng/.test(b)) out.ai1Dong = true;
+      m = b.match(/đóng sau\s*(?:(\d+):)?(\d{1,2}):(\d{2})/);
+      if (m) out.ai1CloseSec = (m[1] ? +m[1] * 3600 : 0) + (+m[2]) * 60 + (+m[3]);
+      else { m = b.match(/đóng sau\s*(\d+):(\d{2})/); if (m) out.ai1CloseSec = (+m[1]) * 60 + (+m[2]); }
+    } else if (ai === 2) {
+      if (/Hàng rào đã mở/.test(a)) out.raoMo = true;
+      m = a.match(/Băng\s*(\d+)\s*%/); if (m) out.truBang = +m[1];
+      else if (/Băng/.test(a) && /sập/.test(a)) out.truBang = 0;
+      m = a.match(/Ho[ảa]\s*(\d+)\s*%/); if (m) out.truHoa = +m[1];
+      else if (/Ho[ảa]/.test(a) && /sập/.test(a)) out.truHoa = 0;
+    } else if (ai === 3) {
+      if (/Sỹ Sách Đỉnh đã ngã/.test(a)) out.dinhNga = true;
+      else if (/Đỉnh chưa hiện/.test(a)) out.dinhChuaHien = true;
+      else { m = a.match(/Sỹ Sách Đỉnh\s*(\d+)\s*%/); if (m) out.dinhPct = +m[1]; }
+      m = b.match(/Sát thương lên Đỉnh:\s*([\d.,]+)/);
+      if (m) out.satThuongDinh = parseInt(String(m[1]).replace(/[.,]/g, ''), 10);
+    }
+    m = c.match(/Hạ sát:\s*tông\s*(\d+)\s*·\s*bạn\s*(\d+)\s*·\s*gục\s*(\d+)/);
+    if (m) { out.haSatTong = +m[1]; out.haSatBan = +m[2]; out.guc = +m[3]; }
+    return out;
+  }
+  // Kiểm thẻ điều kiện tông ở thoại Thủ Điện (hàm thuần): cards = [{text,
+  // cls}] của .htd-the, ghiText = chữ .htd-vao-ghi, vaoDisabled = nút .htd-vao
+  // đang khóa. Kỳ thử ("ai cũng vào được") hoặc nút không khóa → đủ điều
+  // kiện; thẻ Tư cách class xau + nút khóa → chưa đủ, lý do nguyên văn.
+  function htNpcCardState(cards, ghiText, vaoDisabled) {
+    var g = String(ghiText || '');
+    if (/Kỳ thử/.test(g)) return { eligible: true, reason: g };
+    if (vaoDisabled === false) return { eligible: true, reason: g };
+    var list = cards || [];
+    for (var i = 0; i < list.length; i++) {
+      var t = String((list[i] && list[i].text) || '');
+      var cls = String((list[i] && list[i].cls) || '');
+      if (/Tư cách/.test(t) && /(^|\s)xau(\s|$)/.test(cls)) return { eligible: false, reason: g || t };
+      if (/Chưa vào tông/.test(t)) return { eligible: false, reason: g || t };
+    }
+    return { eligible: null, reason: g };
+  }
+  // Điểm đánh kế theo ải + HUD (hàm thuần): ai 1..4, hud = htHudParse,
+  // pos = {x,y}, doneKeys = {key:true} điểm Thủ Vệ đã đánh lượt này,
+  // thuvet = [[tx,ty]...]. Trả {kind:'fight'|'gate'|'loot', tx, ty, key, label}.
+  function htNextPoint(ai, hud, pos, doneKeys, thuvet) {
+    hud = hud || {};
+    function cheb(tx, ty) { return pos ? Math.max(Math.abs(tx - pos.x), Math.abs(ty - pos.y)) : 0; }
+    if (ai === 1) {
+      if (hud.cuaMo) return { kind: 'gate', tx: 55, ty: 20, key: 'tran_phap', label: 'Trận Pháp Dịch Chuyển sang Ải 2' };
+      var pts = (thuvet || []).map(function (p) { return { tx: p[0], ty: p[1], key: p[0] + ',' + p[1] }; });
+      var fresh = pts.filter(function (p) { return !(doneKeys && doneKeys[p.key]); });
+      var pool = fresh.length ? fresh : pts;
+      pool.sort(function (u, v) { return cheb(u.tx, u.ty) - cheb(v.tx, v.ty); });
+      var p0 = pool[0] || { tx: 20, ty: 18, key: '20,18' };
+      return { kind: 'fight', tx: p0.tx, ty: p0.ty, key: p0.key, label: 'Thủ Vệ (' + p0.tx + ',' + p0.ty + ')' };
+    }
+    if (ai === 2) {
+      if (hud.raoMo) return { kind: 'gate', tx: 51, ty: 18, key: 'sang_ai3', label: 'qua hành lang sang Ải 3' };
+      if (hud.truBang == null || hud.truBang > 0) return { kind: 'fight', tx: 20, ty: 7, key: 'tru_bang', label: 'Trụ Băng (20,7)' };
+      return { kind: 'fight', tx: 20, ty: 29, key: 'tru_hoa', label: 'Trụ Hoả (20,29)' };
+    }
+    if (ai === 3) {
+      if (hud.dinhNga) return { kind: 'loot', tx: 28, ty: 19, key: 'dinh', label: 'nhặt đồ Đỉnh (28,19)' };
+      return { kind: 'fight', tx: 28, ty: 19, key: 'dinh', label: 'Sỹ Sách Đỉnh (28,19)' };
+    }
+    return { kind: 'fight', tx: 16, ty: 9, key: 'loi_thu', label: 'Lôi Thú (16,9)' };
+  }
+  // Đổi lượt blit Quang Cầu → ô đồ trên map W×H ô (hàm thuần, như
+  // vnLootTileFromBlit nhưng map 56×44 của Ải 3): tâm blit + lệch 18/13px
+  // của veQuangCau, camera kẹp biên theo ô nhân vật.
+  function htLootTileFromBlit(dx, dy, w, h, kind, vw, vh, playerTile, mapWTiles, mapHTiles) {
+    if (!(vw > 0) || !(vh > 0) || !playerTile) return null;
+    var cx = dx + w / 2, cy = dy + h / 2 + (kind === 'phong' ? 18 : 13);
+    var px = playerTile.x * 32 + 16, py = playerTile.y * 32 + 16;
+    var mapW = mapWTiles * 32, mapH = mapHTiles * 32;
+    var camX = mapW <= vw ? (mapW - vw) / 2 : Math.max(0, Math.min(mapW - vw, px - vw / 2));
+    var camY = mapH <= vh ? (mapH - vh) / 2 : Math.max(0, Math.min(mapH - vh, py - vh / 2));
+    return { x: Math.max(0, Math.min(mapWTiles - 1, Math.floor((camX + cx) / 32))), y: Math.max(0, Math.min(mapHTiles - 1, Math.floor((camY + cy) / 32))) };
+  }
+  // Điểm quét vòng tròn mở rộng quanh tâm trong map W×H (hàm thuần).
+  function htSweepPoints(center, ring, mapWTiles, mapHTiles) {
+    if (!center) return [];
+    if (!ring || ring <= 0) return [{ x: center[0], y: center[1] }];
+    var dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+    return dirs.map(function (d) { return { x: center[0] + d[0] * ring, y: center[1] + d[1] * ring }; })
+      .filter(function (p) { return p.x >= 0 && p.x < mapWTiles && p.y >= 0 && p.y < mapHTiles; });
+  }
+  // Đọc HUD #hu-thien-hud qua DOM → htHudParse theo ải của map hiện tại.
+  function htReadHud() {
+    var hud = $('#hu-thien-hud');
+    if (!hud || hud.classList.contains('hidden')) return null;
+    var mid = readMapId() || '';
+    var ai = mid === 'hu_thien_1' ? 1 : mid === 'hu_thien_2' ? 2 : mid === 'hu_thien_3' ? 3 : mid === 'hu_thien_4' ? 4 : 0;
+    function txt(sel) { var el = hud.querySelector(sel); return el ? (el.textContent || '').trim() : ''; }
+    return htHudParse(txt('.htd-m2'), txt('.htd-m3'), txt('.htd-m4'), ai);
+  }
+  // Đọc thẻ điều kiện ở thoại Thủ Điện qua DOM → htNpcCardState.
+  function htReadNpcCards() {
+    var cards = [];
+    var els = document.querySelectorAll('.htd-the');
+    for (var i = 0; i < els.length; i++) cards.push({ text: (els[i].textContent || '').trim(), cls: els[i].className || '' });
+    var ghi = document.querySelector('.htd-vao-ghi');
+    var vao = document.querySelector('.htd-vao');
+    return htNpcCardState(cards, ghi ? (ghi.textContent || '').trim() : '', vao ? !!vao.disabled : null);
+  }
+  // Ghi 1 lượt blit Quang Cầu đồ Đỉnh (gọi từ vá drawImage khi S.htLootOn):
+  // chỉ ghi khi nhân vật đứng yên ≥700ms (camera hết damp), ô đồ trong vòng
+  // quanh Đỉnh (28,19) của Ải 3 (map 56×44).
+  function htLootRecord(ctx, kind, dx, dy, w, h) {
+    if (!S.htLootOn || !ctx || !ctx.canvas) return;
+    var cv = ctx.canvas;
+    if (!(cv.width > 0)) return;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var vw = cv.width / scale, vh = cv.height / scale;
+    var gc = vcGameCanvasCached();
+    var okCanvas = (gc && cv === gc) || (S._vcBufferCanvas && cv === S._vcBufferCanvas) || (!S._vcBufferCanvas && vw >= 200);
+    if (!okCanvas) return;
+    var now = Date.now();
+    var p = readPos();
+    if (!p) return;
+    if (!S.htLootTileAt || S.htLootTileAt.x !== p.x || S.htLootTileAt.y !== p.y) {
+      S.htLootTileAt = { x: p.x, y: p.y, at: now };
+      return;
+    }
+    if (now - S.htLootTileAt.at < 700) return;
+    var tile = htLootTileFromBlit(dx, dy, w, h, kind, vw, vh, p, 56, 44);
+    if (!tile) return;
+    if (Math.max(Math.abs(tile.x - HT_DINH.tx), Math.abs(tile.y - HT_DINH.ty)) > HT81.lootRoomTiles) return;
+    var list = S.htLootList || (S.htLootList = []);
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (r.kind === kind && Math.abs(r.tile.x - tile.x) <= 1 && Math.abs(r.tile.y - tile.y) <= 1) {
+        r.tile = tile; r.lastSeen = now; r.seen = (r.seen || 0) + 1; return;
+      }
+    }
+    list.push({ kind: kind, tile: tile, lastSeen: now, seen: 1 });
+    if (now - (S.htLootLogAt || 0) > 5000) {
+      S.htLootLogAt = now;
+      log('Hư Thiên nhặt đồ Đỉnh: thấy ' + (kind === 'phong' ? 'Quang Cầu Phong Ấn' : 'Quang Cầu/đồ') + ' tại ô (' + tile.x + ',' + tile.y + ') trên màn hình');
+    }
+  }
+  // Đánh tại 1 điểm trong ải: tới điểm → bật đủ Chạy+Phi Hành+Auto → đi vòng
+  // bán kính 3 ô quanh điểm + bấm kỹ năng theo nhịp khi đã giao chiến (Khí
+  // Huyết tụt). opts.onTick(hud) trả 'stop' thì dừng sớm (cửa mở/trụ sập...).
+  // Trả 'budget' | 'hp' | 'downed' | 'stop' | 'map' | 'none'.
+  function htFightPoint(runId, mapId, pt, budgetMs, opts) {
+    opts = opts || {};
+    return (async function () {
+      var t0 = Date.now();
+      try { await goToPath(runId, pt.tx, pt.ty, 1, 120000, pt.label || 'điểm đánh Hư Thiên'); } catch (e) { if (!alive(runId)) throw e; }
+      if (!alive(runId)) return 'none';
+      if (readMapId() !== mapId) return 'map';
+      await ensureCombatTrio(runId, 'đánh ' + (pt.label || 'điểm Hư Thiên'));
+      var hpStart = readHpPct(), fought = false, rot = null, orbitIdx = 0;
+      function finish(r) { if (rot) rot.stop(); return r; }
+      while (alive(runId)) {
+        if (Date.now() - t0 > budgetMs) return finish('budget');
+        if (isDowned()) return finish('downed');
+        if (readMapId() !== mapId) return finish('map');
+        var hp = readHpPct();
+        if (hp != null && hp < 0.35) return finish('hp');
+        if (hp != null && hpStart != null && hpStart - hp >= 0.03) {
+          if (!fought) { fought = true; rot = skillRotation(runId, function () { return true; }); log('Hư Thiên: đang giao chiến tại ' + (pt.label || 'điểm đánh') + ' (Khí Huyết tụt) — bật bấm kỹ năng theo nhịp song song Auto'); }
+          hpStart = hp;
+        }
+        if (opts.onTick) {
+          var tickRes = null;
+          try { tickRes = opts.onTick(); } catch (e) {}
+          if (tickRes === 'stop') return finish('stop');
+        }
+        if (fought) {
+          var ring = hxOrbitTiles(mapId, { tx: pt.tx, ty: pt.ty }, 3);
+          if (ring.length) {
+            var ot = ring[orbitIdx++ % ring.length];
+            try { await goToTile(runId, ot.x, ot.y, 1, 6000); } catch (e) { if (!alive(runId)) throw e; }
+            if (!alive(runId)) return finish('none');
+          } else await sleep(800);
+        } else await sleep(800);
+      }
+      return finish('none');
+    })();
+  }
+  // Pha nhặt đồ Đỉnh Ải 3 sau khi Đỉnh ngã: đồ Quang Cầu/Phong Ấn qua blit
+  // canvas (htLootRecord) → tới điểm đứng chạm/vận; đang cầm (caption "Cầm")
+  // thì đứng yên đủ 30s (CAM_MS); không thấy đồ thì quét vòng quanh Đỉnh.
+  function htLootPhase(runId, label) {
+    return (async function () {
+      S.htLootOn = true; S.htLootList = []; S.htLootTileAt = null;
+      var deadline = Date.now() + HT81.lootPhaseMs;
+      var blacklist = {}, carrying = false, carryAt = 0, ring = 0, sweepIdx = 0;
+      log(label + ': Đỉnh đã ngã — pha nhặt đồ quanh Đỉnh (28,19): Quang Cầu chạm cầm giữ yên 30s, Phong Ấn đứng vòng sáng 3s');
+      try {
+        while (alive(runId) && Date.now() < deadline) {
+          if (readMapId() !== 'hu_thien_3') return 'map';
+          if (isDowned()) return 'downed';
+          var hp = readHpPct();
+          if (hp != null && hp < 0.35) return 'hp';
+          var ev = vnLootCarryEvent(readCaption(), '');
+          if (ev === 'cam' || ev === 'trung') { if (!carrying) { carrying = true; carryAt = Date.now(); log(label + ': đang cầm đồ của Đỉnh — đứng yên giữ đủ 30 giây (đang cầm không qua cửa, gục là văng)'); } }
+          else if (ev === 'vang') { carrying = false; log(label + ': đồ đang cầm đã văng — nhặt lại'); }
+          if (carrying) {
+            if (Date.now() - carryAt >= HT81.camHoldMs) { carrying = false; log(label + ': đã giữ đồ đủ 30 giây — đồ thành của mình'); }
+            else { await sleep(1000); continue; }
+          }
+          var tgt = vnLootPickTarget(S.htLootList || [], readPos(), Date.now(), blacklist);
+          if (tgt) {
+            ring = 0; sweepIdx = 0;
+            var bk = tgt.kind + ':' + tgt.tile.x + ',' + tgt.tile.y;
+            blacklist[bk] = Date.now() + HT81.lootBlacklistMs;
+            log(label + ': tới ' + (tgt.kind === 'phong' ? 'Quang Cầu Phong Ấn' : 'Quang Cầu/đồ') + ' (' + tgt.tile.x + ',' + tgt.tile.y + ')');
+            try { await goToPath(runId, tgt.tile.x, tgt.tile.y, 1, 60000, 'điểm đồ Đỉnh'); } catch (e) { if (!alive(runId)) throw e; }
+            if (!alive(runId)) return 'none';
+            await sleep(tgt.kind === 'phong' ? HT81.phongStandMs : HT81.lootStandMs);
+            continue;
+          }
+          var pts = htSweepPoints([HT_DINH.tx, HT_DINH.ty], ring, 56, 44);
+          if (!pts.length || sweepIdx >= pts.length) { ring++; sweepIdx = 0; if (ring > 8) { log(label + ': đã quét hết vòng quanh Đỉnh mà không thấy đồ — kết thúc pha nhặt'); return 'done'; } continue; }
+          var sp = pts[sweepIdx++];
+          try { await goToPath(runId, sp.x, sp.y, 1, 60000, 'quét đồ Đỉnh vòng ' + ring); } catch (e) { if (!alive(runId)) throw e; }
+          if (!alive(runId)) return 'none';
+          await sleep(HT81.lootStandMs);
+        }
+        return 'budget';
+      } finally { S.htLootOn = false; }
+    })();
+  }
+  // HP thấp: về sảnh an toàn Ải 1 (3,16)–(11,24) hồi máu thay vì dừng hẳn.
+  function htSafeHeal(runId, label) {
+    return (async function () {
+      log(label + ': Khí Huyết dưới 35% — về sảnh an toàn Ải 1 (7,20) hồi máu, không dừng hẳn');
+      await ensureAuto(runId, false);
+      if (readMapId() !== 'hu_thien_1') { await travelTo(runId, 'hu_thien_1'); if (!alive(runId)) return; }
+      if (readMapId() !== 'hu_thien_1') { log(label + ': không về được Ải 1 — đứng yên tại chỗ chờ hồi máu'); }
+      else { try { await goToPath(runId, HT_SANH_AN_TOAN.tx, HT_SANH_AN_TOAN.ty, 1, 120000, 'sảnh an toàn Ải 1'); } catch (e) { if (!alive(runId)) throw e; } }
+      var t0 = Date.now();
+      while (alive(runId) && Date.now() - t0 < HT81.healMaxMs) {
+        if (isDowned()) return;
+        var hp = readHpPct();
+        if (hp != null && hp > HT81.healUntilPct) { log(label + ': Khí Huyết đã hồi trên 75% ở sảnh an toàn — quay lại đánh tiếp'); return; }
+        await sleep(2000);
+      }
+      log(label + ': hết thời gian chờ hồi máu ở sảnh an toàn — quay lại đánh tiếp');
+    })();
+  }
+  // Vòng chơi trong điện dùng chung cho runHuThien + runSySachDien (cùng một
+  // sự kiện): đọc HUD → chọn điểm theo ải (htNextPoint) → đánh tại điểm →
+  // qua ải khi cửa mở; HP thấp về sảnh an toàn; gục xử lý hồi sinh tại chỗ.
+  function htRunAiLoop(runId, label) {
+    return (async function () {
+      var tIn = Date.now();
+      var doneThuvet = {}, lootDone = false, dinhDodged = false, lastHudKey = '';
+      function inDien() { return /^hu_thien_/.test(readMapId() || ''); }
+      while (alive(runId) && inDien()) {
+        if (Date.now() - tIn > HT81.capMs) { log(label + ': đã ở trong điện ' + Math.round(HT81.capMs / 60000) + ' phút (sự kiện 30 phút) — dừng'); break; }
+        if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return; continue; }
+        var hp0 = readHpPct();
+        if (hp0 != null && hp0 < 0.35) { await htSafeHeal(runId, label); if (!alive(runId)) return; continue; }
+        var cur = readMapId();
+        var ai = cur === 'hu_thien_1' ? 1 : cur === 'hu_thien_2' ? 2 : cur === 'hu_thien_3' ? 3 : 4;
+        var hud = htReadHud() || htHudParse('', '', '', ai);
+        var hudKey = [hud.ngocPhu, hud.cuaMo, hud.raoMo, hud.truBang, hud.truHoa, hud.dinhPct, hud.dinhNga].join('|');
+        if (hudKey !== lastHudKey) {
+          lastHudKey = hudKey;
+          log(label + ': HUD Ải ' + ai + ' — Ngọc Phù tông ' + (hud.ngocPhu == null ? '?' : hud.ngocPhu + '/3') + (hud.ngocPhuMine != null ? ' (đạo hữu mang ' + hud.ngocPhuMine + '/3)' : '') + ', cửa Ải 1 ' + (hud.cuaMo ? 'ĐÃ MỞ' : 'chưa mở') + ', Trụ Băng ' + (hud.truBang == null ? '?' : hud.truBang + '%') + ' / Trụ Hoả ' + (hud.truHoa == null ? '?' : hud.truHoa + '%') + ', hàng rào ' + (hud.raoMo ? 'ĐÃ MỞ' : 'chưa mở') + ', Đỉnh ' + (hud.dinhNga ? 'ĐÃ NGÃ' : hud.dinhPct == null ? '?' : hud.dinhPct + '%') + (hud.satThuongDinh != null ? ', sát thương lên Đỉnh ' + hud.satThuongDinh : '') + (hud.ai1CloseSec != null ? ', Ải 1 đóng sau ' + hud.ai1CloseSec + 's' : ''));
+        }
+        var pt = htNextPoint(ai, hud, readPos(), doneThuvet, HT_AI1_THUVE);
+        if (pt.kind === 'gate' && ai === 1) {
+          log(label + ': tông đã đủ 3 Ngọc Phù, cửa Ải 1 mở — qua Trận Pháp (55,20) sang Ải 2 ngay (đua trong 15 phút của Ải 1)');
+          await ensureAuto(runId, false);
+          try { await goToPath(runId, HT_TRAN_PHAP.tx, HT_TRAN_PHAP.ty, 1, 120000, 'Trận Pháp Dịch Chuyển'); } catch (e) { if (!alive(runId)) throw e; }
+          await travelTo(runId, 'hu_thien_2');
+          if (!alive(runId)) return;
+          continue;
+        }
+        if (pt.kind === 'gate' && ai === 2) {
+          log(label + ': Trụ Băng + Trụ Hoả đã sập, hàng rào mở — bay qua hành lang đốt máu sang Ải 3');
+          await ensureAuto(runId, false);
+          await ensureFly(runId, true);
+          await travelTo(runId, 'hu_thien_3');
+          if (!alive(runId)) return;
+          continue;
+        }
+        if (pt.kind === 'loot') {
+          if (!lootDone) {
+            lootDone = true;
+            var lr = await htLootPhase(runId, label);
+            if (!alive(runId)) return;
+            if (lr === 'hp') { await htSafeHeal(runId, label); if (!alive(runId)) return; continue; }
+            if (lr === 'downed') { await handleDeath(runId); if (!alive(runId)) return; continue; }
+          }
+          log(label + ': nhặt đồ Đỉnh xong — vào Mật Thất qua vòng xoáy (28,30) đánh Lôi Thú');
+          await ensureAuto(runId, false);
+          try { await goToPath(runId, HT_XOAY.tx, HT_XOAY.ty, 1, 120000, 'vòng xoáy vào Mật Thất'); } catch (e) { if (!alive(runId)) throw e; }
+          await travelTo(runId, 'hu_thien_4');
+          if (!alive(runId)) return;
+          if (readMapId() !== 'hu_thien_4') { log(label + ': chưa vào được Mật Thất (có thể đã đủ tông — xoay_day) — ở lại Nội Điện'); await sleep(5000); }
+          continue;
+        }
+        var budget = ai === 1 ? HT81.thuvetBudgetMs : ai === 2 ? HT81.truBudgetMs : ai === 3 ? HT81.dinhBudgetMs : HT81.loiBudgetMs;
+        var fr = await htFightPoint(runId, cur, pt, budget, {
+          onTick: function () {
+            var h2 = htReadHud();
+            if (!h2) return null;
+            if (ai === 1 && h2.cuaMo) return 'stop';
+            if (ai === 2 && h2.raoMo) return 'stop';
+            if (ai === 2 && pt.key === 'tru_bang' && h2.truBang != null && h2.truBang <= 0) return 'stop';
+            if (ai === 2 && pt.key === 'tru_hoa' && h2.truHoa != null && h2.truHoa <= 0) return 'stop';
+            if (ai === 3 && h2.dinhNga) return 'stop';
+            if (ai === 3 && h2.dinhPct != null && h2.dinhPct >= 10 && h2.dinhPct <= 20 && !dinhDodged) {
+              dinhDodged = true;
+              log(label + ': Đỉnh còn ' + h2.dinhPct + '% máu — vào mốc phun lửa (r=170) — lùi ra ' + HT81.dinhDodgeTiles + ' ô né lửa');
+              bossDodgeBurst(runId, 'hu_thien_3', HT_DINH.tx, HT_DINH.ty, 'Sỹ Sách Đỉnh', false, HT81.dinhDodgeTiles);
+            }
+            return null;
+          }
+        });
+        if (!alive(runId)) return;
+        if (ai === 1 && pt.key) doneThuvet[pt.key] = true;
+        if (fr === 'hp') { await htSafeHeal(runId, label); if (!alive(runId)) return; continue; }
+        if (fr === 'downed') { await handleDeath(runId); if (!alive(runId)) return; continue; }
+      }
+      return Math.round((Date.now() - tIn) / 60000);
+    })();
+  }
+
   function runHuThien(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -24533,6 +25532,11 @@ function runSchedule(runId) {
         await sleep(1200);
         var dlgText = readDialogText();
         if (dlgText) log('Hư Thiên: thoại Thủ Điện: "' + dlgText.slice(0, 240) + '"');
+        // v2.0.81: kiểm thẻ điều kiện tông (.htd-the + .htd-vao-ghi) — chưa đủ
+        // tư cách thì ghi nguyên văn lý do + dừng sớm, không chờ nút 20 phút.
+        var cardHT = htReadNpcCards();
+        if (cardHT.eligible === false) { log('Hư Thiên: chưa đủ điều kiện vào điện — lý do game ghi: "' + (cardHT.reason || '(không ghi)') + '" (điều kiện: thuộc tông, tông + thành viên ≥3 giờ, tông đủ 3 người đủ tư cách lúc 20:00) — dừng, suất sau Thứ Năm 20:16'); closeDialogIfOpen(); return schedStop('chưa đủ điều kiện tông Hư Thiên'); }
+        if (cardHT.eligible === true) log('Hư Thiên: thẻ điều kiện tông ĐỦ tư cách' + (/Kỳ thử/.test(cardHT.reason || '') ? ' (kỳ thử — ai cũng vào được)' : ''));
         // Nút vào Hư Thiên trong thoại (.htd-vao) — có thể đang khóa tới giờ mở
         var vaoBtn = document.querySelector('.htd-vao');
         if (vaoBtn) {
@@ -24555,31 +25559,12 @@ function runSchedule(runId) {
           return schedStop('chưa vào được Hư Thiên');
         }
       }
-      log('Hư Thiên: đã vào ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' — farm theo ải, đi qua bảo vật là game TỰ nhặt (huthien.nhat), PK tự do nên canh tránh người chơi mạnh');
+      log('Hư Thiên: đã vào ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' — chơi theo ải (v2.0.81): Ải 1 đánh Thủ Vệ gom 3 Ngọc Phù trong 15 phút → Trận Pháp (55,20); Ải 2 đánh Trụ Băng/Hoả → bay qua hành lang đốt máu; Ải 3 dồn Sỹ Sách Đỉnh, né lửa 10–20%, vỡ nhặt Quang Cầu giữ 30s/Phong Ấn 3s; Ải 4 qua vòng xoáy (28,30) đánh Lôi Thú. Ải 1–2 không PK, Ải 3 chỉ PK khi Đỉnh xuống ngưỡng/đã ngã');
       brightAutoCheck();
       setStatus('Hư Thiên: đang trong ải');
-      var tIn = Date.now(), aiOrder = ['hu_thien_1', 'hu_thien_2', 'hu_thien_3', 'hu_thien_4'];
-      while (alive(runId) && inDien()) {
-        if (Date.now() - tIn > 32 * 60000) { log('Hư Thiên: đã ở trong ải 32 phút (sự kiện 30 phút) — dừng'); break; }
-        var hp0 = readHpPct();
-        if (hp0 != null && hp0 < 0.35) { log('Hư Thiên: Khí Huyết dưới 35% — dừng Auto, anh tự lái tiếp'); await ensureAuto(runId, false); break; }
-        var cur = readMapId();
-        var anchor = (MAPS[cur] && MAPS[cur].anchor) || [10, 10];
-        var fr = await farmPhase(runId, cur, { tx: anchor[0], ty: anchor[1], label: MAPS[cur] ? MAPS[cur].name : cur }, null, Date.now() + 3 * 60000);
-        if (!alive(runId)) return;
-        if (fr === 'hp') { log('Hư Thiên: Khí Huyết thấp khi farm — dừng'); break; }
-        if (!inDien()) break;
-        var idx = aiOrder.indexOf(readMapId());
-        if (idx >= 0 && idx < aiOrder.length - 1) {
-          var nextAi = aiOrder[idx + 1];
-          log('Hư Thiên: thử sang ' + (MAPS[nextAi] ? MAPS[nextAi].name : nextAi) + ' (cổng chưa mở thì ở lại ải này farm tiếp)');
-          await ensureAuto(runId, false);
-          await travelTo(runId, nextAi);
-          if (!alive(runId)) return;
-          if (readMapId() === nextAi) log('Hư Thiên: đã sang ' + (MAPS[nextAi] ? MAPS[nextAi].name : nextAi));
-        }
-      }
-      log('Hư Thiên: kết thúc — đã ra khỏi ải hoặc hết giờ');
+      var minsHT = await htRunAiLoop(runId, 'Hư Thiên');
+      if (!alive(runId)) return;
+      log('Hư Thiên: kết thúc — đã ra khỏi ải hoặc hết giờ (đã ' + minsHT + ' phút trong điện)');
       return schedStop('Hư Thiên: xong');
     })();
   }
@@ -26253,6 +27238,11 @@ function runSchedule(runId) {
         await sleep(1200);
         var dlgText = readDialogText();
         if (dlgText) log('Sỹ Sách Điện: thoại Thủ Điện: "' + dlgText.slice(0, 240) + '"');
+        // v2.0.81: kiểm thẻ điều kiện tông (.htd-the + .htd-vao-ghi) trước khi
+        // vào — chưa đủ tư cách thì ghi nguyên văn lý do + dừng sớm.
+        var cardSS = htReadNpcCards();
+        if (cardSS.eligible === false) { log('Sỹ Sách Điện: chưa đủ điều kiện vào điện — lý do game ghi: "' + (cardSS.reason || '(không ghi)') + '" (điều kiện: thuộc tông, tông + thành viên ≥3 giờ, tông đủ 3 người đủ tư cách lúc 20:00) — dừng, suất sau Thứ Năm 20:16'); closeDialogIfOpen(); return schedStop('chưa đủ điều kiện tông Sỹ Sách Điện'); }
+        if (cardSS.eligible === true) log('Sỹ Sách Điện: thẻ điều kiện tông ĐỦ tư cách' + (/Kỳ thử/.test(cardSS.reason || '') ? ' (kỳ thử — ai cũng vào được)' : ''));
         await handleQuestDialog(runId, {});
         if (!alive(runId)) return;
         await sleep(1500);
@@ -26264,34 +27254,13 @@ function runSchedule(runId) {
           return;
         }
       }
-      log('Sỹ Sách Điện: đã vào ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' — farm quái theo ải (Ải 1: hạ Thủ Vệ gom 3 Sỹ Sách Ngọc Phù; Ải 2: đánh sập Trụ Băng/Trụ Hoả; Ải 3: Nội Điện)');
+      log('Sỹ Sách Điện: đã vào ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' — chơi theo ải (v2.0.81, cùng vòng htRunAiLoop với Hư Thiên): Ải 1 Thủ Vệ gom 3 Ngọc Phù → Trận Pháp (55,20); Ải 2 Trụ Băng/Hoả → hành lang đốt máu; Ải 3 Sỹ Sách Đỉnh + nhặt đồ giữ 30s; Ải 4 vòng xoáy (28,30) → Lôi Thú');
       brightAutoCheck(); // v1.27: Sỹ Sách Điện có lớp tối (HuThienUI.drawSuong) — tự bật Map sáng
       setStatus('Sỹ Sách Điện: đang trong điện');
-      var tIn = Date.now(), aiOrder = ['hu_thien_1', 'hu_thien_2', 'hu_thien_3', 'hu_thien_4'];
-      while (alive(runId) && inDien()) {
-        if (Date.now() - tIn > 35 * 60000) { log('Sỹ Sách Điện: đã ở trong điện 35 phút — dừng'); break; }
-        var hp0 = readHpPct();
-        if (hp0 != null && hp0 < 0.35) { log('Sỹ Sách Điện: Khí Huyết dưới 35% — dừng Auto, anh tự lái tiếp'); await ensureAuto(runId, false); break; }
-        var cur = readMapId();
-        var anchor = (MAPS[cur] && MAPS[cur].anchor) || [10, 10];
-        var fr = await farmPhase(runId, cur, { tx: anchor[0], ty: anchor[1], label: MAPS[cur] ? MAPS[cur].name : cur }, null, Date.now() + 3 * 60000);
-        if (!alive(runId)) return;
-        if (fr === 'hp') { log('Sỹ Sách Điện: Khí Huyết thấp khi farm — dừng'); break; }
-        if (!inDien()) break;
-        // Thử sang ải kế (cổng mở khi đủ Ngọc Phù/đánh sập trụ — chưa mở thì ở lại farm tiếp)
-        var idx = aiOrder.indexOf(readMapId());
-        if (idx >= 0 && idx < aiOrder.length - 1) {
-          var nextAi = aiOrder[idx + 1];
-          log('Sỹ Sách Điện: thử sang ' + (MAPS[nextAi] ? MAPS[nextAi].name : nextAi) + ' (cổng chưa mở thì ở lại ải này farm tiếp)');
-          await ensureAuto(runId, false);
-          await travelTo(runId, nextAi);
-          if (!alive(runId)) return;
-          if (readMapId() === nextAi) log('Sỹ Sách Điện: đã sang ' + (MAPS[nextAi] ? MAPS[nextAi].name : nextAi));
-        }
-      }
+      var minsSS = await htRunAiLoop(runId, 'Sỹ Sách Điện');
       if (!alive(runId)) return;
       await ensureAuto(runId, false);
-      log('Sỹ Sách Điện: lượt kết thúc (đã ' + Math.round((Date.now() - tIn) / 60000) + ' phút trong điện)');
+      log('Sỹ Sách Điện: lượt kết thúc (đã ' + minsSS + ' phút trong điện)');
       return schedStop('xong Sỹ Sách Điện');
     })();
   }
