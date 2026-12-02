@@ -15,7 +15,11 @@ Bảng tool trong game hiện **'vios1'** thay vì phiên bản tool thật. Ngu
 - **Chưa kiểm chứng máy thật — đã dựng, chờ Bui ký + cài thử.** Không biên dịch Swift trên VM Linux được.
 
 ## Kết quả dựng
-- (cập nhật sau khi Actions chạy xong: run id, release, md5 IPA tải về đối chiếu, tool nhúng trong IPA)
+- GitHub Actions run `46832532008` (head `5e4329c`, run_number 27): **completed / success** — biên dịch Swift thật trên macos-latest OK.
+- Release `ios-v20-27`: https://github.com/traxanhnet6/tu-tien-2d-fishing-tool/releases/download/ios-v20-27/TuTienPixel-unsigned.ipa
+- IPA đã tải về đối chiếu: `builds/TuTienPixel-2026-12-02-v20-unsigned.ipa` 928.762 byte, md5 `c03e7b3d1ce4741865416ccc40a8a7e2`; trong IPA: version **2.9 (20)**, bundle `com.traxanhnet.tutienpixel`, tool nhúng **v2.0.87** (md5 `c371cf1e8a8dc0933ef0fb79a233009f` khớp bản live); binary không còn chuỗi `ios1` (0 lần xuất hiện), chuỗi GM_info kết thúc ở `version: '` (nội suy lúc chạy).
+- Drive: https://drive.google.com/file/d/1UfMMmeGelSHeEhIFpEj-2pRuILpUxm4b/view?usp=drivesdk (md5 trên Drive khớp đĩa, đã mở quyền "ai có link đều tải được").
+- `ios-app.json` build 20 (version 2.9) đã push host (commit `0b19d62`) + kiểm live — app cũ mở lên sẽ tự báo bản mới.
 
 ## Cách Bui kiểm lại trên máy thật
 1. Ký + cài IPA v20 (đè bản cũ, giữ dữ liệu ô).
