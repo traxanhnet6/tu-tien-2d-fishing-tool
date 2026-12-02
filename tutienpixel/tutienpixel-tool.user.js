@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.92
+// @version      2.0.93
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.92';
+    return '2.0.93';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -17126,6 +17126,13 @@ var ITEM_SLOT = {};
   // #downed-home (về làng/cửa/giếng tùy map, Khí Huyết 60%, miễn phí).
   // spotOk = nút #downed-spot dùng được; spotLeft = số lượt còn đọc từ
   // #downed-spot-note (null = không đọc được số, 0 = hết lượt).
+  // Trong Bí Cảnh Lãm Làng thì hồi sinh ở Giếng Làng thay vì tại chỗ (hàm
+  // thuần, Bui lệnh 17:49 ngày 2026-12-02 — ngoại lệ của luật chung
+  // v2.0.13 "chết là hồi sinh tại chỗ"): map hiện tại hoặc map của ngữ
+  // cảnh đang làm là lam_lang.
+  function llReviveHomeFirst(mapId, ctxMap) {
+    return mapId === 'lam_lang' || ctxMap === 'lam_lang';
+  }
   function reviveSpotPlan(spotOk, spotLeft) {
     if (!spotOk) return { spot: false, why: 'nút hồi tại chỗ không dùng được (hết lượt tại chỗ) — hồi về làng/cửa' };
     if (spotLeft === 0) return { spot: false, why: 'hết lượt hồi tại chỗ (tối đa 3 lần/khu) — hồi về làng/cửa' };
@@ -17167,7 +17174,9 @@ var ITEM_SLOT = {};
             // v2.0.22 (Bui lệnh 11:18 ngày 2026-11-29): chết trong khung PK Chính
             // Ma 11h–12h (Trúc Cơ đã chọn hệ Chính/Ma) thì bấm về làng ngay —
             // KHÔNG hồi sinh tại chỗ trong khung này (ghi đè luật v2.0.13).
-            var revPlan = pkChinhMaActive()
+            var revPlan = llReviveHomeFirst(readMapId(), ctx.map)
+              ? { spot: false, why: 'Bí Cảnh Lãm Làng: gục thì hồi sinh ở Giếng Làng (#downed-home "Về Giếng Làng", miễn phí) — không hồi sinh tại chỗ (lệnh Bui 17:49 ngày 2026-12-02)' }
+              : pkChinhMaActive()
               ? { spot: false, why: 'khung PK Chính Ma 11h–12h: chết là bấm về làng luôn, không hồi sinh tại chỗ (lệnh Bui 11:18 ngày 2026-11-29)' }
               : reviveSpotPlan(!!(spotB && !spotB.disabled), spotLeftR);
             if (revPlan.spot && spotB) {
@@ -17206,8 +17215,13 @@ var ITEM_SLOT = {};
         S.lastEatCheckMs = 0;
         try { await maybeAutoEat(runId); } catch (eEat) { if (!alive(runId)) throw eEat; }
         if (!alive(runId)) return false;
-        // Quay lại map + điểm đang làm trước khi chết
-        if (ctx.map) {
+        // Quay lại map + điểm đang làm trước khi chết. Riêng Lãm Làng: đã
+        // hồi sinh ở Giếng Làng trong chính lam_lang — không tự quay lại
+        // điểm ctx cũ tại đây, vòng tuyến llRouteWalk sẽ đi tiếp từ giếng
+        // tới chặng đang dở (lệnh Bui 17:49 ngày 2026-12-02).
+        if (llReviveHomeFirst(readMapId(), ctx.map) && readMapId() === 'lam_lang') {
+          log('Đã hồi sinh ở Giếng Làng — đi tiếp theo tuyến Lãm Làng từ giếng tới chặng đang dở');
+        } else if (ctx.map) {
           try {
             if (readMapId() !== ctx.map) {
               log('Quay lại map đang làm: ' + (MAPS[ctx.map] ? MAPS[ctx.map].name : ctx.map));
@@ -27332,6 +27346,47 @@ function runSchedule(runId) {
   // Xích Ngưu thật đứng ô khác thì đổi LL_CENTER_FIRST.tx/ty một chỗ.
   var LL_CENTER_FIRST = { id: 'll_center_xichnguu', tx: 30, ty: 24, name: 'Xích Ngưu (trung tâm)' };
   function llCenterFirstPoint() { return LL_CENTER_FIRST; }
+  // ============ v2.0.93 (Bui lệnh 17:48 ngày 2026-12-02: "Vẽ tuyến đi để
+  // đánh tốt chứ không được chạy quanh map") ============
+  // Tuyến cố định 1 chiều cho Song Tuyến, vẽ trên lưới thật
+  // walk-grid-lamlang.json (BFS từng chặng, xem TUYEN-LAM-LANG-2026-12-02.md):
+  //   Giếng (12,22) → Trung tâm Xích Ma (30,24) → Lồng Bắc (47,17) →
+  //   Lồng Giữa (50,25) → Lồng Nam (46,33) → Vệ+Trụ Đông (34,6) →
+  //   Vệ+Trụ Tây (21,6) → Tế Đàn (30,26) chờ/đánh Tà Soái.
+  // Tool đi từng chặng: tới điểm → đánh xong mục tiêu tại điểm → chặng kế;
+  // chặng nào HUD báo đã xong (đồng đội làm) thì bỏ qua đi tiếp, không quay
+  // lui. Thứ tự lồng theo hạn huyết tế (Bắc 150s → Giữa 240s → Nam 330s);
+  // trụ quét Đông trước Tây (bản cũ Tây trước Đông: từ Lồng Nam đi qua
+  // Đông tới Tây rồi quay lui về Đông — đúng "chạy quanh map" Bui phán).
+  var LL_ROUTE = [
+    { id: 'll_r_center', kind: 'center', name: 'Xích Ma (trung tâm)', tx: 30, ty: 24 },
+    { id: 'll_r_lao_1', kind: 'lao', laoIdx: 0, name: 'Lồng Phong Ấn Bắc', tx: 47, ty: 17 },
+    { id: 'll_r_lao_2', kind: 'lao', laoIdx: 1, name: 'Lồng Phong Ấn Giữa', tx: 50, ty: 25 },
+    { id: 'll_r_lao_3', kind: 'lao', laoIdx: 2, name: 'Lồng Phong Ấn Nam', tx: 46, ty: 33 },
+    { id: 'll_r_tru_dong', kind: 'tru', truIdx: 1, name: 'Tà Mạch Trụ Đông', tx: 34, ty: 6 },
+    { id: 'll_r_tru_tay', kind: 'tru', truIdx: 0, name: 'Tà Mạch Trụ Tây', tx: 21, ty: 6 },
+    { id: 'll_r_te_dan', kind: 'te_dan', name: 'Tế Đàn chờ Tà Soái', tx: 30, ty: 26 }
+  ];
+  // Chặng đã xong theo HUD chưa (hàm thuần): HUD chỉ cho SỐ lồng/trụ đã
+  // xong, không cho biết cụ thể cái nào. Lồng: hạn huyết tế ép thứ tự
+  // Bắc→Giữa→Nam nên số xong > chỉ số lồng = lồng đó đã xong (cùng giả
+  // định bản cũ). Trụ: chỉ chắc chắn khi xong cả 2 — xong 1 trụ thì chưa
+  // biết trụ nào, vẫn tới chặng kiểm tra (trụ đã vỡ thì llFightAtPoint
+  // kết luận 'none' sau 8s rồi đi tiếp, không kẹt).
+  function llRouteLegDoneByHud(leg, laoDone, truDone) {
+    if (!leg) return false;
+    if (leg.kind === 'lao') return laoDone != null && laoDone > leg.laoIdx;
+    if (leg.kind === 'tru') return truDone != null && truDone >= 2;
+    return false;
+  }
+  // Ngoại lệ ưu tiên trụ của v2.0.92 trong tuyến (hàm thuần): Tà Soái sắp
+  // hiện (đếm ngược .ll-gio ≤150s) mà trụ còn → bỏ chặng lồng còn lại,
+  // nhảy thẳng tới chặng trụ (trụ còn = boss Giáp 80%/50%).
+  function llRouteSkipForBoss(leg, bossInMs, truDone) {
+    if (!leg || leg.kind !== 'lao') return false;
+    if (bossInMs == null || bossInMs > LL2.truFirstMs) return false;
+    return truDone == null || truDone < 2;
+  }
   // ============ v2.0.72 (Bui duyệt 05:39 ngày 2026-12-02: sửa Bí Cảnh Lãm Làng
   // theo nghiên cứu NGHIEN-CUU-LAM-LANG-2026-12-02.md). Số tạm (PROVISIONAL)
   // trích từ hằng số mã client LamLang: MOC_DONG_TAM (Phá Thế ở 78%/46% máu
@@ -27922,6 +27977,129 @@ function runSchedule(runId) {
       } finally { sk.stop(); }
     })();
   }
+  // Đi tuyến cố định Lãm Làng từng chặng (v2.0.93, LL_ROUTE): tới điểm →
+  // đánh xong mục tiêu tại điểm → chặng kế; chặng HUD báo xong (đồng đội
+  // làm) thì bỏ qua; gục giữa chặng thì handleDeath hồi sinh ở Giếng Làng
+  // rồi quay lại đúng chặng đó đi tiếp từ giếng. st = {idx, done:{},
+  // unfinished:[]} giữ qua các vòng của llDungeonLoop để không đi lại từ
+  // đầu. Chặng đánh chưa xong (timeout/phá lồng hụt) ghi vào unfinished —
+  // hết tuyến mà còn unfinished thì quay lại đúng các chặng đó (theo thứ
+  // tự tuyến) thay vì quét lại cả map. Trả 'done' | 'phase' | 'map' | 'hp'.
+  function llRouteWalk(runId, st, tSongTuyen) {
+    return (async function () {
+      while (st.idx < LL_ROUTE.length && alive(runId)) {
+        if (readMapId() !== 'lam_lang') return 'map';
+        if (llPhase() === 'quyet_chien') return 'phase';
+        var leg = LL_ROUTE[st.idx];
+        var laoDone = llLaoDone(), truDone = llTruDone();
+        if (st.done[leg.id] || llRouteLegDoneByHud(leg, laoDone, truDone)) {
+          if (!st.done[leg.id]) log('Bí Cảnh Lãm Làng: tuyến — chặng "' + leg.name + '" đã xong theo HUD (đồng đội làm) — bỏ qua, đi chặng kế');
+          st.done[leg.id] = true;
+          st.idx++;
+          continue;
+        }
+        // v2.0.92 (giữ nguyên trong tuyến): Tà Soái sắp hiện mà trụ còn →
+        // bỏ chặng lồng còn lại, ưu tiên phá trụ (trụ còn = boss Giáp).
+        if (leg.kind === 'lao') {
+          var bossInMs = llParseGioMs(llHudText('.ll-gio'));
+          if (llRouteSkipForBoss(leg, bossInMs, truDone)) {
+            log('Bí Cảnh Lãm Làng: còn ' + Math.round(bossInMs / 1000) + 's nữa Tà Soái hiện mà Tà Mạch Trụ còn — bỏ chặng ' + leg.name + ', ưu tiên phá trụ trước (trụ còn là boss còn Giáp)');
+            st.idx++;
+            continue;
+          }
+        }
+        log('Bí Cảnh Lãm Làng: tuyến chặng ' + (st.idx + 1) + '/' + LL_ROUTE.length + ' — "' + leg.name + '" (' + leg.tx + ',' + leg.ty + ')');
+        if (leg.kind === 'center') {
+          // v2.0.74 (Bui đính chính 05:54 ngày 2026-12-02): đánh trung tâm
+          // Xích Ma TRƯỚC — chặng đầu tuyến, nằm đúng trên đường sang Cổng
+          // Đông (BFS Giếng→trung tâm 18 + trung tâm→Lồng Bắc 19 = 37 ô =
+          // đường thẳng Giếng→Lồng Bắc, không vòng thêm ô nào).
+          var cpt = llCenterFirstPoint();
+          log('Bí Cảnh Lãm Làng: đánh trung tâm ' + cpt.name + ' trước (đính chính Bui 05:54 ngày 2026-12-02) — tới điểm trung tâm (' + cpt.tx + ',' + cpt.ty + ') đánh đầu tiên, xong mới đi tiếp theo tuyến');
+          var cfr = await llFightAtPoint(runId, cpt, LL2.centerBudgetMs);
+          if (!alive(runId)) return 'map';
+          if (cfr === 'map') return 'map';
+          if (cfr === 'hp') return 'hp';
+          if (cfr === 'phase') return 'phase';
+          if (cfr === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; continue; }
+          log('Bí Cảnh Lãm Làng: xong chặng trung tâm (' + cfr + ') — đi tiếp theo tuyến');
+          st.done[leg.id] = true;
+          st.idx++;
+          continue;
+        }
+        if (leg.kind === 'lao') {
+          var lao = LL_LAO[leg.laoIdx];
+          var laoBudget = llLaoBudgetMs(lao, Date.now() - tSongTuyen);
+          var fr = await llFightAtPoint(runId, { name: 'Tà Tu canh ' + lao.name, tx: lao.tx, ty: lao.ty }, laoBudget);
+          if (!alive(runId)) return 'map';
+          if (fr === 'map') return 'map';
+          if (fr === 'hp') return 'hp';
+          if (fr === 'phase') return 'phase';
+          if (fr === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; continue; }
+          // v2.0.72: 'timeout' vẫn thử phá lồng — canh có thể đã chết mà
+          // nhịp tụt máu không ghi nhận; còn canh thì máy chủ từ chối qua
+          // caption "canh lồng còn đứng" (llBreakLao đã kiểm).
+          var laoOk = false;
+          if (fr === 'quiet' || fr === 'none' || fr === 'timeout') {
+            laoOk = await llBreakLao(runId, lao);
+            if (!laoOk) log('Bí Cảnh Lãm Làng: chưa phá được ' + lao.name + ' — đi chặng kế, hết tuyến quay lại chặng này');
+          }
+          if (laoOk || llRouteLegDoneByHud(leg, llLaoDone(), llTruDone())) st.done[leg.id] = true;
+          else st.unfinished.push(leg.id);
+          st.idx++;
+          continue;
+        }
+        if (leg.kind === 'tru') {
+          var tru = LL_TRU[leg.truIdx];
+          // v2.0.92: kéo vệ binh RA NGOÀI tầm trụ mà đánh (TRU_BAN.TAM=220px
+          // ≈ 6,9 ô) — điểm kéo = điểm ngắt đạn 8 ô phía nam trụ; vệ là cận
+          // chiến phải áp sát mới đánh được. Vệ không tới ('none') thì đánh
+          // tại điểm canh cũ phía nam trụ.
+          var frG = await llFightAtPoint(runId, { name: 'Tà Vệ Binh canh ' + tru.name, tx: tru.tx, ty: tru.ty + LL2.truRangeTiles }, 90000);
+          if (frG === 'none' && alive(runId) && readMapId() === 'lam_lang' && llPhase() !== 'quyet_chien') {
+            log('Bí Cảnh Lãm Làng: vệ binh ' + tru.name + ' không ra khỏi tầm trụ — đánh tại điểm canh phía nam trụ như cũ');
+            frG = await llFightAtPoint(runId, { name: 'Tà Vệ Binh canh ' + tru.name, tx: tru.gx, ty: tru.gy }, 90000);
+          }
+          if (!alive(runId)) return 'map';
+          if (frG === 'map') return 'map';
+          if (frG === 'hp') return 'hp';
+          if (frG === 'phase') return 'phase';
+          if (frG === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; continue; }
+          // v2.0.72: đánh trụ kèm ngắt nhịp đạn (bước ra 8 ô phía nam trụ,
+          // ngoài tầm 220px, chờ đạn nguội) — đạn nóng dần +40%/phát.
+          var frT = await llFightAtPoint(runId, { name: tru.name, tx: tru.tx, ty: tru.ty }, 150000, { stepOut: { tx: tru.tx, ty: tru.ty + LL2.truRangeTiles } });
+          if (!alive(runId)) return 'map';
+          if (frT === 'map') return 'map';
+          if (frT === 'hp') return 'hp';
+          if (frT === 'phase') return 'phase';
+          if (frT === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; continue; }
+          var truDoneAfter = llTruDone();
+          if (truDoneAfter != null && truDoneAfter > (truDone || 0)) log('Bí Cảnh Lãm Làng: đã phá ' + tru.name + ' (' + truDoneAfter + '/2 trụ, +5 Tông Mệnh' + (truDoneAfter >= 2 ? ' — Kết Giới vỡ, sát thương lên Tà Soái +20%' : '') + ')');
+          if (truDoneAfter != null && truDoneAfter >= 2) st.done[leg.id] = true;
+          else if (truDoneAfter != null && truDoneAfter > (truDone || 0)) st.done[leg.id] = true;
+          else st.unfinished.push(leg.id);
+          st.idx++;
+          continue;
+        }
+        // Chặng cuối: Tế Đàn chờ Tà Soái. Còn chặng chưa xong thì quay lại
+        // đúng các chặng đó theo thứ tự tuyến; xong hết thì đứng Tế Đàn chờ
+        // (boss hiện khi xong 2 tuyến hoặc muộn nhất 07:00).
+        if (st.unfinished.length) {
+          var firstUn = LL_ROUTE.findIndex(function (l) { return st.unfinished.indexOf(l.id) >= 0; });
+          log('Bí Cảnh Lãm Làng: hết tuyến còn ' + st.unfinished.length + ' chặng chưa xong — quay lại các chặng đó theo thứ tự tuyến (không quét lại cả map)');
+          st.unfinished.forEach(function (id) { delete st.done[id]; });
+          st.unfinished = [];
+          st.idx = firstUn >= 0 ? firstUn : 0;
+          return 'done';
+        }
+        log('Bí Cảnh Lãm Làng: tuyến đã xong các chặng đánh — tới Tế Đàn chờ Tà Soái hiện (muộn nhất 07:00)');
+        try { await goToPath(runId, LL_BOSS.tx + 2, LL_BOSS.ty, 1, 60000, 'Tế Đàn chờ Tà Soái'); } catch (e5) { if (!alive(runId)) throw e5; }
+        await sleep(3000);
+        return 'done';
+      }
+      return alive(runId) ? 'done' : 'map';
+    })();
+  }
   // Vòng đánh trong bí cảnh theo giai đoạn (HUD .ll-gd): Tập Hợp chọn Thệ →
   // Song Tuyến phá 3 lồng theo hạn huyết tế rồi 2 trụ → Quyết Chiến đánh boss.
   // Trả 'xong' | 'hp' | 'timeout' | 'map'.
@@ -27934,7 +28112,8 @@ function runSchedule(runId) {
       // bật đủ trio ngay khi vào vòng đánh.
       snapshotCtx('lamlang', 'lam_lang', LL_GIENG.tx, LL_GIENG.ty, true, true, true);
       await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng vào bí cảnh');
-      var tIn = Date.now(), lastPhase = '', lastMenh = '', theChosen = false, tSongTuyen = 0, llCenterDone = false;
+      var tIn = Date.now(), lastPhase = '', lastMenh = '', theChosen = false, tSongTuyen = 0;
+      var llRouteState = { idx: 0, done: {}, unfinished: [] }; // v2.0.93: tiến độ tuyến cố định LL_ROUTE (giữ qua các vòng, gục hồi sinh ở Giếng xong đi tiếp từ chặng đang dở)
       while (alive(runId) && readMapId() === 'lam_lang') {
         if (Date.now() - tIn > 16 * 60000) { log('Bí Cảnh Lãm Làng: đã ở trong bí cảnh 16 phút (một lượt 15 phút) — kết thúc lượt'); return 'timeout'; }
         var phase = llPhase();
@@ -27944,7 +28123,7 @@ function runSchedule(runId) {
           // lãm làng để điều khiển nhân vật"): mục tiêu đổi theo giai đoạn đọc
           // từ HUD .ll-gd (TEN_GD của client) — ghi rõ mục tiêu của giai đoạn mới.
           var llMucTieu = phase === 'tap_hop' ? 'mục tiêu: chọn Thệ Nguyện theo cảnh giới + đứng Giếng Làng chờ Song Tuyến'
-            : phase === 'song_tuyen' ? 'mục tiêu: tuyến 1 phá 3 Lồng Phong Ấn theo hạn huyết tế (Bắc 150s → Giữa 240s → Nam 330s), tuyến 2 phá 2 Tà Mạch Trụ — tuyến nào HUD báo xong thì bỏ qua'
+            : phase === 'song_tuyen' ? 'mục tiêu: đi tuyến cố định 1 chiều Trung tâm Xích Ma → Lồng Bắc → Lồng Giữa → Lồng Nam → Trụ Đông → Trụ Tây → Tế Đàn (chặng nào HUD báo xong thì bỏ qua, không chạy quanh map)'
             : phase === 'quyet_chien' ? 'mục tiêu: lao vào Tế Đàn đánh Tà Soái (vòng quanh boss 2 ô, né khi tụt máu mạnh, HUD SUY YẾU thì dồn xả)'
             : 'mục tiêu: lượt kết thúc';
           log('Bí Cảnh Lãm Làng: giai đoạn "' + llHudText('.ll-gd') + '" — ' + llHudText('.ll-gio') + ' · ' + llHudText('.ll-menh') + ' · ' + llHudText('.ll-m1') + ' · ' + llHudText('.ll-m2') + ' · ' + llHudText('.ll-boss') + ' — ' + llMucTieu);
@@ -27971,104 +28150,21 @@ function runSchedule(runId) {
           if (br === 'map') return 'map';
           continue;
         }
-        // song_tuyen: phá lồng theo hạn huyết tế (Bắc 150s → Giữa 240s → Nam 330s)
+        // song_tuyen: đi tuyến cố định LL_ROUTE từng chặng (v2.0.93, Bui
+        // lệnh 17:48 ngày 2026-12-02 "Vẽ tuyến đi để đánh tốt chứ không
+        // được chạy quanh map") — thay 2 vòng lồng/trụ cũ quét đi quét lại.
         // v2.0.18: vào muộn (bỏ lỡ Tập Hợp) vẫn chọn Thệ ở Song Tuyến — Thệ chỉ
         // chốt khi Tà Soái hiện (theo mã client), thoại Thệ còn mở được ở giai đoạn này.
         if (!theChosen) { theChosen = true; await llChooseThe(runId); if (!alive(runId)) return 'map'; if (llPhase() === 'quyet_chien') continue; }
         // v2.0.72: mốc Song Tuyến bắt đầu (hạn huyết tế tính từ đây theo mã
         // client LAO.huyetTeMs) — ngân sách đánh canh lồng co theo hạn còn
         // lại, ưu tiên lồng Bắc 150s không để trễ huyết tế (−10 Tông Mệnh).
-        if (!tSongTuyen) { tSongTuyen = Date.now(); log('Bí Cảnh Lãm Làng: Song Tuyến bắt đầu tính giờ — hạn huyết tế Bắc 150s → Giữa 240s → Nam 330s, ưu tiên phá lồng Bắc trước'); }
-        // v2.0.74 (Bui đính chính 05:54 ngày 2026-12-02: "Lãm làng có xích
-        // ngưu"): đánh Xích Ngưu ở trung tâm TRƯỚC, rồi mới tới lồng/trụ/
-        // boss như v2.0.72. Chỉ đánh 1 lần ở đầu Song Tuyến (mốc tSongTuyen
-        // đã tính nên ngân sách lồng Bắc tự co theo thời gian đã trôi);
-        // vào muộn thẳng Quyết Chiến thì bỏ qua, lao vào đánh boss ngay.
-        if (!llCenterDone) {
-          llCenterDone = true;
-          var cpt = llCenterFirstPoint();
-          log('Bí Cảnh Lãm Làng: đánh trung tâm ' + cpt.name + ' trước (đính chính Bui 05:54 ngày 2026-12-02) — tới điểm trung tâm (' + cpt.tx + ',' + cpt.ty + ') đánh đầu tiên, xong mới tới lồng/trụ/boss như cũ');
-          var cfr = await llFightAtPoint(runId, cpt, LL2.centerBudgetMs);
-          if (!alive(runId)) return 'map';
-          if (cfr === 'map') return 'map';
-          if (cfr === 'hp') return 'hp';
-          if (cfr === 'phase') continue;
-          if (cfr === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; continue; }
-          log('Bí Cảnh Lãm Làng: xong điểm trung tâm (' + cfr + ') — tới lồng/trụ/boss như cũ');
-        }
-        var laoDone = llLaoDone();
-        var didWork = false;
-        for (var li = 0; li < LL_LAO.length && alive(runId); li++) {
-          if (llPhase() === 'quyet_chien') break;
-          if (laoDone != null && laoDone > li) continue;
-          // v2.0.92: Tà Soái sắp hiện (đếm ngược .ll-gio ≤150s) mà trụ còn
-          // nguyên → bỏ lồng còn lại, ưu tiên phá trụ: trụ còn là boss Giáp
-          // 80%/50% (GIAP=[0,.5,.8]) — đánh boss giáp 80% gần như không hạ
-          // nổi trong giờ còn lại; lồng bị huyết tế chỉ mất 10 Tông Mệnh.
-          var bossInMs = llParseGioMs(llHudText('.ll-gio'));
-          var truLeft = llTruDone();
-          if (bossInMs != null && bossInMs <= LL2.truFirstMs && (truLeft == null || truLeft < 2)) {
-            log('Bí Cảnh Lãm Làng: còn ' + Math.round(bossInMs / 1000) + 's nữa Tà Soái hiện mà Tà Mạch Trụ còn — bỏ ' + lao.name + ', ưu tiên phá trụ trước (trụ còn là boss còn Giáp)');
-            break;
-          }
-          didWork = true;
-          var lao = LL_LAO[li];
-          var laoBudget = llLaoBudgetMs(lao, Date.now() - tSongTuyen);
-          var fr = await llFightAtPoint(runId, { name: 'Tà Tu canh ' + lao.name, tx: lao.tx, ty: lao.ty }, laoBudget);
-          if (!alive(runId)) return 'map';
-          if (fr === 'map') return 'map';
-          if (fr === 'hp') return 'hp';
-          if (fr === 'phase') break;
-          if (fr === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; li--; continue; }
-          // v2.0.72: 'timeout' vẫn thử phá lồng — canh có thể đã chết mà
-          // nhịp tụt máu không ghi nhận; còn canh thì máy chủ từ chối qua
-          // caption "canh lồng còn đứng" (llBreakLao đã kiểm), vòng sau đánh lại.
-          if (fr === 'quiet' || fr === 'none' || fr === 'timeout') {
-            var broke = await llBreakLao(runId, lao);
-            if (!broke) log('Bí Cảnh Lãm Làng: chưa phá được ' + lao.name + ' — sang điểm kế, vòng sau phá lại');
-          }
-          laoDone = llLaoDone();
-        }
-        if (llPhase() === 'quyet_chien') continue;
-        // Phá 2 Tà Mạch Trụ ở Đài Đá: kéo vệ binh ra khỏi tầm trụ (đánh ở điểm
-        // canh phía nam trụ) rồi mới vào đánh trụ.
-        var truDone = llTruDone();
-        for (var ti2 = 0; ti2 < LL_TRU.length && alive(runId); ti2++) {
-          if (llPhase() === 'quyet_chien') break;
-          if (truDone != null && truDone > ti2) continue;
-          didWork = true;
-          var tru = LL_TRU[ti2];
-          // v2.0.92: kéo vệ binh RA NGOÀI tầm trụ mà đánh (TRU_BAN.TAM=220px
-          // ≈ 6,9 ô) — điểm canh cũ (gx,gy) cách trụ 3 ô (96px) vẫn trong
-          // tầm, trụ bắn suốt lúc đánh vệ. Điểm kéo = điểm ngắt đạn 8 ô phía
-          // nam trụ; vệ là cận chiến (thiết thương/đao) phải áp sát mới đánh
-          // được. Vệ không tới ('none') thì đánh tại điểm canh cũ.
-          var frG = await llFightAtPoint(runId, { name: 'Tà Vệ Binh canh ' + tru.name, tx: tru.tx, ty: tru.ty + LL2.truRangeTiles }, 90000);
-          if (frG === 'none' && alive(runId) && readMapId() === 'lam_lang' && llPhase() !== 'quyet_chien') {
-            log('Bí Cảnh Lãm Làng: vệ binh ' + tru.name + ' không ra khỏi tầm trụ — đánh tại điểm canh phía nam trụ như cũ');
-            frG = await llFightAtPoint(runId, { name: 'Tà Vệ Binh canh ' + tru.name, tx: tru.gx, ty: tru.gy }, 90000);
-          }
-          if (!alive(runId)) return 'map';
-          if (frG === 'map') return 'map';
-          if (frG === 'hp') return 'hp';
-          if (frG === 'phase') break;
-          if (frG === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; ti2--; continue; }
-          // v2.0.72: đánh trụ kèm ngắt nhịp đạn (bước ra 8 ô phía nam trụ,
-          // ngoài tầm 220px, chờ đạn nguội) — đạn nóng dần +40%/phát.
-          var frT = await llFightAtPoint(runId, { name: tru.name, tx: tru.tx, ty: tru.ty }, 150000, { stepOut: { tx: tru.tx, ty: tru.ty + LL2.truRangeTiles } });
-          if (!alive(runId)) return 'map';
-          if (frT === 'map') return 'map';
-          if (frT === 'hp') return 'hp';
-          if (frT === 'phase') break;
-          if (frT === 'downed') { await handleDeath(runId); if (!alive(runId)) return 'map'; ti2--; continue; }
-          truDone = llTruDone();
-          if (truDone != null && truDone > ti2) log('Bí Cảnh Lãm Làng: đã phá ' + tru.name + ' (' + truDone + '/2 trụ, +5 Tông Mệnh' + (truDone >= 2 ? ' — Kết Giới vỡ, sát thương lên Tà Soái +20%' : '') + ')');
-        }
-        if (!didWork) {
-          log('Bí Cảnh Lãm Làng: 2 tuyến đã xong theo HUD — tới Tế Đàn chờ Tà Soái hiện (muộn nhất 07:00)');
-          try { await goToPath(runId, LL_BOSS.tx + 2, LL_BOSS.ty, 1, 60000, 'Tế Đàn chờ Tà Soái'); } catch (e5) { if (!alive(runId)) throw e5; }
-          await sleep(3000);
-        }
+        if (!tSongTuyen) { tSongTuyen = Date.now(); log('Bí Cảnh Lãm Làng: Song Tuyến bắt đầu tính giờ — hạn huyết tế Bắc 150s → Giữa 240s → Nam 330s, đi tuyến cố định Trung tâm → Lồng Bắc → Giữa → Nam → Trụ Đông → Trụ Tây → Tế Đàn'); }
+        var rw = await llRouteWalk(runId, llRouteState, tSongTuyen);
+        if (!alive(runId)) return 'map';
+        if (rw === 'map') return 'map';
+        if (rw === 'hp') return 'hp';
+        if (rw === 'phase') continue;
       }
       return 'map';
     })();
@@ -33281,6 +33377,10 @@ function runSchedule(runId) {
     ylRoute: YL_ROUTE,
     llCenterFirst: LL_CENTER_FIRST,
     llCenterFirstPoint: llCenterFirstPoint,
+    llRoute: LL_ROUTE, // v2.0.93: tuyến cố định Lãm Làng
+    llRouteLegDoneByHud: llRouteLegDoneByHud,
+    llRouteSkipForBoss: llRouteSkipForBoss,
+    llReviveHomeFirst: llReviveHomeFirst,
     ylRetreatDecide: ylRetreatDecide,
     khaoNghiemOpen: khaoNghiemOpen, // v2.0.53: canh Khảo Nghiệm
     knParseRemainSec: knParseRemainSec,
