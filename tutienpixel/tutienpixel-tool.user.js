@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.0.79
+// @version      2.0.80
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.0.79';
+    return '2.0.80';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -935,6 +935,7 @@ var ITEM_SLOT = {};
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
     vcScreenLuongList: [], vcScreenOn: false, vnLootOn: false, vnLootList: [], vnLootChest: null, vnLootTileAt: null, vnLootLogAt: 0, // v2.0.70: pha nhặt đồ Khe Nứt (blit Quang Cầu 32/36px)
     ctScreenOn: false, ctHlList: [], ctHlTileAt: null, ctHlLogAt: 0, // v2.0.79: bắt tọa độ Huyết Lan qua canvas Chiến Trường (vòng sáng 255,90,110 + sprite 48×42)
+    tlScreenOn: false, tlAnAt: 0, // v2.0.80: Tam Lộ — bắt nhãn "ẨN" (Pixel.text) khi nhân vật ẩn trong bụi, qua cùng vá canvas
      vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
     vcRippleCells: {}, vcRippleSeq: 0, vcRippleCenter: null, vcRippleCenterAt: 0, vcRippleLogAt: 0, // v2.0.64: tọa độ THẬT của dấu cá từ vòng sóng (fillRect 1×1 màu bậc cá quanh tâm dấu) — nguồn tọa độ chính, xem khối v2.0.64 dưới vcScreenLuongFresh
     hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, hxThuBar: null, hxLastHarvestedId: null, // v2.0.11: thanh tiến độ kênh thu hoạch (canvas) + điểm thật vừa thu (ghi đúng điểm) // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
@@ -1717,7 +1718,7 @@ var ITEM_SLOT = {};
   // fill màu xanh-đen rất tối alpha cao — ChienTruong rgba(5,7,18,0.84) (fillRect 4 phía
   // quanh hộp tầm nhìn trên canvas chính + canvas gradient đệm tạo 1 lần), TamLo
   // rgba(6,9,20,0.66), VetNut rgba(4,1,6,0.985)/rgba(5,3,12,0.94), HuThien
-  // rgba(4,6,18,0.93/0.35), TamMa rgba(7,5,10,0.93) (4 map sau: fill toàn bộ canvas phụ
+  // rgba(7,5,10,0.93), TamMa rgba(4,6,18,0.93/0.35) (4 map sau: fill toàn bộ canvas phụ
   // 1/3 kích thước rồi destination-out khoét lỗ nhìn, drawImage phóng 3x lên canvas
   // chính). Lọc CSS brightness không hết tối hẳn được (alpha 0.985 → cảnh còn 1,5%).
   // Cách triệt tiêu: vá prototype canvas trên window trang game (PAGE_WIN) khi Map
@@ -10232,6 +10233,9 @@ var ITEM_SLOT = {};
           // v2.0.75: chữ tên ma chiêu của Tộc Trưởng (VFX.spawnText qua
           // Pixel.text, canvas đệm + blit) — né vòng ma chiêu từ pha báo.
           if (!tag && S.ylScreenOn) tag = ylMaLabelTagOf(text);
+          // v2.0.80: nhãn "ẨN" Tam Lộ khi nhân vật ẩn trong bụi (Pixel.text
+          // trong TamLoUI.drawFront) — bằng chứng đang ẩn để quyết hồi thành.
+          if (!tag && S.tlScreenOn) tag = tlAnLabelTagOf(text);
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -10278,6 +10282,9 @@ var ITEM_SLOT = {};
           if (img && img.tagName === 'CANVAS' && this.canvas) {
             var tag = _vcLabelCanvases.get(img);
             if (tag) {
+              // v2.0.80: nhãn "ẨN" Tam Lộ được blit mỗi khung hình khi đang
+              // ẩn — chỉ cần mốc tươi, không cần tọa độ.
+              if (tag.tlAn) S.tlAnAt = Date.now();
               if (this.canvas === vcGameCanvasCached()) {
                 var dw = img.width, dh = img.height;
                 if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
@@ -18589,7 +18596,7 @@ var ITEM_SLOT = {};
     { id: 'cauhotaylk', ten: 'Câu Hồ Tây tới đủ cá (Luyện Khí)', lich: 'trong lịch Luyện Khí — farm ở Dược max trần Linh Thạch từ quái xong thì sang Hồ Tây câu tới khi game báo đủ cá trong ngày (cần Luyện Khí Tầng 7+)', hasReg: false },
     { id: 'phaquanlk', ten: 'Vườn + Phá quan (Luyện Khí)', lich: 'trong lịch Luyện Khí — tự lấy nguyên liệu đan cửa quan (đổi hạt, gieo/tưới/hái ở Vườn Cá Nhân, farm Dược Linh Thú lấy Linh Thúy) + luyện đan; đủ Đạo Hạnh + đủ đan thì tự phá quan. LK7–12 (v1.86): làm xong Dược Công là đổi hạt Phá Cảnh Đan ngay, thiếu Đạo Hạnh farm quái chọn khu vắng', hasReg: false },
     { id: 'covat', ten: 'Cổ Vật Đáy Hồ', lich: '10:00–22:00 mỗi ngày — câu Hồ Tây từng phiên 45 phút trong khung này săn cổ vật (cả hồ 1 món/ngày, v2.0.0)', hasReg: false },
-    { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư + Chủ Nhật (mở sổ 21:00, chốt sổ 21:16) — tự ghi danh, canh nút Chấp Nhận liên tục bấm CHƠI LUÔN ngay khi hiện (cửa 20 giây, v2.0.41), đẩy đường Trung + ăn bãi rừng/Rồng/Baron, đánh trụ vòng quanh ra khỏi bệ đá (v2.0.40)', hasReg: true },
+    { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư + Chủ Nhật (mở sổ 21:00, chốt sổ 21:16) — tự ghi danh, canh nút Chấp Nhận liên tục bấm CHƠI LUÔN ngay khi hiện (cửa 20 giây, v2.0.41), chọn đường đẩy theo minimap + kiểm lính tank trụ + thủ nhà + phiếu đầu hàng (v2.0.80), ăn bãi rừng/Rồng/Baron, đánh trụ vòng quanh ra khỏi bệ đá (v2.0.40)', hasReg: true },
     { id: 'tranhbia', ten: 'Tranh Bia Phong Địa', lich: '21:00–21:30 Thứ Năm — tool chưa có chế độ tự làm', noteOnly: true },
     { id: 'vantieu', ten: 'Vận Tiêu', lich: 'SỰ KIỆN KHÓA CỨNG (v2.0.56, luật Bui 12:50 ngày 2026-12-01): luôn bật, khung cố định 12:00–12:45 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng ĐỦ 6 chuyến trong khung (Bui chốt 12:51 ngày 2026-12-01), lỗi tạm thời thử lại trong khung, tới giờ Côn Bằng/Đại Hội thì nhường ngay rồi quay lại đi tiếp; quá 12:45 dừng Vận Tiêu chuyển việc khác (cướp tiêu nhiều từ 12:30), từ 12:30 thấy đông cướp tiêu/Kiếp Tặc (ngưỡng tạm 2 sự kiện) thì dừng sớm ngay; chuyến đang dở giao nốt rồi dừng; không còn suất vét 18:00, muốn Vận Tiêu ngoài khung thì bấm tay nút Vận Tiêu; chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
     { id: 'pkchinhma', ten: 'PK Chính Ma 11h–12h (Trúc Cơ)', lich: '11:00–12:00 mỗi ngày (khung giờ game ChinhDao GIO_MO=11/GIO_DONG=12) — LUÔN BẬT với acc Trúc Cơ trở lên (v2.0.23, không tắt tay được): farm Phong Địa với đủ Auto+Chạy+Phi Hành, Auto của game tự đánh trả người phe đối nghịch khi giao chiến (acc đã chọn hệ Chính/Ma mang Kiếm Hạp/Quỷ Phiên); chết trong khung bấm về làng ngay (không hồi sinh tại chỗ); 12:00 làm Vận Tiêu', hasReg: false },
@@ -25462,6 +25469,142 @@ function runSchedule(runId) {
     if (/(^|\s)chia(\s|$)/.test(cls)) return 'chia';
     return okHidden ? 'none' : 'accept';
   }
+  // ---- v2.0.80 (Bui duyệt 07:19 ngày 2026-12-02: sửa Tam Lộ theo nghiên
+  // cứu NGHIEN-CUU-TAM-LO-2026-12-02.md) ----
+  // Bằng chứng mã client bổ sung (game.47d71f2431cb.js): minimap
+  // TamLoUI.veTieuDo vẽ trên #minimap — chấm đội 0 "#3d83e6", đội 1
+  // "#e5543d" (TamLoVe.pal), trụ rect 4×4, nhà 7×7, lính tròn r=1.3, người
+  // vòng đen r=3.4 + lõi màu đội r=2.5; tỉ lệ s=min(cw/112,ch/112) căn giữa;
+  // chỉ vẽ thực thể không `xa` (AOI máy chủ quyết). HUD: #tl-tru0/1 +
+  // #tl-ha0/1 chữ số, #tl-nha0/1 style.width % máu nhà. Phiếu đầu hàng #tl-dh
+  // (nút .co "Đồng ý" / .khong "Không", #tl-dh-so), nút mở #tl-dh-nut hiện
+  // sau phút 10 (DAU_HANG: mở sau 600s, cần 70%, phiếu 30s, chờ lại 180s).
+  // Chữ "ẨN" vẽ qua Pixel.text khi nhân vật ẩn trong bụi (drawFront). Toast
+  // ghi danh hiện "Bảng có X/10 người cần để mở" / "Bảng này thiếu người nên
+  // huỷ" (soNguoiBang/nguong). Mọi số ngưỡng dưới đây là SỐ TẠM chờ Bui chốt.
+  var TL_MINI_COLOR0 = [61, 131, 230]; // #3d83e6 đội 0 (Thanh Long)
+  var TL_MINI_COLOR1 = [229, 84, 61]; // #e5543d đội 1 (Xích Phụng)
+  var TL_MINI_TOL = 26; // SỐ TẠM: dung sai màu chấm minimap (khử răng cưa)
+  var TL_MINI_BIG = 10; // SỐ TẠM: cụm ≥10px = người/trụ/nhà, nhỏ hơn = lính
+  var TL_TANK_MIN = 2; // SỐ TẠM: lính nhà mình gần trụ tối thiểu coi như có tank
+  var TL_GANK_R = 12; // SỐ TẠM: bán kính ô tính gank quanh nhân vật
+  var TL_PIT_R = 14; // SỐ TẠM: bán kính ô kiểm địch quanh hồ Rồng/Baron
+  var TL_DEFEND_HOME_R = 12; // SỐ TẠM: địch trong bán kính này quanh nhà → về thủ
+  var TL_BARON_BUFF_MS = 180000; // buff Baron 180s (BARON_BUFF trong client)
+  var TL_AN_FRESH_MS = 1500; // nhãn "ẨN" còn tươi trong 1,5s = đang ẩn
+  // Tỉ số trận theo phân định hết giờ (phanDinh: trụ → hạ → % máu nhà chênh >2%).
+  function tlScoreState(truMine, truFoe, haMine, haFoe, nhaMine, nhaFoe) {
+    var s = {
+      truMine: truMine || 0, truFoe: truFoe || 0, haMine: haMine || 0, haFoe: haFoe || 0,
+      nhaMine: nhaMine == null ? 100 : nhaMine, nhaFoe: nhaFoe == null ? 100 : nhaFoe
+    };
+    s.truDiff = s.truMine - s.truFoe;
+    s.haDiff = s.haMine - s.haFoe;
+    s.nhaDiff = s.nhaMine - s.nhaFoe;
+    s.verdict = s.truDiff !== 0 ? (s.truDiff > 0 ? 'thang' : 'thua')
+      : s.haDiff !== 0 ? (s.haDiff > 0 ? 'thang' : 'thua')
+      : Math.abs(s.nhaDiff) > 2 ? (s.nhaDiff > 0 ? 'thang' : 'thua') : 'hoa';
+    return s;
+  }
+  // Bỏ phiếu khi phiếu đầu hàng đang mở: Đồng ý khi thua đậm (SỐ TẠM).
+  function tlSurrenderVote(score) {
+    if (!score) return 'khong';
+    if (score.truDiff <= -3) return 'dongy';
+    if (score.truDiff <= -2 && score.haDiff <= -5) return 'dongy';
+    if (score.nhaMine < 40 && score.nhaDiff < -20) return 'dongy';
+    return 'khong';
+  }
+  // Tự mở phiếu đầu hàng: chỉ khi thua rất đậm sau phút 12 (SỐ TẠM; client
+  // hiện nút sau phút 10, phiếu cần 70% đội, chờ 3 phút mới mở lại).
+  function tlShouldOpenSurrender(score, elapsedMs) {
+    if (!score || !(elapsedMs >= 12 * 60000)) return false;
+    return score.truDiff <= -4 && score.haDiff <= -8;
+  }
+  // Màu chấm minimap → đội (0/1) hoặc -1.
+  function tlTeamColorOf(r, g, b) {
+    function near(c) { return Math.abs(r - c[0]) <= TL_MINI_TOL && Math.abs(g - c[1]) <= TL_MINI_TOL && Math.abs(b - c[2]) <= TL_MINI_TOL; }
+    if (near(TL_MINI_COLOR0)) return 0;
+    if (near(TL_MINI_COLOR1)) return 1;
+    return -1;
+  }
+  // Hình học minimap Tam Lộ: s = min(cw/mapW, ch/mapH), căn giữa (veTieuDo).
+  function tlMiniGeom(cw, ch, mapW, mapH) {
+    if (!(cw > 0 && ch > 0 && mapW > 0 && mapH > 0)) return null;
+    var s = Math.min(cw / mapW, ch / mapH);
+    return { s: s, ox: (cw - mapW * s) / 2, oy: (ch - mapH * s) / 2 };
+  }
+  function tlMiniTileFromPx(px, py, cw, ch, mapW, mapH) {
+    var g = tlMiniGeom(cw, ch, mapW, mapH);
+    if (!g) return null;
+    var tx = Math.floor((px - g.ox) / g.s), ty = Math.floor((py - g.oy) / g.s);
+    tx = Math.max(0, Math.min(mapW - 1, tx)); ty = Math.max(0, Math.min(mapH - 1, ty));
+    return { x: tx, y: ty };
+  }
+  // Quét ImageData minimap → chấm theo đội [{x,y,size}] (x,y = ô map, size =
+  // số pixel màu đội trong cụm). Pixel cùng đội kề nhau (lưới 2px) gộp 1 chấm.
+  function tlDotsFromPixels(data, cw, ch, mapW, mapH) {
+    var out = { 0: [], 1: [] };
+    if (!data || !(cw > 0 && ch > 0)) return out;
+    var cell = 2, gw = Math.ceil(cw / cell), gh = Math.ceil(ch / cell);
+    var grid = new Int8Array(gw * gh).fill(-1), cnt = new Int32Array(gw * gh);
+    for (var y = 0; y < ch; y++) for (var x = 0; x < cw; x++) {
+      var i = (y * cw + x) * 4;
+      if (data[i + 3] < 200) continue;
+      var t = tlTeamColorOf(data[i], data[i + 1], data[i + 2]);
+      if (t < 0) continue;
+      var gi = Math.floor(y / cell) * gw + Math.floor(x / cell);
+      grid[gi] = t; cnt[gi]++;
+    }
+    var seen = new Uint8Array(gw * gh);
+    for (var gy = 0; gy < gh; gy++) for (var gx = 0; gx < gw; gx++) {
+      var idx = gy * gw + gx, team = grid[idx];
+      if (team < 0 || seen[idx]) continue;
+      var stack = [idx], sx = 0, sy = 0, n = 0, size = 0;
+      seen[idx] = 1;
+      while (stack.length) {
+        var cur = stack.pop(), cx = cur % gw, cy = Math.floor(cur / gw);
+        sx += cx * cnt[cur]; sy += cy * cnt[cur]; n += cnt[cur]; size += cnt[cur];
+        var nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (var k = 0; k < 4; k++) {
+          var nx = cx + nb[k][0], ny = cy + nb[k][1];
+          if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+          var ni = ny * gw + nx;
+          if (!seen[ni] && grid[ni] === team) { seen[ni] = 1; stack.push(ni); }
+        }
+      }
+      var tile = tlMiniTileFromPx((sx / n + 0.5) * cell, (sy / n + 0.5) * cell, cw, ch, mapW, mapH);
+      if (tile) out[team].push({ x: tile.x, y: tile.y, size: size });
+    }
+    return out;
+  }
+  function tlCountNear(dots, x, y, r) {
+    var n = 0;
+    (dots || []).forEach(function (d) { if (Math.max(Math.abs(d.x - x), Math.abs(d.y - y)) <= r) n++; });
+    return n;
+  }
+  // Chọn đường đẩy: nhiều lính nhà mình gần trụ địch kế tiếp nhất (có tank
+  // hứng đạn trụ), hòa thì trụ tầng thấp hơn (ngoài, máu ít hơn), hòa nữa
+  // thì đường Trung. laneStats = [{lane, minionsMine, nextTier}].
+  function tlPickLane(laneStats) {
+    var best = null;
+    (laneStats || []).forEach(function (ls) {
+      if (!ls || ls.nextTier == null) return;
+      if (!best) { best = ls; return; }
+      if (ls.minionsMine !== best.minionsMine) { if (ls.minionsMine > best.minionsMine) best = ls; return; }
+      if (ls.nextTier !== best.nextTier) { if (ls.nextTier < best.nextTier) best = ls; return; }
+      if (ls.lane === 1) best = ls;
+    });
+    return best ? best.lane : 1;
+  }
+  function tlTankReady(minionsNearTower) { return (minionsNearTower || 0) >= TL_TANK_MIN; }
+  // An toàn ăn Rồng/Baron: không có người địch gần hồ, hoặc quân mình (kể cả
+  // bản thân, tính ở nơi gọi) không ít hơn địch.
+  function tlPitSafe(foePlayers, minePlayers) {
+    if (!(foePlayers > 0)) return true;
+    return (minePlayers || 0) >= foePlayers;
+  }
+  // Nhãn "ẨN" trên đầu nhân vật khi ẩn trong bụi (Pixel.text trong drawFront).
+  function tlAnLabelTagOf(text) { return String(text || '').trim() === 'ẨN' ? { tlAn: true } : null; }
 
   function runTamLo(runId, opts) {
     opts = opts || {};
@@ -25498,7 +25641,7 @@ function runSchedule(runId) {
       //    chờ banner lật 'huy' (v2.0.40 chờ 'huy' nên có thể hụt cửa 20s).
       var registered = false;
       var regDeadline = Date.now() + (opts.regWaitMs || 20 * 60000);
-      var lastRegTry = 0;
+      var lastRegTry = 0, lastCntLog = 0;
       while (alive(runId) && Date.now() < regDeadline) {
         if (readMapId() === 'tam_lo') { registered = true; break; }
         if (tlAcceptPhaseNow() === 'accept') { registered = true; log('Tam Lộ: bảng Chấp Nhận đã hiện — chuyển sang bấm CHƠI LUÔN ngay (cửa 20 giây)'); break; }
@@ -25506,6 +25649,14 @@ function runSchedule(runId) {
         var actKind = act && act.dataset ? act.dataset.act : '';
         if (actKind === 'huy') { registered = true; break; } // đã ghi danh (nút thành Rút tên)
         var toastTxt = tlText('#tl-toast');
+        // v2.0.80: kiểm đủ 10 người mở bảng — toast hiện "Bảng có X/10 người
+        // cần để mở" / "Bảng này thiếu người nên huỷ" (soNguoiBang/nguong).
+        if (/thiếu người nên huỷ/.test(toastTxt)) {
+          log('Tam Lộ: game báo bảng thiếu người nên huỷ — dừng sớm, suất sau Thứ Tư/Chủ Nhật 21:00');
+          return schedStop('bảng Tam Lộ thiếu người nên huỷ');
+        }
+        var cntM = toastTxt.match(/Bảng có (\d+)\/(\d+) người/);
+        if (cntM && Date.now() - lastCntLog > 60000) { lastCntLog = Date.now(); log('Tam Lộ: bảng đang có ' + cntM[1] + '/' + cntM[2] + ' người cần để mở'); }
         if (/đủ tư cách|chỉ dành cho/.test(toastTxt) && actKind !== 'ghi_danh') {
           log('Tam Lộ: game báo chưa đủ tư cách ("' + toastTxt.slice(0, 120) + '")');
           return schedStop('chưa đủ tư cách Tam Lộ');
@@ -25537,6 +25688,23 @@ function runSchedule(runId) {
       var lastAcceptClick = 0, acceptClicks = 0, sawAcceptAt = 0, accepted = false;
       while (alive(runId) && Date.now() < enterDeadline) {
         if (readMapId() === 'tam_lo') { entered = true; break; }
+        // v2.0.80: bảng thiếu người thì dừng sớm thay vì chờ hết hạn 25 phút
+        // — toast báo huỷ, hoặc đã qua chốt sổ 21:16 quá 5 phút (SỐ TẠM) mà
+        // số người trên bảng vẫn < 10.
+        var toastTxt2 = tlText('#tl-toast');
+        if (/thiếu người nên huỷ/.test(toastTxt2)) {
+          log('Tam Lộ: game báo bảng thiếu người nên huỷ — dừng sớm, suất sau Thứ Tư/Chủ Nhật 21:00');
+          return schedStop('bảng Tam Lộ thiếu người nên huỷ');
+        }
+        var cntM2 = toastTxt2.match(/Bảng có (\d+)\/(\d+) người/);
+        if (cntM2 && +cntM2[1] < +cntM2[2]) {
+          var chotSo = msAtVN(vnDayStartMs(Date.now(), 0), 21, 16);
+          if (Date.now() > chotSo + 5 * 60000) {
+            log('Tam Lộ: đã qua chốt sổ 21:16 quá 5 phút mà bảng mới có ' + cntM2[1] + '/' + cntM2[2] + ' người — kỳ này không mở, dừng sớm');
+            return schedStop('bảng Tam Lộ không đủ 10 người');
+          }
+          if (Date.now() - lastCntLog > 60000) { lastCntLog = Date.now(); log('Tam Lộ: bảng đang có ' + cntM2[1] + '/' + cntM2[2] + ' người cần để mở — chờ tiếp'); }
+        }
         var phase = tlAcceptPhaseNow();
         if (phase === 'ket') {
           log('Tam Lộ: bảng Chấp Nhận báo kết thúc kỳ này ("' + tlText('#tl-cn-tieude') + ' ' + tlText('#tl-cn-phu') + '") — không vào được trận');
@@ -25575,11 +25743,21 @@ function runSchedule(runId) {
         team = d1 < d0 ? 1 : 0;
       }
       var mySpring = { x: Math.round(TAMLO.SPRING[team].x), y: Math.round(TAMLO.SPRING[team].y) };
-      var structures = tlEnemyStructures(team, 1); // đẩy đường Trung
+      // v2.0.80: công trình địch theo từng đường + tiến độ phá từng đường
+      // (trước đây chỉ đẩy đường Trung cố định). myStructs = công trình đội
+      // mình theo thứ tự địch sẽ đẩy (ngoài → trong) để chọn điểm thủ.
+      var laneStructs = [0, 1, 2].map(function (l) { return tlEnemyStructures(team, l); });
+      var myStructs = [0, 1, 2].map(function (l) { return tlEnemyStructures(1 - team, l); });
+      var laneProg = [0, 0, 0], curLane = 1;
+      var allStructPts = [];
+      laneStructs.concat(myStructs).forEach(function (arr) { arr.forEach(function (p) { allStructPts.push(p); }); });
       var camps = tlCamps(team);
       var campReadyAt = {};
       camps.forEach(function (c) { campReadyAt[c.id] = 0; });
-      log('Tam Lộ: đã vào trận, đội ' + (team === 0 ? 'Thanh Long (nhà góc dưới-trái)' : 'Xích Phụng (nhà góc trên-phải)') + ' — chờ hết Chuẩn bị ở căn cứ rồi đẩy đường Trung');
+      // v2.0.80: bật vá canvas bắt nhãn "ẨN" (ẩn trong bụi) trong trận.
+      try { installVcScreenHook(); } catch (e) {}
+      S.tlScreenOn = true; S.tlAnAt = 0;
+      log('Tam Lộ: đã vào trận, đội ' + (team === 0 ? 'Thanh Long (nhà góc dưới-trái)' : 'Xích Phụng (nhà góc trên-phải)') + ' — chờ hết Chuẩn bị ở căn cứ rồi đẩy đường theo tình hình (minimap + tỉ số HUD)');
       // Đánh một điểm kiểu săn boss: đi vòng quanh điểm, không đứng yên —
       // Auto + kỹ năng xả trong lúc di chuyển (bộ ba đã bật).
       async function tlOrbitFight(center, o) {
@@ -25622,8 +25800,8 @@ function runSchedule(runId) {
       async function tlTowerFight(st) {
         var tru0 = tlTruCount(team);
         var t0 = Date.now();
-        var seenTarget = false;
-        while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - t0 < 60000) {
+        var seenTarget = false, tankLogged = false;
+        while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - t0 < 90000) {
           if (tlResultShown() || tlGucShown()) return 'stop';
           var hpT = readHpPct();
           if (hpT != null && hpT < 0.35) return 'lowhp';
@@ -25636,6 +25814,34 @@ function runSchedule(runId) {
             var tru2 = tlTruCount(team);
             if (tru0 != null && tru2 != null && tru2 > tru0) return 'down';
             seenTarget = false;
+          }
+          // v2.0.80: kiểm lính tank qua minimap — đạn trụ vào người tăng dần
+          // theo phát liên tiếp, chỉ vào tầm 330px khi có lính nhà mình gần
+          // trụ hứng đạn; chưa có thì chờ ngoài tầm (đợt lính mỗi 30s) tối đa
+          // 12s/lượt (SỐ TẠM). Minimap không đọc được thì giữ nhịp cũ.
+          if (st.kind !== 'nha') {
+            var miniT = tlReadMinimap();
+            if (miniT) {
+              var tankR = Math.ceil(tlTowerRangeTiles()) + 1;
+              var tankN = tlCountNear(miniT.mineMin, st.x, st.y, tankR);
+              if (!tlTankReady(tankN)) {
+                if (!tankLogged) { tankLogged = true; log('Tam Lộ: chưa có lính nhà mình tank trụ (' + tankN + ' lính gần trụ) — chờ ngoài tầm trụ, tránh ăn đạn tăng dần'); }
+                var waitPt = tlRetreatPoint(st);
+                try { await goToTile(runId, waitPt.x, waitPt.y, 1, 15000); } catch (e) {}
+                var wT0 = Date.now();
+                while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - wT0 < 12000 && Date.now() - t0 < 90000) {
+                  if (tlResultShown() || tlGucShown()) return 'stop';
+                  var hpW = readHpPct(); if (hpW != null && hpW < 0.35) return 'lowhp';
+                  var truW = tlTruCount(team); if (tru0 != null && truW != null && truW > tru0) return 'down';
+                  miniT = tlReadMinimap();
+                  tankN = miniT ? tlCountNear(miniT.mineMin, st.x, st.y, tankR) : 0;
+                  if (tlTankReady(tankN)) break;
+                  await sleep(1500);
+                }
+                if (!tlTankReady(tankN)) continue; // vẫn chưa có tank — vòng ngoài kiểm lại (trần 90s)
+                log('Tam Lộ: lính nhà mình đã tới tank trụ (' + tankN + ' lính) — vào đánh trụ');
+              }
+            }
           }
           var res = await tlOrbitFight(st, { maxMs: 6000, radius: 3 });
           if (res === 'lowhp' || res === 'stop') return res;
@@ -25666,6 +25872,107 @@ function runSchedule(runId) {
         try { await goToTile(runId, spring.x, spring.y, 2, 60000); } catch (e) {}
         return true;
       }
+      // v2.0.80: đọc tỉ số trận từ HUD (#tl-tru/#tl-ha chữ số, #tl-nha width %).
+      function tlReadScore() {
+        function num(sel) { var n = parseInt(tlText(sel), 10); return isNaN(n) ? 0 : n; }
+        function pct(sel) { var el = $(sel); var w = el && el.style ? parseFloat(el.style.width) : NaN; return isNaN(w) ? 100 : w; }
+        return tlScoreState(num('#tl-tru' + team), num('#tl-tru' + (1 - team)), num('#tl-ha' + team), num('#tl-ha' + (1 - team)), pct('#tl-nha' + team), pct('#tl-nha' + (1 - team)));
+      }
+      // v2.0.80: đọc minimap (#minimap, TamLoUI.veTieuDo vẽ chấm màu đội) →
+      // lính/người hai đội theo ô map. Cụm lớn (≥TL_MINI_BIG px) trừ điểm
+      // công trình đã biết = người; cụm nhỏ = lính (lõi chấm bản thân ở ô
+      // nhân vật bị loại). Chỉ thấy thực thể trong vùng AOI máy chủ gửi.
+      // Đọc thưa 3s (SỐ TẠM) cho nhẹ; đọc lỗi thì giữ bản cũ, chưa đọc được
+      // lần nào thì trả null (nơi gọi lùi về hành vi cũ).
+      var miniCache = { at: 0, data: null };
+      function tlReadMinimap() {
+        var now = Date.now();
+        if (miniCache.data && now - miniCache.at < 3000) return miniCache.data;
+        var cv = $('#minimap');
+        if (!cv || !cv.getContext || !(cv.width > 0 && cv.height > 0)) return miniCache.data;
+        var ctx2 = null; try { ctx2 = cv.getContext('2d'); } catch (e) {}
+        if (!ctx2) return miniCache.data;
+        var img = null; try { img = ctx2.getImageData(0, 0, cv.width, cv.height); } catch (e) {}
+        if (!img) return miniCache.data;
+        var dots = tlDotsFromPixels(img.data, cv.width, cv.height, TAMLO.W, TAMLO.H);
+        var me = readPos();
+        function classify(list) {
+          var mins = [], pls = [];
+          (list || []).forEach(function (d) {
+            if (me && d.size < TL_MINI_BIG && Math.max(Math.abs(d.x - me.x), Math.abs(d.y - me.y)) <= 1) return; // lõi chấm bản thân
+            for (var i = 0; i < allStructPts.length; i++) {
+              var p = allStructPts[i];
+              if (Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 2) return; // chấm trụ/nhà
+            }
+            if (d.size >= TL_MINI_BIG) pls.push(d); else mins.push(d);
+          });
+          return { mins: mins, pls: pls };
+        }
+        var mine = classify(dots[team]), foe = classify(dots[1 - team]);
+        miniCache = { at: now, data: { mineMin: mine.mins, minePl: mine.pls, foeMin: foe.mins, foePl: foe.pls } };
+        return miniCache.data;
+      }
+      // v2.0.80: phiếu đầu hàng (#tl-dh) — phiếu đang mở thì bỏ 1 lần theo
+      // tỉ số; thua rất đậm thì tự mở phiếu qua #tl-dh-nut (chờ lại 180s).
+      var dhSeen = false, dhOpenAt = 0;
+      function tlSurrenderTick(elapsed) {
+        var dh = $('#tl-dh');
+        if (dh && tlShown(dh)) {
+          if (!dhSeen) {
+            dhSeen = true;
+            var vote = tlSurrenderVote(tlReadScore());
+            var btn = dh.querySelector(vote === 'dongy' ? '.co' : '.khong');
+            if (btn) {
+              pressDom(btn);
+              log('Tam Lộ: phiếu đầu hàng đang mở (' + tlText('#tl-dh-so') + ') — bỏ phiếu ' + (vote === 'dongy' ? 'Đồng ý (thua đậm theo tỉ số)' : 'Không (còn đánh được)'));
+            }
+          }
+          return;
+        }
+        dhSeen = false;
+        var nut = $('#tl-dh-nut');
+        if (nut && tlShown(nut) && Date.now() - dhOpenAt > 180000 && tlShouldOpenSurrender(tlReadScore(), elapsed)) {
+          dhOpenAt = Date.now();
+          pressDom(nut);
+          log('Tam Lộ: thua rất đậm (trụ/hạ chênh lớn) — mở phiếu đầu hàng');
+        }
+      }
+      // v2.0.80: đang ẩn trong bụi? (nhãn "ẨN" qua vá canvas, tươi 1,5s)
+      function tlHiddenNow() { return Date.now() - (S.tlAnAt || 0) < TL_AN_FRESH_MS; }
+      // Thử ẩn vào bụi: đứng yên kiểm nhãn "ẨN", chưa ẩn thì dịch vài ô về
+      // phía sông chéo (16,16)-(96,96) thử lại tối đa 3 lần (SỐ TẠM — vị trí
+      // bụi client giữ trong mã đóng, tool không đọc trực tiếp được).
+      async function tlTryHide() {
+        for (var i = 0; i < 3; i++) {
+          releaseAllInputs();
+          var t0 = Date.now();
+          while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - t0 < 2200) {
+            if (tlHiddenNow()) return true;
+            if (tlResultShown() || tlGucShown()) return false;
+            await sleep(300);
+          }
+          if (tlHiddenNow()) return true;
+          var p = readPos(); if (!p) return false;
+          var t = Math.max(0, Math.min(1, ((p.x - 16) + (p.y - 16)) / 160));
+          var rx = 16 + 80 * t, ry = 16 + 80 * t;
+          var dx = rx - p.x, dy = ry - p.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
+          try { await goToTile(runId, Math.round(p.x + dx / len * 4), Math.round(p.y + dy / len * 4), 1, 8000); } catch (e) {}
+        }
+        return tlHiddenNow();
+      }
+      // v2.0.80: kiểm địch quanh hồ trước khi ăn Rồng/Baron (minimap).
+      // Không đọc được minimap thì giữ hành vi cũ (đi ăn như trước).
+      function tlPitCheck(pit, ten) {
+        var mini = tlReadMinimap();
+        if (!mini) return true;
+        var foe = tlCountNear(mini.foePl, pit.x, pit.y, TL_PIT_R);
+        var mine = tlCountNear(mini.minePl, pit.x, pit.y, TL_PIT_R) + 1; // + bản thân
+        if (!tlPitSafe(foe, mine)) {
+          log('Tam Lộ: hồ ' + ten + ' có ' + foe + ' người địch trong ' + TL_PIT_R + ' ô, quân mình ' + mine + ' — hoãn ăn ' + ten + ', tránh bị cướp/gank');
+          return false;
+        }
+        return true;
+      }
       // Chờ hết giai đoạn Chuẩn bị (25s, đứng ở căn cứ — #tl-dong ghi "Chuẩn bị")
       var prepT0 = Date.now();
       while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - prepT0 < 60000) {
@@ -25678,8 +25985,8 @@ function runSchedule(runId) {
       await ensureCombatTrio(runId, 'Tam Lộ');
       var rot = skillRotation(runId, function () { return readMapId() === 'tam_lo'; }, { requireTarget: true });
       var resultText = '';
-      var structIdx = 0;
       var lastBossTry = { rong: 0, baron: 0 };
+      var baronBuffUntil = 0, scoreLogAt = 0, endGameLogged = false; // v2.0.80
       try {
         while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - matchStart < TAMLO.MATCH_MS + 2 * 60000) {
           if (tlResultShown()) { resultText = tlText('#tl-ketqua'); break; }
@@ -25699,9 +26006,19 @@ function runSchedule(runId) {
             continue;
           }
           var hp = readHpPct();
-          // Máu thấp: về suối hồi >75%
+          // Máu thấp: có địch đuổi gần thì ẩn bụi trước (hồi thành kênh 6s bị
+          // hủy khi địch trong 18px), rồi về suối hồi >75% (v2.0.80).
           if (hp != null && hp < 0.35) {
-            log('Tam Lộ: Khí Huyết ' + Math.round(hp * 100) + '% — về suối hồi máu');
+            var miniH = tlReadMinimap();
+            var meH = readPos();
+            var foeNearH = (miniH && meH) ? tlCountNear(miniH.foePl, meH.x, meH.y, TL_GANK_R) : 0;
+            if (foeNearH > 0) {
+              log('Tam Lộ: Khí Huyết ' + Math.round(hp * 100) + '% và có ' + foeNearH + ' người địch gần — thử ẩn vào bụi trước khi hồi thành');
+              var hid = await tlTryHide();
+              log('Tam Lộ: ' + (hid ? 'đã ẩn vào bụi (nhãn ẨN) — hồi thành về suối' : 'chưa ẩn được vào bụi — vẫn hồi thành/đi bộ về suối'));
+            } else {
+              log('Tam Lộ: Khí Huyết ' + Math.round(hp * 100) + '% — về suối hồi máu');
+            }
             await tlRecallOrWalk(mySpring);
             var healT0 = Date.now();
             while (alive(runId) && readMapId() === 'tam_lo' && Date.now() - healT0 < 60000) {
@@ -25713,11 +26030,29 @@ function runSchedule(runId) {
             continue;
           }
           var elapsed = Date.now() - matchStart;
+          // v2.0.80: phiếu đầu hàng + ghi tỉ số định kỳ + né gank.
+          tlSurrenderTick(elapsed);
+          if (Date.now() - scoreLogAt > 60000) {
+            scoreLogAt = Date.now();
+            var sc = tlReadScore();
+            log('Tam Lộ: tỉ số — trụ ' + sc.truMine + '-' + sc.truFoe + ', hạ ' + sc.haMine + '-' + sc.haFoe + ', máu nhà ' + Math.round(sc.nhaMine) + '%-' + Math.round(sc.nhaFoe) + '% → đang ' + (sc.verdict === 'thang' ? 'THẮNG' : sc.verdict === 'thua' ? 'THUA' : 'HÒA') + ' theo phân định hết giờ');
+            if (!endGameLogged && elapsed > 20 * 60000) {
+              endGameLogged = true;
+              log('Tam Lộ: cuối trận (phút ' + Math.floor(elapsed / 60000) + ') — ' + (sc.verdict === 'thua' ? 'đang thua: ưu tiên thủ nhà + lấy Rồng/Baron gỡ, giữ máu nhà' : 'đang không thua: ưu tiên phá trụ (tiêu chí phân định đầu tiên)'));
+            }
+          }
+          var miniG = tlReadMinimap();
+          var meG = readPos();
+          if (miniG && meG && hp != null && hp < 0.6 && tlCountNear(miniG.foePl, meG.x, meG.y, TL_GANK_R) >= 2) {
+            log('Tam Lộ: thấy ≥2 người địch trong ' + TL_GANK_R + ' ô mà Khí Huyết ' + Math.round(hp * 100) + '% — lùi về phía suối tránh gank');
+            try { await goToTile(runId, mySpring.x, mySpring.y, 6, 30000); } catch (e) {}
+            continue;
+          }
           // Boss: Rồng/Baron đang sống (chip HUD) + đủ máu → tới hồ đánh vòng quanh
           var didBoss = false;
           if (hp != null && hp > 0.6 && tlChipAlive('#tl-rong') && Date.now() - lastBossTry.rong > 60000) {
             var stacks = tlDragonStacks(tlText('#tl-rong'), team);
-            if (stacks == null || stacks < TAMLO.DRAGON_MAX) {
+            if ((stacks == null || stacks < TAMLO.DRAGON_MAX) && tlPitCheck(TAMLO.DRAGON_PIT, 'Rồng')) {
               lastBossTry.rong = Date.now();
               log('Tam Lộ: Cổ Long đang sống — tới hồ Rồng đánh (vòng quanh kiểu săn boss)');
               try { await goToTile(runId, Math.round(TAMLO.DRAGON_PIT.x), Math.round(TAMLO.DRAGON_PIT.y), 3, 60000); } catch (e) {}
@@ -25725,16 +26060,23 @@ function runSchedule(runId) {
               didBoss = true;
             }
           }
-          if (!didBoss && hp != null && hp > 0.65 && elapsed > TAMLO.BARON_FIRST_MS && tlChipAlive('#tl-baron') && Date.now() - lastBossTry.baron > 90000) {
+          if (!didBoss && hp != null && hp > 0.65 && elapsed > TAMLO.BARON_FIRST_MS && tlChipAlive('#tl-baron') && Date.now() - lastBossTry.baron > 90000 && tlPitCheck(TAMLO.BARON_PIT, 'Baron')) {
             lastBossTry.baron = Date.now();
             log('Tam Lộ: Baron đang sống — tới hồ Baron đánh (vòng quanh kiểu săn boss)');
             try { await goToTile(runId, Math.round(TAMLO.BARON_PIT.x), Math.round(TAMLO.BARON_PIT.y), 3, 60000); } catch (e) {}
             await tlOrbitFight(TAMLO.BARON_PIT, { maxMs: 60000, radius: 4, stopWhen: function () { return !tlChipAlive('#tl-baron'); } });
+            // v2.0.80: Baron vừa chết sau khi mình đánh ở hồ → coi như đội
+            // mình có buff 180s, đẩy mạnh trong cửa buff (lính +35%).
+            if (!tlChipAlive('#tl-baron')) {
+              baronBuffUntil = Date.now() + TL_BARON_BUFF_MS;
+              log('Tam Lộ: Baron đã chết — đẩy mạnh trong 180s buff Baron (bỏ bãi rừng, ưu tiên phá trụ)');
+            }
             didBoss = true;
           }
           if (didBoss) continue;
           // Ăn bãi rừng gần đường đẩy khi đủ máu (bãi ra sau 12s, hồi sinh 75/150s)
-          if (hp != null && hp > 0.55 && elapsed > TAMLO.CAMP_SPAWN_MS) {
+          // — đang có buff Baron thì bỏ bãi, đẩy trụ (v2.0.80).
+          if (hp != null && hp > 0.55 && elapsed > TAMLO.CAMP_SPAWN_MS && Date.now() >= baronBuffUntil) {
             var posC = readPos();
             var camp = null;
             if (posC) {
@@ -25753,20 +26095,61 @@ function runSchedule(runId) {
               continue;
             }
           }
-          // Đẩy đường Trung: tới công trình địch kế tiếp, đánh vòng quanh ra khỏi bệ đá
-          if (structIdx >= structures.length) { await sleep(2000); continue; }
-          var st = structures[structIdx];
+          // v2.0.80: thủ nhà khi địch đẩy tới nhà/trụ nhà mình (minimap).
+          var miniD = tlReadMinimap();
+          if (miniD && hp != null && hp > 0.5) {
+            var homePt = TAMLO.HOME[team];
+            var foeAtHome = tlCountNear(miniD.foeMin, homePt.x, homePt.y, TL_DEFEND_HOME_R) + tlCountNear(miniD.foePl, homePt.x, homePt.y, TL_DEFEND_HOME_R);
+            if (foeAtHome > 0) {
+              log('Tam Lộ: địch đang đẩy tới nhà mình (' + foeAtHome + ' chấm địch trong ' + TL_DEFEND_HOME_R + ' ô quanh nhà) — về thủ nhà');
+              try { await goToTile(runId, Math.round(homePt.x), Math.round(homePt.y), 3, 60000); } catch (e) {}
+              await tlOrbitFight(homePt, { maxMs: 30000, radius: 4 });
+              continue;
+            }
+            var defendPt = null;
+            for (var dl = 0; dl < 3 && !defendPt; dl++) {
+              for (var di = 0; di < myStructs[dl].length; di++) {
+                var mp = myStructs[dl][di];
+                if (mp.kind === 'nha') continue;
+                if (tlCountNear(miniD.foeMin, mp.x, mp.y, 10) >= 4) { defendPt = mp; break; }
+              }
+            }
+            if (defendPt) {
+              log('Tam Lộ: địch dồn lính đẩy trụ nhà mình (' + Math.round(defendPt.x) + ',' + Math.round(defendPt.y) + ') — về thủ trụ');
+              try { await goToTile(runId, Math.round(defendPt.x), Math.round(defendPt.y), 3, 60000); } catch (e) {}
+              await tlOrbitFight(defendPt, { maxMs: 30000, radius: 4 });
+              continue;
+            }
+          }
+          // v2.0.80: chọn đường đẩy theo tình hình — lính nhà mình gần trụ
+          // địch kế tiếp (minimap) + tầng trụ; giữ đường hiện tại trừ khi
+          // đường khác hơn hẳn (chống đổi đường liên tục, SỐ TẠM).
+          var laneStats = [0, 1, 2].map(function (l) {
+            var arr = laneStructs[l], idx = laneProg[l];
+            var nx = idx < arr.length ? arr[idx] : null;
+            return { lane: l, minionsMine: (miniD && nx) ? tlCountNear(miniD.mineMin, nx.x, nx.y, Math.ceil(tlTowerRangeTiles()) + 1) : 0, nextTier: nx ? nx.tang : null };
+          });
+          var picked = tlPickLane(laneStats);
+          if (picked !== curLane) {
+            var curStat = laneStats[curLane], pickStat = laneStats[picked];
+            if (!curStat || curStat.nextTier == null || curStat.minionsMine === 0 || pickStat.minionsMine >= curStat.minionsMine + 3) {
+              log('Tam Lộ: chuyển đường đẩy sang đường ' + TAMLO.LANES[picked].ten + ' (lính nhà mình gần trụ: ' + pickStat.minionsMine + ', trụ tầng ' + pickStat.nextTier + ')');
+              curLane = picked;
+            }
+          }
+          if (laneProg[curLane] >= laneStructs[curLane].length) { await sleep(2000); continue; }
+          var st = laneStructs[curLane][laneProg[curLane]];
           var truBefore = tlTruCount(team);
-          log('Tam Lộ: đẩy tới ' + (st.kind === 'nha' ? 'nhà chính địch' : st.kind === 'tru_nha' ? 'trụ nhà địch' : 'trụ địch tầng ' + st.tang) + ' (' + Math.round(st.x) + ',' + Math.round(st.y) + ') — đánh vòng quanh ra khỏi bệ đá');
+          log('Tam Lộ: đẩy đường ' + TAMLO.LANES[curLane].ten + ' tới ' + (st.kind === 'nha' ? 'nhà chính địch' : st.kind === 'tru_nha' ? 'trụ nhà địch' : 'trụ địch tầng ' + st.tang) + ' (' + Math.round(st.x) + ',' + Math.round(st.y) + ') — đánh vòng quanh ra khỏi bệ đá');
           try { await goToTile(runId, Math.round(st.x), Math.round(st.y), 3, 60000); } catch (e) { log('Tam Lộ: đi tới điểm trụ lỗi: ' + ((e && e.message) || e)); }
           var fightRes = await tlTowerFight(st);
           var truAfter = tlTruCount(team);
           if (fightRes === 'down' || (truBefore != null && truAfter != null && truAfter > truBefore)) {
             log('Tam Lộ: đã phá ' + (st.kind === 'nha' ? 'nhà chính địch' : 'trụ') + ' (trụ đội ta đã phá: ' + (truAfter == null ? '?' : truAfter) + ') — đẩy tiếp');
-            structIdx++;
+            laneProg[curLane]++;
           }
         }
-      } finally { try { rot.stop(); } catch (e) {} }
+      } finally { try { rot.stop(); } catch (e) {} S.tlScreenOn = false; }
       // 4) Kết quả + về làng: game tự đưa về sau khi đóng kết quả (VE_LANG_SAU
       //    40s) — #tl-ve là nút hồi thành trong trận, không bấm ở đây.
       if (!resultText && tlResultShown()) resultText = tlText('#tl-ketqua');
