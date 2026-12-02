@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.5
+// @version      2.1.6
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.5';
+    return '2.1.6';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -963,7 +963,7 @@ var ITEM_SLOT = {};
     pkLastHp: null, pkLastAt: 0, pkCooldownUntil: 0, // theo dõi tụt Khí Huyết nghi PK (v1.14)
     fbLastHp: null, fbLastAt: 0, fbBusy: false, fbCooldownUntil: 0, // đánh trả quái khi bị đánh (v1.24)
     vcLuong: null, vcLuongList: [], vcLuongSeen: {}, vcLuongLogAt: 0, vcLuongObs: null, vcLuongTimer: null, vcLucBias: 0, // luồng cá Hồ Tây quét từ caption/chat (v1.27; v1.28 giữ danh sách + ưu tiên giao>yeu; v1.29 MutationObserver ghi ngay + hiệu chỉnh nhịp thả lực)
-    vcScreenLuongList: [], vcScreenOn: false, vnLootOn: false, vnLootList: [], vnLootChest: null, vnLootTileAt: null, vnLootLogAt: 0, // v2.0.70: pha nhặt đồ Khe Nứt (blit Quang Cầu 32/36px)
+    vcScreenLuongList: [], vcScreenOn: false, partyScreenOn: false, vnLootOn: false, // v2.1.6: partyScreenOn = ghi bảng tên trong lúc quét mời tổ đội (đường mời nhanh) vnLootList: [], vnLootChest: null, vnLootTileAt: null, vnLootLogAt: 0, // v2.0.70: pha nhặt đồ Khe Nứt (blit Quang Cầu 32/36px)
     htLootOn: false, htLootList: [], htLootTileAt: null, htLootLogAt: 0, // v2.0.81: pha nhặt đồ Đỉnh Hư Thiên Ải 3 (cùng blit Quang Cầu 32/36px, map 56×44)
     ctScreenOn: false, ctHlList: [], ctHlTileAt: null, ctHlLogAt: 0, // v2.0.79: bắt tọa độ Huyết Lan qua canvas Chiến Trường (vòng sáng 255,90,110 + sprite 48×42)
     tlScreenOn: false, tlAnAt: 0, // v2.0.80: Tam Lộ — bắt nhãn "ẨN" (Pixel.text) khi nhân vật ẩn trong bụi, qua cùng vá canvas
@@ -10360,7 +10360,7 @@ var ITEM_SLOT = {};
           // v2.0.87: bảng tên nhân vật (nameplate) khi đang quét màn hình câu
           // Hồ Tây — gắn thẻ chung để ghi vị trí người đứng quanh ô bờ (kiểm
           // ô có người lúc hạ đất). Chỉ khi không thẻ nào khác khớp.
-          if (!tag && S.vcScreenOn) { var _nt = String(text == null ? '' : text).trim(); if (_nt && _nt.length <= 40) tag = { vcName: _nt }; }
+          if (!tag && (S.vcScreenOn || S.partyScreenOn)) { var _nt = String(text == null ? '' : text).trim(); if (_nt && _nt.length <= 40) tag = { vcName: _nt }; } // v2.1.6: + pha mời tổ đội (partyScreenOn)
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -12378,7 +12378,7 @@ var ITEM_SLOT = {};
     };
   }
   function vcNameplateRecord(tag, img, dx, dy, dw, dh, destCanvas) {
-    if (!S.vcScreenOn || !tag || !tag.vcName || !destCanvas) return;
+    if (!(S.vcScreenOn || S.partyScreenOn) || !tag || !tag.vcName || !destCanvas) return; // v2.1.6: + pha mời tổ đội
     var gc = vcGameCanvasCached();
     if (!gc || destCanvas !== gc) return;
     var r = gc.getBoundingClientRect();
@@ -12391,10 +12391,13 @@ var ITEM_SLOT = {};
     // v2.0.88 gợi ý 3: bảng tên của mình → ghi vị trí vẽ để suy px thật của nhân vật (vcPlayerPx).
     try { if (tag.vcName === ownCharName()) S.vcOwnPlate = { cx: dx + (dw || img.width || 0) / 2, cy: dy + (dh || img.height || 0) / 2, cvW: gc.width, cvH: gc.height, pxTile: pxTile, t: now }; } catch (e) {}
     var list = S.vcNameList || (S.vcNameList = []);
+    // v2.1.6: lưu thêm tâm bảng tên theo px canvas (cx/cy + khổ canvas +
+    // pxTile) để đường mời nhanh chạm đúng người (partyFastTapOffset).
+    var pcx = dx + (dw || img.width || 0) / 2, pcy = dy + (dh || img.height || 0) / 2;
     for (var i = 0; i < list.length; i++) {
-      if (list[i].text === tag.vcName) { list[i].tile = tile; list[i].lastSeen = now; return; }
+      if (list[i].text === tag.vcName) { list[i].tile = tile; list[i].cx = pcx; list[i].cy = pcy; list[i].cvW = gc.width; list[i].cvH = gc.height; list[i].pxTile = pxTile; list[i].lastSeen = now; return; }
     }
-    list.push({ text: tag.vcName, tile: tile, lastSeen: now });
+    list.push({ text: tag.vcName, tile: tile, cx: pcx, cy: pcy, cvW: gc.width, cvH: gc.height, pxTile: pxTile, lastSeen: now });
     if (list.length > 40) list.splice(0, list.length - 40);
   }
   function vcNameFreshList() {
@@ -13359,7 +13362,7 @@ var ITEM_SLOT = {};
           if (!alive(runId)) return 'deadline';
         }
         if (partyInviteVisible() && partyAcceptInvite()) {
-          await sleep(1500);
+          await sleep(600); // v2.1.6: 0,6s đủ để HUD đội cập nhật (trước 1,5s)
           log('Tổ đội: sau khi chấp nhận ở điểm mời nhau — ' + partyStatusText());
         }
         if (!alive(runId)) return 'deadline';
@@ -13373,7 +13376,7 @@ var ITEM_SLOT = {};
           lastBeat = Date.now();
           log('Auto Farm tổ đội: đang chờ ở điểm mời nhau ' + pt.label + ' — ' + partyStatusText() + (plan.role === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời)' : '') + '; còn thiếu: ' + ruaMissingNames(plan.names, autoFarmMemberNameSet()).join(', ') + ' — chờ đủ mới qua khu farm' + (partyStatus().count >= 6 ? ' (đội đã 6/6 mà vẫn thiếu tên trong danh sách — có người ngoài danh sách trong đội?)' : ''));
         }
-        await sleep(1500);
+        await sleep(500); // v2.1.6: nhịp chờ tập hợp 0,5s (trước 1,5s)
       }
       return 'deadline';
     })();
@@ -13653,6 +13656,45 @@ var ITEM_SLOT = {};
   // v2.0.27: nameFilter (mảng tên, tùy chọn) — chỉ mời người có tên trong danh
   // sách (đội trưởng mời theo tên đã nhập); không truyền thì mời tất cả như cũ
   // (Yên Lãng Sơn vẫn gọi không filter).
+  // v2.1.6 (Bui hỏi 03:52 ngày 2026-12-03: mời tổ đội quá lâu): đường mời
+  // NHANH theo bảng tên. Cơ chế client: mời chỉ qua menu bấm vào nhân vật,
+  // nút mời bị khóa khi >180px (PARTY.INVITE_RANGE), lời mời sống 30s
+  // (INVITE_TTL_MS), chống spam 1,5s (INVITE_COOLDOWN_MS) — không có mời
+  // theo tên từ xa. Đường cũ quét chạm xoắn ốc 21 điểm mù; đường nhanh đọc
+  // bảng tên qua tầng vẽ canvas (vcNameplateRecord) → chạm đúng px của
+  // người cần mời. Hai hàm thuần dưới đây tính điểm chạm + lọc mục tiêu.
+  // partyFastTapOffset: tâm bảng tên (px canvas) → độ lệch chạm (px CSS từ
+  // tâm canvas) trỏ vào THÂN nhân vật (dưới tâm bảng tên ~28px game —
+  // VC_NAME_DY_PX). Trả null khi thiếu dữ kiện.
+  function partyFastTapOffset(plate, gcW, gcH, rectW, rectH) {
+    if (!plate || plate.cx == null || plate.cy == null || !(gcW > 0) || !(gcH > 0) || !(rectW > 0) || !(rectH > 0)) return null;
+    var pxTile = plate.pxTile > 0 ? plate.pxTile : 32 * (gcW / rectW);
+    var bodyDy = 28 * pxTile / 32;
+    return {
+      dx: Math.round((plate.cx - gcW / 2) * (rectW / gcW)),
+      dy: Math.round((plate.cy + bodyDy - gcH / 2) * (rectH / gcH))
+    };
+  }
+  // partyFastTargets: lọc bảng tên thành mục tiêu mời — đúng danh sách tên
+  // (nếu có), không phải mình, chưa trong đội, chưa mời trong 30s (lời mời
+  // còn sống), trong tầm mời 180px đo từ bảng tên mình (ownPlate, nếu đọc
+  // được; khoảng cách bảng-tên-tới-bảng-tên ≈ thân-tới-thân vì cùng lệch).
+  function partyFastTargets(plates, nameFilter, memberNamesObj, myName, invitedAt, now, ownPlate) {
+    var out = [];
+    (plates || []).forEach(function (p) {
+      if (!p || !p.text || p.text === myName) return;
+      if (memberNamesObj && memberNamesObj[p.text]) return;
+      if (nameFilter && nameFilter.length && nameFilter.indexOf(p.text) < 0) return;
+      var last = invitedAt && invitedAt[p.text];
+      if (last && now - last < 30000) return;
+      if (ownPlate && p.cx != null && ownPlate.cx != null && p.pxTile > 0) {
+        var dGame = Math.hypot(p.cx - ownPlate.cx, p.cy - ownPlate.cy) * 32 / p.pxTile;
+        if (dGame > 180) return;
+      }
+      out.push(p);
+    });
+    return out;
+  }
   function partyInviteNearby(runId, invitedAt, budgetMs, realmFilter, nameFilter) {
     return (async function () {
       invitedAt = invitedAt || {};
@@ -13664,22 +13706,17 @@ var ITEM_SLOT = {};
         partyMembersDetail().forEach(function (m) { if (m.name) s[m.name] = true; });
         return s;
       }
-      async function tryInviteAt(dx, dy, px) {
-        if (!alive(runId) || overBudget()) return false;
-        if (partyStatus().count >= 6) return false;
-        tapCanvas(dx * px, dy * px);
-        var w0 = Date.now();
-        while (Date.now() - w0 < 900) { // v2.0.51: chờ menu người chơi 900ms thay vì 1500ms — quét mời nhanh hơn, chạm hụt thì sang vị trí kế ngay
-          if (!alive(runId)) return false;
-          if (mateMenuOpen()) break;
-          await sleep(250);
-        }
-        if (!mateMenuOpen()) return false;
+      // v2.1.6: phần "menu đã mở → mời" dùng chung cho chạm xoắn ốc
+      // (tryInviteAt) và chạm đúng người theo bảng tên (tryInviteFast).
+      // Nhịp rút: đóng menu nghỉ 150ms (trước 300ms); mời xong chỉ chờ
+      // kiểm chứng nhanh 400ms (trước 2,5s — vòng ngoài tự kiểm
+      // partyStatus mỗi lượt nên không cần đứng chờ ở đây).
+      async function inviteFromOpenMenu() {
         var name = mateMenuName();
-        if (!name || name === myName || seen[name]) { closeMateMenu(); await sleep(300); return false; }
+        if (!name || name === myName || seen[name]) { closeMateMenu(); await sleep(150); return false; }
         seen[name] = true;
-        if (nameFilter && nameFilter.length && nameFilter.indexOf(name) < 0) { log('Tổ đội: ' + name + ' không trong danh sách tên đã nhập — bỏ qua, không mời'); closeMateMenu(); await sleep(300); return false; }
-        if (memberNames()[name]) { log('Tổ đội: ' + name + ' đã ở cùng đội — bỏ qua'); closeMateMenu(); await sleep(300); return false; }
+        if (nameFilter && nameFilter.length && nameFilter.indexOf(name) < 0) { log('Tổ đội: ' + name + ' không trong danh sách tên đã nhập — bỏ qua, không mời'); closeMateMenu(); await sleep(150); return false; }
+        if (memberNames()[name]) { log('Tổ đội: ' + name + ' đã ở cùng đội — bỏ qua'); closeMateMenu(); await sleep(150); return false; }
         // v1.66: đọc cảnh giới người đứng gần khi mời (Yên Lãng Sơn) —
         // #mate-sub hiện "Cảnh giới: X". Bui chốt 19:35 ngày 2026-11-27:
         // mời TẤT CẢ, không lọc cứng theo cấp — cảnh giới chỉ ghi nhật ký
@@ -13691,28 +13728,103 @@ var ITEM_SLOT = {};
           else log('Tổ đội: chưa đọc được cảnh giới của ' + name + ' (menu phụ: "' + (subTxt || 'trống') + '") — vẫn mời');
         }
         var lastInv = invitedAt[name] || 0;
-        if (lastInv && Date.now() - lastInv < 30000) { log('Tổ đội: đã mời ' + name + ' cách đây ' + Math.round((Date.now() - lastInv) / 1000) + 's (lời mời còn sống 30s) — chưa mời lại'); closeMateMenu(); await sleep(300); return false; }
+        if (lastInv && Date.now() - lastInv < 30000) { log('Tổ đội: đã mời ' + name + ' cách đây ' + Math.round((Date.now() - lastInv) / 1000) + 's (lời mời còn sống 30s) — chưa mời lại'); closeMateMenu(); await sleep(150); return false; }
         var btn = mateMenuButton('Mời vào tổ đội');
         if (!btn) {
           var mateBtn = mateMenuButton('Đồng đội');
           log('Tổ đội: menu của ' + name + ' không có nút mời' + (mateBtn ? ' (đã là đồng đội)' : '') + ' — đóng menu');
-          closeMateMenu(); await sleep(300); return false;
+          closeMateMenu(); await sleep(150); return false;
         }
         if (btn.disabled) {
           log('Tổ đội: chưa mời được ' + name + ' — game khóa nút mời' + (btn.note ? ' ("' + btn.note + '")' : ''));
-          closeMateMenu(); await sleep(300); return false;
+          closeMateMenu(); await sleep(150); return false;
         }
         var before = partyStatus().count;
         pressDom(btn.el);
         invitedAt[name] = Date.now();
         invited++;
         log('Tổ đội: đã mời ' + name + ' vào tổ đội (đội đang ' + before + '/6) — chờ người ta chấp nhận (lời mời sống 30s)');
-        await sleep(1600); // chống spam mời 1,5s của game
+        await sleep(1600); // chống spam mời 1,5s của game (INVITE_COOLDOWN_MS)
         if (mateMenuOpen()) closeMateMenu();
-        await sleep(2500);
+        await sleep(400); // v2.1.6: kiểm chứng nhanh (trước 2,5s)
         var after = partyStatus();
         if (after.count > before) log('Tổ đội: ' + name + ' đã vào đội — đội ' + after.count + '/' + after.max + ' người');
         return true;
+      }
+      async function tryInviteAt(dx, dy, px) {
+        if (!alive(runId) || overBudget()) return false;
+        if (partyStatus().count >= 6) return false;
+        tapCanvas(dx * px, dy * px);
+        var w0 = Date.now();
+        while (Date.now() - w0 < 600) { // v2.1.6: chờ menu 600ms poll 100ms (trước 900ms/250ms)
+          if (!alive(runId)) return false;
+          if (mateMenuOpen()) break;
+          await sleep(100);
+        }
+        if (!mateMenuOpen()) return false;
+        return inviteFromOpenMenu();
+      }
+      // v2.1.6: chạm đúng người theo bảng tên (px thật từ tầng vẽ canvas).
+      // Chồng người cùng ô: menu có thể mở người khác — người đó cũng trong
+      // diện mời thì mời luôn; không thì đóng menu chạm lại tối đa 3 lần.
+      async function tryInviteFast(plate, gc, rect) {
+        if (!alive(runId) || overBudget()) return false;
+        if (partyStatus().count >= 6) return false;
+        var off = partyFastTapOffset(plate, gc.width, gc.height, rect.width, rect.height);
+        if (!off) return false;
+        for (var k = 0; k < 3; k++) {
+          tapCanvas(off.dx, off.dy);
+          var w0 = Date.now();
+          while (Date.now() - w0 < 600) {
+            if (!alive(runId)) return false;
+            if (mateMenuOpen()) break;
+            await sleep(100);
+          }
+          if (!mateMenuOpen()) return false;
+          var nm = mateMenuName();
+          if (nm === plate.text) return inviteFromOpenMenu();
+          if (nm && nm !== myName && !seen[nm] && (!nameFilter || !nameFilter.length || nameFilter.indexOf(nm) >= 0)) return inviteFromOpenMenu();
+          closeMateMenu();
+          await sleep(150);
+        }
+        return false;
+      }
+      // v2.1.6: đường mời nhanh theo bảng tên chạy trước — bật ghi bảng
+      // tên qua tầng vẽ canvas, đứng yên 700ms chờ camera snap + bảng tên
+      // vẽ đủ (cùng nguyên tắc VC_LAND_WAIT_MS của câu cá), lọc mục tiêu
+      // trong tầm 180px rồi chạm đúng từng người. Đường nhanh thấy người
+      // và mời được (hoặc đủ danh sách) thì dừng luôn, không quét xoắn
+      // ốc; không thấy ai / không mời được ai mới rơi xuống quét cũ.
+      var fastFound = 0;
+      try {
+        if (installVcScreenHook()) {
+          S.partyScreenOn = true;
+          await sleep(700);
+          var gcF = vcGameCanvasCached();
+          var rectF = gcF ? gcF.getBoundingClientRect() : null;
+          var mapNowF = MAPS[readMapId()] || {};
+          var nonPlayerF = {};
+          (mapNowF.npcs || []).forEach(function (n) { if (n.name) nonPlayerF[n.name] = 1; });
+          (mapNowF.monsterPoints || []).forEach(function (n) { if (n.name) nonPlayerF[n.name] = 1; });
+          var platesF = (S.vcNameList || []).filter(function (n) {
+            return Date.now() - n.lastSeen <= 2500 && n.cx != null && !nonPlayerF[n.text] && !/^\d+$/.test(n.text) && !/^Luồng /.test(n.text);
+          });
+          var targetsF = partyFastTargets(platesF, nameFilter, memberNames(), myName, invitedAt, Date.now(), S.vcOwnPlate);
+          fastFound = targetsF.length;
+          if (targetsF.length && gcF && rectF && rectF.width > 0) {
+            log('Tổ đội: mời nhanh theo bảng tên — thấy ' + targetsF.length + ' người trong tầm mời: ' + targetsF.map(function (t) { return t.text; }).join(', '));
+            for (var fi = 0; fi < targetsF.length; fi++) {
+              if (!alive(runId) || overBudget() || partyStatus().count >= 6 || allNamesCovered()) break;
+              await tryInviteFast(targetsF[fi], gcF, rectF);
+            }
+          }
+        }
+      } catch (eFast) {}
+      S.partyScreenOn = false;
+      if (fastFound > 0 && (invited > 0 || allNamesCovered())) {
+        if (allNamesCovered()) log('Tổ đội: đã mời/đã có đủ mọi tên trong danh sách — dừng quét mời sớm');
+        if (mateMenuOpen()) closeMateMenu();
+        return invited;
       }
       var step = PX_PER_TILE_EST;
       // v2.0.44: chạm ngay ô mình đang đứng trước — ở điểm mời nhau cố định mọi
@@ -13931,7 +14043,7 @@ var ITEM_SLOT = {};
             if (!alive(runId)) return;
           }
           if (partyInviteVisible() && partyAcceptInvite()) {
-            await sleep(1500);
+            await sleep(600); // v2.1.6: 0,6s đủ để HUD đội cập nhật (trước 1,5s)
             log('Tổ đội: sau khi chấp nhận ở điểm hẹn — ' + partyStatusText());
           }
           if (!alive(runId)) return;
@@ -13957,7 +14069,7 @@ var ITEM_SLOT = {};
             lastRallyBeat = Date.now();
             log('Tổ đội farm rùa: đang chờ ở điểm hẹn ' + ruaRallyPt.label + ' — ' + partyStatusText() + (ruaRole === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời)' : '') + (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') + (waitFull ? ' — chờ đủ mới qua miếu' : '') : '') + (waitFull && partyStatus().count >= 6 ? ' — đội đã 6/6 mà vẫn thiếu tên trong danh sách (có người ngoài danh sách trong đội?)' : ''));
           }
-          await sleep(1500); // v2.0.51: nhịp chờ tập hợp 1,5s thay vì 3s — có lời mời/đủ đội là phản ứng ngay
+          await sleep(500); // v2.1.6: nhịp chờ tập hợp 0,5s (v2.0.51 là 1,5s) — có lời mời/đủ đội là phản ứng ngay
         }
       }
       // v1.58 dồn đánh chung: điểm hiện tại theo slot giờ chung + theo dõi giao chiến
@@ -14187,7 +14299,7 @@ var ITEM_SLOT = {};
         // v1.57: đội chưa đủ 6 thì mỗi 60s quét mời người đứng gần điểm farm vào đội
         // v2.0.27: đội viên không mời ai (chỉ chờ + tự chấp nhận ở đầu vòng);
         // đội trưởng chỉ mời tên còn thiếu trong danh sách.
-        if (ruaRole !== 'member' && Date.now() - lastInviteAt >= 60000 && partyStatus().count < 6) {
+        if (ruaRole !== 'member' && Date.now() - lastInviteAt >= 31000 && partyStatus().count < 6) { // v2.1.6: mời lại sau 31s (lời mời sống 30s) thay vì 60s
           lastInviteAt = Date.now();
           await partyInviteNearby(runId, invitedAt, 30000, null, ruaNameFilter);
           if (!alive(runId)) return;
@@ -19875,12 +19987,12 @@ var ITEM_SLOT = {};
         // quay lại đúng điểm farm để cả đội dồn đánh chung một con, không tản.
         if (opts.partyFocus) {
           if (partyInviteVisible() && partyAcceptInvite()) {
-            await sleep(1500);
+            await sleep(600); // v2.1.6: 0,6s đủ để HUD đội cập nhật (trước 1,5s)
             log('Tổ đội: sau khi chấp nhận trong lúc farm — ' + partyStatusText());
             if (!alive(runId)) return 'deadline';
           }
           var pfPlan = opts.partyPlan || null;
-          if (pfPlan && pfPlan.role !== 'member' && partyStatus().count < 6 && Date.now() - lastPartyInviteAt >= 60000) {
+          if (pfPlan && pfPlan.role !== 'member' && partyStatus().count < 6 && Date.now() - lastPartyInviteAt >= 31000) { // v2.1.6: mời lại sau 31s (lời mời sống 30s) thay vì 60s
             var pfMissing = ruaMissingNames(pfPlan.names, autoFarmMemberNameSet());
             if (pfMissing.length) {
               lastPartyInviteAt = Date.now();
