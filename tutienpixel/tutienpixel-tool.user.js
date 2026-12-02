@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.6
+// @version      2.1.7
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.6';
+    return '2.1.7';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5405,6 +5405,14 @@ var ITEM_SLOT = {};
   function clickDialogChoice(needles, label) {
     var el = findByText('#dialog-choices', needles) || findByText('#dialog', needles);
     if (!el) { log('Không thấy mục thoại: ' + label); return false; }
+    // v2.1.7: thẻ bí cảnh (.khu-the) — chữ tên nằm ở span .khu-ten không có
+    // handler; nút bấm thật là .btn-main.khu-vao của thẻ. findByText trả
+    // span thì leo lên thẻ bấm nút chính, nếu không bấm mãi không đăng ký.
+    var card = el.closest ? el.closest('.khu-the') : null;
+    if (card && el.tagName !== 'BUTTON') {
+      var main = card.querySelector('.btn-main.khu-vao') || card.querySelector('.btn-main');
+      if (main) { pressDom(main); log('Đã bấm thoại: ' + label + ' (nút chính của thẻ bí cảnh)'); return true; }
+    }
     pressDom(el);
     log('Đã bấm thoại: ' + label);
     return true;
@@ -13429,6 +13437,31 @@ var ITEM_SLOT = {};
     log('Tổ đội: đã bấm Chấp nhận lời mời vào đội');
     return true;
   }
+  // v2.1.7: nhịp nền chấp nhận lời mời TỔ ĐỘI (tiêu đề "Lời mời vào nhóm"
+  // theo mã client B.party). Trước đây partyAcceptInvite chỉ chạy trong
+  // vòng tập hợp — acc phụ đang làm việc khác (Lịch trình/farm) không ai
+  // bấm chấp nhận, lời mời hết hạn 30s. Luật: chưa có đội + không tù/
+  // Khảo Nghiệm + vai đội viên/tự động (vai đội trưởng chỉ chấp nhận khi
+  // người mời trong danh sách tên — đội trưởng thường là người mời, tránh
+  // vào nhầm đội lạ). Danh sách tên trống thì vai tự động chấp nhận mọi
+  // lời mời tổ đội (như vòng tập hợp cũ).
+  function partyInviteWatch() {
+    if (prisonState().jailed || khaoNghiemOpen()) return false;
+    if (!partyInviteVisible()) return false;
+    var titleEl = document.querySelector('#invite-title');
+    var title = titleEl ? (titleEl.textContent || '') : '';
+    if (!/Lời mời vào nhóm/.test(title)) return false;
+    if (partyStatus().inParty) return false;
+    var role = ruaRoleGet(), names = ruaNamesGet();
+    var txtEl = document.querySelector('#invite-text');
+    var txt = txtEl ? (txtEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    var inviter = '';
+    for (var i = 0; i < names.length; i++) { if (txt.indexOf(names[i]) >= 0) { inviter = names[i]; break; } }
+    if (role === 'leader' && !inviter) return false;
+    if (role !== 'member' && names.length && !inviter) return false;
+    log('Tổ đội: có lời mời vào nhóm' + (txt ? ' ("' + txt.slice(0, 120) + '")' : '') + ' — tự bấm Chấp nhận (nhịp nền v2.1.7)');
+    return partyAcceptInvite();
+  }
   // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29: tổ trưởng vào khu rồi chát "Khu
   // N" lên nhóm tổ đội, thành viên xem chát vào đúng khu đó). Cơ chế chát
   // theo mã client: gửi qua khung soạn nhanh #quick-chat (nút kênh
@@ -13480,6 +13513,25 @@ var ITEM_SLOT = {};
     if (!chatPanelState().open) return;
     var x = $('#thu-close');
     if (x) pressDom(x);
+  }
+  // v2.1.7: mở khung Thư tab Thế Giới — mã client chỉ render dòng chat vào
+  // DOM khi tab đang xem đúng kênh (Chat.line chỉ gọi tt() khi n.cur===key),
+  // nên nút "Vào nhóm" (.chat-tuyen) chỉ có trong DOM lúc tab Thế Giới mở.
+  function openWorldChatTab(runId) {
+    return (async function () {
+      var st = chatPanelState();
+      if (st.open && st.tab === 'world') return true;
+      var opener = $('#btn-chat');
+      if (opener) pressDom(opener);
+      await sleep(600);
+      var tab = document.querySelector('[data-muc="world"]');
+      if (tab) pressDom(tab);
+      var ok = await waitFor(function () {
+        var s = chatPanelState();
+        return (s.open && s.tab === 'world') ? true : null;
+      }, 4000, 'bảng chát tab thế giới hiện', 300);
+      return !!ok;
+    })();
   }
   // Gửi tin vào kênh tổ đội qua khung soạn nhanh (mẫu ylSendWorldChat, đổi
   // nút kênh sang #quick-chat-party). Kiểm chứng: mở bảng tab tổ đội thấy
@@ -13664,12 +13716,20 @@ var ITEM_SLOT = {};
   // bảng tên qua tầng vẽ canvas (vcNameplateRecord) → chạm đúng px của
   // người cần mời. Hai hàm thuần dưới đây tính điểm chạm + lọc mục tiêu.
   // partyFastTapOffset: tâm bảng tên (px canvas) → độ lệch chạm (px CSS từ
-  // tâm canvas) trỏ vào THÂN nhân vật (dưới tâm bảng tên ~28px game —
-  // VC_NAME_DY_PX). Trả null khi thiếu dữ kiện.
-  function partyFastTapOffset(plate, gcW, gcH, rectW, rectH) {
+  // tâm canvas) trỏ vào THÂN nhân vật. Trả null khi thiếu dữ kiện.
+  // v2.1.7 (chẩn đoán cơ chế 2026-12-03, mã client game.9e1736b41564.js):
+  // hộp chạm mở menu nhân vật (Gateway.remoteAt) là |dx|≤14px game quanh
+  // chân, y trong [chân−48, chân+4] — tâm hộp ở chân−22px. Đường cơ sở
+  // bảng tên vẽ ở chân − CHAR_ANCHOR_Y(62) − 3 − 10 = chân−75px game (cộng
+  // thêm hinhNangTen khi phóng hình), tâm hộp chữ ≈ chân−77px. Số cũ 28px
+  // (VC_NAME_DY_PX của câu cá) chạm ở chân−49px — NGOÀI mép trên hộp chạm
+  // (chân−48) nên menu không mở. Điểm chạm đúng = tâm bảng tên + 55px game
+  // (77−22) để rơi vào tâm hộp remoteAt. dyGame cho phép thử thêm điểm dọc.
+  var PARTY_NAME_TO_BODY_DY = 55; // SỐ TẠM suy từ mã client (xem trên)
+  function partyFastTapOffset(plate, gcW, gcH, rectW, rectH, dyGame) {
     if (!plate || plate.cx == null || plate.cy == null || !(gcW > 0) || !(gcH > 0) || !(rectW > 0) || !(rectH > 0)) return null;
     var pxTile = plate.pxTile > 0 ? plate.pxTile : 32 * (gcW / rectW);
-    var bodyDy = 28 * pxTile / 32;
+    var bodyDy = (dyGame != null ? dyGame : PARTY_NAME_TO_BODY_DY) * pxTile / 32;
     return {
       dx: Math.round((plate.cx - gcW / 2) * (rectW / gcW)),
       dy: Math.round((plate.cy + bodyDy - gcH / 2) * (rectH / gcH))
@@ -13770,22 +13830,28 @@ var ITEM_SLOT = {};
       async function tryInviteFast(plate, gc, rect) {
         if (!alive(runId) || overBudget()) return false;
         if (partyStatus().count >= 6) return false;
-        var off = partyFastTapOffset(plate, gc.width, gc.height, rect.width, rect.height);
-        if (!off) return false;
-        for (var k = 0; k < 3; k++) {
-          tapCanvas(off.dx, off.dy);
-          var w0 = Date.now();
-          while (Date.now() - w0 < 600) {
-            if (!alive(runId)) return false;
-            if (mateMenuOpen()) break;
-            await sleep(100);
+        // v2.1.7: thử 3 điểm dọc trong hộp chạm remoteAt [chân−48, chân+4]
+        // (tâm bảng tên + 55/40/70px game ≈ chân−22/−37/−7) — menu không mở
+        // ở điểm này thì thử điểm kế, thay vì bỏ cuộc ngay như v2.1.6.
+        var dys = [PARTY_NAME_TO_BODY_DY, 40, 70];
+        for (var d = 0; d < dys.length; d++) {
+          var off = partyFastTapOffset(plate, gc.width, gc.height, rect.width, rect.height, dys[d]);
+          if (!off) return false;
+          for (var k = 0; k < 3; k++) {
+            tapCanvas(off.dx, off.dy);
+            var w0 = Date.now();
+            while (Date.now() - w0 < 600) {
+              if (!alive(runId)) return false;
+              if (mateMenuOpen()) break;
+              await sleep(100);
+            }
+            if (!mateMenuOpen()) break; // điểm dọc này không trúng hộp — thử điểm kế
+            var nm = mateMenuName();
+            if (nm === plate.text) return inviteFromOpenMenu();
+            if (nm && nm !== myName && !seen[nm] && (!nameFilter || !nameFilter.length || nameFilter.indexOf(nm) >= 0)) return inviteFromOpenMenu();
+            closeMateMenu();
+            await sleep(150);
           }
-          if (!mateMenuOpen()) return false;
-          var nm = mateMenuName();
-          if (nm === plate.text) return inviteFromOpenMenu();
-          if (nm && nm !== myName && !seen[nm] && (!nameFilter || !nameFilter.length || nameFilter.indexOf(nm) >= 0)) return inviteFromOpenMenu();
-          closeMateMenu();
-          await sleep(150);
         }
         return false;
       }
@@ -13826,13 +13892,17 @@ var ITEM_SLOT = {};
         if (mateMenuOpen()) closeMateMenu();
         return invited;
       }
-      var step = PX_PER_TILE_EST;
+      // v2.1.7: bước quét theo S.pxX đã hiệu chuẩn (px CSS/ô thật) thay vì
+      // PX_PER_TILE_EST=48px cố định — hộp chạm remoteAt chỉ ±14px game
+      // ngang, bước cố định 48px CSS lệch tỉ lệ màn hình là trượt hộp.
+      // Vòng nửa ô (0,5) phủ người đứng lệch trong cùng ô.
+      var step = (S.pxX && S.pxX > 0) ? S.pxX : PX_PER_TILE_EST;
       // v2.0.44: chạm ngay ô mình đang đứng trước — ở điểm mời nhau cố định mọi
       // acc cùng đứng một ô (chồng lên nhau), không chạm tâm thì quét vòng kề
       // không thấy ai. Chạm trúng chính mình thì mateMenuName = tên mình → bỏ qua.
       var ring1 = [[0, 0], [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
       var cardinals = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-      var scales = [1.25, 0.75, 1.75];
+      var scales = [0.5, 1.5, 1.75];
       log('Tổ đội: quét mời người đứng gần vào đội (tầm mời ≤180px theo mã client)' + (nameFilter && nameFilter.length ? ' — chỉ mời theo danh sách tên: ' + nameFilter.join(', ') : '') + '…');
       // v2.0.51: thoát sớm khi mọi tên trong danh sách đã vào đội hoặc đã
       // được mời trong lượt quét này (lời mời sống 30s — quét thêm cũng chỉ
@@ -19375,6 +19445,9 @@ var ITEM_SLOT = {};
     // v2.0.18: quét lời mời Lãm Làng mỗi nhịp (trước chốt bgBusy — lời mời có
     // hạn ngắn, không chờ việc nhà nền xong mới bấm Chấp nhận).
     try { llInviteWatch(); } catch (e) {}
+    // v2.1.7: quét lời mời tổ đội mỗi nhịp (lời mời sống 30s — acc phụ đang
+    // làm việc khác vẫn tự chấp nhận được, không chờ tới vòng tập hợp).
+    try { partyInviteWatch(); } catch (e) {}
     if (S.bgBusy) return;
     var runId = S.runId;
     (async function () {
@@ -26005,40 +26078,58 @@ function runSchedule(runId) {
       return true;
     })();
   }
+  // v2.1.7: nút phụ "Mời tổ đội" trên thẻ bí cảnh — mã client hiện tại
+  // render thẻ .khu-the (tên ở .khu-ten, nút chính .btn-main.khu-vao, nút
+  // phụ .btn-sub.khu-moi) khi choice có the:true; cấu trúc cũ
+  // .btn-choice-hang/.btn-choice-phu chỉ còn cho choice thường. Tool tìm
+  // .btn-choice-hang từ v1.69 nên không bao giờ thấy nút trên thẻ bí cảnh
+  // → không đăng được tin tuyển. Hàm này tìm thẻ trước, cũ dự phòng sau.
+  function postTuyenInDialog(cardNeedle, hangNeedle) {
+    var cards = document.querySelectorAll('#dialog-choices .khu-the');
+    for (var i = 0; i < cards.length; i++) {
+      var ten = cards[i].querySelector('.khu-ten');
+      var tenTxt = ten ? (ten.textContent || '') : (cards[i].textContent || '');
+      if (tenTxt.indexOf(cardNeedle) < 0) continue;
+      var moi = cards[i].querySelector('.khu-moi');
+      if (moi && (moi.textContent || '').trim() === 'Mời tổ đội') { pressDom(moi); return 'card'; }
+      return 'card-no-btn';
+    }
+    var rows = document.querySelectorAll('#dialog-choices .btn-choice-hang');
+    for (var j = 0; j < rows.length; j++) {
+      var rowTxt = (rows[j].textContent || '').replace(/\s+/g, ' ');
+      if (rowTxt.indexOf(hangNeedle) < 0) continue;
+      var phu = rows[j].querySelector('.btn-choice-phu');
+      if (phu && (phu.textContent || '').trim() === 'Mời tổ đội') { pressDom(phu); return 'hang'; }
+      return 'hang-no-btn';
+    }
+    return 'none';
+  }
   // Bấm nút phụ "Mời tổ đội" của mục Yên Lãng Sơn trong thoại Nữ Tu — game
   // đăng tin lên kênh Thế Giới (partyTuyen), ai bấm "Vào nhóm" là vào đội.
   // Thoại đang mở mới gọi được. Trả true nếu đã bấm.
   function ylPostTuyen(runId) {
-    var rows = document.querySelectorAll('#dialog-choices .btn-choice-hang');
-    for (var i = 0; i < rows.length; i++) {
-      var rowTxt = (rows[i].textContent || '').replace(/\s+/g, ' ');
-      if (rowTxt.indexOf('Yên Lãng Sơn') < 0) continue;
-      var phu = rows[i].querySelector('.btn-choice-phu');
-      if (phu && (phu.textContent || '').trim() === 'Mời tổ đội') {
-        pressDom(phu);
-        log('Yên Lãng Sơn: đã đăng lời mời tổ đội lên kênh Thế Giới (nút phụ "Mời tổ đội" của mục Yên Lãng Sơn) — chờ người bấm "Vào nhóm"');
-        return true;
-      }
+    var r = postTuyenInDialog('Yên Lãng Sơn', 'Yên Lãng Sơn');
+    if (r === 'card' || r === 'hang') {
+      log('Yên Lãng Sơn: đã đăng lời mời tổ đội lên kênh Thế Giới (nút phụ "Mời tổ đội" của mục Yên Lãng Sơn) — chờ người bấm "Vào nhóm"');
+      return true;
+    }
+    if (r === 'card-no-btn' || r === 'hang-no-btn') {
       log('Yên Lãng Sơn: mục Yên Lãng Sơn trong thoại không có nút phụ "Mời tổ đội" (hết lượt hoặc đội đã có lượt đang mở thì game ẩn nút này)');
       return false;
     }
-    log('Yên Lãng Sơn: không thấy hàng mục Yên Lãng Sơn trong thoại Nữ Tu — không đăng được tin mời kênh thế giới');
+    log('Yên Lãng Sơn: không thấy mục Yên Lãng Sơn trong thoại Nữ Tu — không đăng được tin mời kênh thế giới');
     return false;
   }
   // Bấm nút phụ "Mời tổ đội" của mục Huyết Xích trong thoại Nữ Tu — game đăng
   // tin lên kênh Thế Giới (tuyen{dungeonId}), ai bấm "Vào nhóm" là vào đội.
   // Thoại đang mở mới gọi được. Trả true nếu đã bấm.
   function hxPostTuyen(runId) {
-    var rows = document.querySelectorAll('#dialog-choices .btn-choice-hang');
-    for (var i = 0; i < rows.length; i++) {
-      var rowTxt = (rows[i].textContent || '').replace(/\s+/g, ' ');
-      if (rowTxt.indexOf('Đăng ký Huyết Xích Cấm Địa') < 0) continue;
-      var phu = rows[i].querySelector('.btn-choice-phu');
-      if (phu && (phu.textContent || '').trim() === 'Mời tổ đội') {
-        pressDom(phu);
-        log('Huyết Xích: đã đăng lời mời tổ đội lên kênh Thế Giới (nút phụ "Mời tổ đội" của mục Huyết Xích) — chờ người bấm "Vào nhóm"');
-        return true;
-      }
+    var r = postTuyenInDialog('Huyết Xích', 'Đăng ký Huyết Xích Cấm Địa');
+    if (r === 'card' || r === 'hang') {
+      log('Huyết Xích: đã đăng lời mời tổ đội lên kênh Thế Giới (nút phụ "Mời tổ đội" của mục Huyết Xích) — chờ người bấm "Vào nhóm"');
+      return true;
+    }
+    if (r === 'card-no-btn' || r === 'hang-no-btn') {
       log('Huyết Xích: mục Huyết Xích trong thoại không có nút phụ "Mời tổ đội" (hết lượt thì game ẩn nút này)');
       return false;
     }
@@ -26089,20 +26180,40 @@ function runSchedule(runId) {
   }
   // Xin vào đội của người khác qua tin mời kênh thế giới: bấm nút "Vào nhóm"
   // (.chat-tuyen) ở dòng chat nhắc Yên Lãng Sơn mới nhất. Trả true nếu đã vào đội.
+  // v2.1.7: mở khung Thư tab Thế Giới trước (dòng chat chỉ render DOM khi
+  // tab đúng kênh — bản cũ tìm .chat-tuyen khi khung Thư đóng nên không bao
+  // giờ thấy nút); ưu tiên dòng của người trong danh sách tên (acc đội
+  // trưởng) nếu có danh sách.
   function ylJoinFromWorldChat(runId) {
     return (async function () {
-      var btns = document.querySelectorAll('.chat-tuyen');
-      var pick = null;
-      for (var i = btns.length - 1; i >= 0; i--) {
-        var line = btns[i].closest ? btns[i].closest('.chat-line') : null;
-        var txt = line ? (line.textContent || '') : '';
-        if (txt.indexOf('Yên Lãng') >= 0) { pick = btns[i]; break; }
+      var wasOpen = chatPanelState().open;
+      if (!(await openWorldChatTab(runId))) { log('Yên Lãng Sơn: không mở được khung Thư tab Thế Giới — không thấy được tin mời'); return false; }
+      var names = ruaNamesGet();
+      var pick = await waitFor(function () {
+        var btns = document.querySelectorAll('.chat-tuyen');
+        var fallback = null;
+        for (var i = btns.length - 1; i >= 0; i--) {
+          var line = btns[i].closest ? btns[i].closest('.chat-line') : null;
+          var txt = line ? (line.textContent || '') : '';
+          if (txt.indexOf('Yên Lãng') < 0) continue;
+          if (!fallback) fallback = btns[i];
+          if (!names.length) return btns[i];
+          var whoEl = line ? line.querySelector('.chat-who') : null;
+          var who = whoEl ? (whoEl.textContent || '').trim() : '';
+          if (who && names.indexOf(who) >= 0) return btns[i];
+        }
+        return fallback;
+      }, 6000, 'nút Vào nhóm ở tin mời Yên Lãng Sơn', 500);
+      if (!pick) {
+        log('Yên Lãng Sơn: chưa thấy tin mời Yên Lãng Sơn nào có nút "Vào nhóm" trên kênh thế giới');
+        if (!wasOpen) closeChatPanel();
+        return false;
       }
-      if (!pick) { log('Yên Lãng Sơn: chưa thấy tin mời Yên Lãng Sơn nào có nút "Vào nhóm" trên kênh thế giới'); return false; }
       pressDom(pick);
       log('Yên Lãng Sơn: đã bấm "Vào nhóm" ở tin mời kênh thế giới — chờ vào đội');
       var joined = await waitFor(function () { return partyStatus().inParty ? true : null; }, 10000, 'vào đội qua tin mời', 500);
       log(joined ? 'Yên Lãng Sơn: đã vào đội qua tin mời kênh thế giới — ' + partyStatusText() : 'Yên Lãng Sơn: bấm "Vào nhóm" xong chưa vào được đội (tin có thể đã hết hạn/đội đầy)');
+      if (!wasOpen) closeChatPanel();
       return !!joined;
     })();
   }
