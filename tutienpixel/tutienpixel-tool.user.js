@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.29
+// @version      2.1.30
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.29';
+    return '2.1.30';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -10890,6 +10890,13 @@ var ITEM_SLOT = {};
   // giây đếm ngược, thay khớp từ khóa v1.99; người gửi biết rõ mà không phải
   // Thiên Đạo thì bỏ (chống báo giả/chuyển tiếp). Xổng Chuồng chưa có nguyên
   // văn nên giữ khớp từ khóa + đọc đếm ngược "(N giây nữa)" nếu có.
+  // v2.1.30 (Bui lệnh 06:31 + 06:32 ngày 2026-12-04): siết chặt — CHỈ đi
+  // khi thông báo hệ thống thật của Thiên Đạo (người gửi xác định được là
+  // "Thiên Đạo" đúng tiêu chí client). Nhân vật khác chát giả thông báo
+  // (gõ chữ giống thông báo, kể cả gõ "Thiên Đạo..." trong nội dung) thì
+  // tuyệt đối không đi — đi theo là bị bắt tool. Nguồn không rõ người gửi
+  // (caption, dòng chát thiếu .chat-who, banner không tách được tên) đều
+  // không tin nữa.
   function stripVN(s) {
     return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
   }
@@ -10898,12 +10905,18 @@ var ITEM_SLOT = {};
   var RANDEVENT_DEDUPE_MS = 8 * 60000; // cùng sự kiện không xử lý 2 lần trong 8 phút
   var RANDEVENT_TD_WINDOW_MS = 5 * 60000; // SỐ TẠM: đoàn Thương Đội ở lại "vài phút" sau khi tới (bách khoa) — hạn đuổi = giờ tới + 5 phút
   var randEvFilterWarned = false; // đã cảnh báo lọc kênh Thế Giới tắt Thiên Đạo chưa (v2.0.32)
-  // Người gửi có phải Thiên Đạo không (khớp cách client nhận diện: who
-  // "Thiên Đạo"). who rỗng/null = nguồn không có người gửi (caption) → coi
-  // như không biết, không chặn.
+  // Người gửi có phải Thiên Đạo không — khớp ĐÚNG cách client nhận diện
+  // (hàm v() trong client: authorId "thien_dao" hoặc who "Thiên Đạo" có
+  // dấu, hạ thường + cắt khoảng trắng). v2.1.30 (Bui lệnh 06:31 + 06:32
+  // ngày 2026-12-04: chỉ đi khi Thiên Đạo báo; nhân vật khác chát giả
+  // thông báo — vd gõ "a: Thiên Đạo..." trong kênh chát — thì tuyệt đối
+  // không được đi, đi theo là bị bắt tool): khớp chặt có dấu như client
+  // (không bỏ dấu nữa — người chơi đặt tên "Thien Dao" không dấu không
+  // qua được), và randEventParse chỉ nhận khi hàm này trả TRUE; who
+  // rỗng/null (không rõ người gửi) = không tin, không đi.
   function randEventIsThienDao(who) {
     if (who == null || String(who).trim() === '') return null;
-    return stripVN(String(who)).trim().toLowerCase() === 'thien dao';
+    return String(who).trim().toLowerCase() === 'thiên đạo';
   }
   // Phân tích 1 dòng thông báo → {kind,mapId,zone,etaSec} hoặc null. Hàm
   // thuần, kiểm offline được. who = người gửi nếu nguồn đọc được (chat/
@@ -10913,10 +10926,15 @@ var ITEM_SLOT = {};
   //    rinh duong". Thiếu đuôi hộ tống/rình đường hoặc tên map không thuộc 3
   //    map sự kiện thì không hành động.
   //  - Xổng Chuồng: từ khóa "xong chuong" + tên map + (khu N) + (S giây nữa).
-  // Người gửi biết rõ mà không phải Thiên Đạo → null (báo giả/chuyển tiếp).
+  // v2.1.30 (Bui lệnh 06:31 + 06:32 ngày 2026-12-04): CHỈ nhận khi người
+  // gửi xác định được là Thiên Đạo (randEventIsThienDao === true). Người
+  // gửi là người chơi khác → null (báo giả/chuyển tiếp); không rõ người
+  // gửi (who rỗng/null — caption, dòng chát không có .chat-who, banner
+  // không tách được tên) → cũng null: chữ trong chát người chơi không bao
+  // giờ là thông báo hệ thống thật.
   function randEventParse(text, who) {
     if (!text) return null;
-    if (randEventIsThienDao(who) === false) return null;
+    if (randEventIsThienDao(who) !== true) return null;
     var t = ' ' + stripVN(text).toLowerCase().replace(/\s+/g, ' ') + ' ';
     var em = t.match(/(\d{1,3})\s*giay nua/); // "(20 giây nữa)" nguyên văn Thương Đội; Xổng Chuồng chưa rõ khuôn nên nhận cả không ngoặc
     var etaSec = em ? +em[1] : null;
@@ -11006,9 +11024,17 @@ var ITEM_SLOT = {};
   function randEventScan() {
     if (S.randEvBusy) return;
     randEventCheckFilter();
-    var cap = readCaption(); if (cap) randEventRecord(cap, 'caption', null);
+    // v2.1.30 (Bui lệnh 06:31 + 06:32 ngày 2026-12-04): chỉ tin thông báo
+    // hệ thống thật của Thiên Đạo. Caption (#ritual-caption) không còn là
+    // nguồn cho sự kiện ngẫu nhiên: caption không có người gửi nên không
+    // chứng minh được là Thiên Đạo báo. Thông báo Thiên Đạo thật luôn đi
+    // qua kênh Thế Giới (world_chat) nên banner + panel chát là đủ.
     // Panel chat #thu-log chỉ render kênh đang mở; đọc từng .chat-line để
-    // lấy đúng người gửi (.chat-who) + chữ (.chat-text) — v2.0.32.
+    // lấy đúng người gửi (.chat-who) + chữ (.chat-text) — v2.0.32. Dòng
+    // không có .chat-who (dòng hệ thống sys, hoặc cấu trúc lạ) thì BỎ QUA
+    // hẳn — không rõ người gửi thì không tin (v2.1.30; trước đây dự phòng
+    // đọc innerText từng dòng với who=null khiến chữ người chơi gõ giả
+    // thông báo trong chát cũng qua được).
     var logEl = $('#thu-log');
     if (logEl) {
       var lineEls = logEl.querySelectorAll ? logEl.querySelectorAll('.chat-line') : [];
@@ -11017,22 +11043,22 @@ var ITEM_SLOT = {};
         for (var i = from; i < lineEls.length; i++) {
           var le = lineEls[i];
           var whoEl = le.querySelector ? le.querySelector('.chat-who') : null;
+          if (!whoEl) continue;
           var txtEl = le.querySelector ? le.querySelector('.chat-text') : null;
-          randEventRecord(txtEl ? txtEl.textContent : le.textContent, 'chat #thu-log', whoEl ? whoEl.textContent : null);
+          // dataset.who = whoPlain (tên trần client gắn khi render) — ưu
+          // tiên hơn textContent để không dính trang trí hiển thị.
+          var who = (whoEl.dataset && whoEl.dataset.who) || whoEl.textContent;
+          randEventRecord(txtEl ? txtEl.textContent : le.textContent, 'chat #thu-log', who);
         }
-      } else {
-        var lt = logEl.innerText || logEl.textContent || '';
-        var lines = lt.split(/\n+/);
-        for (var j = 0; j < lines.length; j++) randEventRecord(lines[j], 'chat #thu-log', null);
       }
     }
     // Banner thế giới: textContent dạng "Người gửi: nội dung" (hàng đợi từng
-    // dòng) — tách người gửi để kiểm Thiên Đạo.
+    // dòng) — tách người gửi để kiểm Thiên Đạo. Không tách được tên người
+    // gửi thì bỏ qua (v2.1.30 — trước đây vẫn ghi với who=null).
     var wl = $('#world-chat-line');
     if (wl && wl.textContent) {
       var bt = wl.textContent, ci = bt.indexOf(': ');
       if (ci > 0 && ci <= 40) randEventRecord(bt.slice(ci + 2), 'chat thế giới', bt.slice(0, ci));
-      else randEventRecord(bt, 'chat thế giới', null);
     }
   }
   function randEventAttachObs() {
@@ -11046,7 +11072,8 @@ var ITEM_SLOT = {};
       });
       try { mo.observe(el, { childList: true, characterData: true, subtree: true }); obs.push(mo); } catch (e) {}
     }
-    watch($('#ritual-caption'));
+    // v2.1.30: không theo dõi caption nữa (không có người gửi — không
+    // chứng minh được Thiên Đạo báo, xem randEventScan).
     watch($('#thu-log'));
     watch($('#world-chat-line'));
     if (obs.length) {
