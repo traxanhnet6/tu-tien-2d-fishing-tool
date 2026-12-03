@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.14
+// @version      2.1.15
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.14';
+    return '2.1.15';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -24433,11 +24433,26 @@ function runSchedule(runId) {
           await sleep(2000);
           continue;
         }
+        // v2.1.15 (Bui báo 18:52 ngày 2026-12-03: hôm nay không tự đăng ký
+        // Đại Hội): banner báo bị cấm ghi danh (mã client toastModel: bị cấm
+        // treo máy → act=null, nút "Bị cấm (treo máy)", sub "cấm ghi danh
+        // tới ...") — suất này không ghi danh được, dừng ngay có ghi rõ lý
+        // do thay vì chờ banner tới sát giờ rồi hụt im lặng.
+        if (t && /cấm/i.test(t.actText + ' ' + t.sub + ' ' + t.msg)) { log('Đại Hội: banner báo bị cấm ghi danh (nút "' + t.actText + '"' + (t.sub ? ' — ' + t.sub : '') + ') — không ghi danh được suất này'); return schedStop('chưa đủ điều kiện ghi danh Đại Hội (bị cấm ghi danh)'); }
+        // v2.1.15: banner không dùng được quá 90s sau giờ mở ghi danh (SỐ
+        // TẠM) mà nhân vật không trong phó bản → sang dự phòng NPC NGAY.
+        // Trước đây chỉ chuyển dự phòng khi còn ≤2 phút tới giờ khai hội —
+        // travel tới Chấp Sự + mở bảng + bấm không kịp trước giờ chốt sổ
+        // (start-60s) nên banner hỏng là hụt suất chắc chắn.
+        if (sess && Date.now() >= sess.regMs + 90000 && !dungeonKindOf(readMapId())) { log('Đại Hội: banner chưa dùng được sau giờ mở ghi danh — chuyển dự phòng tới Chấp Sự Đại Hội ngay (không chờ sát giờ)'); break; }
         // Sát giờ khai hội (còn ≤2 phút) mà banner vẫn chưa dùng được → sang dự phòng NPC
         if (sess && Date.now() >= sess.startMs - 120000) { log('Đại Hội: sát giờ khai hội mà banner chưa dùng được — chuyển dự phòng tới Chấp Sự Đại Hội'); break; }
         if (Date.now() - lastBeat > 300000) {
           lastBeat = Date.now();
-          log('Đại Hội: chờ banner ghi danh hiện' + (sess ? ' suất ' + fmtTime(sess.startMs) + ' (mở ghi danh ' + fmtTime(sess.regMs) + ', còn ' + fmtCountdown(sess.regMs - Date.now()) + ')' : '') + ' — đứng tại chỗ, không cần tới NPC');
+          // v2.1.15: ghi kèm trạng thái banner thật (act/nút/thông điệp) để
+          // nhật ký chỉ rõ vì sao banner chưa dùng được, thay vì chỉ ghi
+          // "chờ banner" chung chung.
+          log('Đại Hội: chờ banner ghi danh hiện' + (sess ? ' suất ' + fmtTime(sess.startMs) + ' (mở ghi danh ' + fmtTime(sess.regMs) + ', còn ' + fmtCountdown(sess.regMs - Date.now()) + ')' : '') + ' — banner hiện tại: ' + (t ? ('act="' + t.act + '", nút="' + t.actText + '"' + (t.visible ? '' : ' (đang ẩn)') + (t.msg ? ', "' + t.msg + '"' : '')) : 'không thấy banner') + ' — đứng tại chỗ, không cần tới NPC');
         }
         setStatus('Đại Hội: chờ banner ghi danh' + (sess ? ' (' + fmtTime(sess.regMs) + ')' : ''));
         await sleep(5000);
@@ -24480,7 +24495,11 @@ function runSchedule(runId) {
           var st1 = readStones();
           log('Đại Hội: sau khi bấm — nút toast: "' + (t3 ? t3.actText : '?') + '" (act=' + (t3 ? t3.act : '?') + ')' + (t3 && t3.msg ? ' — "' + t3.msg + '"' : '') + (st0 != null && st1 != null ? ' — Linh Thạch ' + st0 + ' → ' + st1 : ''));
           if (daiHoiRegisteredNow()) { if (opts.regOnly) { log('Đại Hội: chỉ đăng kí theo nút Sự kiện — ghi danh xong, không tự đánh giải (lưu ý: vắng mặt lúc khai hội bị gạch tên)'); return 'registered'; } return await daiHoiFightAndFarm(runId, sess, opts); }
-          return schedStop('đã bấm Ghi Danh (chưa kiểm chứng được)');
+          // v2.1.15: đã bấm mà chưa kiểm chứng được — trả retry (thử lại
+          // sau 60s kiểm chứng lại) thay vì 'đã bấm Ghi Danh' bị
+          // evResultClass xếp 'skip' chết suất dù chưa biết ghi danh
+          // thành công hay chưa.
+          return schedStop('chưa kiểm chứng được ghi danh Đại Hội');
           return;
         }
         log('Đại Hội: không thấy nút Ghi Danh khả dụng (toast: "' + (t2 ? t2.label + ' ' + t2.clock + ' ' + t2.msg : 'không có toast') + '") — dừng');
@@ -24499,7 +24518,15 @@ function runSchedule(runId) {
       if (panel.act !== 'ghi_danh' || panel.actDisabled) {
         log('Đại Hội: chưa ghi danh được — nút "' + panel.actText + '"' + (panel.actDisabled ? ' (đang khóa)' : '') + (panel.msg ? ' — "' + panel.msg + '"' : '') + (panel.info ? ' — ' + panel.info : ''));
         closeDaiHoiPanel();
-        return schedStop('chưa đủ điều kiện ghi danh Đại Hội');
+        // v2.1.15 (Bui báo 18:52 ngày 2026-12-03): chỉ coi là không đủ điều
+        // kiện (bỏ suất, evResultClass 'skip') khi bảng ghi rõ lý do không
+        // đủ điều kiện (mã client bangCua trả why: "Phải Luyện Khí tầng X
+        // trở lên...", "Bảng Trúc Cơ chỉ mở ở kỳ...", "Đại Hội chỉ dành
+        // cho..."). Nút chưa phải Ghi Danh vì pha chưa tới DANG_KY/bảng chưa
+        // cập nhật là lỗi tạm thời — trả 'chưa ghi danh được' (retry) để
+        // thử lại sau 60s trong cửa giờ, không chết suất oan.
+        if (/Phải Luyện Khí|chỉ mở ở kỳ|chỉ dành cho|cấm|trở lên mới đủ tư cách|đang ở tầng/i.test(panel.msg + ' ' + panel.info + ' ' + panel.phase)) return schedStop('chưa đủ điều kiện ghi danh Đại Hội');
+        return schedStop('chưa ghi danh được Đại Hội (nút bảng chưa phải Ghi Danh)');
         return;
       }
       var stones0 = readStones();
@@ -24516,7 +24543,9 @@ function runSchedule(runId) {
       closeDaiHoiPanel();
       await sleep(500);
       if (ok) { if (opts.regOnly) { log('Đại Hội: chỉ đăng kí theo nút Sự kiện — ghi danh xong, không tự đánh giải (lưu ý: vắng mặt lúc khai hội bị gạch tên)'); return 'registered'; } return await daiHoiFightAndFarm(runId, sess, opts); }
-      return schedStop('đã bấm Ghi Danh (chưa kiểm chứng được)');
+      // v2.1.15: như đường toast ở trên — chưa kiểm chứng được thì thử
+      // lại sau 60s, không chết suất.
+      return schedStop('chưa kiểm chứng được ghi danh Đại Hội');
     })();
   }
 
