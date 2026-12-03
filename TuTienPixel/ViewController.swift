@@ -13,7 +13,8 @@ final class ViewController: UIViewController {
     private var gridMinimized = false
     private let gridContainer = UIView()
     private let topBar = UIView()
-    private let countControl = UISegmentedControl(items: ["2 ô", "3 ô", "4 ô", "6 ô"])
+    // v26 (Bui lệnh 06:40 ngày 2026-12-04): thêm chạy 1 màn hình (1 ô).
+    private let countControl = UISegmentedControl(items: ["1 ô", "2 ô", "3 ô", "4 ô", "6 ô"])
     private let minimizeButton = UIButton(type: .system)
     private let pipButton = UIButton(type: .system)
     private let updateButton = UIButton(type: .system)
@@ -70,7 +71,7 @@ final class ViewController: UIViewController {
     // v10: nút tròn nổi + menu tròn chọn nhanh chế độ tool.
     private let toolMenu = ToolModeRadialMenu()
 
-    private let counts = [2, 3, 4, 6]
+    private let counts = [1, 2, 3, 4, 6]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -313,8 +314,9 @@ final class ViewController: UIViewController {
         topBar.frame = CGRect(x: 0, y: safe.top, width: view.bounds.width, height: barH)
 
         let w = view.bounds.width
-        countControl.frame = CGRect(x: 8, y: 6, width: min(240, w - 16), height: 30)
-        statusLabel.frame = CGRect(x: 256, y: 6, width: max(0, w - 264), height: 30)
+        // v26: 5 mục chọn số ô (thêm "1 ô") nên nới bề rộng 240 -> 260.
+        countControl.frame = CGRect(x: 8, y: 6, width: min(260, w - 16), height: 30)
+        statusLabel.frame = CGRect(x: 276, y: 6, width: max(0, w - 284), height: 30)
         // Hàng nút thứ 2 (5 nút; v22 nút Mã khóa chuyển xuống hàng 4)
         // chia theo tỉ lệ để vừa mọi bề rộng màn.
         let rowButtons: [(UIButton, CGFloat)] = [
@@ -376,6 +378,7 @@ final class ViewController: UIViewController {
         let landscape = size.width > size.height
         let cols: Int
         switch cellCount {
+        case 1: cols = 1
         case 2: cols = landscape ? 2 : 1
         case 3: cols = landscape ? 3 : 1
         case 4: cols = 2
