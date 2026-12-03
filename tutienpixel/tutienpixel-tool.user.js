@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.22
+// @version      2.1.23
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.22';
+    return '2.1.23';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -31193,6 +31193,13 @@ function runSchedule(runId) {
       if (foundName) {
         log('Cổ Vật Đáy Hồ: ĐÃ SĂN ĐƯỢC cổ vật "' + foundName + '" — suất hôm nay xong');
         return schedStop('đã săn được Cổ Vật Đáy Hồ: ' + foundName);
+      }
+      // v2.1.23 (rà sự kiện 19:53 ngày 2026-12-03): kịch trần cá/ngày thì
+      // kết thúc suất hôm nay luôn — trước đây gói vào "chưa thấy" nên
+      // evResultClass xếp retry, lịch trình cứ quay lại hồ mỗi 60s cả ngày.
+      if (res === 'hôm nay câu đủ cá') {
+        log('Cổ Vật Đáy Hồ: hôm nay đã kịch trần cá/ngày — không câu tiếp được nữa, kết thúc suất hôm nay');
+        return schedStop('hôm nay câu đủ cá — Cổ Vật Đáy Hồ dừng hôm nay');
       }
       log('Cổ Vật Đáy Hồ: phiên câu này chưa thấy cổ vật (kết quả câu: ' + res + ')' + (res === 'hôm nay câu đủ cá' ? ' — đã kịch trần cá/ngày, hôm nay không câu tiếp được nữa, chuyển việc khác' : ' — còn trong khung giờ thì lịch trình sẽ thử lại phiên sau'));
       return schedStop('chưa thấy Cổ Vật Đáy Hồ trong phiên này');
