@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.17
+// @version      2.1.18
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.17';
+    return '2.1.18';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -9769,6 +9769,9 @@ var ITEM_SLOT = {};
   var VC_LABEL_RE = /^Luồng (Phàm Ngư|Linh Ngư|Yêu Ngư|Giao Ngư)$/;
   var VC_SCREEN_FRESH_MS = 20000; // dấu rời màn hình quá 20s → bỏ khỏi danh sách màn hình
   var _vcLabelCanvases = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  // v2.1.18: ellipse gần nhất theo từng ctx (HsgChieu.Ma vẽ vòng chiêu bằng
+  // ctx.ellipse + fill) — vá ellipse ghi lại, vá fill đối chiếu màu vòng chiêu.
+  var _hsgEllipseByCtx = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
   var _ctGradInfo = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.0.79: gradient → {ctx,cx,cy,r} để bắt vòng sáng Huyết Lan
   var _ctHlSpriteVerdicts = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.0.79: canvas sprite 48×42 → có phải Huyết Lan (lấy mẫu pixel 1 lần)
   var _vcGameCanvasCache = null;
@@ -10414,7 +10417,7 @@ var ITEM_SLOT = {};
     try {
       var Ctx = PAGE_WIN.CanvasRenderingContext2D;
       if (!Ctx || !Ctx.prototype) return false;
-      var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage, origFillRect = Ctx.prototype.fillRect;
+      var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage, origFillRect = Ctx.prototype.fillRect, origEllipse = Ctx.prototype.ellipse;
       if (typeof origFillText !== 'function' || typeof origDrawImage !== 'function') return false;
       function tagCanvas(ctx, text) {
         try {
@@ -10558,12 +10561,27 @@ var ITEM_SLOT = {};
       // v2.0.20: prop Trấn Thần Thạch/Địa Linh Hóa Quả vẽ bằng polygon/ellipse
       // (fill đường path, không qua fillRect) — vá fill() bắt chữ ký màu trong
       // canvas đệm nhỏ. Kiểm canvas nhỏ + màu trước nên không chậm fill khác.
+      // v2.1.18: vá ellipse ghi lại vòng gần nhất của ctx — HsgChieu.Ma vẽ
+      // vòng chiêu Giáo Chủ bằng beginPath + ellipse(x,y,rx,ry) + fill().
+      if (typeof origEllipse === 'function' && _hsgEllipseByCtx) Ctx.prototype.ellipse = function (x, y, rx, ry) {
+        try { if (S.hsgScreenOn) _hsgEllipseByCtx.set(this, { x: x, y: y, rx: rx, ry: ry }); } catch (e) {}
+        return origEllipse.apply(this, arguments);
+      };
       var origFill = Ctx.prototype.fill;
       if (typeof origFill === 'function') Ctx.prototype.fill = function () {
         try {
           if ((S.hxScreenOn || S.gardenScreenOn) && this.canvas && this.canvas.width <= 80) {
             var pt2 = scanTagFromPathFill(this.fillStyle, this.canvas.width);
             if (pt2) scanCanvasTagSet(this.canvas, pt2);
+          }
+          // v2.1.18: vòng chiêu Giáo Chủ (Thiết Quyền/Chuông/Ấn) — màu fill
+          // đặc trưng của HsgChieu + bán kính khớp TRAN mã client.
+          if (S.hsgScreenOn && _hsgEllipseByCtx) {
+            var el2 = _hsgEllipseByCtx.get(this);
+            if (el2) {
+              var tk = hsgTeleKindOf(this.fillStyle, el2.rx);
+              if (tk) hsgTeleRecord(this, tk, el2.x, el2.y, el2.rx);
+            }
           }
         } catch (e) {}
         return origFill.apply(this, arguments);
@@ -27249,7 +27267,29 @@ function runSchedule(runId) {
     bangOrbitR: 3,            // vòng đánh Băng Thị bán kính 3 ô — ngoài vòng băng r=64px
     phuWaitMs: 9000,          // chờ Phượng Hoàng Phù cháy hết (PHU_MS 8s mã client + đệm, số tạm)
     htWeakPct: 30,            // Huyết Thị yếu khi máu ≤30% (NGUONG=0,3 mã client)
-    machFightMs: 60000        // ngân sách đánh lính gọi ra ở mạch 2/4 Ải 3 (số tạm)
+    machFightMs: 60000,       // ngân sách đánh lính gọi ra ở mạch 2/4 Ải 3 (số tạm)
+    // v2.1.18 (Bui lệnh 19:19–19:20 ngày 2026-12-03: né skill boss Hắc Sát
+    // Giáo chưa 100% — di chuyển né mà vẫn xả skill đều). Hằng số báo trước
+    // + bán kính lấy từ TRAN mã client (game.9e1736b41564.js): Thiết Quyền
+    // BAO_MS 1600 R 56 (vòng cố định tại điểm máy chủ gửi), Chuông phá Hộ
+    // Thể BAO_MS 2500 R 60 (vòng cố định), Ấn BAO_MS 5000 R 72 (vòng đi theo
+    // người bị dán), Cửu Cung BAO_MS 2200 (3 ô đỏ), Huyết Tế BAO_MS 3000,
+    // Cửu Tử Nhất Sinh BAO_MS 6000. Tốc độ người chơi mã client: SPEED 68 ×
+    // RUN_MULT 1,65 ≈ 112px/s (bay ~160px/s theo đo của tool), vừa thi
+    // chiêu vừa đi tốc độ ×0,6 (CAST_MOVE_MULT) — bước ra vòng 56px trong
+    // 1,6s là kịp nếu phát hiện sớm qua canvas. Số tạm gom một chỗ:
+    quyenBaoMs: 1600,         // Thiết Quyền báo trước (TRAN.QUYEN.BAO_MS mã client)
+    chuongBaoMs: 2500,        // Chuông phá Hộ Thể báo trước (TRAN.HO_THE.CHUONG.BAO_MS)
+    anBaoMs: 5000,            // Hắc Sát Ấn báo trước (TRAN.AN.BAO_MS)
+    cuuBaoMs: 2200,           // Cửu Cung báo trước (TRAN.CUU_CUNG.BAO_MS)
+    teBaoMs: 3000,            // Huyết Tế báo trước (TRAN.HUYET_TE.BAO_MS)
+    ctnsBaoMs: 6000,          // Cửu Tử Nhất Sinh báo trước (TRAN.CTNS.BAO_MS)
+    teleFreshMs: 600,         // bản ghi vòng chiêu qua canvas còn tươi (số tạm)
+    teleConfirmFrames: 2,     // vòng chiêu phải thấy 2 khung liên tiếp cùng tâm mới tin (số tạm)
+    dodgeMarginPx: 28,        // né vòng: đứng ngoài bán kính + biên này (số tạm)
+    bossOrbitR: 2,            // vòng quanh Giáo Chủ bán kính 2 ô — trong tầm chiêu (tầm chiêu 112–124px mã client)
+    bossDodgeR: 3,            // né tối đa trong vòng 3 ô quanh Giáo Chủ — không chạy xa mất sát thương (số tạm)
+    bossSliceMs: 900          // ngân sách mỗi lát di chuyển trong trận Giáo Chủ — lát ngắn để kịp phản ứng chiêu mới (số tạm)
   };
   var HSG_MAPS = ['hac_sat_giao', 'hac_sat_giao_ngoai', 'hac_sat_giao_lao', 'hac_sat_giao_dia', 'hac_sat_giao_tran'];
   // v2.1.17 gợi ý 1: thứ tự nhãn dễ trước — Thổ/Hỏa/Mộc 0% bị đèn quét
@@ -27470,6 +27510,127 @@ function runSchedule(runId) {
     Object.keys(list).forEach(function (k) { if (now - list[k] <= HSG86.redFreshMs) out.push(parseInt(k, 10)); });
     return out;
   }
+  // v2.1.18: đổi tọa độ vẽ trên canvas đệm thế giới → tọa độ px thế giới
+  // (cùng công thức camera của hsgRedCellRecord nhưng không đòi đứng yên —
+  // vòng chiêu phải bắt lúc đang di chuyển mới kịp né). Map Huyết Sảnh
+  // 22×12 ô.
+  function hsgScreenToWorld(ctx, x, y) {
+    if (!ctx || !ctx.canvas) return null;
+    var cv = ctx.canvas;
+    if (!(cv.width > 0)) return null;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var vw = cv.width / scale, vh = cv.height / scale;
+    var gc = vcGameCanvasCached();
+    var okCanvas = (gc && cv === gc) || (S._vcBufferCanvas && cv === S._vcBufferCanvas) || (!S._vcBufferCanvas && vw >= 200);
+    if (!okCanvas) return null;
+    var p = readPos();
+    if (!p) return null;
+    var px = p.x * 32 + 16, py = p.y * 32 + 16, mapW = 22 * 32, mapH = 12 * 32;
+    var camX = mapW <= vw ? (mapW - vw) / 2 : Math.max(0, Math.min(mapW - vw, px - vw / 2));
+    var camY = mapH <= vh ? (mapH - vh) / 2 : Math.max(0, Math.min(mapH - vh, py - vh / 2));
+    return { x: camX + x, y: camY + y };
+  }
+  // v2.1.18: nhận diện vòng chiêu Giáo Chủ từ màu fill của HsgChieu.Ma +
+  // bán kính (TRAN mã client: Thiết Quyền R 56, Chuông R 60, Ấn R 72).
+  // Màu: Thiết Quyền #4d1f73, Chuông #6b0f21, Ấn #28001e (đường dự phòng
+  // HsgHud.B: rgba(50,20,80 / rgba(90,0,10 / rgba(40,0,30). Hàm thuần.
+  function hsgTeleKindOf(fs, rx) {
+    fs = String(fs || '');
+    if (fs.indexOf('rgba(77,31,115') === 0 || fs.indexOf('rgba(50,20,80') === 0) return Math.abs(rx - 56) <= 8 ? 'quyen' : null;
+    if (fs.indexOf('rgba(107,15,33') === 0 || fs.indexOf('rgba(90,0,10') === 0) return Math.abs(rx - 60) <= 8 ? 'chuong' : null;
+    if (fs.indexOf('rgba(40,0,30') === 0) return Math.abs(rx - 72) <= 8 ? 'an' : null;
+    return null;
+  }
+  // v2.1.18: ghi vòng chiêu bắt qua canvas — thấy đủ teleConfirmFrames
+  // khung liên tiếp cùng tâm mới tin; firstAt = lúc vòng xuất hiện,
+  // detonateAt = firstAt + thời gian báo trước của chiêu. Vòng Ấn đi theo
+  // người bị dán nên tâm di chuyển — khớp theo loại trong cửa sổ chiêu.
+  function hsgTeleRecord(ctx, kind, x, y, rx) {
+    if (!S.hsgScreenOn) return;
+    var w = hsgScreenToWorld(ctx, x, y);
+    if (!w) return;
+    var now = Date.now();
+    var pend = S.hsgTelePending || (S.hsgTelePending = {});
+    var p = pend[kind];
+    if (!p || Math.abs(p.x - w.x) > 8 || Math.abs(p.y - w.y) > 8 || now - p.lastAt > 300) {
+      pend[kind] = { x: w.x, y: w.y, r: rx, frames: 1, firstAt: now, lastAt: now };
+      return;
+    }
+    p.frames++; p.lastAt = now; p.x = w.x; p.y = w.y; p.r = rx;
+    if (p.frames < HSG86.teleConfirmFrames) return;
+    var bao = kind === 'quyen' ? HSG86.quyenBaoMs : kind === 'chuong' ? HSG86.chuongBaoMs : HSG86.anBaoMs;
+    var store = S.hsgTele || (S.hsgTele = {});
+    var cur = store[kind];
+    if (cur && now - cur.firstAt < bao + 2000 && (kind === 'an' || (Math.abs(cur.x - w.x) <= 8 && Math.abs(cur.y - w.y) <= 8))) {
+      cur.lastAt = now; cur.x = w.x; cur.y = w.y; cur.r = rx;
+      return;
+    }
+    store[kind] = { kind: kind, x: w.x, y: w.y, r: rx, firstAt: p.firstAt, lastAt: now, detonateAt: p.firstAt + bao };
+  }
+  function hsgTeleFresh(kind) {
+    var t = S.hsgTele && S.hsgTele[kind];
+    if (!t) return null;
+    if (Date.now() - t.lastAt > HSG86.teleFreshMs) return null;
+    return t;
+  }
+  // Tâm ô bản đồ theo px thế giới — hàm thuần.
+  function hsgTilePx(tx, ty) { return { x: tx * 32 + 16, y: ty * 32 + 16 }; }
+  function hsgDistPx(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return Math.sqrt(dx * dx + dy * dy); }
+  // Điểm px có nằm trong vòng chiêu (+biên) không — hàm thuần.
+  function hsgInsideCircle(px, py, circle, margin) {
+    if (!circle) return false;
+    return hsgDistPx(px, py, circle.x, circle.y) < circle.r + (margin || 0);
+  }
+  // v2.1.18: chọn ô né chiêu — cands = [{x,y}...] ô bản đồ quanh Giáo Chủ,
+  // pos = ô hiện tại, opts = { circle, margin, wantInside, redCells,
+  // sinhMonCell, boss:{x,y} }. An toàn: không thuộc ô đỏ Cửu Cung; né vòng
+  // thì ngoài vòng + biên, vào vòng chuông thì trong vòng − biên. Ưu tiên
+  // ô Sinh Môn (đánh mạnh hơn) → gần vị trí nhất → gần Giáo Chủ nhất (vẫn
+  // trong tầm chiêu, không chạy xa mất sát thương). Hàm thuần.
+  function hsgPickDodgeTile(cands, pos, opts) {
+    opts = opts || {};
+    var red = {};
+    (opts.redCells || []).forEach(function (c) { red[c] = true; });
+    var best = null, bs = null;
+    (cands || []).forEach(function (t) {
+      var cell = hsgCellOfTile(t.x, t.y);
+      if (cell >= 0 && red[cell]) return;
+      var px = hsgTilePx(t.x, t.y);
+      if (opts.circle) {
+        var d = hsgDistPx(px.x, px.y, opts.circle.x, opts.circle.y);
+        if (opts.wantInside) { if (d > opts.circle.r - (opts.margin || 0)) return; }
+        else if (d < opts.circle.r + (opts.margin || 0)) return;
+      }
+      var dp = pos ? hsgDistPx(px.x, px.y, pos.x * 32 + 16, pos.y * 32 + 16) : 0;
+      var db = opts.boss ? hsgDistPx(px.x, px.y, opts.boss.x * 32 + 16, opts.boss.y * 32 + 16) : 0;
+      var sm = (opts.sinhMonCell != null && opts.sinhMonCell >= 0 && cell === opts.sinhMonCell) ? 0 : 1;
+      if (!best || sm < bs[0] || (sm === bs[0] && (dp < bs[1] || (dp === bs[1] && db < bs[2])))) { best = t; bs = [sm, dp, db]; }
+    });
+    return best;
+  }
+  // Ô trong ô Cửu Cung gần Giáo Chủ nhất — đứng Sinh Môn vẫn trong tầm
+  // chiêu thay vì chạy về tâm ô xa Giáo Chủ. Hàm thuần.
+  function hsgCellTileNearBoss(cell, bossTx, bossTy, mapW, mapH) {
+    var best = null, bd = 1e18;
+    for (var ty = 0; ty < mapH; ty++) for (var tx = 0; tx < mapW; tx++) {
+      if (hsgCellOfTile(tx, ty) !== cell) continue;
+      var d = (tx - bossTx) * (tx - bossTx) + (ty - bossTy) * (ty - bossTy);
+      if (d < bd) { bd = d; best = { x: tx, y: ty }; }
+    }
+    return best;
+  }
+  // Các ô ứng viên quanh Giáo Chủ (Chebyshev 1..bossDodgeR, không bị chặn).
+  function hsgBossCandidates(mapId) {
+    var gf = gridFor(mapId, true), out = [];
+    for (var dy = -HSG86.bossDodgeR; dy <= HSG86.bossDodgeR; dy++) for (var dx = -HSG86.bossDodgeR; dx <= HSG86.bossDodgeR; dx++) {
+      if (!dx && !dy) continue;
+      var x = HSG_BOSS.tx + dx, y = HSG_BOSS.ty + dy;
+      if (gf && gridBlocked(gf, x, y)) continue;
+      out.push({ x: x, y: y });
+    }
+    return out;
+  }
   // Vận 1 prop (nhãn/khoá/then/mạch): tới ô prop, tắt Auto trong kênh, đứng
   // yên bấm Tương Tác, chờ HUD/caption báo xong; Ải 1 né vệt đèn tuần.
   // doneCheck(hud) → true khi prop đã xong theo HUD.
@@ -27630,16 +27791,58 @@ function runSchedule(runId) {
       log('Hắc Sát Giáo: hồi máu xong (Khí Huyết ' + Math.round((readHpPct() || 0) * 100) + '%) — quay lại đánh Giáo Chủ');
     })();
   }
-  // Trận Giáo Chủ ở Huyết Sảnh: đủ 3 nút + xả skill + vòng quanh boss bán
-  // kính 2 ô; né ô đỏ Cửu Cung (canvas), đứng Sinh Môn theo HUD, máu thấp
-  // lùi hồi máu. Trả 'win'/'lose'/'timeout'/'map'.
+  // Trận Giáo Chủ ở Huyết Sảnh (v2.1.18, Bui lệnh 19:19–19:20 ngày
+  // 2026-12-03: né skill boss chưa 100% — di chuyển né mà vẫn xả skill
+  // đều): đủ 3 nút + xả skill liên tục song song (skillRotation chạy nền,
+  // thi chiêu vẫn đi được tốc độ ×0,6 theo CAST_MOVE_MULT mã client) + di
+  // chuyển theo lát ngắn bossSliceMs quanh Giáo Chủ trong tầm chiêu, né
+  // theo vòng báo trước bắt qua canvas (Thiết Quyền vòng cố định r=56 báo
+  // 1,6s → bước ra; Chuông r=60 báo 2,5s → bước vào; Ấn r=72 đi theo người
+  // bị dán → đi đơn không né được, giữ sát thương; Cửu Cung ô đỏ báo 2,2s
+  // → sang ô an toàn gần Giáo Chủ; Huyết Tế/Cửu Tử → ô Sinh Môn gần Giáo
+  // Chủ nhất). Nhật ký HSG-NE phán từng chiêu né được/hụt theo vị trí lúc
+  // nổ + máu tụt trong cửa sổ chiêu. Trả 'win'/'lose'/'timeout'/'map'.
   function hsgBossFight(runId) {
     return (async function () {
-      S.hsgScreenOn = true; S.hsgRedCells = {}; S.hsgSinhMon = null; S.hsgTileAt = null;
-      if (!S.hxScreenOn) { var hookOk = false; try { hookOk = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; log('Hắc Sát Giáo: ' + (hookOk ? 'đã bật vá canvas bắt ô đỏ Cửu Cung + Sinh Môn' : 'chưa cài được vá canvas — né Cửu Cung bằng Sinh Môn trên HUD')); }
+      S.hsgScreenOn = true; S.hsgRedCells = {}; S.hsgSinhMon = null; S.hsgTileAt = null; S.hsgTele = {}; S.hsgTelePending = {};
+      if (!S.hxScreenOn) { var hookOk = false; try { hookOk = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; log('Hắc Sát Giáo: ' + (hookOk ? 'đã bật vá canvas bắt ô đỏ Cửu Cung + Sinh Môn + vòng chiêu Thiết Quyền/Chuông/Ấn' : 'chưa cài được vá canvas — né Cửu Cung bằng Sinh Môn trên HUD')); }
       await ensureCombatTrio(runId, 'Hắc Sát Giáo: vào Huyết Sảnh đánh Giáo Chủ');
       var rot = skillRotation(runId, function () { return readMapId() === 'hac_sat_giao_tran'; });
+      log('Hắc Sát Giáo: đánh Giáo Chủ kiểu vừa né vừa xả skill — kỹ năng bấm liên tục song song, di chuyển lát ngắn quanh Giáo Chủ trong tầm chiêu, né theo vòng báo trước');
       var t0 = Date.now(), orbitIdx = 0, lastLogKey = '';
+      var pendDodge = []; // {kind, label, detonateAt, hp0, circle, wantInside}
+      var posHist = [];   // {t, x, y} px thế giới
+      var ctnsSeenAt = 0, teLoggedAt = 0;
+      function bossStep(tx, ty) {
+        return (async function () {
+          try { await goToTile(runId, tx, ty, 1, HSG86.bossSliceMs); } catch (e) { if (!alive(runId)) throw e; }
+        })();
+      }
+      function posAtTime(t) {
+        var best = null;
+        for (var i = 0; i < posHist.length; i++) { if (posHist[i].t <= t) best = posHist[i]; else break; }
+        return best;
+      }
+      function judgeDodges() {
+        var now = Date.now();
+        for (var i = pendDodge.length - 1; i >= 0; i--) {
+          var pd = pendDodge[i];
+          if (now < pd.detonateAt + 350) continue;
+          pendDodge.splice(i, 1);
+          var p = posAtTime(pd.detonateAt);
+          var hpNow = readHpPct();
+          var drop = (pd.hp0 != null && hpNow != null) ? Math.max(0, Math.round((pd.hp0 - hpNow) * 100)) : null;
+          var dropTxt = drop == null ? '?' : drop + '%';
+          if (!p || !pd.circle) { log('HSG-NE: ' + pd.label + ' — không đủ dữ kiện vị trí lúc nổ để phán né (máu tụt ' + dropTxt + ' trong cửa sổ chiêu)'); continue; }
+          var d = Math.round(hsgDistPx(p.x, p.y, pd.circle.x, pd.circle.y));
+          if (pd.wantInside) log('HSG-NE: ' + pd.label + ' — lúc nổ cách tâm vòng ' + d + 'px (vòng r=' + Math.round(pd.circle.r) + ') → ' + (d <= pd.circle.r ? 'ĐÃ ĐỨNG TRONG vòng chuông, chờ Hộ Thể vỡ' : 'chưa vào kịp vòng chuông') + ' (máu tụt ' + dropTxt + ')');
+          else log('HSG-NE: ' + pd.label + ' — lúc nổ cách tâm vòng ' + d + 'px (vòng r=' + Math.round(pd.circle.r) + ') → ' + (d >= pd.circle.r ? 'NÉ ĐƯỢC' : 'HỤT (đứng trong vòng lúc nổ)') + ' (máu tụt ' + dropTxt + ' trong cửa sổ chiêu)');
+        }
+      }
+      function trackDodge(kind, label, tele, hp, wantInside) {
+        for (var i = 0; i < pendDodge.length; i++) if (pendDodge[i].kind === kind && pendDodge[i].detonateAt === tele.detonateAt) return;
+        pendDodge.push({ kind: kind, label: label, detonateAt: tele.detonateAt, hp0: hp, circle: { x: tele.x, y: tele.y, r: tele.r }, wantInside: !!wantInside });
+      }
       try {
         while (alive(runId) && readMapId() === 'hac_sat_giao_tran') {
           if (Date.now() - t0 > HSG86.bossCapMs) { log('Hắc Sát Giáo: trận Giáo Chủ quá ' + Math.round(HSG86.bossCapMs / 60000) + ' phút — dừng trận'); return 'timeout'; }
@@ -27662,57 +27865,96 @@ function runSchedule(runId) {
           }
           var hp = readHpPct();
           if (hp != null && hp < HSG86.healBelowPct) { await hsgHeal(runId); if (!alive(runId)) return 'none'; continue; }
-          // v2.1.17 gợi ý 7+9: đọc đủ cảnh báo hsg_bao trên HUD.
           var warnKey = [hud.an, hud.huyetTe, hud.thietQuyen, hud.chuongHoThe, hud.voHoThe, hud.cuuTu].join('|');
           if (warnKey !== (S.hsgWarnKey || '')) {
             S.hsgWarnKey = warnKey;
             if (hud.voHoThe) log('HSG-KIEMCHUNG: Hộ Thể đã vỡ ("Đánh dồn đi!") — dồn sát thương ngay');
-            if (hud.an) log('Hắc Sát Giáo: Hắc Sát Ấn dán 1 người (r=72, báo 5s) — ' + (partyStatus().inParty ? 'đứng sát Giáo Chủ để chia đòn với đội' : 'đi một mình tự gánh trọn, ưu tiên hồi máu sau đòn'));
-            if (hud.thietQuyen) log('Hắc Sát Giáo: Thiết Quyền nhắm người xa nhất (r=56, báo 1,6s) — di chuyển liên tục quanh Giáo Chủ, không đứng yên xa');
+            if (hud.an) log('Hắc Sát Giáo: Hắc Sát Ấn dán 1 người (r=72, báo 5s, vòng đi theo người bị dán) — ' + (partyStatus().inParty ? 'đứng sát Giáo Chủ để chia đòn với đội' : 'đi một mình không né được, giữ sát thương, ưu tiên hồi máu sau đòn'));
+            if (hud.thietQuyen) log('Hắc Sát Giáo: Thiết Quyền nhắm người xa nhất (r=56, báo 1,6s) — vòng cố định, bước ra ngoài vòng vẫn trong tầm chiêu');
             if (hud.cuuTu) log('Hắc Sát Giáo: Cửu Tử Nhất Sinh (Giáo Chủ 15%, báo 6s) — chỉ Sinh Môn còn sống, vào Sinh Môn ngay');
           }
           var pos = readPos();
-          if (hud.chuongHoThe && pos) {
-            // Chuông r=60 phá Hộ Thể: đứng vào vòng chuông sát Giáo Chủ.
+          if (pos) { var pp = hsgTilePx(pos.x, pos.y); posHist.push({ t: Date.now(), x: pp.x, y: pp.y }); if (posHist.length > 160) posHist.shift(); }
+          judgeDodges();
+          var smCell = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : (S.hsgSinhMon && Date.now() - S.hsgSinhMon.at <= HSG86.redFreshMs ? S.hsgSinhMon.cell : -1);
+          var red = hsgRedCellsFresh();
+          var curCell = pos ? hsgCellOfTile(pos.x, pos.y) : -1;
+          var cands = hsgBossCandidates('hac_sat_giao_tran');
+          var bossT = { x: HSG_BOSS.tx, y: HSG_BOSS.ty };
+          // (a) Cửu Tử Nhất Sinh: vào Sinh Môn — ô gần Giáo Chủ nhất trong
+          // Sinh Môn để vẫn xả skill (báo 6s, đủ thời gian tới nơi).
+          if (pos && smCell >= 0 && (hud.cuuTu || red.length >= 8)) {
+            if (!ctnsSeenAt) ctnsSeenAt = Date.now();
+            var ct = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12) || hsgCellTile(smCell);
+            if (curCell !== smCell) log('Hắc Sát Giáo: Cửu Tử Nhất Sinh (báo 6s) — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô (' + ct.x + ',' + ct.y + ') gần Giáo Chủ nhất, vẫn xả skill');
+            await bossStep(ct.x, ct.y);
+            continue;
+          }
+          if (ctnsSeenAt && Date.now() - ctnsSeenAt > HSG86.ctnsBaoMs + 2000) ctnsSeenAt = 0;
+          // (b) Thiết Quyền: vòng cố định r=56 báo 1,6s — đang trong vòng thì
+          // bước ra ô ngoài vòng gần nhất, vẫn trong tầm chiêu.
+          var quyen = hsgTeleFresh('quyen');
+          if (pos && quyen && Date.now() < quyen.detonateAt) {
+            var pp2 = hsgTilePx(pos.x, pos.y);
+            if (hsgInsideCircle(pp2.x, pp2.y, quyen, HSG86.dodgeMarginPx)) {
+              trackDodge('quyen', 'Thiết Quyền', quyen, hp, false);
+              var dt2 = hsgPickDodgeTile(cands, pos, { circle: quyen, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT });
+              if (dt2) { log('Hắc Sát Giáo: Thiết Quyền báo 1,6s (vòng r=56) — bước ra ô (' + dt2.x + ',' + dt2.y + ') ngoài vòng, vẫn trong tầm chiêu xả skill'); await bossStep(dt2.x, dt2.y); continue; }
+            }
+          }
+          // (c) Chuông phá Hộ Thể: vòng cố định r=60 báo 2,5s — đứng VÀO vòng.
+          var chuong = hsgTeleFresh('chuong');
+          if (pos && chuong && Date.now() < chuong.detonateAt) {
+            var pp3 = hsgTilePx(pos.x, pos.y);
+            if (hsgDistPx(pp3.x, pp3.y, chuong.x, chuong.y) > chuong.r - 12) {
+              trackDodge('chuong', 'Chuông phá Hộ Thể', chuong, hp, true);
+              var ct2 = hsgPickDodgeTile(cands, pos, { circle: chuong, margin: 16, wantInside: true, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT });
+              if (ct2) { log('Hắc Sát Giáo: Chuông phá Hộ Thể (r=60, báo 2,5s) — đứng vào vòng chuông ô (' + ct2.x + ',' + ct2.y + '), vẫn xả skill'); await bossStep(ct2.x, ct2.y); continue; }
+            }
+          } else if (pos && hud.chuongHoThe && !chuong) {
+            // Dự phòng khi không bắt được vòng qua canvas: đứng sát Giáo Chủ.
             var adj = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, 1);
             if (adj.length) {
               var bt = adj[0], bd2 = 1e18;
               adj.forEach(function (t) { var d = (t.x - pos.x) * (t.x - pos.x) + (t.y - pos.y) * (t.y - pos.y); if (d < bd2) { bd2 = d; bt = t; } });
-              log('Hắc Sát Giáo: cảnh báo Chuông phá Hộ Thể (r=60, báo 2,5s) — đứng sát Giáo Chủ (' + bt.x + ',' + bt.y + ') trong vòng chuông');
-              try { await goToTile(runId, bt.x, bt.y, 1, 6000); } catch (e) { if (!alive(runId)) throw e; }
+              log('Hắc Sát Giáo: cảnh báo Chuông phá Hộ Thể trên HUD (chưa bắt được vòng canvas) — đứng sát Giáo Chủ (' + bt.x + ',' + bt.y + ')');
+              await bossStep(bt.x, bt.y);
               continue;
             }
           }
-          if (hud.huyetTe && pos) {
-            var smT = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : -1;
-            var shelter = smT >= 0 ? hsgCellTile(smT) : { x: HSG_BOSS.tx, y: HSG_BOSS.ty + 2 };
-            log('HSG-KIEMCHUNG: Huyết Tế (báo 3s) — chạy tới ô Sinh Môn (' + shelter.x + ',' + shelter.y + ') làm điểm che chắn để kiểm chứng cơ chế che chắn (ô đang đứng ' + pos.x + ',' + pos.y + ')');
-            try { await goToTile(runId, shelter.x, shelter.y, 1, 6000); } catch (e) { if (!alive(runId)) throw e; }
-            continue;
-          }
-          var smCell = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : (S.hsgSinhMon && Date.now() - S.hsgSinhMon.at <= HSG86.redFreshMs ? S.hsgSinhMon.cell : -1);
-          var red = hsgRedCellsFresh();
-          var curCell = pos ? hsgCellOfTile(pos.x, pos.y) : -1;
+          // (d) Cửu Cung: đang đứng ô đỏ (báo 2,2s) → ô an toàn gần Giáo Chủ.
           if (pos && curCell >= 0 && red.indexOf(curCell) >= 0) {
-            var safe = hsgSafeCell(red, smCell >= 0 ? smCell : null, pos);
-            if (safe >= 0) {
-              var st = hsgCellTile(safe);
-              log('Hắc Sát Giáo: đang đứng ô đỏ Cửu Cung (' + HSG_TEN_O[curCell] + ') — chạy sang ô ' + HSG_TEN_O[safe] + ' (' + st.x + ',' + st.y + ')' + (safe === smCell ? ' (Sinh Môn)' : ''));
-              try { await goToTile(runId, st.x, st.y, 1, 8000); } catch (e) { if (!alive(runId)) throw e; }
-              continue;
-            }
+            var st2 = hsgPickDodgeTile(cands, pos, { redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT });
+            if (!st2) { var safe2 = hsgSafeCell(red, smCell >= 0 ? smCell : null, pos); if (safe2 >= 0) st2 = hsgCellTileNearBoss(safe2, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12); }
+            if (st2) { log('Hắc Sát Giáo: ô đỏ Cửu Cung (' + HSG_TEN_O[curCell] + ', báo 2,2s) — sang ô (' + st2.x + ',' + st2.y + ') an toàn gần Giáo Chủ, vẫn xả skill'); await bossStep(st2.x, st2.y); continue; }
           }
-          if (pos && smCell >= 0 && curCell !== smCell && (hud.loDen || red.length >= 8)) {
-            var smt = hsgCellTile(smCell);
-            log('Hắc Sát Giáo: ' + (red.length >= 8 ? 'Cửu Tử Nhất Sinh (mọi ô đỏ trừ Sinh Môn)' : 'Giáo Chủ sơ hở') + ' — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' (' + smt.x + ',' + smt.y + ')');
-            try { await goToTile(runId, smt.x, smt.y, 1, 8000); } catch (e) { if (!alive(runId)) throw e; }
+          // (e) Huyết Tế: ô Sinh Môn gần Giáo Chủ làm điểm che chắn (kiểm chứng).
+          if (hud.huyetTe && pos) {
+            var shelter2 = smCell >= 0 ? (hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12) || hsgCellTile(smCell)) : { x: HSG_BOSS.tx, y: HSG_BOSS.ty + 2 };
+            if (Date.now() - teLoggedAt > 5000) { teLoggedAt = Date.now(); log('HSG-KIEMCHUNG: Huyết Tế (báo 3s) — chạy ô Sinh Môn (' + shelter2.x + ',' + shelter2.y + ') gần Giáo Chủ làm điểm che chắn, vẫn xả skill (ô đang đứng ' + pos.x + ',' + pos.y + ')'); }
+            await bossStep(shelter2.x, shelter2.y);
             continue;
           }
-          var ring = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, 2);
+          // (f) Sơ hở: vào Sinh Môn dồn sát thương (đứng Sinh Môn đánh mạnh hơn).
+          if (pos && smCell >= 0 && curCell !== smCell && hud.loDen) {
+            var smt2 = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12) || hsgCellTile(smCell);
+            log('Hắc Sát Giáo: Giáo Chủ sơ hở — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô (' + smt2.x + ',' + smt2.y + ') dồn sát thương');
+            await bossStep(smt2.x, smt2.y);
+            continue;
+          }
+          // (g) Mặc định: vòng quanh Giáo Chủ bán kính 2 ô — tránh ô đỏ và
+          // vòng Thiết Quyền sắp nổ; kỹ năng vẫn xả liên tục song song.
+          var ring = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, HSG86.bossOrbitR);
+          ring = ring.filter(function (t) {
+            var c = hsgCellOfTile(t.x, t.y);
+            if (c >= 0 && red.indexOf(c) >= 0) return false;
+            if (quyen && Date.now() < quyen.detonateAt) { var tp = hsgTilePx(t.x, t.y); if (hsgInsideCircle(tp.x, tp.y, quyen, HSG86.dodgeMarginPx)) return false; }
+            return true;
+          });
           if (ring.length) {
             var ot = ring[orbitIdx++ % ring.length];
-            try { await goToTile(runId, ot.x, ot.y, 1, 5000); } catch (e) { if (!alive(runId)) throw e; }
-          } else await sleep(700);
+            await bossStep(ot.x, ot.y);
+          } else await sleep(300);
         }
         return 'map';
       } finally { if (rot) rot.stop(); S.hsgScreenOn = false; }
@@ -34877,6 +35119,7 @@ function runSchedule(runId) {
     HSG86: HSG86, HSG_MAPS: HSG_MAPS, HSG_NHAN: HSG_NHAN, HSG_MACH: HSG_MACH, HSG_THEN: HSG_THEN, HSG_HT: HSG_HT, HSG_GATES: HSG_GATES, HSG_DEN: HSG_DEN, HSG_O: HSG_O, HSG_TEN_O: HSG_TEN_O, // v2.0.86: hằng số Hắc Sát Giáo
     hsgVnMinutes: hsgVnMinutes, hsgWindowOpen: hsgWindowOpen, hsgHudParse: hsgHudParse, // v2.0.86: hàm thuần Hắc Sát Giáo
     hsgCellOfTile: hsgCellOfTile, hsgCellTile: hsgCellTile, hsgDenAngle: hsgDenAngle, hsgDenDangerTile: hsgDenDangerTile,
+    hsgTeleKindOf: hsgTeleKindOf, hsgTilePx: hsgTilePx, hsgDistPx: hsgDistPx, hsgInsideCircle: hsgInsideCircle, hsgPickDodgeTile: hsgPickDodgeTile, hsgCellTileNearBoss: hsgCellTileNearBoss, // v2.1.18: né skill boss Giáo Chủ (hàm thuần)
     hsgSafeCell: hsgSafeCell, hsgNextStep: hsgNextStep, runHacSatGiao: runHacSatGiao,
     YL_ULT_BAND_PCT: YL_ULT_BAND_PCT, // v2.0.75: mốc % máu tuyệt chiêu
     YL_WAKE_RUSH_SEC: YL_WAKE_RUSH_SEC, // v2.0.75: ngưỡng dồn bia trước mốc tỉnh (SỐ TẠM)
