@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.19
+// @version      2.1.20
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.19';
+    return '2.1.20';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -15294,7 +15294,7 @@ var ITEM_SLOT = {};
         log('Nhiệm vụ: đã nhận binh khí ' + itemNameV123(afterFlags.dai_phu_binh_khi) + ' — kiểm mặc đồ ngay');
         var ri = readRealmInfo();
         if (ri && ri.tier >= 3) {
-          try { await autoEquipBetter(runId); } catch (e) { if (!alive(runId)) throw e; log('Mặc đồ: lỗi (' + e.message + ') — bỏ qua'); }
+          try { await autoEquipBetterGated(runId, true, 'nhận binh khí nhiệm vụ'); } catch (e) { if (!alive(runId)) throw e; log('Mặc đồ: lỗi (' + e.message + ') — bỏ qua'); } // v2.1.20: qua cổng quét bền (force — vừa nhận món mới)
         }
       }
     })();
@@ -16608,7 +16608,7 @@ var ITEM_SLOT = {};
           // v1.23: đánh xong có thể nhặt đồ mới → mặc đồ tốt hơn ngay (sau khi tắt Auto)
           if (!alive(runId)) return;
           await ensureAuto(runId, false);
-          try { await autoEquipBetter(runId); } catch (e4) { if (!alive(runId)) throw e4; log('Mặc đồ: lỗi (' + e4.message + ') — bỏ qua'); }
+          try { await autoEquipBetterGated(runId, false, 'sau trận nhiệm vụ'); } catch (e4) { if (!alive(runId)) throw e4; log('Mặc đồ: lỗi (' + e4.message + ') — bỏ qua'); } // v2.1.20: chỉ quét khi trận vừa rồi thật sự rơi đồ mới (cổng sig bền)
         } else if (kind === 'gather') {
           if (inf.points && inf.points.length > 1 && readMapId() !== 'vuon_ca_nhan') await questGatherPoints(runId, obj, inf.points);
           else await questGather(runId, obj);
@@ -19021,6 +19021,75 @@ var ITEM_SLOT = {};
     }
     return { swap: true, why: 'hơn rõ ràng' };
   }
+  // v2.1.20 (Bui báo 19:35 ngày 2026-12-03: "cứ mở chức năng nào là tool cứ
+  // thay mặc đồ liên tục" — lỗi thay đồ lặp báo lần 2): gốc là preflight()
+  // gọi autoEquipBetter VÔ ĐIỀU KIỆN ở đầu mọi chế độ (startTool → preflight)
+  // — bỏ qua hẳn cổng sig của equipIfNewLoot. Mỗi lần mở chức năng là một
+  // lượt quét toàn bộ túi; trong lượt quét, mọi món đều bị bấm xét lại từ
+  // đầu (equipMem chỉ nhớ món vừa thay ra của từng ô, lại chỉ ở bộ nhớ
+  // phiên S — tải lại trang là mất), nên điểm đọc lệch giữa các lượt là
+  // thay tiếp. Sửa gốc: MỘT cổng quét bền dùng chung cho mọi điểm gọi —
+  // chỉ quét khi thật sự có đồ mới (tổng trang bị trong túi tăng) hoặc vừa
+  // lên cảnh giới (món chờ cảnh giới nay đeo được) hoặc chưa quét lần nào;
+  // mốc sig + tầng cảnh giới + bộ nhớ món vừa thay ra + món đã xét lưu bền
+  // localStorage (như bossAnchor v2.1.14) nên bền qua các lần mở chức năng
+  // lẫn tải lại trang. Sự kiện chắc chắn có món mới (nhận binh khí nhiệm
+  // vụ, rèn xong, phá quan, ô Phi Hành trống) thì force quét.
+  var EQUIP_GATE_KEY = 'ttpx_equip_gate_v1';
+  function equipGateLoad() {
+    try {
+      var o = JSON.parse(localStorage.getItem(EQUIP_GATE_KEY) || 'null');
+      if (o && typeof o === 'object') return { sig: (typeof o.sig === 'number' ? o.sig : null), tier: (typeof o.tier === 'number' ? o.tier : null), atMs: o.atMs || 0, mem: (o.mem && typeof o.mem === 'object') ? o.mem : {}, seen: (o.seen && typeof o.seen === 'object') ? o.seen : {} };
+    } catch (e) {}
+    return { sig: null, tier: null, atMs: 0, mem: {}, seen: {} };
+  }
+  function equipGateSave(g) {
+    try { localStorage.setItem(EQUIP_GATE_KEY, JSON.stringify(g)); } catch (e) {}
+  }
+  // Quyết định có quét thay đồ không (hàm thuần để test offline): gate =
+  // mốc bền {sig, tier} của lượt quét hoàn tất gần nhất; sig/tier hiện tại;
+  // force = sự kiện chắc chắn có món mới.
+  function equipScanWarranted(gate, sig, tier, force) {
+    if (force) return { go: true, why: 'sự kiện chắc chắn có món mới' };
+    if (!gate || gate.sig == null) return { go: true, why: 'chưa quét thay đồ lần nào' };
+    if (sig == null) return { go: true, why: 'không đọc được mốc túi đồ' };
+    if (sig > gate.sig) return { go: true, why: 'túi vừa có thêm trang bị (' + gate.sig + ' → ' + sig + ')' };
+    if (tier != null && gate.tier != null && tier > gate.tier) return { go: true, why: 'vừa lên cảnh giới mới' };
+    return { go: false, why: 'không có đồ mới, cảnh giới không đổi — không quét lại' };
+  }
+  // Điểm nghẽn duy nhất vào lượt quét thay đồ: mọi nơi gọi (preflight đầu
+  // phiên, sau trận nhiệm vụ, việc nhà, cày cấp, nhận binh khí, rèn, phá
+  // quan, ô Phi Hành trống) đều qua cổng này. Quét xong (không bị hoãn vì
+  // đang đánh nhau) mới tiến mốc bền; bị hoãn (-1) giữ nguyên mốc để nhịp
+  // sau thử lại.
+  function autoEquipBetterGated(runId, force, label) {
+    return (async function () {
+      var gate = equipGateLoad();
+      var sig = equipLootSignature();
+      var ri = readRealmInfo();
+      var tier = ri ? ri.tier : null;
+      var w = equipScanWarranted(gate, sig, tier, !!force);
+      if (!w.go) {
+        // Món rời túi (bán/dùng/mặc vào ô trống) làm sig giảm — hạ mốc theo
+        // để lần nhặt đồ kế vẫn tính là "có đồ mới", không quét oan bây giờ.
+        if (sig != null && gate.sig != null && sig < gate.sig) { gate.sig = sig; equipGateSave(gate); }
+        if (!S.equipGateSkipLogAt || Date.now() - S.equipGateSkipLogAt > 5 * 60000) { S.equipGateSkipLogAt = Date.now(); log('Mặc đồ: bỏ qua kiểm thay đồ' + (label ? ' (' + label + ')' : '') + ' — ' + w.why); }
+        return 0;
+      }
+      log('Mặc đồ: kiểm thay đồ' + (label ? ' (' + label + ')' : '') + ' — ' + w.why);
+      var changed = await autoEquipBetter(runId);
+      if (changed < 0) return changed; // bị hoãn vì đang đánh nhau/đánh boss — không tiến mốc
+      var g2 = equipGateLoad();
+      g2.sig = equipLootSignature();
+      var ri2 = readRealmInfo();
+      g2.tier = ri2 ? ri2.tier : tier;
+      g2.atMs = Date.now();
+      g2.mem = S.equipMem || g2.mem || {};
+      g2.seen = S.equipSeen || g2.seen || {};
+      equipGateSave(g2);
+      return changed;
+    })();
+  }
   function autoEquipBetter(runId) {
     return (async function () {
       var changed = 0;
@@ -19033,6 +19102,13 @@ var ITEM_SLOT = {};
         return -1;
       }
       try {
+        // v2.1.20: nạp bộ nhớ thay đồ bền (món vừa thay ra + món đã xét) —
+        // trước chỉ ở bộ nhớ phiên S, tải lại trang là quên hết nên xét lại
+        // từ đầu. Bộ nhớ phiên đã có (lượt quét trước trong cùng trang) thì
+        // giữ nguyên, không nạp đè.
+        var gate0 = equipGateLoad();
+        if (!S.equipMem) S.equipMem = gate0.mem || {};
+        if (!S.equipSeen) S.equipSeen = gate0.seen || {};
         if (!bagIsOpen()) {
           if (!(await openBagPanel(runId))) { log('Mặc đồ: không mở được Hành Trang — bỏ qua'); return 0; } // v2.1.14: openBagPanel thay #btn-bag
         }
@@ -19094,12 +19170,28 @@ var ITEM_SLOT = {};
           if (flyFill) { cand = { score: 0, stats: null }; log('Mặc đồ: "' + nm + '" là món Phi Hành, ô đang trống — đeo để dùng Phi Hành (không đọc được điểm chỉ số)'); }
           var cur = equipped[slot];
           var curScore = cur ? cur.score : null;
+          // v2.1.20: món đã xét trong phiên với cùng món đang mặc + cùng
+          // điểm → bỏ qua, không xét lại (quyết định cũ giữ nguyên; điểm
+          // đọc lệch giữa các lượt quét không còn lật quyết định nữa).
+          var seenSlot = (S.equipSeen || {})[slot];
+          if (seenSlot && cur && seenSlot.wornName === cur.name && seenSlot.wornScore === curScore && seenSlot.cands && seenSlot.cands[id] && seenSlot.cands[id].score === cand.score) {
+            closeBagDetail(); await sleep(250); continue;
+          }
+          var seenRec = function () {
+            var es = (S.equipSeen = S.equipSeen || {});
+            var ss = es[slot];
+            if (!ss || ss.wornName !== (cur ? cur.name : '') || ss.wornScore !== curScore) ss = es[slot] = { wornName: cur ? cur.name : '', wornScore: curScore, cands: {} };
+            ss.cands[id] = { name: nm, score: cand.score };
+            var ks = Object.keys(ss.cands);
+            if (ks.length > 20) delete ss.cands[ks[0]]; // giữ tối đa 20 món đã xét mỗi ô
+          };
           // v2.1.19: quyết định qua equipDecision — hơn rõ ràng (ngưỡng chênh
           // lệch) + nhớ món vừa thay ra trong phiên + khóa thay lặp cùng ô.
           // Ô có món mà không đọc được điểm món đang mặc → KHÔNG thay (v2.1.16).
           var memSlot = (S.equipMem || {})[slot] || null;
           var dec = equipDecision(cur ? { name: cur.name, score: curScore } : null, { name: nm, score: cand.score }, memSlot, Date.now());
           if (!dec.swap) {
+            seenRec(); // v2.1.20: ghi nhớ đã xét — lượt quét sau không xét lại món này với món đang mặc này
             if (curScore == null && cur && cur.name) log('Mặc đồ: không đọc được chỉ số món đang mặc ở ô ' + slot + ' "' + cur.name + '" — không thay "' + nm + '" để tránh mặc đồ kém hơn');
             closeBagDetail(); await sleep(250); continue;
           }
@@ -19116,6 +19208,8 @@ var ITEM_SLOT = {};
             equipped[slot] = { name: nm, score: cand.score, stats: cand.stats || null, el: slotEl2 };
             // v2.1.19: nhớ món vừa thay ra + thời điểm thay (chống mặc lại/đổi qua đổi lại trong phiên)
             (S.equipMem = S.equipMem || {})[slot] = { name: (cur && cur.name) || '', score: curScore, atMs: Date.now() };
+            // v2.1.20: món đang mặc đã đổi — ngữ cảnh "đã xét" của ô đặt lại theo món mới
+            (S.equipSeen = S.equipSeen || {})[slot] = { wornName: nm, wornScore: cand.score, cands: {} };
           } else {
             log('Mặc đồ: bấm Trang Bị mà ô ' + slot + ' chưa hiện "' + nm + '" (aria-label: "' + label2 + '")');
           }
@@ -19427,16 +19521,10 @@ var ITEM_SLOT = {};
       var now = Date.now();
       if (S.lastEquipCheckMs && now - S.lastEquipCheckMs < 60000) return false;
       S.lastEquipCheckMs = now;
-      var sig = equipLootSignature();
-      if (sig == null) return false;
-      if (S.lastEquipSig == null) { S.lastEquipSig = sig; return false; }
-      if (sig <= S.lastEquipSig) { S.lastEquipSig = sig; return false; }
-      log('Mặc đồ tự động: túi vừa có thêm trang bị (tổng món trang bị ' + S.lastEquipSig + ' → ' + sig + ') — kiểm tra đeo món mạnh hơn');
-      var prevSig = S.lastEquipSig;
-      S.lastEquipSig = sig;
-      var changed = await autoEquipBetter(runId);
-      if (changed < 0) { S.lastEquipSig = prevSig; return false; } // v2.1.19: bị hoãn vì đang đánh nhau — giữ mốc cũ để nhịp sau thử lại
-      S.lastEquipSig = equipLootSignature();
+      // v2.1.20: đi qua cổng quét bền dùng chung (mốc sig nay lưu localStorage,
+      // bền qua các lần mở chức năng — trước ở S.lastEquipSig bộ nhớ phiên và
+      // preflight bỏ qua hẳn cổng này nên mở chức năng nào cũng quét lại).
+      var changed = await autoEquipBetterGated(runId, false, 'việc nhà');
       return changed > 0;
     })();
   }
@@ -19465,7 +19553,7 @@ var ITEM_SLOT = {};
       var ri = readRealmInfo();
       if (!flyGearNeed(eq.phi_hanh || '', inBag.length, ri ? ri.tier : null)) return false;
       log('Phi Hành: ô Phi Hành đang trống mà túi có ' + inBag.map(function (x) { return itemNameV123(x); }).join(', ') + ' — tự mở Hành Trang trang bị để bay được (tân thủ chưa ngự kiếm)');
-      var changed = await autoEquipBetter(runId);
+      var changed = await autoEquipBetterGated(runId, true, 'ô Phi Hành trống'); // v2.1.20: ô trống là nhu cầu chắc chắn — force qua cổng
       if (!alive(runId)) return false;
       var p2 = readLocal();
       var worn2 = p2 && p2.equipment ? (p2.equipment.phi_hanh || '') : '';
@@ -25212,7 +25300,11 @@ function runSchedule(runId) {
       // v1.42 (Bui 04:22): chuỗi cày cấp bỏ mặc đồ ở preflight — nhiệm vụ chính phải là
       // việc đầu tiên (mặc đồ vẫn chạy sau trận nhiệm vụ + sau farm gỡ chặn trong chuỗi).
       if (mode === 'caycap') { log('Cày cấp: bỏ mặc đồ đầu phiên — nhiệm vụ chính trước'); return; }
-      try { await autoEquipBetter(runId); } catch (e) { if (!alive(runId)) throw e; log('Mặc đồ: lỗi (' + e.message + ') — bỏ qua'); }
+      // v2.1.20 (Bui báo 19:35 ngày 2026-12-03: mở chức năng nào cũng thay đồ
+      // liên tục): preflight trước đây quét thay đồ vô điều kiện ở đầu MỌI
+      // chế độ — nay qua cổng quét bền, chỉ quét khi thật sự có đồ mới hoặc
+      // vừa lên cảnh giới từ lượt quét trước.
+      try { await autoEquipBetterGated(runId, false, 'đầu phiên ' + mode); } catch (e) { if (!alive(runId)) throw e; log('Mặc đồ: lỗi (' + e.message + ') — bỏ qua'); }
     })();
   }
 
@@ -31359,7 +31451,7 @@ function runSchedule(runId) {
         // món trước đây chưa đủ cảnh giới mà nay đã đủ thì đeo luôn nếu tốt hơn.
         if (changed.tier >= 3) {
           log('Phá quan: kiểm mặc trang bị đủ cảnh giới mới (từ Luyện Khí tầng 3)');
-          try { await autoEquipBetter(runId); } catch (e) { if (!alive(runId)) throw e; log('Mặc đồ: lỗi (' + e.message + ') — bỏ qua'); }
+          try { await autoEquipBetterGated(runId, true, 'phá quan lên cảnh giới'); } catch (e) { if (!alive(runId)) throw e; log('Mặc đồ: lỗi (' + e.message + ') — bỏ qua'); } // v2.1.20: qua cổng quét bền (force — cảnh giới vừa tăng)
         }
         // v1.63 (Bui 18:47): vừa lên cảnh giới mới — kiểm Gift Code ngay, mã nào vừa
         // đạt cấp yêu cầu thì nhập luôn ở lần kiểm này.
@@ -32907,7 +32999,7 @@ function runSchedule(runId) {
       var flags = (readLocal() || {}).flags || {};
       if (afterW > beforeW || (recipe.slot === 'vu_khi' && flags.ren_vu_khi_chinh)) {
         log('Rèn đồ: rèn xong ' + recipe.name + ' (đang có ' + afterW + ') — mặc đồ tốt hơn ngay');
-        try { await autoEquipBetter(runId); } catch (e) { if (!alive(runId)) throw e; }
+        try { await autoEquipBetterGated(runId, true, 'rèn đồ xong'); } catch (e) { if (!alive(runId)) throw e; } // v2.1.20: qua cổng quét bền (force — vừa rèn ra món mới)
         return 'ok';
       }
       log('Rèn đồ: bấm Rèn mà chưa thấy ' + recipe.name + ' tăng — kiểm lại vòng sau');
@@ -33399,7 +33491,7 @@ function runSchedule(runId) {
           }
         }
         // v1.23: nhặt được đồ mới khi farm → mặc đồ tốt hơn ngay
-        try { await autoEquipBetter(runId); } catch (e1) { if (!alive(runId)) throw e1; log('Mặc đồ: lỗi (' + e1.message + ') — bỏ qua'); }
+        try { await autoEquipBetterGated(runId, false, 'cày cấp sau farm'); } catch (e1) { if (!alive(runId)) throw e1; log('Mặc đồ: lỗi (' + e1.message + ') — bỏ qua'); } // v2.1.20: chỉ quét khi farm thật sự nhặt thêm đồ (cổng sig bền)
         if (!alive(runId)) return;
         var panelF = await readBreakPanel(runId);
         var dhF = breakLine(panelF, 'Đạo Hạnh');
@@ -35431,6 +35523,7 @@ function runSchedule(runId) {
     parseItemStats: parseItemStats,
     itemScore: itemScore, fmtItemStats: fmtItemStats, equipSlotIdOf: equipSlotIdOf, // v2.1.16
     equipDecision: equipDecision, EQUIP_MARGIN: EQUIP_MARGIN, equipBlockReason: equipBlockReason, // v2.1.19: cổng an toàn + chống thay lặp (equipDecision hàm thuần để test)
+    equipScanWarranted: equipScanWarranted, equipGateLoad: equipGateLoad, autoEquipBetterGated: autoEquipBetterGated, // v2.1.20: cổng quét bền dùng chung mọi điểm gọi (hàm thuần để test)
     autoEquipBetter: autoEquipBetter,
     countItem: countItem, countYeuDanCap3Plus: countYeuDanCap3Plus,
     STONE_DAY_CAP_V180: STONE_DAY_CAP_V180, stoneDayCapFor: stoneDayCapFor, ngayVNClient: ngayVNClient, stoneTodayFromState: stoneTodayFromState, readStoneDay: readStoneDay,
