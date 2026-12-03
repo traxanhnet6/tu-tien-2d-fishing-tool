@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.20
+// @version      2.1.21
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.20';
+    return '2.1.21';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -19035,6 +19035,23 @@ var ITEM_SLOT = {};
   // localStorage (như bossAnchor v2.1.14) nên bền qua các lần mở chức năng
   // lẫn tải lại trang. Sự kiện chắc chắn có món mới (nhận binh khí nhiệm
   // vụ, rèn xong, phá quan, ô Phi Hành trống) thì force quét.
+  // v2.1.21 (Bui lệnh 19:45 ngày 2026-12-03: "Không tự động thay trang bị
+  // nếu không chọn bật"): ô chọn "Tự thay trang bị" trên bảng tool, MẶC ĐỊNH
+  // TẮT — chưa bật thì cổng quét thay đồ trả về ngay, tool tuyệt đối không
+  // tự thay đồ ở mọi đường (preflight đầu phiên, việc nhà, sau trận nhiệm
+  // vụ, cày cấp, nhận binh khí, rèn, phá quan, ô Phi Hành trống). Bật lên
+  // thì chạy như v2.1.20 (cổng quét bền + cổng an toàn giữa trận v2.1.19).
+  // Bước trang bị theo mục tiêu nhiệm vụ (questEquip — "Trang bị X vào ô Y"
+  // theo chữ nhiệm vụ) không qua cổng này nên vẫn đeo đúng món nhiệm vụ yêu
+  // cầu để chuỗi nhiệm vụ đi tiếp.
+  var AUTOEQUIP_KEY = 'ttpx_autoequip_v1';
+  function autoEquipOn() {
+    try { var o = JSON.parse(localStorage.getItem(AUTOEQUIP_KEY) || 'null'); return !!(o && o.on === true); }
+    catch (e) { return false; }
+  }
+  function autoEquipSet(on) {
+    try { localStorage.setItem(AUTOEQUIP_KEY, JSON.stringify({ on: !!on })); } catch (e) {}
+  }
   var EQUIP_GATE_KEY = 'ttpx_equip_gate_v1';
   function equipGateLoad() {
     try {
@@ -19064,6 +19081,12 @@ var ITEM_SLOT = {};
   // sau thử lại.
   function autoEquipBetterGated(runId, force, label) {
     return (async function () {
+      // v2.1.21: ô chọn "Tự thay trang bị" chưa bật (mặc định tắt) thì không
+      // tự thay đồ ở bất kỳ đường nào — mọi điểm gọi đều qua cổng này.
+      if (!autoEquipOn()) {
+        if (!S.autoEquipOffLogAt || Date.now() - S.autoEquipOffLogAt > 5 * 60000) { S.autoEquipOffLogAt = Date.now(); log('Mặc đồ: bỏ qua tự thay trang bị' + (label ? ' (' + label + ')' : '') + ' — ô "Tự thay trang bị" đang TẮT (mặc định tắt, bật trên bảng tool mới tự đeo đồ mạnh hơn)'); }
+        return 0;
+      }
       var gate = equipGateLoad();
       var sig = equipLootSignature();
       var ri = readRealmInfo();
@@ -19552,6 +19575,10 @@ var ITEM_SLOT = {};
       for (var id in bag) if (bag[id] > 0 && ITEM_SLOT[id] === 'phi_hanh') inBag.push(id);
       var ri = readRealmInfo();
       if (!flyGearNeed(eq.phi_hanh || '', inBag.length, ri ? ri.tier : null)) return false;
+      // v2.1.21: ô "Tự thay trang bị" đang tắt thì không tự đeo món phi hành
+      // (cổng autoEquipBetterGated cũng chặn) — ghi rõ để người chơi tự đeo
+      // tay hoặc bật ô chọn, tránh log "tự mở Hành Trang" gây hiểu nhầm.
+      if (!autoEquipOn()) { log('Phi Hành: ô Phi Hành đang trống mà túi có ' + inBag.map(function (x) { return itemNameV123(x); }).join(', ') + ' — ô "Tự thay trang bị" đang TẮT nên tool không tự đeo; anh đeo tay hoặc bật ô "Tự thay trang bị" trên bảng tool'); return false; }
       log('Phi Hành: ô Phi Hành đang trống mà túi có ' + inBag.map(function (x) { return itemNameV123(x); }).join(', ') + ' — tự mở Hành Trang trang bị để bay được (tân thủ chưa ngự kiếm)');
       var changed = await autoEquipBetterGated(runId, true, 'ô Phi Hành trống'); // v2.1.20: ô trống là nhu cầu chắc chắn — force qua cổng
       if (!alive(runId)) return false;
@@ -34614,6 +34641,7 @@ function runSchedule(runId) {
           '<b>Tính năng nền — chạy song song với chế độ chính</b>' +
           '<div style="margin:3px 0"><label style="margin-right:8px"><input type="checkbox" id="ttpx-bg-hk"> Việc nhà nền (đeo đồ mạnh hơn + mở rương/túi quà)</label>' +
           '<label><input type="checkbox" id="ttpx-bg-boss" checked disabled> Canh giờ boss + chen ngang săn boss (luôn bật)</label></div>' +
+          '<div style="margin:3px 0"><label><input type="checkbox" id="ttpx-autoequip"> Tự thay trang bị (mặc định TẮT — không tích thì tool tuyệt đối không tự thay đồ; tích mới tự đeo đồ mạnh hơn khi có đồ mới/lên cảnh giới, vẫn không thay giữa trận đánh nhau)</label></div>' +
           '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác (hoặc lệnh từ app) khi đang chạy sẽ ngắt việc đang làm chạy ngay, không hàng đợi; chỉ lệnh Côn Bằng mới xếp hàng chờ đúng giờ.</div>' +
           '<div id="ttpx-queue" style="margin-top:3px">Hàng đợi chế độ: trống</div></div>' +
         '<div id="ttpx-events" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px"></div>' +
@@ -34655,6 +34683,16 @@ function runSchedule(runId) {
           bgSet('boss', bossCb.checked);
           if (!bossCb.checked) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; }
           log('Canh giờ boss nền + chen ngang: ' + (bossCb.checked ? 'BẬT — tới giờ xuất phát tool chen ngang săn một lượt rồi quay lại việc đang làm (chế độ Lịch trình/Căn giờ Boss tự quản như cũ)' : 'TẮT'));
+        });
+      }
+      // v2.1.21 (Bui lệnh 19:45 ngày 2026-12-03): ô "Tự thay trang bị" mặc
+      // định TẮT — không tích thì tool không tự thay đồ ở mọi đường.
+      var aeCb = $('#ttpx-autoequip');
+      if (aeCb) {
+        aeCb.checked = autoEquipOn();
+        aeCb.addEventListener('change', function () {
+          autoEquipSet(aeCb.checked);
+          log('Tự thay trang bị: ' + (aeCb.checked ? 'BẬT — tool tự đeo đồ mạnh hơn khi có đồ mới/lên cảnh giới (vẫn không thay giữa trận đánh nhau/đánh boss)' : 'TẮT — tool không tự thay đồ nữa'));
         });
       }
       renderQueueLine();
@@ -35524,6 +35562,7 @@ function runSchedule(runId) {
     itemScore: itemScore, fmtItemStats: fmtItemStats, equipSlotIdOf: equipSlotIdOf, // v2.1.16
     equipDecision: equipDecision, EQUIP_MARGIN: EQUIP_MARGIN, equipBlockReason: equipBlockReason, // v2.1.19: cổng an toàn + chống thay lặp (equipDecision hàm thuần để test)
     equipScanWarranted: equipScanWarranted, equipGateLoad: equipGateLoad, autoEquipBetterGated: autoEquipBetterGated, // v2.1.20: cổng quét bền dùng chung mọi điểm gọi (hàm thuần để test)
+    autoEquipOn: autoEquipOn, autoEquipSet: autoEquipSet, // v2.1.21: ô chọn "Tự thay trang bị" mặc định tắt (hàm để test)
     autoEquipBetter: autoEquipBetter,
     countItem: countItem, countYeuDanCap3Plus: countYeuDanCap3Plus,
     STONE_DAY_CAP_V180: STONE_DAY_CAP_V180, stoneDayCapFor: stoneDayCapFor, ngayVNClient: ngayVNClient, stoneTodayFromState: stoneTodayFromState, readStoneDay: readStoneDay,
