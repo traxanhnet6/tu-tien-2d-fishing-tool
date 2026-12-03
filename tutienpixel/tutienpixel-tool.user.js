@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.27
+// @version      2.1.28
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.27';
+    return '2.1.28';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5528,6 +5528,33 @@ var ITEM_SLOT = {};
     log('Đã bấm thoại: ' + label);
     return true;
   }
+  // v2.1.28 (Bui báo 00:37 ngày 2026-12-04: "vẫn không tự động nhấp chọn vào
+  // Huyết Xích"): thoại Nữ Tu Trông Miếu render mục bí cảnh thành THẺ
+  // (.khu-the) — tên bí cảnh ở span.khu-ten (vd "Huyết Xích Cấm Địa", KHÔNG
+  // có tiền tố "Đăng ký"), nút bấm thật là .btn-main.khu-vao với chữ chỉ
+  // "Đăng ký"/"Vào lại". findByText theo nhãn cũ "Đăng ký Huyết Xích Cấm
+  // Địa"/"Đăng ký Huyết Xích" không khớp phần tử nào (nhãn thẻ thiếu tiền
+  // tố, nút chỉ ghi "Đăng ký", chữ cả thẻ có "Đăng ký" đứng sau "…lượt"
+  // chứ không liền trước tên bí cảnh) → clickDialogChoice trả false, tool
+  // không bao giờ nhấp chọn vào được. Hàm này tìm thẻ theo .khu-ten rồi
+  // bấm .btn-main.khu-vao (cùng cách postTuyenInDialog tìm nút Mời tổ đội
+  // từ v2.1.7). Trả 'card' (đã bấm) | 'card-disabled' (nút bị khóa) |
+  // 'card-no-btn' (thấy thẻ mà không có nút chính) | 'none' (không thấy thẻ).
+  function clickDungeonCard(cardLabel, whatLabel) {
+    var cards = document.querySelectorAll('#dialog-choices .khu-the');
+    for (var i = 0; i < cards.length; i++) {
+      var ten = cards[i].querySelector('.khu-ten');
+      var tenTxt = ten ? (ten.textContent || '') : (cards[i].textContent || '');
+      if (tenTxt.indexOf(cardLabel) < 0) continue;
+      var main = cards[i].querySelector('.btn-main.khu-vao') || cards[i].querySelector('.btn-main');
+      if (!main) return 'card-no-btn';
+      if (main.disabled) { log(whatLabel + ': nút "' + (main.textContent || '').trim() + '" trên thẻ bí cảnh đang bị khóa (disabled) — game chặn đăng ký'); return 'card-disabled'; }
+      pressDom(main);
+      log('Đã bấm nút "' + (main.textContent || '').trim() + '" trên thẻ ' + whatLabel);
+      return 'card';
+    }
+    return 'none';
+  }
   function clickQuestStep() {
     var li = document.querySelector('#quest-objectives li[data-di]') || document.querySelector('#quest-objectives li');
     if (!li) { log('Không thấy bước nhiệm vụ trong bảng nhiệm vụ'); return false; }
@@ -7009,27 +7036,58 @@ var ITEM_SLOT = {};
       // Hết lượt (còn 0) → đóng thoại trả 'het-luot' để vòng chạy nhiều lượt dừng rõ
       // lý do, không bấm đăng ký oan.
       S.hxRunsLeft = null;
-      var hxRows = document.querySelectorAll('#dialog-choices .btn-choice-hang');
-      for (var hri = 0; hri < hxRows.length; hri++) {
-        var hrTxt = (hxRows[hri].textContent || '').replace(/\s+/g, ' ');
-        if (hrTxt.indexOf('Đăng ký Huyết Xích Cấm Địa') < 0) continue;
-        var runsInfo = hxParseRunsNote(hrTxt);
-        if (runsInfo) {
-          S.hxRunsLeft = runsInfo.left;
-          log('Huyết Xích: số lượt hôm nay theo thoại game — đã dùng ' + runsInfo.used + '/' + runsInfo.limit + ' lượt, còn ' + runsInfo.left + ' lượt');
-          if (runsInfo.left <= 0) {
-            log('Huyết Xích: đã hết lượt hôm nay (đã dùng ' + runsInfo.used + '/' + runsInfo.limit + ') — không đăng ký nữa');
-            closeDialogIfOpen();
-            return 'het-luot';
-          }
-        } else {
-          log('Huyết Xích: không đọc được số lượt trong hàng thoại (hàng: "' + hrTxt.slice(0, 120) + '") — đăng ký như cũ, game từ chối sẽ ghi rõ lý do');
-        }
+      // v2.1.28: thoại Nữ Tu render mục Huyết Xích thành THẺ (.khu-the) — số
+      // lượt nằm ở span.khu-luot dạng "Còn X/Y lượt" (X = số lượt CÒN, khác
+      // hàng .btn-choice-hang cũ "X/Y lượt" với X = đã dùng mà hxParseRunsNote
+      // vẫn đọc). Đọc thẻ trước, hàng cũ dự phòng sau.
+      var hxCardRuns = null;
+      var hxCards = document.querySelectorAll('#dialog-choices .khu-the');
+      for (var hci = 0; hci < hxCards.length; hci++) {
+        var hcTen = hxCards[hci].querySelector('.khu-ten');
+        var hcTenTxt = hcTen ? (hcTen.textContent || '') : (hxCards[hci].textContent || '');
+        if (hcTenTxt.indexOf('Huyết Xích') < 0) continue;
+        var hcLuot = hxCards[hci].querySelector('.khu-luot');
+        var hcLuotTxt = hcLuot ? (hcLuot.textContent || '') : '';
+        var hcM = hcLuotTxt.match(/Còn\s*(\d+)\s*\/\s*(\d+)\s*lượt/);
+        if (hcM) hxCardRuns = { left: +hcM[1], limit: +hcM[2], used: Math.max(0, (+hcM[2]) - (+hcM[1])) };
         break;
       }
-      // v1.89: thêm nhãn dự phòng "Đăng ký Huyết Xích" (tiền tố của nhãn đầy đủ) —
-      // nhãn thoại đổi cách ghi ngắn hơn thì vẫn khớp đúng mục đăng ký.
-      if (!clickDialogChoice(['Đăng ký Huyết Xích Cấm Địa', 'Đăng ký Huyết Xích'], 'Đăng ký Huyết Xích Cấm Địa')) {
+      if (hxCardRuns) {
+        S.hxRunsLeft = hxCardRuns.left;
+        log('Huyết Xích: số lượt hôm nay theo thẻ thoại game — đã dùng ' + hxCardRuns.used + '/' + hxCardRuns.limit + ' lượt, còn ' + hxCardRuns.left + ' lượt');
+        if (hxCardRuns.left <= 0) {
+          log('Huyết Xích: đã hết lượt hôm nay (đã dùng ' + hxCardRuns.used + '/' + hxCardRuns.limit + ') — không đăng ký nữa');
+          closeDialogIfOpen();
+          return 'het-luot';
+        }
+      } else {
+        var hxRows = document.querySelectorAll('#dialog-choices .btn-choice-hang');
+        for (var hri = 0; hri < hxRows.length; hri++) {
+          var hrTxt = (hxRows[hri].textContent || '').replace(/\s+/g, ' ');
+          if (hrTxt.indexOf('Đăng ký Huyết Xích Cấm Địa') < 0) continue;
+          var runsInfo = hxParseRunsNote(hrTxt);
+          if (runsInfo) {
+            S.hxRunsLeft = runsInfo.left;
+            log('Huyết Xích: số lượt hôm nay theo thoại game — đã dùng ' + runsInfo.used + '/' + runsInfo.limit + ' lượt, còn ' + runsInfo.left + ' lượt');
+            if (runsInfo.left <= 0) {
+              log('Huyết Xích: đã hết lượt hôm nay (đã dùng ' + runsInfo.used + '/' + runsInfo.limit + ') — không đăng ký nữa');
+              closeDialogIfOpen();
+              return 'het-luot';
+            }
+          } else {
+            log('Huyết Xích: không đọc được số lượt trong hàng thoại (hàng: "' + hrTxt.slice(0, 120) + '") — đăng ký như cũ, game từ chối sẽ ghi rõ lý do');
+          }
+          break;
+        }
+      }
+      // v2.1.28: bấm nút "Đăng ký" trên thẻ Huyết Xích (nhãn thẻ "Huyết Xích
+      // Cấm Địa" không có tiền tố "Đăng ký" nên findByText theo nhãn cũ không
+      // khớp phần tử nào — gốc lỗi Bui báo 00:37 ngày 2026-12-04). Không thấy
+      // thẻ (cấu trúc thoại cũ) thì dự phòng bấm theo nhãn như trước (v1.89:
+      // thêm nhãn dự phòng "Đăng ký Huyết Xích" là tiền tố của nhãn đầy đủ).
+      var hxCardClick = clickDungeonCard('Huyết Xích Cấm Địa', 'Huyết Xích Cấm Địa');
+      if (hxCardClick === 'card-disabled') { closeDialogIfOpen(); return false; }
+      if (hxCardClick !== 'card' && !clickDialogChoice(['Đăng ký Huyết Xích Cấm Địa', 'Đăng ký Huyết Xích'], 'Đăng ký Huyết Xích Cấm Địa')) {
         log('Không thấy mục "Đăng ký Huyết Xích Cấm Địa" trong thoại — dừng (xem dump thoại ở trên để biết nhãn thật)');
         return false;
       }
@@ -27276,7 +27334,12 @@ function runSchedule(runId) {
         if (left <= 0) { closeDialogIfOpen(); return { st: 'het-luot', left: left, total: total }; }
       }
       var reEnter = ylPartyActiveRun();
-      var clicked = clickDialogChoice(['Đăng ký Yên Lãng Sơn', 'Vào lại Yên Lãng Sơn'], reEnter ? 'Vào lại Yên Lãng Sơn' : 'Đăng ký Yên Lãng Sơn');
+      // v2.1.28: cùng gốc lỗi thẻ bí cảnh như Huyết Xích — nhãn thẻ "Yên Lãng
+      // Sơn" không có tiền tố "Đăng ký"/"Vào lại", nút chính trên thẻ ghi
+      // "Đăng ký" hoặc "Vào lại" tùy đội đang trong lượt. Bấm nút trên thẻ
+      // trước, nhãn cũ dự phòng sau.
+      var ylCardClick = clickDungeonCard('Yên Lãng Sơn', 'Yên Lãng Sơn');
+      var clicked = ylCardClick === 'card' || (ylCardClick !== 'card-disabled' && clickDialogChoice(['Đăng ký Yên Lãng Sơn', 'Vào lại Yên Lãng Sơn'], reEnter ? 'Vào lại Yên Lãng Sơn' : 'Đăng ký Yên Lãng Sơn'));
       if (!clicked) {
         log('Yên Lãng Sơn: không thấy mục "Đăng ký Yên Lãng Sơn"/"Vào lại Yên Lãng Sơn" trong thoại Nữ Tu — thoại hiện: "' + dlg.slice(0, 240) + '"');
         closeDialogIfOpen();
