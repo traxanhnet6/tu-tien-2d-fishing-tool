@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.25
+// @version      2.1.26
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -2263,6 +2263,15 @@ var ITEM_SLOT = {};
       }
 
       // d. Chạm neo camera
+      // v2.1.26: trong Tam Ma chạm bị client bỏ (capNhat gọi consumeTap()
+      // không dùng) → chốt 'tap' là đứng yên cả trận. Cả 3 cách trên đều
+      // không di chuyển được lúc dò (thường do modal/pha họp đóng băng
+      // input tạm thời) thì trong Tam Ma quay về phím — hết đóng băng là
+      // phím đi được; tmGoTo cũng đặt lại cách lái khi kẹt để dò lại.
+      if (readMapId() === 'tam_ma') {
+        log('Cách lái: phím (Tam Ma không dùng chạm — chạm bị game bỏ; 3 cách trên chưa di chuyển được lúc dò, nhiều khả năng đang bị đóng băng input tạm thời)');
+        return 'keys';
+      }
       log('Cách lái: chạm (neo camera)');
       return 'tap';
     })();
@@ -2587,6 +2596,13 @@ var ITEM_SLOT = {};
           }
           log('→(' + tx + ',' + ty + ') từ (' + p.x + ',' + p.y + ') ' + burstDesc);
           if (!alive(runId)) throw new Error('đã dừng');
+          // v2.1.26: joystick/dpad không còn thấy trên màn hình (vd bị ẩn
+          // trong map trận Tam Ma) → lùi về phím ngay, không tính là kẹt.
+          if (res.reason === 'nojoy' || res.reason === 'nodpad') {
+            log('Cách lái ' + S.steerMethod + ' không còn dùng được (' + res.reason + ') — chuyển sang phím');
+            S.steerMethod = 'keys';
+            continue;
+          }
           var p2 = res.pos || readPos();
           if (!p2) { await sleep(500); continue; }
           // v1.85: đợt lái bị nhả vì bước lên ô cổng — ném lỗi dạng 'kẹt đường' để
@@ -22665,9 +22681,23 @@ var ITEM_SLOT = {};
     var tenParts = tenEl ? (tenEl.textContent || '').split('·').map(function (s) { return s.trim(); }) : [];
     var tenVai = tenParts.length > 1 ? tenParts[1] : '';
     if (!vai) {
-      if (/Tâm Ma/.test(tenVai) || document.querySelector('.tmk-root.ma')) vai = 'ma';
+      // v2.1.26: class 'ma' nằm trên .tmk-hud (o.root của client), không phải
+      // .tmk-root như bản cũ ghi — selector cũ không bao giờ khớp.
+      if (/Tâm Ma/.test(tenVai) || document.querySelector('.tmk-hud.ma')) vai = 'ma';
       else if (/Tẩu Hỏa/.test(tenVai)) vai = 'tau_hoa';
       else if (/Đệ Tử/.test(tenVai)) vai = 'de_tu';
+    }
+    // v2.1.26 (Bui báo 23:41 ngày 2026-12-03: nhân vật đứng yên hoàn toàn
+    // trong Tam Ma): modal của TamMaUI (.tmk-modal vai/hop/ket/phu/huyen)
+    // đang mở thì capNhat của client gọi Input.reset() MỖI KHUNG → phím/
+    // joystick bị xóa trước khi người chơi đọc → nhân vật không đi được.
+    // Đọc loại modal đang mở để vòng trong trận chờ/đóng trước khi lái.
+    var modalEl = document.querySelector('.tmk-modal');
+    var modalKind = '';
+    if (modalEl) {
+      var mk = ['vai', 'hop', 'ket', 'phu', 'huyen'];
+      for (var mi = 0; mi < mk.length; mi++) if (modalEl.classList.contains(mk[mi])) { modalKind = mk[mi]; break; }
+      if (!modalKind) modalKind = 'khac';
     }
     var viec = [];
     var vEls = document.querySelectorAll('.tmk-viec');
@@ -22694,15 +22724,70 @@ var ITEM_SLOT = {};
       hopShown: !!(hopEl && elShown(hopEl)),
       ketText: ketEl && elShown(ketEl) ? (ketEl.textContent || '').trim() : '',
       gameShown: !!document.querySelector('.tmk-game'),
+      modalKind: modalKind,
       dung: tmBtn('dung'), bao: tmBtn('bao'), don: tmBtn('don'), kiepBtn: tmBtn('kiep'),
       phe: pheEl, pheSan: !!(pheEl && pheEl.classList.contains('san')),
       pheText: pheEl ? (pheEl.textContent || '').trim() : ''
     };
   }
+  // v2.1.26: modal TamMa đang mở thì người chơi bị đóng băng input
+  // (capNhat gọi Input.reset() mỗi khung khi h!=null). Xử lý theo loại:
+  // - phu (chọn Linh Phù sau khi xong Tông Vụ): chọn lá đầu tiên.
+  // - huyen (đội lốt của Ma — tool không mở): bấm "Đóng" nếu có.
+  // - vai (lộ vai, tự đóng 3,8s) / hop / ket: chỉ chờ, không bấm gì.
+  // Trả true nếu đã xử lý (đóng được), false nếu chỉ chờ/không có modal.
+  function tmHandleModal(runId, kind) {
+    return (async function () {
+      if (!kind || kind === 'hop' || kind === 'ket' || kind === 'vai') return false;
+      var modalEl = document.querySelector('.tmk-modal.' + kind) || document.querySelector('.tmk-modal');
+      if (!modalEl) return false;
+      if (kind === 'phu') {
+        var phuBtns = modalEl.querySelectorAll('.tmk-nut-dai.phu');
+        if (phuBtns.length) {
+          var phuName = ((phuBtns[0].querySelector('b') || {}).textContent || '').trim();
+          log('Tam Ma: bảng chọn Linh Phù đang mở (đóng băng di chuyển) — chọn "' + (phuName || 'lá đầu tiên') + '"');
+          pressDom(phuBtns[0]);
+          await sleep(800);
+          return true;
+        }
+      }
+      var btns = modalEl.querySelectorAll('button');
+      for (var i = 0; i < btns.length; i++) {
+        var t = (btns[i].textContent || '').trim();
+        if (t === 'Đóng' || t === 'Để sau') {
+          log('Tam Ma: modal "' + kind + '" đang mở (đóng băng di chuyển) — bấm "' + t + '"');
+          pressDom(btns[i]);
+          await sleep(800);
+          return true;
+        }
+      }
+      return false;
+    })();
+  }
+  // Chờ modal TamMa đóng (tối đa ~6s) trước khi lái — lái lúc modal mở là
+  // phím bị client xóa mỗi khung, dò cách lái sẽ chốt sai 'tap' (chạm bị
+  // client consumeTap() bỏ trong TamMa → đứng yên cả trận, lỗi Bui báo
+  // 23:41 ngày 2026-12-03).
+  function tmWaitModalClosed(runId) {
+    return (async function () {
+      var t0 = Date.now();
+      while (alive(runId) && Date.now() - t0 < 6000) {
+        var st = tmReadState();
+        if (!st.modalKind || st.modalKind === 'hop' || st.modalKind === 'ket') return true;
+        if (await tmHandleModal(runId, st.modalKind)) continue;
+        await sleep(500);
+      }
+      return !document.querySelector('.tmk-modal');
+    })();
+  }
   // Đi tới điểm trong map tam_ma: ưu tiên đò A↔B khi qua phía Tuyết Đài từ
   // phía tây (đò chờ 6s + đi 14s), không lên được đò thì đi đường cầu.
   function tmGoTo(runId, tx, ty, label) {
     return (async function () {
+      // v2.1.26: modal TamMa đang mở = input bị xóa mỗi khung → chờ đóng
+      // trước khi lái (tránh dò cách lái chốt sai lúc bị đóng băng).
+      await tmWaitModalClosed(runId);
+      if (!alive(runId)) return false;
       var p = readPos();
       if (p && p.x < 30 && tx > 50) {
         try { await goToPath(runId, TM_DO_A.tx, TM_DO_A.ty, 1, 120000, 'bến đò A'); } catch (e) { if (!alive(runId)) throw e; }
@@ -22720,7 +22805,20 @@ var ITEM_SLOT = {};
           if (!alive(runId)) return false;
         }
       }
-      try { await goToPath(runId, tx, ty, 0, 180000, label || 'điểm Tam Ma'); return true; } catch (e) { if (!alive(runId)) throw e; return false; } // v2.1.25: tol 0 đứng đúng ô điểm việc (VIEC_TAM 48px)
+      try { await goToPath(runId, tx, ty, 0, 180000, label || 'điểm Tam Ma'); return true; } catch (e) { if (!alive(runId)) throw e; }
+      // v2.1.26: đi thất bại (kẹt đường) — có thể cách lái đã chốt sai lúc
+      // bị đóng băng input (modal/pha họp/lộ vai). Đặt lại cách lái + neo
+      // camera, chờ modal đóng rồi thử lại 1 lần (dò lại cách lái từ đầu).
+      log('Tam Ma: đi tới ' + (label || 'điểm Tam Ma') + ' thất bại (cách lái đang dùng: ' + (S.steerMethod || '?') + ') — đặt lại cách lái, chờ modal đóng rồi thử lại');
+      S.steerMethod = null; camAnchor = null;
+      await tmWaitModalClosed(runId);
+      if (!alive(runId)) return false;
+      try { await goToPath(runId, tx, ty, 0, 180000, label || 'điểm Tam Ma'); return true; } catch (e2) {
+        if (!alive(runId)) throw e2;
+        var pd = readPos(), std = tmReadState();
+        log('Tam Ma: vẫn không đi được tới ' + (label || 'điểm Tam Ma') + ' — chẩn đoán: vị trí ' + (pd ? '(' + pd.x + ',' + pd.y + ')' : 'không đọc được') + ', map ' + (readMapId() || '?') + ', pha ' + (std.gio.phase || '?') + ', modal ' + (std.modalKind || 'không') + ', cách lái ' + (S.steerMethod || '?'));
+        return false;
+      }
     })();
   }
   // Chơi mini-game đang mở trong .tmk-game theo DOM thật. Trả true nếu bảng
@@ -23105,6 +23203,16 @@ var ITEM_SLOT = {};
         if (st.choText || st.gio.phase === 'lo_vai' || st.gio.phase === '') {
           if (Date.now() - lastBeat > 30000) { lastBeat = Date.now(); setDoing('Tam Ma: ' + (st.choText || 'chờ vào trận'), null); log('Tam Ma: đang chờ — ' + (st.choText || 'pha ' + (st.gio.phase || '?'))); }
           await sleep(2000);
+          continue;
+        }
+        // v2.1.26 (Bui báo 23:41 ngày 2026-12-03: đứng yên hoàn toàn trong
+        // Tam Ma): modal TamMa đang mở (vai lộ vai chưa tự đóng/phu chọn
+        // Linh Phù/huyen) → client xóa input mỗi khung, nhân vật không đi
+        // được. Đóng/chọn modal trước rồi mới làm việc; vai thì chờ tự đóng.
+        if (st.modalKind && st.modalKind !== 'hop' && st.modalKind !== 'ket') {
+          if (await tmHandleModal(runId, st.modalKind)) { if (!alive(runId)) return; continue; }
+          if (Date.now() - lastBeat > 30000) { lastBeat = Date.now(); log('Tam Ma: modal "' + st.modalKind + '" đang mở (di chuyển bị đóng băng) — chờ modal đóng'); }
+          await sleep(1000);
           continue;
         }
         // Pha đêm
