@@ -23,7 +23,13 @@ thêm lựa chọn **1 ô** vào bộ chọn số ô (trước đây chỉ có 2
 
 ## Bản dựng
 
-- GitHub Actions (push nhánh `tutienpixel-ios`) — chi tiết run + link
-  release ghi bổ sung sau khi dựng xong.
+- GitHub Actions run 36 (commit `d443674`) **success**; IPA 966.006 byte,
+  md5 `b0ac2407f4a085745b88b690d06aded1`:
+  https://github.com/traxanhnet6/tu-tien-2d-fishing-tool/releases/download/ios-v26-36/TuTienPixel-unsigned.ipa
+  (tag release trỏ commit nhánh chính của repo do API mặc định — asset
+  vẫn là bản dựng từ `d443674`: đã kiểm Info.plist 3.5/26 + mảng
+  counts [1,2,3,4,6] trong binary).
+- Drive: https://drive.google.com/file/d/1Xr92m7HyTB9JOynWa6J1nulVI3CoRbu2/view?usp=drivesdk
+  (đã đối chiếu md5 trên Drive khớp bản trên đĩa).
 - **Chưa kiểm chứng máy thật** — chờ Bui cài thử: chọn "1 ô" phải hiện
   1 khung toàn màn, nút Tool/hẹn giờ/mã khóa vẫn chạy.
