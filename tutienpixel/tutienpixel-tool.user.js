@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.21
+// @version      2.1.22
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.21';
+    return '2.1.22';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -1011,6 +1011,7 @@ var ITEM_SLOT = {};
     ctScreenOn: false, ctHlList: [], ctHlTileAt: null, ctHlLogAt: 0, // v2.0.79: bắt tọa độ Huyết Lan qua canvas Chiến Trường (vòng sáng 255,90,110 + sprite 48×42)
     tlScreenOn: false, tlAnAt: 0, // v2.0.80: Tam Lộ — bắt nhãn "ẨN" (Pixel.text) khi nhân vật ẩn trong bụi, qua cùng vá canvas
      vcScreenHookInstalled: false, vcScreenLogAt: 0, // v2.0.7: luồng thấy trên MÀN HÌNH qua vá tầng vẽ canvas (nhãn "Luồng <Bậc>" blit lên canvas game) — vị trí ô thật, thấy cả bậc Linh/Phàm server không báo
+    bossTeleOn: false, bossTele: {}, bossTelePending: {}, // v2.1.22: bắt vòng chiêu boss thế giới + Lãm Làng qua canvas (Pixel.ellipse rect+fill / fillRect + ctx.ellipse BossTactics) — né theo vòng thật như v2.1.18 Hắc Sát Giáo
     vcRippleCells: {}, vcRippleSeq: 0, vcRippleCenter: null, vcRippleCenterAt: 0, vcRippleLogAt: 0, vcOwnPlate: null, vcPhaoSeen: null, vcPhaoLogAt: 0, vcGioNomLogAt: 0, // v2.0.88: bảng tên mình (px thật nhân vật) + phao thấy qua canvas (điểm rơi thật) + nhịp log Gió Nồm // v2.0.64: tọa độ THẬT của dấu cá từ vòng sóng (fillRect 1×1 màu bậc cá quanh tâm dấu) — nguồn tọa độ chính, xem khối v2.0.64 dưới vcScreenLuongFresh
     hxScreenOn: false, hxScreenBars: [], hxScreenBoss: null, hxScreenLogAt: 0, hxThuBar: null, hxLastHarvestedId: null, // v2.0.11: thanh tiến độ kênh thu hoạch (canvas) + điểm thật vừa thu (ghi đúng điểm) // v2.0.8: quét màn hình Huyết Xích — thanh máu quái (fillRect nền #5a1c16) + nhãn tên boss (Pixel.text blit) qua cùng vá canvas; bằng chứng quái/boss còn sống trên màn hình
     // v1.37: bỏ trạng thái thả lực thích ứng v1.31 (vcLucOffset/vcLucReleaseH/vcLucPref/
@@ -8598,6 +8599,14 @@ var ITEM_SLOT = {};
       var steppedInAt = 0, lastCong = null; // v2.0.76: mốc tiến vào (kiểm khu phân thân) + lần đọc Công Boss gần nhất (ghi cuối trận)
       var rot = null; // bấm kỹ năng theo nhịp khi đã giao chiến (v1.14)
       var fmWatch = null, congDuLogged = false, congLastLog = 0; // v1.60: trận pháp + canh Công Boss
+      // v2.1.22: bật bắt vòng chiêu boss qua canvas (Pixel.ellipse rect+fill /
+      // fillRect + ctx.ellipse của BossTactics) — né theo vòng thật + lát ngắn;
+      // né dự phòng tụt Khí Huyết/mốc % ở dưới giữ nguyên (Bạo Kích/Lưu Tinh/
+      // phun băng Giao Long không có vòng báo bắt được qua canvas).
+      var teleHookOk = false; try { teleHookOk = installVcScreenHook(); } catch (eTH) {}
+      S.bossTeleOn = true; S.bossTele = {}; S.bossTelePending = {};
+      var teleSeen = {}; // vòng đã thấy chờ phán lúc nổ (BOSS-NE)
+      log('Boss ' + boss.name + ': ' + (teleHookOk ? 'đã bật bắt vòng chiêu qua canvas — thấy vòng là né ra ngoài trong tầm skill, nhật ký BOSS-NE phán từng chiêu' : 'chưa cài được vá canvas — né dự phòng theo tụt Khí Huyết + mốc % máu như cũ'));
       // v1.84 (Bui lệnh 07:05 ngày 2026-11-28: né vòng đỏ boss): prevHpIter = Khí
       // Huyết vòng đọc trước (phát hiện tụt mạnh 1 nhịp = đòn diện rộng vừa trúng);
       // ltWarned/tcWarned = đã né trước ở mốc máu boss luuTinh (20–25%)/tuyetChieu
@@ -8606,7 +8615,7 @@ var ITEM_SLOT = {};
       var prevHpIter = null, dodgeCdUntil = 0, ltWarned = false, tcWarned = false, orbitIdx = 0;
       var hpSamplesB = []; // v2.0.1: mẫu Khí Huyết theo thời gian cho né theo cửa sổ (dodgeDropHit)
       var xaCount = 0, xaCdUntil = 0, lastFightPos = null; // v1.94 mục 4 (canh xa) + mục 5 (ô lúc boss gục làm tâm quét nhặt)
-      function finish(r) { if (rot) rot.stop(); if (fmWatch) fmWatch.stop(); if (r === 'dead') { S.hdCacheData = null; S.hdCacheAt = 0; } return r; } // v1.82: boss vừa gục → xóa cache Hoạt Động, lượt đọc kế lấy số mới
+      function finish(r) { S.bossTeleOn = false; if (rot) rot.stop(); if (fmWatch) fmWatch.stop(); if (r === 'dead') { S.hdCacheData = null; S.hdCacheAt = 0; } return r; } // v1.82: boss vừa gục → xóa cache Hoạt Động, lượt đọc kế lấy số mới; v2.1.22: tắt bắt vòng chiêu
       while (alive(runId)) {
         if (isDowned()) {
           if (rot) { rot.stop(); rot = null; }
@@ -8653,15 +8662,32 @@ var ITEM_SLOT = {};
           }
         }
         if (hp != null) prevHpIter = hp;
-        // v1.84: đang đánh thì đi vòng bán kính 3 ô quanh điểm boss (96px — trong
-        // tầm skill 124px, ngoài đĩa khóa vị trí 68px) thay vì đứng yên tại điểm
+        // v1.84: đang đánh thì đi vòng bán kính 3 ô quanh điểm boss (96px —
+        // trong tầm skill 124px, ngoài đĩa khóa vị trí 68px) thay vì đứng yên tại điểm
         // boss ăn trọn vòng đỏ; mỗi vòng lặp bước sang ô kế trên vòng.
-        if (fought && boss.map) {
-          var ring = hxOrbitTiles(boss.map, { tx: boss.tx, ty: boss.ty }, 3);
-          if (ring.length) {
-            var ot = ring[orbitIdx++ % ring.length];
-            try { await goToTile(runId, ot.x, ot.y, 1, 6000); } catch (e) { if (!alive(runId)) throw e; }
+        // v2.1.22: lát ngắn 900ms thay lát 6s (lát dài nuốt mất cửa sổ báo
+        // trước 0,75–3s của chiêu) + né theo vòng chiêu THẬT bắt qua canvas:
+        // đang trong vòng tươi thì sang ô ngoài vòng gần boss nhất (vẫn trong
+        // tầm skill), không có ô nào thì lùi burst như cũ; nhật ký BOSS-NE
+        // phán từng chiêu lúc vòng nổ. skillRotation xả song song như cũ.
+        if (fought) {
+          var freshB = bossTeleJudgeLog('BOSS-NE', teleSeen, hp);
+          var posB = readPos();
+          var dpB = posB ? bossTeleDodgePick(boss.map, { x: boss.tx, y: boss.ty }, posB, freshB) : null;
+          if (dpB) {
+            log('Boss ' + boss.name + ': thấy vòng chiêu ' + bossTeleTen(dpB.danger.kind) + ' r=' + Math.round(dpB.danger.r) + 'px — né sang ô (' + dpB.pick.x + ',' + dpB.pick.y + ') ngoài vòng, vẫn gần boss');
+            try { await goToTile(runId, dpB.pick.x, dpB.pick.y, 1, BOSS_TELE.sliceMs); } catch (e) { if (!alive(runId)) throw e; }
             if (!alive(runId)) return finish('none');
+          } else if (posB && freshB.length && bossTeleInside(posB.x * 32 + 16, posB.y * 32 + 16, freshB[0], 0)) {
+            try { await bossDodgeBurst(runId, boss.map, boss.tx, boss.ty, 'boss ' + boss.name, true, bossUltTiles(boss)); } catch (e) { if (!alive(runId)) throw e; }
+            if (!alive(runId)) return finish('none');
+          } else if (boss.map) {
+            var ring = hxOrbitTiles(boss.map, { tx: boss.tx, ty: boss.ty }, 3);
+            if (ring.length) {
+              var ot = ring[orbitIdx++ % ring.length];
+              try { await goToTile(runId, ot.x, ot.y, 1, BOSS_TELE.sliceMs); } catch (e) { if (!alive(runId)) throw e; }
+              if (!alive(runId)) return finish('none');
+            }
           }
         }
         // v1.94 (gợi ý mục 5): ghi ô nhân vật mỗi nhịp đang giao chiến — boss gục
@@ -9772,6 +9798,8 @@ var ITEM_SLOT = {};
   // v2.1.18: ellipse gần nhất theo từng ctx (HsgChieu.Ma vẽ vòng chiêu bằng
   // ctx.ellipse + fill) — vá ellipse ghi lại, vá fill đối chiếu màu vòng chiêu.
   var _hsgEllipseByCtx = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  var _bossRectRows = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.1.22: hàng rect h=1 của Pixel.ellipse theo ctx (giữa beginPath và fill)
+  var _bossFrPend = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.1.22: hàng fillRect h=1 của Pixel.ellipse (nhánh transform không nguyên) theo ctx
   var _ctGradInfo = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.0.79: gradient → {ctx,cx,cy,r} để bắt vòng sáng Huyết Lan
   var _ctHlSpriteVerdicts = (typeof WeakMap !== 'undefined') ? new WeakMap() : null; // v2.0.79: canvas sprite 48×42 → có phải Huyết Lan (lấy mẫu pixel 1 lần)
   var _vcGameCanvasCache = null;
@@ -10417,7 +10445,7 @@ var ITEM_SLOT = {};
     try {
       var Ctx = PAGE_WIN.CanvasRenderingContext2D;
       if (!Ctx || !Ctx.prototype) return false;
-      var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage, origFillRect = Ctx.prototype.fillRect, origEllipse = Ctx.prototype.ellipse;
+      var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage, origFillRect = Ctx.prototype.fillRect, origEllipse = Ctx.prototype.ellipse, origRect = Ctx.prototype.rect, origBeginPath = Ctx.prototype.beginPath;
       if (typeof origFillText !== 'function' || typeof origDrawImage !== 'function') return false;
       function tagCanvas(ctx, text) {
         try {
@@ -10555,16 +10583,40 @@ var ITEM_SLOT = {};
             var ft = scanTagFromFillRect(this.fillStyle, w, h, this.canvas.width);
             if (ft) scanCanvasTagSet(this.canvas, ft);
           }
+          // v2.1.22: hàng fillRect h=1 của Pixel.ellipse (nhánh transform
+          // không nguyên) màu vòng chiêu boss — gom theo ctx, chốt vòng khi
+          // đứt nhịp >60ms hoặc đổi màu (bossFrRow).
+          if (S.bossTeleOn && h === 1 && typeof this.fillStyle === 'string') bossFrRow(this, x, y, w);
         } catch (e) {}
         return origFillRect.apply(this, arguments);
       };
       // v2.0.20: prop Trấn Thần Thạch/Địa Linh Hóa Quả vẽ bằng polygon/ellipse
       // (fill đường path, không qua fillRect) — vá fill() bắt chữ ký màu trong
       // canvas đệm nhỏ. Kiểm canvas nhỏ + màu trước nên không chậm fill khác.
+      // v2.1.22: vá rect + beginPath gom hàng của Pixel.ellipse (boss thế
+      // giới/Tà Soái vẽ vòng báo bằng hàng rect h=1 giữa beginPath và fill —
+      // Enemy.draw mã client). Chỉ gom khi đang đánh boss (bossTeleOn),
+      // trần 500 hàng/ctx, beginPath xóa hàng cũ để không trộn 2 path.
+      if (typeof origBeginPath === 'function' && _bossRectRows) Ctx.prototype.beginPath = function () {
+        try { if (S.bossTeleOn) _bossRectRows.delete(this); } catch (e) {}
+        return origBeginPath.apply(this, arguments);
+      };
+      if (typeof origRect === 'function' && _bossRectRows) Ctx.prototype.rect = function (x, y, w, h) {
+        try {
+          if (S.bossTeleOn && h === 1) {
+            var rowsB = _bossRectRows.get(this);
+            if (!rowsB) { rowsB = []; _bossRectRows.set(this, rowsB); }
+            if (rowsB.length < 500) rowsB.push({ x: x, y: y, w: w });
+          }
+        } catch (e) {}
+        return origRect.apply(this, arguments);
+      };
       // v2.1.18: vá ellipse ghi lại vòng gần nhất của ctx — HsgChieu.Ma vẽ
       // vòng chiêu Giáo Chủ bằng beginPath + ellipse(x,y,rx,ry) + fill().
+      // v2.1.22: + BossTactics (3 boss nhỏ Huyết Xích) cũng vẽ vòng bằng
+      // ctx.ellipse trực tiếp — ghi cả khi bossTeleOn.
       if (typeof origEllipse === 'function' && _hsgEllipseByCtx) Ctx.prototype.ellipse = function (x, y, rx, ry) {
-        try { if (S.hsgScreenOn) _hsgEllipseByCtx.set(this, { x: x, y: y, rx: rx, ry: ry }); } catch (e) {}
+        try { if (S.hsgScreenOn || S.bossTeleOn) _hsgEllipseByCtx.set(this, { x: x, y: y, rx: rx, ry: ry }); } catch (e) {}
         return origEllipse.apply(this, arguments);
       };
       var origFill = Ctx.prototype.fill;
@@ -10581,6 +10633,30 @@ var ITEM_SLOT = {};
             if (el2) {
               var tk = hsgTeleKindOf(this.fillStyle, el2.rx);
               if (tk) hsgTeleRecord(this, tk, el2.x, el2.y, el2.rx);
+            }
+          }
+          // v2.1.22: vòng chiêu boss thế giới/Tà Soái — (a) hàng rect của
+          // Pixel.ellipse dựng lại tâm+bán kính (bossTeleFromRows), nhận diện
+          // màu+bán kính (bossTeleKindOf); (b) vòng ctx.ellipse của
+          // BossTactics (màu rgba(240,65,65) qua cùng _hsgEllipseByCtx.
+          if (S.bossTeleOn) {
+            if (_bossRectRows) {
+              var rowsF = _bossRectRows.get(this);
+              if (rowsF && rowsF.length) {
+                _bossRectRows.delete(this);
+                var elB = bossTeleFromRows(rowsF);
+                if (elB) {
+                  var tkB = bossTeleKindOf(this.fillStyle, elB.rx);
+                  if (tkB) bossTeleRecord(this, tkB, elB.x, elB.y, elB.rx);
+                }
+              }
+            }
+            if (_hsgEllipseByCtx) {
+              var el3 = _hsgEllipseByCtx.get(this);
+              if (el3) {
+                var tk3 = bossTeleKindOf(this.fillStyle, el3.rx);
+                if (tk3) bossTeleRecord(this, tk3, el3.x, el3.y, el3.rx);
+              }
             }
           }
         } catch (e) {}
@@ -27702,6 +27778,220 @@ function runSchedule(runId) {
     Object.keys(list).forEach(function (k) { if (now - list[k] <= HSG86.redFreshMs) out.push(parseInt(k, 10)); });
     return out;
   }
+  // ===== v2.1.22: né vòng chiêu boss thế giới + Lãm Làng (áp cách v2.1.18) =====
+  // Cơ chế từ mã client game.9e1736b41564.js: Enemy.draw vẽ vòng báo của
+  // fireNova/tuyetChieu/pounce qua Pixel.ellipse (hàng rect+fill hoặc
+  // fillRect từng hàng); BossTactics vẽ ctx.ellipse trực tiếp. Bán kính +
+  // thời gian báo trước đọc từ ENEMY_DEFS/BossTactics mã client. SỐ TẠM gom
+  // một chỗ (BOSS_TELE + bảng màu) — vòng tím novaTim/voCaoTim chưa có số
+  // báo trước riêng trong client trích nên dùng số của chiêu cùng họ.
+  var BOSS_TELE = {
+    teleFreshMs: 600, teleConfirmFrames: 2, dodgeMarginPx: 28, sliceMs: 900,
+    novaR: 68, novaBaoMs: 1100, voCaoBaoMs: 1500, voCaoNgocBaoMs: 2000,
+    muaLuaBaoMs: 3000, pounceR: 40, pounceBaoMs: 750, orbitR: 3
+  };
+  var BOSS_TELE_COLORS = [
+    { pre: 'rgba(235,70,20', kind: 'nova', baoMs: 1100, rMin: 56, rMax: 82, ten: 'Hỏa Nova (Xích Long)' },
+    { pre: 'rgba(150,40,220', kind: 'novaTim', baoMs: 1100, rMin: 40, rMax: 130, ten: 'Hỏa Nova tím' },
+    { pre: 'rgba(170,0,20', kind: 'voCaoDo', baoMs: 1500, rMin: 136, rMax: 166, ten: 'Hổ Vương Diệt Sát (Linh Hổ)' },
+    { pre: 'rgba(10,110,100', kind: 'voCaoNgoc', baoMs: 2000, rMin: 154, rMax: 188, ten: 'Bạch Ngọc Phệ Thiên (Nhện Bạch Ngọc)' },
+    { pre: 'rgba(90,20,150', kind: 'voCaoTim', baoMs: 2000, rMin: 100, rMax: 260, ten: 'Tuyệt chiêu tím' },
+    { pre: 'rgba(200,30,10', kind: 'muaLua', baoMs: 3000, rMin: 170, rMax: 300, ten: 'Thiên Hỏa/Tà Hỏa Diệt Thế' },
+    { pre: 'rgba(170,20,40', kind: 'pounce', baoMs: 750, rMin: 32, rMax: 50, ten: 'Vồ (Linh Hổ/Ma Báo)' },
+    { pre: 'rgba(240,65,65', kind: 'tactics', baoMs: 0, rMin: 60, rMax: 170, ten: 'Vòng chiêu boss nhỏ (BossTactics)' }
+  ];
+  // Nhận diện vòng chiêu từ màu fill + bán kính (hàm thuần). fillStyle đọc
+  // lại từ canvas bị trình duyệt chuẩn hóa có khoảng trắng nên bỏ trắng trước.
+  function bossTeleKindOf(fs, rx) {
+    if (typeof fs !== 'string' || !(rx > 0)) return null;
+    var s = fs.replace(/\s+/g, '');
+    for (var i = 0; i < BOSS_TELE_COLORS.length; i++) {
+      var c = BOSS_TELE_COLORS[i];
+      if (s.indexOf(c.pre) === 0 && rx >= c.rMin && rx <= c.rMax) return c.kind;
+    }
+    return null;
+  }
+  function bossTeleTen(kind) {
+    for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (BOSS_TELE_COLORS[i].kind === kind) return BOSS_TELE_COLORS[i].ten;
+    return kind;
+  }
+  // Thời gian báo trước theo chiêu (ms) — BossTactics theo bán kính đĩa/vành.
+  function bossTeleWindupMs(kind, r) {
+    if (kind === 'tactics') return r <= 72 ? 1500 : r <= 100 ? 1600 : r <= 156 ? 1800 : 1900;
+    for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (BOSS_TELE_COLORS[i].kind === kind) return BOSS_TELE_COLORS[i].baoMs;
+    return 1500;
+  }
+  // Dựng lại elip từ các hàng h=1 của Pixel.ellipse (hàm thuần): hàng rộng
+  // nhất cho tâm x + rx, dải y cho tâm y + ry. Đòi ≥8 hàng, hàng rộng nhất
+  // ≥24px, dải y ≥8px — lọc path khác (polygon/viền 1×1) không phải vòng.
+  function bossTeleFromRows(rows) {
+    if (!rows || rows.length < 8) return null;
+    var minY = Infinity, maxY = -Infinity, widest = null;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.y < minY) minY = r.y;
+      if (r.y > maxY) maxY = r.y;
+      if (!widest || r.w > widest.w) widest = r;
+    }
+    if (!widest || widest.w < 24 || maxY - minY < 8) return null;
+    return { x: widest.x + widest.w / 2, y: (minY + maxY) / 2 + 0.5, rx: widest.w / 2, ry: (maxY - minY + 1) / 2 };
+  }
+  // Trong vòng chiêu? Né bảo thủ theo vòng tròn bán kính r + biên (client
+  // tính trúng theo elip ry=r/2 ở BossTactics — vòng tròn bao ngoài nên an
+  // toàn hơn; cùng nguyên tắc v2.1.18). Hàm thuần.
+  function bossTeleInside(px, py, c, margin) {
+    if (!c) return false;
+    var dx = px - c.x, dy = py - c.y, rr = c.r + (margin || 0);
+    return dx * dx + dy * dy < rr * rr;
+  }
+  // Chọn ô né: ngoài MỌI vòng tươi (+biên), ưu tiên gần người nhất rồi gần
+  // boss nhất (giữ trong tầm skill — không chạy xa mất sát thương). Hàm thuần.
+  function bossPickDodgeTile(cands, pos, circles, bossPt, margin) {
+    if (!cands || !cands.length || !pos) return null;
+    var best = null, bestD = Infinity, bestB = Infinity;
+    for (var i = 0; i < cands.length; i++) {
+      var t = cands[i], px = t.x * 32 + 16, py = t.y * 32 + 16, okT = true;
+      for (var j = 0; j < (circles || []).length; j++) if (bossTeleInside(px, py, circles[j], margin || 0)) { okT = false; break; }
+      if (!okT) continue;
+      var d = Math.max(Math.abs(t.x - pos.x), Math.abs(t.y - pos.y));
+      var b = bossPt ? Math.max(Math.abs(t.x - bossPt.x), Math.abs(t.y - bossPt.y)) : 0;
+      if (d < bestD || (d === bestD && b < bestB)) { best = t; bestD = d; bestB = b; }
+    }
+    return best;
+  }
+  // Phán một vòng lúc nổ: khoảng cách tâm (px) + né được nếu ≥ bán kính.
+  function bossTeleVerdict(c, posPx) {
+    if (!c || !posPx) return { d: 0, dodged: false };
+    var dx = posPx.x - c.x, dy = posPx.y - c.y;
+    var d = Math.round(Math.sqrt(dx * dx + dy * dy));
+    return { d: d, dodged: d >= c.r };
+  }
+  // Đổi tọa độ vẽ trên canvas đệm thế giới → px thế giới cho map bất kỳ
+  // (cùng công thức camera của hsgScreenToWorld, khổ map đọc từ MAPS).
+  function bossScreenToWorld(ctx, x, y) {
+    if (!ctx || !ctx.canvas) return null;
+    var cv = ctx.canvas;
+    if (!(cv.width > 0)) return null;
+    var scale = 1;
+    try { var tr = ctx.getTransform ? ctx.getTransform() : null; if (tr && tr.a) scale = tr.a; } catch (e) {}
+    var vw = cv.width / scale, vh = cv.height / scale;
+    var gc = vcGameCanvasCached();
+    var okCanvas = (gc && cv === gc) || (S._vcBufferCanvas && cv === S._vcBufferCanvas) || (!S._vcBufferCanvas && vw >= 200);
+    if (!okCanvas) return null;
+    var p = readPos();
+    if (!p) return null;
+    var mp = MAPS[readMapId()] || { w: 40, h: 30 };
+    var px = p.x * 32 + 16, py = p.y * 32 + 16, mapW = mp.w * 32, mapH = mp.h * 32;
+    var camX = mapW <= vw ? (mapW - vw) / 2 : Math.max(0, Math.min(mapW - vw, px - vw / 2));
+    var camY = mapH <= vh ? (mapH - vh) / 2 : Math.max(0, Math.min(mapH - vh, py - vh / 2));
+    return { x: camX + x, y: camY + y };
+  }
+  // Ghi một vòng chiêu: thấy đủ teleConfirmFrames khung cùng tâm mới tin
+  // (lọc nhiễu 1 khung), detonateAt = firstAt + báo trước của chiêu.
+  function bossTeleRecord(ctx, kind, x, y, rx) {
+    var w = bossScreenToWorld(ctx, x, y);
+    if (!w) return;
+    var now = Date.now();
+    var key = kind + '@' + Math.round(w.x / 16) + ',' + Math.round(w.y / 16);
+    var cur = S.bossTele[key];
+    if (cur) { cur.lastAt = now; cur.x = w.x; cur.y = w.y; cur.r = rx; return; }
+    var pend = S.bossTelePending[key];
+    if (!pend || now - pend.lastAt > BOSS_TELE.teleFreshMs) pend = S.bossTelePending[key] = { n: 0, firstAt: now, lastAt: now };
+    pend.n++; pend.lastAt = now;
+    if (pend.n >= BOSS_TELE.teleConfirmFrames) {
+      S.bossTele[key] = { kind: kind, x: w.x, y: w.y, r: rx, firstAt: pend.firstAt, lastAt: now, detonateAt: pend.firstAt + bossTeleWindupMs(kind, rx), judged: false };
+      delete S.bossTelePending[key];
+    }
+  }
+  // Hàng fillRect h=1 (nhánh Pixel.ellipse dùng fillRect): gom theo ctx+màu,
+  // chốt vòng khi đứt nhịp >60ms hoặc đổi màu.
+  function bossFrRow(ctx, x, y, w) {
+    if (!_bossFrPend) return;
+    var s = String(ctx.fillStyle || '').replace(/\s+/g, '');
+    var col = null;
+    for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (s.indexOf(BOSS_TELE_COLORS[i].pre) === 0) { col = BOSS_TELE_COLORS[i].pre; break; }
+    if (!col) return;
+    var now = Date.now();
+    var pend = _bossFrPend.get(ctx);
+    if (pend && (pend.col !== col || now - pend.lastAt > 60)) { bossFrFlush(ctx, pend); pend = null; }
+    if (!pend) { pend = { col: col, rows: [], lastAt: now }; _bossFrPend.set(ctx, pend); }
+    if (pend.rows.length < 500) pend.rows.push({ x: x, y: y, w: w });
+    pend.lastAt = now;
+  }
+  function bossFrFlush(ctx, pend) {
+    _bossFrPend.delete(ctx);
+    var el = bossTeleFromRows(pend.rows);
+    if (!el) return;
+    var kind = bossTeleKindOf(pend.col, el.rx);
+    if (kind) bossTeleRecord(ctx, kind, el.x, el.y, el.rx);
+  }
+  // Danh sách vòng còn tươi (vẽ trong teleFreshMs gần nhất) để quyết định né;
+  // vòng đã phán quá 10s thì dọn.
+  function bossTeleFreshList() {
+    var now = Date.now(), out = [], all = S.bossTele || {};
+    Object.keys(all).forEach(function (k) {
+      var c = all[k];
+      if (c.judged && now - c.detonateAt > 10000) { delete all[k]; return; }
+      if (now - c.lastAt <= BOSS_TELE.teleFreshMs) out.push(c);
+    });
+    return out;
+  }
+  // Vòng tới giờ nổ chưa phán → đánh dấu đã phán, trả về để nơi gọi ghi nhật ký.
+  function bossTeleDueVerdicts() {
+    var now = Date.now(), out = [], all = S.bossTele || {};
+    Object.keys(all).forEach(function (k) {
+      var c = all[k];
+      if (!c.judged && now >= c.detonateAt) { c.judged = true; out.push(c); }
+    });
+    return out;
+  }
+  // Phán nhật ký từng chiêu lúc vòng nổ (tag = 'BOSS-NE'/'LL-NE'): ghi vòng
+  // mới thấy vào teleSeen (kèm Khí Huyết lúc thấy), vòng nổ thì phán NÉ
+  // ĐƯỢC/HỤT theo khoảng cách tâm + tụt máu trong lúc chiêu nổ. Trả danh
+  // sách vòng tươi để nơi gọi né.
+  function bossTeleJudgeLog(tag, teleSeen, hpNow) {
+    var fresh = bossTeleFreshList();
+    for (var i = 0; i < fresh.length; i++) {
+      var k = fresh[i].kind + '@' + Math.round(fresh[i].x / 16) + ',' + Math.round(fresh[i].y / 16);
+      if (!teleSeen[k]) teleSeen[k] = { hpAt: hpNow };
+    }
+    var due = bossTeleDueVerdicts();
+    if (due.length) {
+      var pos = readPos();
+      for (var j = 0; j < due.length; j++) {
+        var dc = due[j];
+        var dk = dc.kind + '@' + Math.round(dc.x / 16) + ',' + Math.round(dc.y / 16);
+        var seen = teleSeen[dk]; delete teleSeen[dk];
+        if (pos) {
+          var vd = bossTeleVerdict(dc, { x: pos.x * 32 + 16, y: pos.y * 32 + 16 });
+          var drop = (seen && seen.hpAt != null && hpNow != null) ? Math.round((seen.hpAt - hpNow) * 100) : 0;
+          log(tag + ': chiêu ' + bossTeleTen(dc.kind) + ' r=' + Math.round(dc.r) + 'px nổ — ' + (vd.dodged ? 'NÉ ĐƯỢC' : 'HỤT') + ' (cách tâm ' + vd.d + 'px' + (drop > 0 ? ', Khí Huyết tụt ' + drop + '% trong lúc chiêu nổ' : '') + ')');
+        }
+      }
+    }
+    return fresh;
+  }
+  // Chọn ô né quanh điểm boss cho vòng tươi đang chứa nhân vật: ứng viên
+  // Chebyshev đủ xa để ra khỏi vòng lớn nhất (+biên), trần 10 ô; không có ô
+  // nào thì trả null để nơi gọi lùi burst như cũ.
+  function bossTeleDodgePick(mapId, bossPt, pos, fresh) {
+    if (!pos || !fresh || !fresh.length) return null;
+    var ppx = pos.x * 32 + 16, ppy = pos.y * 32 + 16, danger = null, maxR = 0;
+    for (var i = 0; i < fresh.length; i++) {
+      if (fresh[i].r > maxR) maxR = fresh[i].r;
+      if (bossTeleInside(ppx, ppy, fresh[i], 0)) danger = fresh[i];
+    }
+    if (!danger) return null;
+    var needR = Math.min(10, Math.ceil((maxR + BOSS_TELE.dodgeMarginPx) / 32) + 1);
+    var gf = gridFor(mapId, true), cands = [];
+    for (var dy = -needR; dy <= needR; dy++) for (var dx = -needR; dx <= needR; dx++) {
+      var cx = bossPt.x + dx, cy = bossPt.y + dy;
+      if (gf && gridBlocked(gf, cx, cy)) continue;
+      cands.push({ x: cx, y: cy });
+    }
+    var pick = bossPickDodgeTile(cands, pos, fresh, bossPt, BOSS_TELE.dodgeMarginPx);
+    return pick ? { pick: pick, danger: danger } : null;
+  }
   // v2.1.18: đổi tọa độ vẽ trên canvas đệm thế giới → tọa độ px thế giới
   // (cùng công thức camera của hsgRedCellRecord nhưng không đòi đứng yên —
   // vòng chiêu phải bắt lúc đang di chuyển mới kịp né). Map Huyết Sảnh
@@ -29292,6 +29582,10 @@ function runSchedule(runId) {
       // handleDeath dùng ngữ cảnh chế độ cũ, cố travelTo ra map farm).
       snapshotCtx('lamlang', 'lam_lang', pt.tx, pt.ty, true, true, true);
       await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng điểm ' + pt.name);
+      // v2.1.22: bắt vòng chiêu tại điểm tuyến (vệ binh/trụ/Đỉnh...) qua canvas.
+      try { installVcScreenHook(); } catch (eTH2) {}
+      S.bossTeleOn = true; S.bossTele = {}; S.bossTelePending = {};
+      var teleSeenP = {}; // vòng đã thấy chờ phán lúc nổ (LL-NE)
       var sk = skillRotation(runId, function () { return readMapId() === 'lam_lang'; }, { requireTarget: true });
       try {
         try { await goToPath(runId, pt.tx, pt.ty, 1, 60000, pt.name); }
@@ -29330,6 +29624,20 @@ function runSchedule(runId) {
           if (csNow.fought && !fought) log('Bí Cảnh Lãm Làng: đang giao chiến tại điểm ' + pt.name + (tiNow && tiNow.name ? ' (mục tiêu "' + tiNow.name + '")' : ' (Khí Huyết tụt)') + ' — đánh tới khi hết quái ở điểm này');
           fought = csNow.fought;
           if (csNow.fought) lastDropAt = llCs.lastActiveAt;
+          // v2.1.22: né vòng chiêu quanh điểm đánh — thấy vòng tươi mà đang
+          // trong vòng thì bước sang ô ngoài vòng quanh điểm (lát ngắn),
+          // skillRotation vẫn xả song song; nhật ký LL-NE phán từng chiêu.
+          if (fought) {
+            var freshP = bossTeleJudgeLog('LL-NE', teleSeenP, hp);
+            var posP = readPos();
+            var dpP = posP ? bossTeleDodgePick('lam_lang', { x: pt.tx, y: pt.ty }, posP, freshP) : null;
+            if (dpP) {
+              log('Bí Cảnh Lãm Làng: thấy vòng chiêu ' + bossTeleTen(dpP.danger.kind) + ' r=' + Math.round(dpP.danger.r) + 'px tại điểm ' + pt.name + ' — né sang ô (' + dpP.pick.x + ',' + dpP.pick.y + ') ngoài vòng');
+              try { await goToTile(runId, dpP.pick.x, dpP.pick.y, 1, BOSS_TELE.sliceMs); } catch (eDP) { if (!alive(runId)) throw eDP; }
+              if (!alive(runId)) throw new Error('đã dừng');
+              continue;
+            }
+          }
           if (hp != null) hpRef = hp;
           // v2.0.72: ngắt nhịp đạn trụ — bước ra ngoài tầm 220px chờ đạn
           // nguội (đạn nóng dần +40%/phát vào cùng người), xong quay lại điểm.
@@ -29353,7 +29661,7 @@ function runSchedule(runId) {
           await sleep(500);
         }
         throw new Error('đã dừng');
-      } finally { sk.stop(); }
+      } finally { sk.stop(); S.bossTeleOn = false; }
     })();
   }
   // Phá phong ấn lồng: đứng sát lồng bấm Tương Tác (LamLangUI.interact → máy chủ
@@ -29473,6 +29781,12 @@ function runSchedule(runId) {
       setStatus('Bí Cảnh Lãm Làng: đang đánh Tà Soái');
       snapshotCtx('lamlang', 'lam_lang', LL_BOSS.tx + 2, LL_BOSS.ty, true, true, true); // v2.0.92: gục thì hồi sinh quay lại Tế Đàn trong lam_lang
       await ensureCombatTrio(runId, 'Bí Cảnh Lãm Làng đánh Tà Soái');
+      // v2.1.22: bắt vòng chiêu Tà Soái qua canvas (Tà Hỏa Diệt Thế mua_lua
+      // r190 báo 3s vẽ qua Enemy.draw; vòng TA_HOA/BI_TICH nếu cùng đường vẽ
+      // Pixel.ellipse cũng bắt được — chưa kiểm chứng máy thật).
+      try { installVcScreenHook(); } catch (eTH3) {}
+      S.bossTeleOn = true; S.bossTele = {}; S.bossTelePending = {};
+      var teleSeenL = {}; // vòng đã thấy chờ phán lúc nổ (LL-NE)
       var sk = skillRotation(runId, function () { return readMapId() === 'lam_lang'; }, { requireTarget: true });
       var orbit = [[30, 26], [28, 24], [26, 26], [28, 28]], oi = 0;
       var orbitWide = [[32, 26], [28, 22], [24, 26], [28, 30], [31, 23], [25, 29]]; // v2.0.72: vòng rộng săn Bóng Tàn/quái phụ
@@ -29573,6 +29887,23 @@ function runSchedule(runId) {
             continue;
           }
           if (hp != null) hpRef = hp;
+          // v2.1.22: né vòng chiêu THẬT bắt qua canvas — chỉ khi KHÔNG trong
+          // đòn phối hợp (Phá Thế đứng yên xả / Huyết Ấn + Xích Tà giữ vòng /
+          // Trận Nhãn giữ ấn / Tà Trận đã né burst ở trên — luật v2.0.72 giữ
+          // nguyên). Đang trong vòng tươi → ô ngoài vòng gần Tế Đàn nhất, lát
+          // ngắn; nhật ký LL-NE phán từng chiêu lúc vòng nổ.
+          var freshL = bossTeleJudgeLog('LL-NE', teleSeenL, hp);
+          if (!mech.kind && freshL.length) {
+            var posL = readPos();
+            var dpL = posL ? bossTeleDodgePick('lam_lang', { x: LL_BOSS.tx, y: LL_BOSS.ty }, posL, freshL) : null;
+            if (dpL) {
+              log('Bí Cảnh Lãm Làng: thấy vòng chiêu ' + bossTeleTen(dpL.danger.kind) + ' r=' + Math.round(dpL.danger.r) + 'px của Tà Soái — né sang ô (' + dpL.pick.x + ',' + dpL.pick.y + ') ngoài vòng, vẫn gần Tế Đàn');
+              try { await goToTile(runId, dpL.pick.x, dpL.pick.y, 1, BOSS_TELE.sliceMs); } catch (eDL) { if (!alive(runId)) throw eDL; }
+              if (!alive(runId)) throw new Error('đã dừng');
+              hpRef = readHpPct();
+              continue;
+            }
+          }
           // v2.0.92: Phá Thế là cửa 10s dồn sát thương — đang trong cửa thì
           // đứng yên xả skill, không vòng quanh (đi bộ là hụt ngưỡng 4,5%).
           if (mech.kind !== 'pha_the' && Date.now() - lastOrbitAt >= LL2.bossOrbitMs) {
@@ -29584,12 +29915,14 @@ function runSchedule(runId) {
             if (!useWide) btLogged = 0;
             var orb = useWide ? orbitWide : orbit;
             oi = (oi + 1) % orb.length;
-            try { await goToPath(runId, orb[oi][0], orb[oi][1], 1, 15000, 'vòng quanh Tà Soái'); } catch (e4) { if (!alive(runId)) throw e4; }
+            // v2.1.22: lát ngắn 900ms qua goToTile thay goToPath 15s (lát dài
+            // nuốt mất cửa sổ báo trước của chiêu).
+            try { await goToTile(runId, orb[oi][0], orb[oi][1], 1, BOSS_TELE.sliceMs); } catch (e4) { if (!alive(runId)) throw e4; }
           }
           await sleep(500);
         }
         throw new Error('đã dừng');
-      } finally { sk.stop(); }
+      } finally { sk.stop(); S.bossTeleOn = false; }
     })();
   }
   // Đi tuyến cố định Lãm Làng từng chặng (v2.0.93, LL_ROUTE): tới điểm →
@@ -35323,6 +35656,7 @@ function runSchedule(runId) {
     hsgVnMinutes: hsgVnMinutes, hsgWindowOpen: hsgWindowOpen, hsgHudParse: hsgHudParse, // v2.0.86: hàm thuần Hắc Sát Giáo
     hsgCellOfTile: hsgCellOfTile, hsgCellTile: hsgCellTile, hsgDenAngle: hsgDenAngle, hsgDenDangerTile: hsgDenDangerTile,
     hsgTeleKindOf: hsgTeleKindOf, hsgTilePx: hsgTilePx, hsgDistPx: hsgDistPx, hsgInsideCircle: hsgInsideCircle, hsgPickDodgeTile: hsgPickDodgeTile, hsgCellTileNearBoss: hsgCellTileNearBoss, // v2.1.18: né skill boss Giáo Chủ (hàm thuần)
+    BOSS_TELE: BOSS_TELE, BOSS_TELE_COLORS: BOSS_TELE_COLORS, bossTeleKindOf: bossTeleKindOf, bossTeleTen: bossTeleTen, bossTeleWindupMs: bossTeleWindupMs, bossTeleFromRows: bossTeleFromRows, bossTeleInside: bossTeleInside, bossPickDodgeTile: bossPickDodgeTile, bossTeleVerdict: bossTeleVerdict, // v2.1.22: né vòng chiêu boss thế giới + Lãm Làng (hàm thuần)
     hsgSafeCell: hsgSafeCell, hsgNextStep: hsgNextStep, runHacSatGiao: runHacSatGiao,
     YL_ULT_BAND_PCT: YL_ULT_BAND_PCT, // v2.0.75: mốc % máu tuyệt chiêu
     YL_WAKE_RUSH_SEC: YL_WAKE_RUSH_SEC, // v2.0.75: ngưỡng dồn bia trước mốc tỉnh (SỐ TẠM)
