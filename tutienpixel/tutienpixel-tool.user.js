@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.11
+// @version      2.1.12
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.11';
+    return '2.1.12';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -22913,6 +22913,7 @@ function runSchedule(runId) {
       var lastHtDay = null, lastLnDay = null; // v1.79: khung câu Linh Ngư ở Dược của lịch Trúc Cơ (1 lần/ngày); lastHtDay giữ tương thích sổ ghi nhận (khung câu 10:50 đã thay bằng farm Phong Địa ở v2.0.48)
       var lastHtLkDay = null, htLkOff = false, lastBreakCheckMs = 0; // v1.80: khung câu Hồ Tây tới đủ cá + khung vườn/phá quan của lịch Luyện Khí
       var hxLkDeferLogged = false; // v2.0.86: ghi nhật ký 1 lần/phiên khi hoãn Huyết Xích Luyện Khí về cuối chuỗi
+      var hxOffLogDone = false; // v2.1.12: ghi nhật ký 1 lần/phiên khi ô sự kiện Huyết Xích đang tắt (trước đây hxFrame return im lặng)
       var lkBossLogDone = false; // v2.0.15: ghi nhật ký 1 lần/phiên khi acc dưới Trúc Cơ không săn boss
       var llOffLogDone = false; // v2.0.19: ghi nhật ký 1 lần/phiên khi Lãm Làng bị tắt tay
       // v2.0.35 (Bui lệnh 16:31 ngày 2026-11-29): quét việc đã làm hôm nay từ
@@ -23193,16 +23194,30 @@ function runSchedule(runId) {
         return 'ran';
       }
       async function hxFrame() {
-        if (!evOn('huyetxich', 'play')) return;
+        // v2.1.12 (Bui báo 08:01 ngày 2026-12-03: Lịch trình không tự mở
+        // Huyết Xích): ô sự kiện Huyết Xích tắt thì ghi rõ 1 lần/phiên
+        // (trước đây return im lặng — không biết vì sao không mở).
+        if (!evOn('huyetxich', 'play')) {
+          if (!hxOffLogDone) { hxOffLogDone = true; log('Lịch trình: sự kiện Huyết Xích Cấm Địa đang TẮT — bỏ qua khung Huyết Xích, tôn trọng lựa chọn (bật lại ở mục Sự kiện nếu muốn Lịch trình tự mở Huyết Xích)'); }
+          return;
+        }
         var today = vnDayStartMs(Date.now(), 0);
         if (lastHxDay === today) return;
+        // v2.1.12: lượt trước hụt tạm thời — chờ hết nguội 10 phút mới
+        // thử lại (không lặp tới Miếu Hoang liên tục trong cùng vòng lịch).
+        if (S.hxRetryAt && Date.now() < S.hxRetryAt) return;
         // v2.0.86 (Bui chốt 13:29 ngày 2026-12-02 — lịch Luyện Khí mới): đi
         // Huyết Xích SAU KHI hoàn thành hết chuỗi việc ngày (cuối chuỗi) —
         // farm ở Dược max trần Linh Thạch + câu Hồ Tây đủ cá/ngày xong mới
         // đi Huyết Xích. Trúc Cơ giữ nguyên (Huyết Xích sau Dược Công).
         if (lkMode) {
           var sdHx = readStoneDay();
-          var lkFishDone = lastHtLkDay === today || !evOn('cauhotaylk', 'play');
+          // v2.1.12: khung câu Hồ Tây không câu được (htLkOff — chưa đủ
+          // cảnh giới/không vào được hồ) hoặc game đã báo kịch trần cá
+          // (vcCapHitToday) cũng coi như xong phần cá như chuỗi Luyện
+          // Khí ở dưới — trước đây thiếu htLkOff nên acc Luyện Khí không
+          // câu được thì Huyết Xích bị hoãn vĩnh viễn, không bao giờ mở.
+          var lkFishDone = lastHtLkDay === today || htLkOff || vcCapHitToday() || !evOn('cauhotaylk', 'play');
           if (!(sdHx && sdHx.full) || !lkFishDone) {
             if (!hxLkDeferLogged) { hxLkDeferLogged = true; log('Lịch Luyện Khí (Bui chốt 13:29 ngày 2026-12-02): Huyết Xích để cuối chuỗi việc ngày — farm max trần Linh Thạch + câu đủ cá xong mới đi Huyết Xích'); }
             return;
@@ -23220,7 +23235,11 @@ function runSchedule(runId) {
         // đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
         var leadHx = evNextLeadMs(Date.now());
         if (leadHx != null && leadHx - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadHx) + ') — hoãn khung Huyết Xích để không lỡ suất, làm sau sự kiện'); return; }
-        lastHxDay = today;
+        // v2.1.12: KHÔNG đặt lastHxDay trước khi chạy nữa — lượt hụt tạm
+        // thời (mời tổ đội chưa đủ người/đăng ký chưa thành công/Khí
+        // Huyết thấp...) mà đã đánh dấu xong ngày thì Lịch trình chết
+        // Huyết Xích cả ngày, không thử lại. Chỉ đánh dấu xong ngày ở
+        // dưới khi kết quả dứt khoát (mẫu llFrame v2.0.91).
         setStatus('Lịch trình: khung Huyết Xích');
         var hxWant = hxRunsGet(); // v1.92 mục 7: số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại)
         setDoing('Huyết Xích (' + (hxWant === 'all' ? 'đủ lượt còn lại hôm nay' : 'tối đa ' + hxWant + ' lượt') + ')', scheduleNextText());
@@ -23234,7 +23253,29 @@ function runSchedule(runId) {
         // v2.0.45: trạng thái game xác nhận hết lượt (hoặc không đọc được cờ
         // mà khung đã chạy trọn) mới ghi sổ bền
         var hxLeftAfter = hxDailyLeft(readRealmInfo());
-        if (hxLeftAfter == null || hxLeftAfter <= 0) dailyLedgerMark('hx');
+        // v2.1.12: chỉ ghi sổ bền + đánh dấu xong ngày khi kết quả dứt
+        // khoát — cờ game xác nhận hết lượt, hoặc lượt chạy xong
+        // ('done'), hoặc game báo hết lượt. Trước đây không đọc được cờ
+        // (hxLeftAfter == null) là ghi sổ bất kể lượt chạy hụt — một lần
+        // hụt + không đọc được cờ là phiên sau bỏ qua Huyết Xích oan.
+        var hxDefinitive = (hxLeftAfter != null && hxLeftAfter <= 0) || hxRes === 'done' || hxRes === 'hết lượt Huyết Xích hôm nay';
+        if (hxDefinitive) {
+          lastHxDay = today;
+          if ((hxLeftAfter != null && hxLeftAfter <= 0) || hxRes === 'done' || hxRes === 'hết lượt Huyết Xích hôm nay') dailyLedgerMark('hx');
+        } else {
+          // Hụt tạm thời: chưa đánh dấu xong ngày — thử lại sau 10 phút,
+          // tối đa 6 lần/ngày (SỐ TẠM như llFrame v2.0.91), hết số lần
+          // mới đánh dấu xong ngày.
+          if (S.hxTryDay !== today) { S.hxTryDay = today; S.hxTryCount = 0; }
+          S.hxTryCount = (S.hxTryCount || 0) + 1;
+          if (S.hxTryCount < 6) {
+            S.hxRetryAt = Date.now() + 10 * 60000;
+            log('Lịch trình: khung Huyết Xích chưa xong (' + hxRes + ', lần thử ' + S.hxTryCount + '/6 hôm nay) — chưa đánh dấu xong ngày, thử lại sau 10 phút');
+          } else {
+            lastHxDay = today;
+            log('Lịch trình: khung Huyết Xích đã thử 6 lần hôm nay vẫn chưa xong (' + hxRes + ') — đánh dấu xong ngày, mai thử lại');
+          }
+        }
         log('Lịch trình: xong khung Huyết Xích (' + hxRes + ') — quay lại vòng farm/sự kiện/boss' + (isTrucCoUpRealm(readRealmInfo()) ? ' — acc Trúc Cơ: farm Phong Địa (khu nhiều người hạng cao nhất) sau Huyết Xích' : ''));
       }
       // v2.0.65 (Bui chốt 19:49 ngày 2026-12-01): khung Yên Lãng Sơn của Lịch
