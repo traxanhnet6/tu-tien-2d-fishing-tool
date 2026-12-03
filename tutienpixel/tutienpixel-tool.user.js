@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.12
+// @version      2.1.13
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.12';
+    return '2.1.13';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -8490,10 +8490,20 @@ var ITEM_SLOT = {};
     return (async function () {
       function endAll(r) { if (opts.chain || opts.schedule) { log('Huyết Xích (' + (opts.chain ? 'trong chuỗi cày cấp' : 'lịch trình') + '): kết thúc — ' + r); return r; } stopToolRun(runId, r); return r; }
       if (opts.chain) return await hxRunOnce(runId, opts); // chuỗi cày cấp: đúng 1 lượt như cũ
-      var want = hxRunsGet();
+      // v2.1.13 (Bui lệnh 08:04 ngày 2026-12-03: tự kiểm tra số lượt có
+      // thể làm): Lịch trình luôn làm HẾT số lượt còn lại theo cờ game
+      // huyetSacCount — ô chọn số lượt trên bảng chỉ còn áp cho nút tay
+      // Huyết Xích (trước đây Lịch trình cũng bị ô chọn '1'..'5' chặn số lượt).
+      var want = opts.schedule ? 'all' : hxRunsGet();
       var maxRuns = want === 'all' ? 6 : want;
       if (maxRuns <= 1 && !opts.schedule) return await hxRunOnce(runId, opts); // chạy tay 1 lượt: giữ nguyên hành vi cũ (xong chờ trong Cấm Địa)
-      log('Huyết Xích: chạy ' + (want === 'all' ? 'đủ số lượt còn lại hôm nay (đọc số lượt trong thoại đăng ký, trần 6 lượt)' : 'tối đa ' + maxRuns + ' lượt (ô chọn trên bảng)'));
+      // v2.1.13: tự kiểm tra số lượt còn làm được từ cờ game trước khi chạy
+      // (flags.huyetSacCount — Luyện Khí 5 lượt/ngày, Trúc Cơ 4 lượt/ngày).
+      // Đang trong Cấm Địa thì lượt hiện tại đã tính vào cờ nên cờ có thể = 0
+      // mà vẫn phải làm tiếp lượt đang dở — chỉ trả hết lượt khi đang ở ngoài.
+      var hxFlagLeft0 = hxDailyLeft(readRealmInfo());
+      if (hxFlagLeft0 != null && hxFlagLeft0 <= 0 && !hxInDungeon(readMapId())) return endAll('hết lượt Huyết Xích hôm nay');
+      log('Huyết Xích: chạy ' + (want === 'all' ? 'đủ số lượt còn lại hôm nay (tự kiểm tra cờ game huyetSacCount' + (hxFlagLeft0 != null ? ': còn ' + hxFlagLeft0 + ' lượt' : ': không đọc được cờ, đọc số lượt trong thoại đăng ký') + ', trần 6 lượt)' : 'tối đa ' + maxRuns + ' lượt (ô chọn trên bảng)'));
       var doneRuns = 0, lastReason = 'done';
       for (var runNo = 1; runNo <= maxRuns; runNo++) {
         if (!alive(runId)) return lastReason;
@@ -8506,6 +8516,12 @@ var ITEM_SLOT = {};
         if (S.hxRunCompleted) doneRuns++;
         if (r === 'hết lượt Huyết Xích hôm nay') { log('Huyết Xích: game báo hết lượt hôm nay — dừng vòng chạy nhiều lượt (đã xong ' + doneRuns + ' lượt)'); break; }
         if (!S.hxRunCompleted) { log('Huyết Xích: lượt ' + runNo + ' chưa xong đủ 3 khu (' + r + ') — dừng vòng chạy nhiều lượt để tránh tốn thêm lượt/phí'); break; }
+        // v2.1.13: tự kiểm tra số lượt còn lại từ cờ game sau mỗi lượt xong
+        // (nguồn thật huyetSacCount) — cờ = 0 thì dừng vòng; còn lượt thì
+        // chạy tiếp cho hết. Thoại đăng ký (S.hxRunsLeft) giữ làm nguồn phụ.
+        var hxFlagLeft = hxDailyLeft(readRealmInfo());
+        if (hxFlagLeft != null) log('Huyết Xích: cờ game huyetSacCount — còn ' + hxFlagLeft + ' lượt hôm nay');
+        if (hxFlagLeft != null && hxFlagLeft <= 0) { log('Huyết Xích: cờ game báo hết lượt hôm nay — dừng vòng chạy nhiều lượt (đã xong ' + doneRuns + ' lượt)'); break; }
         if (S.hxRunsLeft != null && S.hxRunsLeft <= 0) { log('Huyết Xích: thoại đăng ký báo còn 0 lượt hôm nay — dừng vòng chạy nhiều lượt (đã xong ' + doneRuns + ' lượt)'); break; }
         if (runNo >= maxRuns) break;
         if (opts.schedule) {
@@ -23241,9 +23257,12 @@ function runSchedule(runId) {
         // Huyết Xích cả ngày, không thử lại. Chỉ đánh dấu xong ngày ở
         // dưới khi kết quả dứt khoát (mẫu llFrame v2.0.91).
         setStatus('Lịch trình: khung Huyết Xích');
-        var hxWant = hxRunsGet(); // v1.92 mục 7: số lượt theo ô chọn trên bảng (mặc định đủ lượt còn lại)
-        setDoing('Huyết Xích (' + (hxWant === 'all' ? 'đủ lượt còn lại hôm nay' : 'tối đa ' + hxWant + ' lượt') + ')', scheduleNextText());
-        log('Lịch trình: vào khung Huyết Xích (' + (hxWant === 'all' ? 'chạy đủ số lượt còn lại hôm nay theo thoại đăng ký' : 'tối đa ' + hxWant + ' lượt theo ô chọn trên bảng') + '; game cho Luyện Khí 5 lượt/ngày, mỗi lượt 15 phút, phí 100 Linh Thạch)');
+        // v2.1.13 (Bui lệnh 08:04 ngày 2026-12-03: tự kiểm tra số lượt có
+        // thể làm): Lịch trình tự đọc cờ game huyetSacCount (hxLeft0 ở trên)
+        // và làm hết số lượt còn lại — không theo ô chọn số lượt trên bảng
+        // nữa (ô chọn chỉ còn áp cho nút tay Huyết Xích).
+        setDoing('Huyết Xích (' + (hxLeft0 != null ? 'còn ' + hxLeft0 + ' lượt hôm nay theo cờ game' : 'đủ lượt còn lại hôm nay') + ')', scheduleNextText());
+        log('Lịch trình: vào khung Huyết Xích (' + (hxLeft0 != null ? 'cờ game huyetSacCount: còn ' + hxLeft0 + ' lượt hôm nay — làm hết số lượt còn lại' : 'không đọc được cờ game — chạy đủ số lượt còn lại theo thoại đăng ký') + '; game cho Luyện Khí 5 lượt/ngày, Trúc Cơ 4 lượt/ngày, mỗi lượt 15 phút, phí 100 Linh Thạch)');
         var hxRes = await runHuyetXich(runId, { schedule: true });
         if (!alive(runId)) return;
         // v1.77 (Bui lệnh 22:49 ngày 2026-11-27: "Acc trúc cơ farl phong địa sau
@@ -23258,10 +23277,22 @@ function runSchedule(runId) {
         // ('done'), hoặc game báo hết lượt. Trước đây không đọc được cờ
         // (hxLeftAfter == null) là ghi sổ bất kể lượt chạy hụt — một lần
         // hụt + không đọc được cờ là phiên sau bỏ qua Huyết Xích oan.
-        var hxDefinitive = (hxLeftAfter != null && hxLeftAfter <= 0) || hxRes === 'done' || hxRes === 'hết lượt Huyết Xích hôm nay';
+        // v2.1.13 (Bui lệnh 08:04 ngày 2026-12-03): chỉ đánh dấu xong ngày
+        // khi cờ game hết lượt, hoặc game báo hết lượt, hoặc không đọc được
+        // cờ mà lượt chạy xong (giữ hành vi v2.1.12 cho ca không đọc được
+        // cờ). Trước đây hxRes === 'done' là xong ngày bất kể cờ còn lượt —
+        // vòng chạy dừng sớm vì sắp tới sự kiện là mất các lượt còn lại.
+        var hxDefinitive = (hxLeftAfter != null && hxLeftAfter <= 0) || hxRes === 'hết lượt Huyết Xích hôm nay' || (hxLeftAfter == null && hxRes === 'done');
         if (hxDefinitive) {
           lastHxDay = today;
           if ((hxLeftAfter != null && hxLeftAfter <= 0) || hxRes === 'done' || hxRes === 'hết lượt Huyết Xích hôm nay') dailyLedgerMark('hx');
+        } else if (hxRes === 'done' && hxLeftAfter != null && hxLeftAfter > 0) {
+          // Đã xong ít nhất 1 lượt nhưng cờ game còn lượt (vòng chạy dừng sớm
+          // vì sắp tới sự kiện) — chưa xong ngày; nghỉ ngắn 3 phút (SỐ TẠM)
+          // rồi vòng lịch vào lại khung Huyết Xích làm hết số lượt còn lại
+          // (cổng sự kiện <20 phút ở đầu khung vẫn hoãn như cũ).
+          S.hxRetryAt = Date.now() + 3 * 60000;
+          log('Lịch trình: Huyết Xích đã xong lượt vừa chạy nhưng cờ game huyetSacCount còn ' + hxLeftAfter + ' lượt hôm nay — chưa đánh dấu xong ngày, vòng lịch vào lại khung Huyết Xích làm hết số lượt còn lại (nghỉ 3 phút)');
         } else {
           // Hụt tạm thời: chưa đánh dấu xong ngày — thử lại sau 10 phút,
           // tối đa 6 lần/ngày (SỐ TẠM như llFrame v2.0.91), hết số lần
