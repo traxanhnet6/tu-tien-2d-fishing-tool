@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.28
+// @version      2.1.29
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.28';
+    return '2.1.29';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -13590,6 +13590,28 @@ var ITEM_SLOT = {};
   function ruaTurtleRallyPoint() {
     return RUA_TURTLE_RALLY_POINT;
   }
+  // v2.1.29 (Bui báo 06:14 ngày 2026-12-04: tổ đội rùa 2 acc đi, 1 acc
+  // không chịu đi): ô ĐỨNG của từng acc ở điểm hẹn — đội trưởng đứng ô
+  // tâm, các acc còn lại đứng ô kề trong vòng 8 ô quanh tâm, chọn ô theo
+  // băm tên nhân vật của chính acc (ổn định trong phiên, mỗi acc tự tính
+  // không cần phối hợp). Lý do: cơ chế mời chỉ qua chạm mở menu nhân vật
+  // (Gateway.remoteAt chọn remote gần nhất trong hộp |dx|≤14,|dy|≤26
+  // quanh (x, y−22); hòa khoảng cách thì remote duyệt trước thắng) —
+  // mọi acc chồng đúng một ô (19,18) thì đội trưởng chạm luôn mở menu
+  // của cùng một người, người chồng còn lại không bao giờ được mời →
+  // đứng chờ ở điểm hẹn vô hạn. Tản ra ô kề (cách tâm ≤1 ô, vẫn trong
+  // tầm mời 180px ≈ 5,6 ô) thì bảng tên tách nhau ≥1 ô, chạm trúng
+  // từng người. 8 ô kề quanh (19,18) đều trống (đo v2.1.9: 5×5 quanh
+  // tâm trống 25/25 cả lưới đi lẫn bay).
+  var RUA_RALLY_RING = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  function ruaRallyStandTile(pt, role, myName) {
+    if (!pt) return null;
+    if (role === 'leader') return { tx: pt.tx, ty: pt.ty, off: [0, 0] };
+    var h = 0, s = String(myName || '');
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    var off = RUA_RALLY_RING[s.length ? (h % RUA_RALLY_RING.length) : 4];
+    return { tx: pt.tx + off[0], ty: pt.ty + off[1], off: off };
+  }
   // v2.0.29 (Bui lệnh 12:57–12:58 ngày 2026-11-29: gộp tổ đội farm vào Lịch
   // trình + tự động tổ đội khi vào Yên Lãng Sơn/Huyết Xích): kế hoạch tổ đội
   // DÙNG CHUNG cho mọi hoạt động tổ đội — đọc cài đặt treo rùa trên bảng (vai
@@ -13607,9 +13629,26 @@ var ITEM_SLOT = {};
       rallyPt: ruaRallyPoint(ruaRallyGet())
     };
   }
+  // v2.1.29 (Bui báo 06:14 ngày 2026-12-04: tổ đội rùa 2 acc đi, 1 acc
+  // không chịu đi): chuẩn hoá tên khi so khớp danh sách — tên trong danh
+  // sách do Bui gõ tay trên TỪNG acc (localStorage riêng từng acc), tên
+  // thật đọc từ HUD/bảng tên của game; lệch hoa/thường hoặc khoảng trắng
+  // thừa là so khớp trượt → đội trưởng không mời / đội viên bỏ qua lời
+  // mời của đội trưởng mà không rõ lý do. Mọi chỗ so tên với danh sách
+  // (thiếu tên, lọc mời, nhận diện người mời) đều qua hàm này.
+  function ruaNameNorm(s) {
+    return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function ruaNameInList(name, names) {
+    var nn = ruaNameNorm(name);
+    if (!nn) return false;
+    return (names || []).some(function (n) { return ruaNameNorm(n) === nn; });
+  }
   // Tên trong danh sách chưa có mặt trong đội (memberNamesObj: {tên: true}).
   function ruaMissingNames(names, memberNamesObj) {
-    return (names || []).filter(function (n) { return !(memberNamesObj && memberNamesObj[n]); });
+    var have = {};
+    if (memberNamesObj) Object.keys(memberNamesObj).forEach(function (k) { have[ruaNameNorm(k)] = true; });
+    return (names || []).filter(function (n) { return !have[ruaNameNorm(n)]; });
   }
   // v2.0.30 (Bui lệnh 13:07 ngày 2026-11-29: "tổ đội phải đủ tên các thành
   // viên trong danh sách mới qua miếu"): đội đã đủ mọi tên trong danh sách?
@@ -13746,9 +13785,13 @@ var ITEM_SLOT = {};
         var fromA = fromElA ? (fromElA.textContent || '') : '';
         var txtElA = document.querySelector('#invite-text');
         var txtA = txtElA ? (txtElA.textContent || '') : '';
+        // v2.1.29: so khớp đã chuẩn hoá (hoa/thường + khoảng trắng) —
+        // tên gõ tay trên từng acc lệch một ký tự là lời mời của đội
+        // trưởng bị bỏ qua lặng, acc đứng chờ ở điểm hẹn vô hạn.
+        var fromNormA = ruaNameNorm(fromA), txtNormA = ruaNameNorm(txtA);
         var inviterA = '';
-        for (var ia = 0; ia < namesA.length; ia++) { if (fromA.indexOf(namesA[ia]) >= 0 || txtA.indexOf(namesA[ia]) >= 0) { inviterA = namesA[ia]; break; } }
-        if (!inviterA) { log('Tổ đội: có lời mời vào nhóm nhưng người mời không trong danh sách tên (' + namesA.join(', ') + ') — bỏ qua, chỉ chấp nhận lời mời của đội trưởng trong danh sách (Bui lệnh 05:08 ngày 2026-12-03)'); return false; }
+        for (var ia = 0; ia < namesA.length; ia++) { var nnA = ruaNameNorm(namesA[ia]); if (nnA && (fromNormA.indexOf(nnA) >= 0 || txtNormA.indexOf(nnA) >= 0)) { inviterA = namesA[ia]; break; } }
+        if (!inviterA) { log('Tổ đội: có lời mời vào nhóm nhưng người mời không trong danh sách tên (' + namesA.join(', ') + ') — bỏ qua, chỉ chấp nhận lời mời của đội trưởng trong danh sách (Bui lệnh 05:08 ngày 2026-12-03). Kiểm tra: trên acc đội viên, danh sách tên phải chứa TÊN ACC ĐỘI TRƯỞNG (cài đặt riêng từng acc)'); return false; }
       }
     }
     var b = $('#invite-accept');
@@ -13776,10 +13819,20 @@ var ITEM_SLOT = {};
     var role = ruaRoleGet(), names = ruaNamesGet();
     var txtEl = document.querySelector('#invite-text');
     var txt = txtEl ? (txtEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    // v2.1.29: so khớp chuẩn hoá + ghi nhật ký khi bỏ qua lời mời vì
+    // người mời không khớp danh sách (trước đây nhịp nền bỏ qua lặng —
+    // acc kẹt ở điểm hẹn không rõ lý do). Giãn nhật ký 60s.
+    var txtNormW = ruaNameNorm(txt);
     var inviter = '';
-    for (var i = 0; i < names.length; i++) { if (txt.indexOf(names[i]) >= 0) { inviter = names[i]; break; } }
+    for (var i = 0; i < names.length; i++) { var nnW = ruaNameNorm(names[i]); if (nnW && txtNormW.indexOf(nnW) >= 0) { inviter = names[i]; break; } }
     if (role === 'leader' && !inviter) return false;
-    if (names.length && !inviter) return false; // v2.1.8: vai đội viên cũng chỉ chấp nhận người mời trong danh sách tên
+    if (names.length && !inviter) { // v2.1.8: vai đội viên cũng chỉ chấp nhận người mời trong danh sách tên
+      if (!S.partyWatchRejectLogAt || Date.now() - S.partyWatchRejectLogAt >= 60000) {
+        S.partyWatchRejectLogAt = Date.now();
+        log('Tổ đội: nhịp nền thấy lời mời vào nhóm' + (txt ? ' ("' + txt.slice(0, 120) + '")' : '') + ' nhưng người mời không khớp danh sách tên (' + names.join(', ') + ') — bỏ qua. Trên acc đội viên, danh sách tên phải chứa TÊN ACC ĐỘI TRƯỞNG');
+      }
+      return false;
+    }
     log('Tổ đội: có lời mời vào nhóm' + (txt ? ' ("' + txt.slice(0, 120) + '")' : '') + ' — tự bấm Chấp nhận (nhịp nền v2.1.7)');
     return partyAcceptInvite();
   }
@@ -14047,12 +14100,18 @@ var ITEM_SLOT = {};
   // (chân−48) nên menu không mở. Điểm chạm đúng = tâm bảng tên + 55px game
   // (77−22) để rơi vào tâm hộp remoteAt. dyGame cho phép thử thêm điểm dọc.
   var PARTY_NAME_TO_BODY_DY = 55; // SỐ TẠM suy từ mã client (xem trên)
-  function partyFastTapOffset(plate, gcW, gcH, rectW, rectH, dyGame) {
+  function partyFastTapOffset(plate, gcW, gcH, rectW, rectH, dyGame, dxGame) {
     if (!plate || plate.cx == null || plate.cy == null || !(gcW > 0) || !(gcH > 0) || !(rectW > 0) || !(rectH > 0)) return null;
     var pxTile = plate.pxTile > 0 ? plate.pxTile : 32 * (gcW / rectW);
     var bodyDy = (dyGame != null ? dyGame : PARTY_NAME_TO_BODY_DY) * pxTile / 32;
+    // v2.1.29: dxGame lệch ngang (px game) — Gateway.remoteAt chọn remote
+    // GẦN NHẤT trong hộp |dx|≤14,|dy|≤26 quanh (x, y−22); hai người chồng
+    // cùng ô thì chạm đúng tâm luôn trúng cùng một người (hòa khoảng cách
+    // → remote duyệt trước thắng). Lệch ngang ±8px đổi người gần nhất khi
+    // chân hai người lệch nhau vài px.
+    var bodyDx = (dxGame != null ? dxGame : 0) * pxTile / 32;
     return {
-      dx: Math.round((plate.cx - gcW / 2) * (rectW / gcW)),
+      dx: Math.round((plate.cx + bodyDx - gcW / 2) * (rectW / gcW)),
       dy: Math.round((plate.cy + bodyDy - gcH / 2) * (rectH / gcH))
     };
   }
@@ -14062,10 +14121,15 @@ var ITEM_SLOT = {};
   // được; khoảng cách bảng-tên-tới-bảng-tên ≈ thân-tới-thân vì cùng lệch).
   function partyFastTargets(plates, nameFilter, memberNamesObj, myName, invitedAt, now, ownPlate) {
     var out = [];
+    // v2.1.29: so tên chuẩn hoá — bảng tên đọc từ canvas là tên thật,
+    // danh sách lọc do Bui gõ tay từng acc (lệch hoa/thường là trượt).
+    var memNorm = {};
+    if (memberNamesObj) Object.keys(memberNamesObj).forEach(function (k) { memNorm[ruaNameNorm(k)] = true; });
+    var myNorm = ruaNameNorm(myName);
     (plates || []).forEach(function (p) {
-      if (!p || !p.text || p.text === myName) return;
-      if (memberNamesObj && memberNamesObj[p.text]) return;
-      if (nameFilter && nameFilter.length && nameFilter.indexOf(p.text) < 0) return;
+      if (!p || !p.text || ruaNameNorm(p.text) === myNorm) return;
+      if (memNorm[ruaNameNorm(p.text)]) return;
+      if (nameFilter && nameFilter.length && !ruaNameInList(p.text, nameFilter)) return;
       var last = invitedAt && invitedAt[p.text];
       if (last && now - last < 30000) return;
       if (ownPlate && p.cx != null && ownPlate.cx != null && p.pxTile > 0) {
@@ -14105,7 +14169,7 @@ var ITEM_SLOT = {};
         var name = mateMenuName();
         if (!name || name === myName || seen[name]) { closeMateMenu(); await sleep(150); return false; }
         seen[name] = true;
-        if (nameFilter && nameFilter.length && nameFilter.indexOf(name) < 0) { log('Tổ đội: ' + name + ' không trong danh sách tên đã nhập — bỏ qua, không mời'); closeMateMenu(); await sleep(150); return false; }
+        if (nameFilter && nameFilter.length && !ruaNameInList(name, nameFilter)) { log('Tổ đội: ' + name + ' không trong danh sách tên đã nhập — bỏ qua, không mời'); closeMateMenu(); await sleep(150); return false; }
         if (memberNames()[name]) { log('Tổ đội: ' + name + ' đã ở cùng đội — bỏ qua'); closeMateMenu(); await sleep(150); return false; }
         // v1.66: đọc cảnh giới người đứng gần khi mời (Yên Lãng Sơn) —
         // #mate-sub hiện "Cảnh giới: X". Bui chốt 19:35 ngày 2026-11-27:
@@ -14163,9 +14227,16 @@ var ITEM_SLOT = {};
         // v2.1.7: thử 3 điểm dọc trong hộp chạm remoteAt [chân−48, chân+4]
         // (tâm bảng tên + 55/40/70px game ≈ chân−22/−37/−7) — menu không mở
         // ở điểm này thì thử điểm kế, thay vì bỏ cuộc ngay như v2.1.6.
-        var dys = [PARTY_NAME_TO_BODY_DY, 40, 70];
-        for (var d = 0; d < dys.length; d++) {
-          var off = partyFastTapOffset(plate, gc.width, gc.height, rect.width, rect.height, dys[d]);
+        // v2.1.29: thêm lệch ngang ±8px game — Gateway.remoteAt chọn remote
+        // gần nhất trong hộp |dx|≤14 quanh chân; hai người chồng cùng ô
+        // (điểm hẹn cố định mọi acc một ô) thì chạm đúng tâm luôn mở menu
+        // của CÙNG một người (hòa khoảng cách → remote duyệt trước thắng),
+        // người còn lại không bao giờ được mở menu → không được mời, đứng
+        // chờ ở điểm hẹn vô hạn (gốc lỗi "2 acc đi, 1 acc không chịu đi").
+        // Lệch ngang đổi người gần nhất khi chân hai người lệch vài px.
+        var combos = [[PARTY_NAME_TO_BODY_DY, 0], [PARTY_NAME_TO_BODY_DY, -8], [PARTY_NAME_TO_BODY_DY, 8], [40, 0], [70, 0]];
+        for (var d = 0; d < combos.length; d++) {
+          var off = partyFastTapOffset(plate, gc.width, gc.height, rect.width, rect.height, combos[d][0], combos[d][1]);
           if (!off) return false;
           for (var k = 0; k < 3; k++) {
             tapCanvas(off.dx, off.dy);
@@ -14175,10 +14246,10 @@ var ITEM_SLOT = {};
               if (mateMenuOpen()) break;
               await sleep(100);
             }
-            if (!mateMenuOpen()) break; // điểm dọc này không trúng hộp — thử điểm kế
+            if (!mateMenuOpen()) break; // điểm này không trúng hộp — thử điểm kế
             var nm = mateMenuName();
-            if (nm === plate.text) return inviteFromOpenMenu();
-            if (nm && nm !== myName && !seen[nm] && (!nameFilter || !nameFilter.length || nameFilter.indexOf(nm) >= 0)) return inviteFromOpenMenu();
+            if (ruaNameNorm(nm) === ruaNameNorm(plate.text)) return inviteFromOpenMenu();
+            if (nm && ruaNameNorm(nm) !== ruaNameNorm(myName) && !seen[nm] && (!nameFilter || !nameFilter.length || ruaNameInList(nm, nameFilter))) return inviteFromOpenMenu();
             closeMateMenu();
             await sleep(150);
           }
@@ -14240,7 +14311,11 @@ var ITEM_SLOT = {};
       function allNamesCovered() {
         if (!nameFilter || !nameFilter.length) return false;
         var mem = memberNames();
-        return nameFilter.every(function (nm) { return mem[nm] || invitedAt[nm]; });
+        // v2.1.29: so chuẩn hoá (tên gõ tay lệch hoa/thường vẫn tính đã phủ)
+        var memNorm = {}, invNorm = {};
+        Object.keys(mem).forEach(function (k) { memNorm[ruaNameNorm(k)] = true; });
+        Object.keys(invitedAt).forEach(function (k) { invNorm[ruaNameNorm(k)] = true; });
+        return nameFilter.every(function (nm) { var nn = ruaNameNorm(nm); return memNorm[nn] || invNorm[nn]; });
       }
       for (var i = 0; i < ring1.length; i++) {
         if (!alive(runId) || overBudget() || partyStatus().count >= 6 || allNamesCovered()) break;
@@ -14370,6 +14445,19 @@ var ITEM_SLOT = {};
       log('Tổ đội farm rùa: tiến độ Thạch Quy biến dị lúc bắt đầu: ' + (prog0.cur == null ? 'không đọc được (' + prog0.src + ')' : prog0.cur + '/' + prog0.max + ' (nguồn: ' + prog0.src + ')') + (prog0.stage ? ' — ' + prog0.stage : ''));
       if (prog0.cur != null && prog0.cur >= TURTLE_NEED) { log('Tổ đội farm rùa: đã đủ ' + TURTLE_NEED + ' Thạch Quy biến dị — không cần farm nữa'); return turtleEnd('done'); }
       if (prog0.cur == null) log('Tổ đội farm rùa: chưa đọc được tiến độ nhiệm vụ — game chỉ đếm rùa biến dị khi đang ở giai đoạn 36; tool vẫn farm và đọc lại tiến độ mỗi 10s, đọc được sẽ ghi rõ');
+      // v2.1.29: đang ngồi tù thì không đi đâu được (map tù không có đường
+      // cổng về điểm hẹn — travelTo hụt, phiên chết lặng, acc "không chịu
+      // đi"). Chờ hết tù rồi làm tiếp (Lịch trình: hết khung giờ thì trả
+      // về vòng lịch như cũ).
+      if (prisonState().jailed) {
+        log('Tổ đội farm rùa: nhân vật đang ngồi tù — chờ hết tù rồi tới điểm hẹn (trong lúc tù không di chuyển được)');
+        while (alive(runId) && prisonState().jailed) {
+          if (deadlineMs && Date.now() >= deadlineMs) { log('Tổ đội farm rùa: hết khung giờ Lịch trình trong lúc ngồi tù — trả về vòng lịch'); return 'deadline'; }
+          await sleep(5000);
+        }
+        if (!alive(runId)) return;
+        log('Tổ đội farm rùa: đã hết tù — bắt đầu tới điểm hẹn');
+      }
       if (!partyStatus().inParty) log('Tổ đội: chưa có đội — vai đội trưởng tự mời người chơi đứng gần điểm farm vào đội (tầm mời ≤180px), vai khác chỉ tự chấp nhận lời mời khi có người mời (chỉ đội trưởng mới mời); nên lập đội ở làng/Bãi Đá rồi vào miếu (trong miếu là đất PK tự do). Chưa có đội tool vẫn farm một mình');
       var invitedAt = {}, sessionZone = null, lastInviteAt = 0;
       // v2.0.30: tổ trưởng khu = acc chọn khu rồi chát "Khu N" lên nhóm;
@@ -14385,6 +14473,19 @@ var ITEM_SLOT = {};
       var ruaNameFilter = (ruaRole === 'leader' && ruaNames.length) ? ruaNames : null;
       log('Tổ đội farm rùa: vai = ' + (ruaRole === 'leader' ? 'ĐỘI TRƯỞNG (tự mời theo danh sách tên)' : ruaRole === 'member' ? 'CHỈ ĐỘI VIÊN (không mời ai, chờ acc khác mời + tự chấp nhận)' : 'TỰ ĐỘNG (không mời ai — chỉ vai đội trưởng mới mời; tự chấp nhận lời mời)') + '; danh sách tên (' + ruaNames.length + '/' + RUA_NAMES_MAX + '): ' + (ruaNames.length ? ruaNames.join(', ') : 'trống') + '; khu farm = ' + (ruaWantZone > 0 ? 'Khu ' + ruaWantZone + ' (chọn tay)' : 'tự động khu vắng nhất') + '; điểm hẹn lập đội = ' + ruaRallyPt.label);
       if (ruaRole === 'leader' && !ruaNames.length) log('Tổ đội farm rùa: vai đội trưởng nhưng danh sách tên đang trống — sẽ mời người đứng gần điểm hẹn/điểm farm như chế độ tự động; nhập tên nhân vật ở ô "Tên nhân vật mời vào đội" trên bảng để mời đúng người');
+      // v2.1.29: cảnh báo bẫy cài đặt danh sách tên (cài đặt riêng từng
+      // acc) — danh sách chứa TÊN MÌNH thì gần như chắc chắn Bui nhập
+      // danh sách cả đội (roster) giống nhau trên mọi acc: acc đội trưởng
+      // mời theo danh sách vẫn đúng, nhưng acc đội viên chỉ chấp nhận
+      // người mời TRONG danh sách của nó — đội trưởng không nằm trong
+      // danh sách roster (roster là các đội viên) nên lời mời bị bỏ qua,
+      // acc đội viên đứng chờ ở điểm hẹn vô hạn. Ghi rõ để sửa cài đặt:
+      // acc đội viên phải có tên acc đội trưởng trong danh sách.
+      var ruaSelfName = ownCharName();
+      if (ruaSelfName && ruaNames.length && ruaNameInList(ruaSelfName, ruaNames)) {
+        if (ruaRole === 'leader') log('Tổ đội farm rùa: LƯU Ý cài đặt — danh sách tên chứa cả tên mình (' + ruaSelfName + '); acc đội trưởng chỉ cần tên các ĐỘI VIÊN trong danh sách');
+        else log('Tổ đội farm rùa: LƯU Ý cài đặt — danh sách tên chứa cả tên mình (' + ruaSelfName + ') giống danh sách cả đội; acc đội viên chỉ chấp nhận lời mời của người TRONG danh sách này — hãy bảo đảm danh sách trên acc này chứa TÊN ACC ĐỘI TRƯỞNG, không thì lời mời của đội trưởng sẽ bị bỏ qua và acc đứng chờ ở điểm hẹn mãi');
+      }
       function ruaMemberNameSet() {
         var s = {};
         partyMembersDetail().forEach(function (m) { if (m.name) s[m.name] = true; });
@@ -14399,7 +14500,11 @@ var ITEM_SLOT = {};
       // tên giữ trần chờ cũ (hết trần vẫn vào miếu farm).
       async function turtleRally() {
         setStatus('Tổ đội farm rùa: tới điểm hẹn lập đội — ' + ruaRallyPt.label);
-        log('Tổ đội farm rùa: tới điểm hẹn lập tổ đội — ' + ruaRallyPt.label + ' (' + (MAPS[ruaRallyPt.map] ? MAPS[ruaRallyPt.map].name : ruaRallyPt.map) + ' ' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+        // v2.1.29: ô đứng riêng của acc này ở điểm hẹn (đội trưởng ô tâm,
+        // acc khác ô kề theo băm tên) — tránh chồng một ô khiến chạm mời
+        // luôn trúng cùng một người (remoteAt chọn remote gần nhất).
+        var standTile = ruaRallyStandTile(ruaRallyPt, ruaRole, ownCharName());
+        log('Tổ đội farm rùa: tới điểm hẹn lập tổ đội — ' + ruaRallyPt.label + ' (' + (MAPS[ruaRallyPt.map] ? MAPS[ruaRallyPt.map].name : ruaRallyPt.map) + ' ' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + '); ô đứng của acc này = (' + standTile.tx + ',' + standTile.ty + ')' + (ruaRole === 'leader' ? ' (ô tâm — đội trưởng)' : ' (ô kề tâm — tản ô để chạm mời trúng từng người, vẫn trong tầm mời 180px)'));
         await ensureAuto(runId, false);
         await ensureRun(runId, true);
         await ensureFly(runId, true);
@@ -14417,20 +14522,21 @@ var ITEM_SLOT = {};
             zOkRally = await ensureZone(runId, ruaRallyPt.map, ruaRallyPt.zone);
             if (!alive(runId)) return;
           }
-          log(zOkRally ? 'Tổ đội farm rùa: đã ở Khu ' + ruaRallyPt.zone + ' của ' + mapNameOf(ruaRallyPt.map) + ' — tới ô trống cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ') lập đội' : 'Tổ đội farm rùa: không đổi được Khu ' + ruaRallyPt.zone + ' của ' + mapNameOf(ruaRallyPt.map) + ' — lập đội ở khu hiện tại (acc ở khu khác sẽ không thấy acc này)');
+          log(zOkRally ? 'Tổ đội farm rùa: đã ở Khu ' + ruaRallyPt.zone + ' của ' + mapNameOf(ruaRallyPt.map) + ' — tới ô đứng (' + standTile.tx + ',' + standTile.ty + ') quanh điểm hẹn lập đội' : 'Tổ đội farm rùa: không đổi được Khu ' + ruaRallyPt.zone + ' của ' + mapNameOf(ruaRallyPt.map) + ' — lập đội ở khu hiện tại (acc ở khu khác sẽ không thấy acc này)');
         }
-        // v2.0.44: tới ĐÚNG ô cố định (dung sai 0) — mọi acc cùng đứng một ô
-        // rồi mới mời; hụt (ô bị chiếm/lái lỗi) thì dự phòng dung sai 1.
+        // v2.0.44: tới ĐÚNG ô đứng (dung sai 0) rồi mới mời; hụt (ô bị
+        // chiếm/lái lỗi) thì dự phòng dung sai 1. v2.1.29: ô đứng là ô
+        // riêng từng acc quanh tâm điểm hẹn (xem ruaRallyStandTile).
         try {
-          await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 0, 180000, 'ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')');
+          await goToPath(runId, standTile.tx, standTile.ty, 0, 180000, 'ô đứng điểm hẹn (' + standTile.tx + ',' + standTile.ty + ')');
         } catch (eRallyGo) {
           if (!alive(runId)) return;
-          log('Tổ đội farm rùa: chưa đứng đúng ô cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ') (' + eRallyGo.message + ') — tới sát ô (dung sai 1) rồi lập đội');
+          log('Tổ đội farm rùa: chưa đứng đúng ô đứng (' + standTile.tx + ',' + standTile.ty + ') (' + eRallyGo.message + ') — tới sát ô (dung sai 1) rồi lập đội');
           // v2.1.10: dự phòng dung sai 1 cũng có thể lỗi (kẹt đường/quá
           // giờ) — bắt lỗi tại đây, ghi rõ rồi vào vòng chờ (vòng chờ tự
           // quay lại đúng ô), không để lỗi ném ra giết cả phiên farm rùa.
-          try { await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 1, 60000, 'sát ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')'); }
-          catch (eRallyGo2) { if (!alive(runId)) return; log('Tổ đội farm rùa: tới sát ô cố định cũng chưa được (' + eRallyGo2.message + ') — đứng gần điểm hẹn chờ lập đội, vòng chờ sẽ quay lại đúng ô'); }
+          try { await goToPath(runId, standTile.tx, standTile.ty, 1, 60000, 'sát ô đứng điểm hẹn (' + standTile.tx + ',' + standTile.ty + ')'); }
+          catch (eRallyGo2) { if (!alive(runId)) return; log('Tổ đội farm rùa: tới sát ô đứng cũng chưa được (' + eRallyGo2.message + ') — đứng gần điểm hẹn chờ lập đội, vòng chờ sẽ quay lại đúng ô'); }
         }
         if (!alive(runId)) return;
         await ensureAuto(runId, false); // đứng yên ở điểm hẹn, không tự chạy đánh quái
@@ -14450,20 +14556,24 @@ var ITEM_SLOT = {};
             if (!(await gotoWorkMap(runId, ruaRallyPt.map, 'quay lại điểm hẹn sau hồi sinh'))) { log('Tổ đội farm rùa: hồi sinh xong không quay lại được điểm hẹn — vào miếu farm luôn'); return; }
             if (ruaRallyPt.zone) await ensureZone(runId, ruaRallyPt.map, ruaRallyPt.zone);
             if (!alive(runId)) return;
-            try { await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 0, 120000, 'ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')'); } catch (eReRally) { if (!alive(runId)) return; }
+            try { await goToPath(runId, standTile.tx, standTile.ty, 0, 120000, 'ô đứng điểm hẹn (' + standTile.tx + ',' + standTile.ty + ')'); } catch (eReRally) { if (!alive(runId)) return; }
             await ensureAuto(runId, false);
             continue;
           }
-          // v2.0.44: giữ đúng ô cố định trong lúc chờ — lệch ô (bị đẩy/lái
-          // trượt) thì quay lại đúng ô (19,16) rồi mới mời/chờ tiếp.
-          var pRallyNow = readPos();
-          if (pRallyNow && (pRallyNow.x !== ruaRallyPt.tx || pRallyNow.y !== ruaRallyPt.ty)) {
-            try { await goToPath(runId, ruaRallyPt.tx, ruaRallyPt.ty, 0, 30000, 'quay lại ô mời nhau cố định (' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + ')'); } catch (eReAnchor) { if (!alive(runId)) return; }
-            if (!alive(runId)) return;
-          }
+          // v2.1.29: kiểm lời mời TRƯỚC khi giữ ô — lời mời sống 30s, lượt
+          // lái quay lại ô có thể tốn tới 30s; kiểm sau là lời mời hết hạn
+          // trước khi được bấm chấp nhận (acc đứng chờ mãi không vào đội).
           if (partyInviteVisible() && partyAcceptInvite()) {
             await sleep(600); // v2.1.6: 0,6s đủ để HUD đội cập nhật (trước 1,5s)
             log('Tổ đội: sau khi chấp nhận ở điểm hẹn — ' + partyStatusText());
+          }
+          if (!alive(runId)) return;
+          // v2.0.44: giữ đúng ô đứng trong lúc chờ — lệch ô (bị đẩy/lái
+          // trượt) thì quay lại đúng ô rồi mới mời/chờ tiếp.
+          var pRallyNow = readPos();
+          if (pRallyNow && (pRallyNow.x !== standTile.tx || pRallyNow.y !== standTile.ty)) {
+            try { await goToPath(runId, standTile.tx, standTile.ty, 0, 30000, 'quay lại ô đứng điểm hẹn (' + standTile.tx + ',' + standTile.ty + ')'); } catch (eReAnchor) { if (!alive(runId)) return; }
+            if (!alive(runId)) return;
           }
           if (!alive(runId)) return;
           if (ruaRole === 'member') {
@@ -14486,7 +14596,7 @@ var ITEM_SLOT = {};
           }
           if (Date.now() - lastRallyBeat >= 30000) {
             lastRallyBeat = Date.now();
-            log('Tổ đội farm rùa: đang chờ ở điểm hẹn ' + ruaRallyPt.label + ' — ' + partyStatusText() + (ruaRole === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời)' : '') + (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') + (waitFull ? ' — chờ đủ mới qua miếu' : '') : '') + (waitFull && partyStatus().count >= 6 ? ' — đội đã 6/6 mà vẫn thiếu tên trong danh sách (có người ngoài danh sách trong đội?)' : ''));
+            log('Tổ đội farm rùa: đang chờ ở điểm hẹn ' + ruaRallyPt.label + ' (ô đứng (' + standTile.tx + ',' + standTile.ty + ')) — ' + partyStatusText() + (ruaRole === 'member' ? ' (chế độ đội viên: chờ acc đội trưởng mời — chỉ chấp nhận người mời trong danh sách tên: ' + (ruaNames.length ? ruaNames.join(', ') : 'trống (chấp nhận mọi lời mời)') + ')' : '') + (ruaNames.length ? '; còn thiếu: ' + ruaMissingNames(ruaNames, ruaMemberNameSet()).join(', ') + (waitFull ? ' — chờ đủ mới qua miếu' : '') : '') + (waitFull && partyStatus().count >= 6 ? ' — đội đã 6/6 mà vẫn thiếu tên trong danh sách (có người ngoài danh sách trong đội?)' : ''));
           }
           await sleep(500); // v2.1.6: nhịp chờ tập hợp 0,5s (v2.0.51 là 1,5s) — có lời mời/đủ đội là phản ứng ngay
         }
@@ -35258,7 +35368,7 @@ function runSchedule(runId) {
           '<select id="ttpx-rua-zone" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
           '<option value="0">Tự động (khu vắng nhất)</option>' + Array.from({ length: 20 }, function (_, i) { return '<option value="' + (i + 1) + '">Khu ' + (i + 1) + ' (chọn tay)</option>'; }).join('') + '</select></div>' +
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — điểm mời nhau:</span>' +
-          '<span style="flex:1;color:#cfe8da">Làng Khu 15 — ô trống cố định (19,16) giữa làng (mọi acc cùng một ô)</span></div></div>' +
+          '<span style="flex:1;color:#cfe8da">Rùa: Bãi Đá Khu 17 — ô (19,18) (đội trưởng ô tâm, acc khác ô kề); Auto Farm: làng Khu 15 — ô (19,16)</span></div></div>' +
         '<div style="display:flex;gap:6px;margin-top:6px">' +
           '<button id="ttpx-run" style="background:#4a5a2a;color:#fff;border:0;border-radius:6px;padding:4px 8px">Chạy</button>' +
           '<button id="ttpx-fly" style="background:#2a4a6f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Bay</button>' +
@@ -35899,6 +36009,10 @@ function runSchedule(runId) {
     ruaRallyPoint: ruaRallyPoint,
     ruaTurtleRallyPoint: ruaTurtleRallyPoint,
     RUA_TURTLE_RALLY_POINT: RUA_TURTLE_RALLY_POINT,
+    ruaNameNorm: ruaNameNorm, // v2.1.29: chuẩn hoá tên so khớp danh sách
+    ruaNameInList: ruaNameInList, // v2.1.29
+    ruaRallyStandTile: ruaRallyStandTile, // v2.1.29: ô đứng tản quanh điểm hẹn
+    RUA_RALLY_RING: RUA_RALLY_RING, // v2.1.29
     ruaMissingNames: ruaMissingNames,
     schedOnGet: schedOnGet, // v2.0.61: công tắc Lịch trình (lưu bền) — app đọc/áp qua cầu này
     schedSetOn: schedSetOn,
