@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.15
+// @version      2.1.16
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.15';
+    return '2.1.16';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -954,7 +954,7 @@ var ITEM_SLOT = {};
 ["bich_linh_ho","dong_hoang_chung","huyen_bang_kinh","lan_thanh_trum_dau","mu_bach_van","mu_nguyet_bach","mu_tieu_dao","mu_tieu_dao_linh","mu_tu_lien","non_la"].forEach(function (id) { ITEM_SLOT[id] = "mu"; });
 ["nhan_huyen_nham","nhan_huyet_xich","nhan_lang_tam","nhan_thach_cot","nhan_thanh_moc","nhan_trach_linh","nhan_tu_than","nhan_xa_nha","nhan_xich_viem","nhan_yeu_vuong_tan"].forEach(function (id) { ITEM_SLOT[id] = "nhan"; });
 ["boi_huyet_xich","boi_thach_tam","boi_trach_vu","boi_xa_nhan","boi_yeu_vuong_tan","duoc_y_boi","lang_hon_duong_than_boi","ngung_than_boi","tam_yeu_linh_boi","truc_diep_boi","tu_linh_ngoc_boi","tu_tinh_duong_than_boi"].forEach(function (id) { ITEM_SLOT[id] = "phap_boi"; });
-["hac_tien","huyet_nguyet_ung","kim_phi_kiem","lam_phi_kiem","luc_phi_kiem","ngua_hac_tho","phi_diep","phi_hanh_ho_lo","phong_loi_si","phong_song_si","tham_than","xich_phi_kiem"].forEach(function (id) { ITEM_SLOT[id] = "phi_hanh"; });
+["hac_tien","hoa_phuong_duc","huyet_nguyet_ung","kim_phi_kiem","lam_linh_quan","lam_phi_kiem","luc_phi_kiem","ngua_hac_tho","phi_diep","phi_hanh_ho_lo","phong_loi_si","phong_song_si","tham_than","xich_phi_kiem"].forEach(function (id) { ITEM_SLOT[id] = "phi_hanh"; }); // v2.1.16: thêm hoa_phuong_duc + lam_linh_quan (client 02/12)
 ["bach_loi_tien","bach_van_phat_tran","bang_linh_kiem","bich_nguc_ta_dao","bich_viem_tram_dao","cung_linh","dan_hon_dang","dao_hoa_cham","hac_vu_ma_phien","hang_ma_xu","hao_nhien_truc_gian","hoa_kim_thuong","hoa_linh_kiem","hoang_loi_thuong","hong_lang","huyen_thiet_phu","huyen_thiet_trong_kiem","huyet_dao","huyet_kich","huyet_kiem","huyet_lien_tram","huyet_ma_liem","huyet_ma_phu","kim_hoan_tich_truong","luc_doc_cham","luc_tinh_kiem","ma_tri_mac","man_tuong_quyen_sao","mi_huong_linh","nhuyen_tien","o_kim_phat_chau","pha_son_chuy","phi_dao","phi_thuy_doc_ho","quat_phong","sao_ngoc_luu","thanh_huyen_kiem","thanh_minh_kiem","thanh_tieu_ngoc_cam","thanh_xa_truong","thiet_cot_nha_no","thiet_dao","thiet_kiem","thiet_thuong","truc_con","truc_kiem","truc_tieu","tu_kim_bat","tu_van_phien","tung_van_dai_dao","xa_nha_phi_dao","xich_viem_song_kich"].forEach(function (id) { ITEM_SLOT[id] = "vu_khi"; });
 
   // ============ Điểm đến theo map (dựng lúc chạy từ MAPS) ============
@@ -18808,17 +18808,77 @@ var ITEM_SLOT = {};
   // dòng chỉ số "Công +N · Khí Huyết +N · ...", .item-require có ✓/✕ điều kiện,
   // nút button.equip-action "Trang Bị". Ô của món trong túi không hiện trong DOM →
   // nhúng bảng ITEM_SLOT trích từ định nghĩa ITEMS của client (241 món).
+  // v2.1.16 (Bui báo 19:00 ngày 2026-12-03: "thay đồ xịt mặc đồ cùi chỉ số
+  // thấp"): đọc chỉ số theo đúng dòng chữ game vẽ (W/X/Q trong client):
+  // "Công +N · Khí Huyết +N · Linh Lực +N · Thần Thức +N · Giáp +N ·
+  //  Kháng hiệu ứng +N% · Tốc độ di chuyển +N% · Bị động: hồi N Linh Lực/giây ·
+  //  Sát thương +N/đòn · Tốc độ X đòn/giây · Tầm đánh Npx · Hút huyết N% ·
+  //  Hồi N Linh Lực/đòn · Tốc độ bay N px/s". Chỉ số do server trả qua module
+  // So (So.cho) — chưa về thì dòng hiện "Đang tải chỉ số…" → trả null.
+  // Điểm cũ cộng phẳng mọi "+N" (Khí Huyết hàng trăm nuốt Công/Giáp hàng
+  // chục, bỏ qua tốc độ đòn của vũ khí, % tính như điểm phẳng) nên món
+  // "cùi" vẫn thắng. Nay chấm theo trọng số (SỐ TẠM, gom một chỗ):
+  // vũ khí tính sát thương/giây = (Sát thương + Công) × tốc độ đòn.
+  var EQUIP_W = { atk: 3, bp: 3, hp: 0.1, mp: 0.1, sp: 0.1, resist: 2, move: 1, lifesteal: 3, mpHit: 2, regen: 2, reach: 0.1, fly: 1 };
+  function itemScore(st) {
+    if (!st) return 0;
+    var s = 0;
+    if (st.dmg || st.spd) { // vũ khí (chỉ vũ khí có dòng Sát thương/Tốc độ đòn)
+      s += (st.dmg + st.atk) * (st.spd || 2.94); // 2,94 = 1/0,34 (CONFIG PLAYER.ATTACK_TIME)
+      s += st.reach * EQUIP_W.reach + st.lifesteal * EQUIP_W.lifesteal + st.mpHit * EQUIP_W.mpHit;
+    } else {
+      s += st.atk * EQUIP_W.atk;
+    }
+    s += st.bp * EQUIP_W.bp + st.hp * EQUIP_W.hp + st.mp * EQUIP_W.mp + st.sp * EQUIP_W.sp
+       + st.resist * EQUIP_W.resist + st.move * EQUIP_W.move
+       + (st.mpRegen + st.spRegen) * EQUIP_W.regen + st.fly * EQUIP_W.fly;
+    return s;
+  }
   function parseItemStats(text) {
     var t = String(text || '');
-    var re = /([^\d·+]{2,30}?)\+(\d+(?:[.,]\d+)?)(%?)/g;
-    var m, stats = {}, score = 0, found = 0;
-    while ((m = re.exec(t)) !== null) {
-      var key = m[1].replace(/\s+/g, ' ').trim();
-      var val = parseFloat(m[2].replace(',', '.'));
-      if (isNaN(val)) continue;
-      stats[key] = val; score += val; found++;
-    }
-    return found ? { score: score, stats: stats } : null;
+    if (!t || t.indexOf('Đang tải') >= 0) return null; // chỉ số server chưa về
+    function num(re) { var m = t.match(re); return m ? parseFloat(m[1].replace(',', '.')) : 0; }
+    var st = {
+      atk: num(/Công \+(\d+(?:[.,]\d+)?)/),
+      dmg: num(/Sát thương \+(\d+(?:[.,]\d+)?)/),
+      spd: num(/Tốc độ (\d+(?:[.,]\d+)?) đòn\/giây/),
+      reach: num(/Tầm đánh (\d+(?:[.,]\d+)?)px/),
+      hp: num(/Khí Huyết \+(\d+(?:[.,]\d+)?)/),
+      mp: num(/Linh Lực \+(\d+(?:[.,]\d+)?)/),
+      sp: num(/Thần Thức \+(\d+(?:[.,]\d+)?)/),
+      bp: num(/Giáp \+(\d+(?:[.,]\d+)?)/),
+      resist: num(/Kháng hiệu ứng \+(\d+(?:[.,]\d+)?)%/),
+      move: num(/Tốc độ di chuyển \+(\d+(?:[.,]\d+)?)%/),
+      lifesteal: num(/Hút huyết (\d+(?:[.,]\d+)?)%/),
+      mpHit: num(/Hồi (\d+(?:[.,]\d+)?) Linh Lực\/đòn/),
+      mpRegen: num(/hồi (\d+(?:[.,]\d+)?) Linh Lực\/giây/),
+      spRegen: num(/hồi (\d+(?:[.,]\d+)?) Thần Thức\/giây/),
+      fly: num(/Tốc độ bay (\d+(?:[.,]\d+)?) px\/s/)
+    };
+    var has = false;
+    for (var k in st) if (st[k]) { has = true; break; }
+    return has ? { score: itemScore(st), stats: st } : null;
+  }
+  // Chuỗi chỉ số gọn để ghi nhật ký (chỉ trường khác 0)
+  function fmtItemStats(st) {
+    if (!st) return '?';
+    var p = [];
+    if (st.atk) p.push('Công +' + st.atk);
+    if (st.dmg) p.push('Sát thương +' + st.dmg);
+    if (st.spd) p.push('Tốc độ ' + String(st.spd).replace('.', ',') + ' đòn/giây');
+    if (st.reach) p.push('Tầm ' + st.reach + 'px');
+    if (st.bp) p.push('Giáp +' + st.bp);
+    if (st.hp) p.push('Khí Huyết +' + st.hp);
+    if (st.mp) p.push('Linh Lực +' + st.mp);
+    if (st.sp) p.push('Thần Thức +' + st.sp);
+    if (st.resist) p.push('Kháng +' + st.resist + '%');
+    if (st.move) p.push('Di chuyển +' + st.move + '%');
+    if (st.lifesteal) p.push('Hút huyết ' + st.lifesteal + '%');
+    if (st.mpHit) p.push('Hồi ' + st.mpHit + ' Linh Lực/đòn');
+    if (st.mpRegen) p.push('Hồi ' + st.mpRegen + ' Linh Lực/giây');
+    if (st.spRegen) p.push('Hồi ' + st.spRegen + ' Thần Thức/giây');
+    if (st.fly) p.push('Bay ' + st.fly + 'px/s');
+    return p.length ? p.join(' · ') : 'không có dòng chỉ số';
   }
   function bagDetailOpen() {
     var d = $('#bag-detail');
@@ -18832,9 +18892,46 @@ var ITEM_SLOT = {};
     var b = document.querySelector('#bag-detail .item-bonuses');
     return b ? parseItemStats(b.textContent || '') : null;
   }
+  // v2.1.16: chờ server trả chỉ số thật rồi mới đọc (dòng "Đang tải chỉ số…"
+  // của So.cho) — đọc ngay như trước dễ trúng chữ chờ → điểm null/sai.
+  // Trần chờ 2,5s (SỐ TẠM); món không có dòng chỉ số thì thôi sau 700ms.
+  async function readDetailScoreWait(runId) {
+    var t0 = Date.now();
+    while (Date.now() - t0 < 2500) {
+      if (!alive(runId)) return null;
+      var b = document.querySelector('#bag-detail .item-bonuses');
+      if (b) {
+        var tx = b.textContent || '';
+        if (tx.indexOf('Đang tải') < 0) return parseItemStats(tx);
+      } else if (Date.now() - t0 > 700) {
+        return null;
+      }
+      await sleep(200);
+    }
+    return readDetailScore(); // còn "Đang tải" thì parseItemStats tự trả null
+  }
   function detailRequireFail() {
-    var r = document.querySelector('#bag-detail .item-require');
-    return r ? (r.textContent || '').indexOf('✕') >= 0 : false;
+    // v2.1.16: kiểm MỌI dòng yêu cầu (cảnh giới/giới tính đều có ✕ khi thiếu;
+    // bản cũ chỉ nhìn dòng đầu tiên nên sót ✕ giới tính ở dòng sau)
+    var rs = document.querySelectorAll('#bag-detail .item-require');
+    for (var i = 0; i < rs.length; i++) if ((rs[i].textContent || '').indexOf('✕') >= 0) return true;
+    return false;
+  }
+  // v2.1.16: ô trang bị thật từ class của nút ô. Bản cũ dùng
+  // /equip-([a-z_]+)/ trên "equip-slot equip-vu_khi …" → luôn bắt trúng
+  // "slot" (chữ đầu tiên) nên bảng món đang mặc không bao giờ có khóa ô
+  // thật → món đầu tiên trong túi của mỗi ô được mặc vô điều kiện, không
+  // hề so với món đang mặc. Nay quét từng token, chỉ nhận id ô thật.
+  var EQUIP_SLOT_IDS = ['vu_khi', 'phi_hanh', 'mu', 'ao', 'giap', 'giay', 'phap_boi', 'nhan', 'hu_anh'];
+  function equipSlotIdOf(el) {
+    var toks = String((el && el.className) || '').split(/\s+/);
+    for (var i = 0; i < toks.length; i++) {
+      if (toks[i].indexOf('equip-') === 0) {
+        var id = toks[i].slice(6);
+        if (EQUIP_SLOT_IDS.indexOf(id) >= 0) return id;
+      }
+    }
+    return null;
   }
   // Chữ yêu cầu của món trong chi tiết túi (để ghi rõ món chờ cảnh giới nào — v1.24)
   function detailRequireText() {
@@ -18867,18 +18964,18 @@ var ITEM_SLOT = {};
         var equipped = {}; // slotId -> {name, score|null, el}
         for (var i = 0; i < slotEls.length; i++) {
           var el = slotEls[i];
-          var mm = (el.className || '').match(/equip-([a-z_]+)/);
-          if (!mm) continue;
-          var slotId = mm[1];
+          var slotId = equipSlotIdOf(el); // v2.1.16: sửa gốc bắt nhầm "slot"
+          if (!slotId) continue;
           var label = el.getAttribute('aria-label') || '';
           var itemName = label.indexOf(':') >= 0 ? label.split(':').slice(1).join(':').trim() : '';
           var filled = el.classList.contains('filled') || (itemName && itemName !== 'đang trống');
-          equipped[slotId] = { name: filled ? itemName : '', score: null, el: el };
+          equipped[slotId] = { name: filled ? itemName : '', score: null, stats: null, el: el };
           if (filled && alive(runId)) {
             pressDom(el);
             if (await waitFor(function () { return bagDetailOpen() ? true : null; }, 2000, 'chi tiết món đang mặc', 150)) {
-              var sc = readDetailScore();
+              var sc = await readDetailScoreWait(runId); // v2.1.16: chờ chỉ số server
               equipped[slotId].score = sc ? sc.score : null;
+              equipped[slotId].stats = sc ? sc.stats : null;
               closeBagDetail();
               await sleep(300);
             }
@@ -18903,20 +19000,26 @@ var ITEM_SLOT = {};
             log('Mặc đồ: "' + nm + '" chưa đủ cảnh giới' + (req ? ' — cần ' + req.name + (riNow ? ', đang ' + riNow.name : '') : ' (có ✕ trong yêu cầu)') + ' — giữ trong túi');
             closeBagDetail(); await sleep(250); continue;
           }
-          var cand = readDetailScore();
+          var cand = await readDetailScoreWait(runId); // v2.1.16: chờ chỉ số server
           var cur0 = equipped[slot];
           // v1.25 (Bui 20:20): ô Phi Hành trống mà túi có món phi hành (Phi Diệp…) không đọc
           // được điểm "+" (món bay không cộng chỉ số) → vẫn đeo, vì Phi Hành cần món ở ô này.
           var flyFill = !cand && slot === 'phi_hanh' && (!cur0 || !cur0.name);
           if (!cand && !flyFill) { log('Mặc đồ: không đọc được chỉ số của "' + nm + '" — không tự mặc'); closeBagDetail(); await sleep(250); continue; }
-          if (flyFill) { cand = { score: 0 }; log('Mặc đồ: "' + nm + '" là món Phi Hành, ô đang trống — đeo để dùng Phi Hành (không đọc được điểm chỉ số)'); }
+          if (flyFill) { cand = { score: 0, stats: null }; log('Mặc đồ: "' + nm + '" là món Phi Hành, ô đang trống — đeo để dùng Phi Hành (không đọc được điểm chỉ số)'); }
           var cur = equipped[slot];
           var curScore = cur ? cur.score : null;
-          var better = !cur || !cur.name || (curScore != null && cand.score > curScore);
+          // v2.1.16: chỉ thay khi món mới thật sự hơn món đang mặc. Ô có món
+          // mà không đọc được điểm món đang mặc → KHÔNG thay (tránh mặc đồ
+          // kém hơn như lỗi cũ).
+          var better = false;
+          if (!cur || !cur.name) better = true;
+          else if (curScore != null && cand.score > curScore) better = true;
+          else if (curScore == null) log('Mặc đồ: không đọc được chỉ số món đang mặc ở ô ' + slot + ' "' + cur.name + '" — không thay "' + nm + '" để tránh mặc đồ kém hơn');
           if (!better) { closeBagDetail(); await sleep(250); continue; }
           var act = document.querySelector('#bag-detail .equip-action');
           if (!act || (act.textContent || '').trim() !== 'Trang Bị') { log('Mặc đồ: "' + nm + '" tốt hơn nhưng không thấy nút "Trang Bị" — bỏ qua'); closeBagDetail(); await sleep(250); continue; }
-          log('Mặc đồ: "' + nm + '" (điểm ' + Math.round(cand.score) + ') tốt hơn món đang mặc ở ô ' + slot + (cur && cur.name ? ' "' + cur.name + '" (điểm ' + (curScore != null ? Math.round(curScore) : '?') + ')' : ' (ô đang trống)') + ' — bấm Trang Bị');
+          log('Mặc đồ: "' + nm + '" (điểm ' + Math.round(cand.score) + ': ' + fmtItemStats(cand.stats) + ') tốt hơn món đang mặc ở ô ' + slot + (cur && cur.name ? ' "' + cur.name + '" (điểm ' + (curScore != null ? Math.round(curScore) : '?') + ': ' + fmtItemStats(cur.stats) + ')' : ' (ô đang trống)') + ' — bấm Trang Bị');
           pressDom(act);
           await sleep(900);
           var slotEl2 = document.querySelector('#equipment-slots .equip-' + slot);
@@ -18924,7 +19027,7 @@ var ITEM_SLOT = {};
           if (label2.indexOf(nm) >= 0) {
             changed++;
             log('Mặc đồ: đã mặc "' + nm + '" thay ' + (cur && cur.name ? '"' + cur.name + '"' : 'ô trống') + ' (ô ' + slot + ')');
-            equipped[slot] = { name: nm, score: cand.score, el: slotEl2 };
+            equipped[slot] = { name: nm, score: cand.score, stats: cand.stats || null, el: slotEl2 };
           } else {
             log('Mặc đồ: bấm Trang Bị mà ô ' + slot + ' chưa hiện "' + nm + '" (aria-label: "' + label2 + '")');
           }
@@ -34839,6 +34942,7 @@ function runSchedule(runId) {
     readSkillSlots: readSkillSlots,
     skillRotation: skillRotation,
     parseItemStats: parseItemStats,
+    itemScore: itemScore, fmtItemStats: fmtItemStats, equipSlotIdOf: equipSlotIdOf, // v2.1.16
     autoEquipBetter: autoEquipBetter,
     countItem: countItem, countYeuDanCap3Plus: countYeuDanCap3Plus,
     STONE_DAY_CAP_V180: STONE_DAY_CAP_V180, stoneDayCapFor: stoneDayCapFor, ngayVNClient: ngayVNClient, stoneTodayFromState: stoneTodayFromState, readStoneDay: readStoneDay,
