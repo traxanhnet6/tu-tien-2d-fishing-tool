@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.23
+// @version      2.1.24
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.23';
+    return '2.1.24';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -21273,7 +21273,13 @@ var ITEM_SLOT = {};
     if (s === 'done') return 'done';
     if (/chưa đủ Trúc Cơ|chưa đủ cảnh giới|chưa đủ cấp|chưa đủ Luyện Khí|chưa đủ điều kiện ghi danh|hết lượt|đã đủ \d+ chuyến|hôm nay câu đủ cá|quá 12:45|đông cướp tiêu|ngoài giờ Vận Tiêu|đã bấm Ghi Danh|đã ghi danh/i.test(s)) return 'skip';
     if (HARD_EVENT_IDS[evId]) return 'retry';
-    if (/chưa|không tới được|không mở được|không vào được|không giao được|không thấy|thất bại|lỗi|timeout|xe mất|chưa thành/i.test(s)) return 'retry';
+    // v2.1.24 (Bui báo 22:40 ngày 2026-12-03: Huyền Không Cổ Viện chưa tự
+    // động làm): kết quả từ chối ghép Tam Ma ("ghép Tam Ma bị từ chối: …",
+    // "không bấm được ghép Tam Ma", "đang có tổ đội — Tam Ma từ chối ghép")
+    // không khớp regex thử lại cũ → xếp 'done' → evDone chết suất cả ngày
+    // dù khóa ghép chỉ 5 phút / tổ đội có thể giải tán trong cửa giờ. Nay
+    // các chuỗi từ chối này là lỗi tạm thời → thử lại sau 60s trong cửa giờ.
+    if (/chưa|không tới được|không mở được|không vào được|không giao được|không thấy|không bấm được|thất bại|lỗi|timeout|xe mất|chưa thành|từ chối|đang có tổ đội/i.test(s)) return 'retry';
     return 'done';
   }
   // Khung sự kiện khóa cứng dùng chung (Auto Farm gọi ở đầu khung + khi
@@ -22955,16 +22961,34 @@ var ITEM_SLOT = {};
         if (!tmGhepOpen()) {
           var nextMs = tmNextGhepMs(Date.now());
           if (opts.schedule || opts.chain) {
-            log('Tam Ma: chưa tới giờ ghép (22:30–23:30 hằng ngày) — suất kế ' + fmtTime(nextMs));
-            setDoing('Chờ Tam Ma ghép 22:30', null);
-            return end('chưa tới giờ Tam Ma');
+            // v2.1.24 (Bui báo 22:40 ngày 2026-12-03: Huyền Không Cổ Viện chưa
+            // tự động làm): dueEventFrame gọi suất Tam Ma từ giờ dẫn 22:20
+            // (leadMs 10 phút) nhưng giờ ghép thật mở 22:30 — bản cũ trả
+            // 'chưa tới giờ Tam Ma' ngay → xếp thử lại 60s → vòng lịch rơi
+            // xuống khung farm tới 30 phút (deadline farm tính theo giờ dẫn
+            // KẾ TIẾP, giờ dẫn Tam Ma đã qua nên không chặn) → tới 22:40 vẫn
+            // chưa thấy tool đi ghép. Nay: ghép mở trong ≤12 phút thì ĐỨNG
+            // CHỜ tại chỗ tới giờ mở rồi ghép ngay, không trả về vòng farm.
+            if (nextMs - Date.now() <= 12 * 60000) {
+              log('Tam Ma: suất được gọi từ giờ dẫn — ghép mở lúc ' + fmtTime(nextMs) + ' (còn ' + fmtCountdown(nextMs - Date.now()) + '), đứng chờ tại chỗ tới giờ mở rồi ghép ngay (không quay lại farm)');
+              while (alive(runId) && !tmGhepOpen()) {
+                setDoing('Chờ Tam Ma ghép 22:30 (còn ' + fmtCountdown(tmNextGhepMs(Date.now()) - Date.now()) + ')', null);
+                await sleep(5000);
+              }
+              if (!alive(runId)) return;
+            } else {
+              log('Tam Ma: chưa tới giờ ghép (22:30–23:30 hằng ngày) — suất kế ' + fmtTime(nextMs));
+              setDoing('Chờ Tam Ma ghép 22:30', null);
+              return end('chưa tới giờ Tam Ma');
+            }
+          } else {
+            log('Tam Ma: chờ tới giờ ghép 22:30 (còn ' + fmtCountdown(nextMs - Date.now()) + ')');
+            while (alive(runId) && !tmGhepOpen()) {
+              setDoing('Chờ Tam Ma ghép 22:30 (còn ' + fmtCountdown(tmNextGhepMs(Date.now()) - Date.now()) + ')', null);
+              await sleep(15000);
+            }
+            if (!alive(runId)) return;
           }
-          log('Tam Ma: chờ tới giờ ghép 22:30 (còn ' + fmtCountdown(nextMs - Date.now()) + ')');
-          while (alive(runId) && !tmGhepOpen()) {
-            setDoing('Chờ Tam Ma ghép 22:30 (còn ' + fmtCountdown(tmNextGhepMs(Date.now()) - Date.now()) + ')', null);
-            await sleep(15000);
-          }
-          if (!alive(runId)) return;
         }
         // v2.0.81: kiểm lý do từ chối trước khi ghép — đang có tổ đội thì game
         // từ chối (co_doi "Rời tổ đội trước khi vào."). Không tự rời tổ đội.
@@ -22977,13 +23001,34 @@ var ITEM_SLOT = {};
         if (!opened) return end('không bấm được ghép Tam Ma');
         log('Tam Ma: đã bấm ghép — chờ đủ người vào trận (canh lý do từ chối trên caption: khóa ghép 5 phút/1 IP 1 người...)');
         var refusalTM = null;
-        var entered = await waitFor(function () {
-          if (readMapId() === TAMMA.map) return true;
-          var cap = readCaption();
-          var rf = tmRefusalFromText(cap);
-          if (rf) { refusalTM = { key: rf, text: cap }; return true; }
-          return null;
-        }, 600000, 'vào Huyền Không Cổ Viện', 3000);
+        // v2.1.24: kiểm chứng đã vào hàng ghép thật thay vì chờ mù 10 phút —
+        // sau ~20s mà chưa vào map, chưa có từ chối, bảng thẻ còn mở và trạng
+        // thái thẻ chưa ghi "Đang trong phòng ghép/Đang chờ" (chữ trangThai
+        // của client khi dangTrong) thì bấm thẻ ghép lại 1 lần. Bảng đã đóng
+        // thì coi như đã vào hàng, không bấm lại (tránh gửi tamma.tim trùng).
+        var entered = false, tmWaitT0 = Date.now(), tmReclicked = false;
+        while (alive(runId) && Date.now() - tmWaitT0 < 600000) {
+          if (readMapId() === TAMMA.map) { entered = true; break; }
+          var capTM = readCaption();
+          var rfTM = tmRefusalFromText(capTM);
+          if (rfTM) { refusalTM = { key: rfTM, text: capTM }; break; }
+          if (!tmGhepOpen()) { log('Tam Ma: giờ ghép đã đóng (quá 23:30) mà chưa vào được trận — dừng lượt này'); break; }
+          if (!tmReclicked && Date.now() - tmWaitT0 >= 20000) {
+            tmReclicked = true;
+            var ovTM = $('#chiensanh'), cardTM = $('#chiensanh .sanh-card[data-k="huyenkhong"]');
+            var stTM = cardTM && cardTM.querySelector('.sanh-st b');
+            var stTxtTM = stTM ? (stTM.textContent || '').trim() : '';
+            if (ovTM && cardTM && !ovTM.classList.contains('hidden') && !/Đang trong phòng ghép|Đang chờ/.test(stTxtTM)) {
+              log('Tam Ma: bấm ghép 20s mà chưa thấy vào hàng ghép (trạng thái thẻ: "' + (stTxtTM || '(trống)') + '") — bấm thẻ Huyền Không Cổ Viện lại 1 lần');
+              pressDom(cardTM);
+              await sleep(1200);
+            } else {
+              log('Tam Ma: đã vào hàng ghép (bảng thẻ ' + (ovTM && !ovTM.classList.contains('hidden') ? 'ghi "' + stTxtTM + '"' : 'đã đóng') + ') — chờ đủ ' + TAMMA.du + ' người vào trận');
+            }
+          }
+          await sleep(3000);
+        }
+        if (!alive(runId)) return;
         if (refusalTM) { log('Tam Ma: ghép bị từ chối — lý do game ghi: "' + refusalTM.text + '" (mã ' + refusalTM.key + ') — dừng lượt này'); return end('ghép Tam Ma bị từ chối: ' + refusalTM.key); }
         if (!entered) { log('Tam Ma: chờ 10 phút chưa vào được trận (chưa đủ người hoặc ghép đã đóng) — dừng'); return end('chưa vào được trận Tam Ma'); }
       }
@@ -24105,6 +24150,25 @@ function runSchedule(runId) {
           log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(evSoonMs) + ') — hoãn khung boss ' + nextBoss.name + ', farm chờ sự kiện để không lỡ ghi danh (săn boss ngay sau sự kiện)');
           S.bossDepartAt = evSoonMs; // khung tích Đạo Hạnh/đả tọa nhường ở giờ sự kiện, tránh vòng lặp nhường boss liên tục
           return 'none';
+        }
+        // v2.1.24 (Bui báo 22:40 ngày 2026-12-03: Huyền Không Cổ Viện chưa tự
+        // động làm): đang có sự kiện tới lượt (kể cả đang chờ nhịp thử lại
+        // 60s — evDueList loại các suất đó nên chốt hoãn <15 phút ở trên
+        // không thấy) thì không xuất phát săn boss: bossWaitFight chờ tại
+        // điểm boss tới giờ ra + 30 phút, không nhường sự kiện thường, sẽ
+        // nuốt trọn cửa giờ sự kiện (Tam Ma 22:30–23:30). Sự kiện xong
+        // vòng sau săn boss tiếp.
+        if (nextBoss && now0 >= nextPlan.departAt) {
+          var dueRawB = weekEventsAround(now0).filter(function (e) {
+            return !e.noteOnly && e.id !== 'vetnut' && !S.evDone[e.id + '@' + e.startMs] && now0 >= hardLeadOf(e) && now0 < e.closeMs;
+          });
+          if (dueRawB.length) {
+            if (Date.now() - (S.bossEvDeferLogAt || 0) > 5 * 60000) {
+              S.bossEvDeferLogAt = Date.now();
+              log('Lịch trình: đang tới lượt sự kiện ' + dueRawB[0].ten + ' (cửa đóng ' + fmtTime(dueRawB[0].closeMs) + ') — hoãn xuất phát săn boss ' + nextBoss.name + ' để không nuốt cửa giờ sự kiện, xong sự kiện săn tiếp');
+            }
+            return 'none';
+          }
         }
         if (nextBoss && now0 >= nextPlan.departAt) {
           log('Lịch trình: tới giờ xuất phát đi boss ' + nextBoss.name + ' — chen ngang việc đang làm, tự bật công cụ Căn giờ Boss (đứng chờ lệch điểm boss 3 ô, trận bàn ở chỗ boss), săn xong quay lại việc đang làm');
