@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.13
+// @version      2.1.14
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.13';
+    return '2.1.14';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -571,7 +571,7 @@
   }
   // ============ Đọc thời gian hồi boss trong mục Hoạt Động (v1.12, lệnh Bui 13:54) ============
   // Tra từ mã client (HoatDongUI) + choi.html: mục "Hoạt Động" là tab trong Hành Trang —
-  // nút mở túi #btn-bag → nút tab #ht-rail [data-tab="hoat-dong"] → vùng #ht-hoat-dong;
+  // mở túi (v2.1.14: openBagPanel — #hud-left/phím B, client không có #btn-bag) → nút tab #ht-rail [data-tab="hoat-dong"] → vùng #ht-hoat-dong;
   // đóng bằng #bag-close. Khi mở tab, game xin dữ liệu server (Gateway.cmd "hoatdong.xem")
   // gồm boss[] {id=spawn id, dead, con=giây còn lại} + maBao/giaoLong, rồi vẽ mỗi dòng là
   // button.hd-o > b.hd-o-ten (tên) + span.hd-o-tt (trạng thái), title="<tên> — <trạng thái>".
@@ -607,6 +607,50 @@
     var bag = $('#bag');
     return !!(bag && !bag.classList.contains('hidden'));
   }
+  // v2.1.14 (Bui báo 17:30 ngày 2026-12-03: canh giờ đi đánh boss không hoạt
+  // động): client KHÔNG có nút #btn-bag — mã client chỉ còn tham chiếu treo
+  // a.btnBag=$("#btn-bag") (mọi chỗ dùng đều guard a.btnBag&&), HTML cả 3 bản
+  // trích (choi.html 25/11, index 30/11 + 02/12) đều không có phần tử này.
+  // Mọi chỗ mở Hành Trang bằng #btn-bag đều thất bại từ v1.12 → mục Hoạt
+  // Động không bao giờ đọc được giờ hồi boss → boss chu kỳ không có giờ ra
+  // (spawnAt=null) → không săn được con nào. Cơ chế thật của client: bấm
+  // khung nhân vật #hud-left (click → toggleBag()) hoặc phím B/KeyI
+  // (Input.consumeBag → toggleBag("trang-bi")). Hàm này thử lần lượt
+  // #btn-bag (nếu client thêm lại) → #hud-left → phím B; túi đã mở thì giữ
+  // nguyên (không bấm toggle làm đóng túi).
+  function openBagPanel(runId) {
+    return (async function () {
+      if (bagIsOpen()) return true;
+      var routes = [];
+      var btnBag = $('#btn-bag');
+      if (btnBag) routes.push({ el: btnBag, name: '#btn-bag' });
+      var hudLeft = $('#hud-left');
+      if (hudLeft) routes.push({ el: hudLeft, name: '#hud-left (khung nhân vật)' });
+      routes.push({ key: 'KeyB', name: 'phím B' });
+      for (var i = 0; i < routes.length; i++) {
+        if (runId != null && !alive(runId)) return false;
+        if (routes[i].el) pressDom(routes[i].el); else pressKey('KeyB', 'b');
+        var opened = await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang', 150);
+        if (opened) {
+          if (!S.bagRouteLogged) { S.bagRouteLogged = true; log('Mở Hành Trang qua ' + routes[i].name + ' (client không có nút #btn-bag — bấm khung nhân vật/phím B mới mở túi)'); }
+          return true;
+        }
+        log('Mở Hành Trang qua ' + routes[i].name + ' chưa được — thử đường kế');
+      }
+      return bagIsOpen();
+    })();
+  }
+  // v2.1.14: mốc boss gục (bossAnchor) lưu bền localStorage — trước chỉ ở bộ
+  // nhớ phiên, tải lại trang là mất mốc chu kỳ dự phòng. Nguồn chính vẫn là
+  // mục Hoạt Động; mốc này chỉ cứu khi đọc Hoạt Động hụt tạm thời.
+  var BOSS_ANCHOR_KEY = 'ttpx_boss_anchor_v1';
+  function bossAnchorLoad() {
+    try { var o = JSON.parse(localStorage.getItem(BOSS_ANCHOR_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+  }
+  function bossAnchorSet(id) {
+    S.bossAnchor[id] = Date.now();
+    try { localStorage.setItem(BOSS_ANCHOR_KEY, JSON.stringify(S.bossAnchor)); } catch (e) {}
+  }
   function hoatDongIsOpen() {
     var tab = $('#ht-hoat-dong');
     return bagIsOpen() && !!(tab && !tab.classList.contains('hidden') && tab.querySelector('.hd-o'));
@@ -632,11 +676,9 @@
     return (async function () {
       if (hoatDongIsOpen()) return true;
       if (!bagIsOpen()) {
-        var btnBag = $('#btn-bag');
-        if (!btnBag) { log('Hoạt động: không thấy nút mở Hành Trang (#btn-bag)'); return false; }
-        pressDom(btnBag);
-        var opened = await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang', 150);
-        if (!opened) { log('Hoạt động: bấm nút Hành Trang mà túi chưa mở'); return false; }
+        // v2.1.14: mở túi qua openBagPanel (#hud-left/phím B — client không
+        // có #btn-bag, xem ghi chú tại openBagPanel).
+        if (!(await openBagPanel(runId))) { log('Hoạt động: không mở được Hành Trang'); return false; }
       }
       if (!alive(runId)) return false;
       var tabBtn = $('#ht-rail [data-tab="hoat-dong"]');
@@ -957,7 +999,8 @@ var ITEM_SLOT = {};
     flyingBelief: false,
     runBelief: false, // trạng thái Chạy tin (belief) — ưu tiên đọc thật từ #btn-run.active khi có nút
     flySpeedChecked: false, flyRetryDone: false, // kiểm chứng bay bằng tốc độ đợt lái đầu tiên
-    bossAnchor: {}, // mốc boss gục/biến mất gần nhất theo boss id (ms) — căn chu kỳ hồi sinh
+    bossAnchor: bossAnchorLoad(), // mốc boss gục/biến mất gần nhất theo boss id (ms) — căn chu kỳ hồi sinh (v2.1.14: nạp từ localStorage, bền qua phiên)
+    bagRouteLogged: false, bossNoneLogAt: 0, // v2.1.14: đã ghi nhật ký đường mở Hành Trang / nhịp ghi nhật ký "chưa biết giờ boss nào"
     ctx: null, // ngữ cảnh phiên để quay lại sau hồi sinh: {mode,map,tx,ty,auto,fly,run} (v1.14)
     deathBusy: false, // đang xử lý hồi sinh (chống chồng chéo)
     pkLastHp: null, pkLastAt: 0, pkCooldownUntil: 0, // theo dõi tụt Khí Huyết nghi PK (v1.14)
@@ -9002,7 +9045,7 @@ var ITEM_SLOT = {};
           } else { log('Căn giờ Boss: không quay về được điểm boss — vòng kế thử lại'); }
         }
         if (fought === 'pk') log('Đã tránh PK khi canh boss — vòng kế sẽ quay lại điểm boss');
-        S.bossAnchor[boss.id] = Date.now();
+        bossAnchorSet(boss.id); // v2.1.14: ghi mốc + lưu bền localStorage
         if (boss.kind === 'cycle') log('Lượt ' + round + ' xong — lượt kế của ' + boss.name + ' ước lúc ' + fmtTime(S.bossAnchor[boss.id] + boss.respawnSec * 1000) + ' (chu kỳ ' + fmtDur(boss.respawnSec) + ')');
         else log('Lượt ' + round + ' xong — chờ lượt kế của ' + boss.name + ' (khung ' + boss.winStart + ':00–' + boss.winEnd + ':00 ngày mai)');
         await ensureAuto(runId, false);
@@ -15484,10 +15527,7 @@ var ITEM_SLOT = {};
       await ensureAuto(runId, false);
       try {
         if (!bagIsOpen()) {
-          var btnBag = $('#btn-bag');
-          if (!btnBag) { log('Trang bị: không thấy nút Hành Trang (#btn-bag)'); return 'fail'; }
-          pressDom(btnBag);
-          if (!(await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang (trang bị nhiệm vụ)', 150))) { log('Trang bị: không mở được Hành Trang'); return 'fail'; }
+          if (!(await openBagPanel(runId))) { log('Trang bị: không mở được Hành Trang'); return 'fail'; } // v2.1.14: openBagPanel thay #btn-bag (client không có nút này)
         }
         var tabBtn = $('#ht-rail [data-tab="trang-bi"]');
         if (tabBtn) pressDom(tabBtn);
@@ -18762,7 +18802,7 @@ var ITEM_SLOT = {};
   }
 
   // ---- 5. Tự mặc đồ tốt hơn ----
-  // Cơ chế game: #btn-bag → tab #ht-rail [data-tab="trang-bi"] → #equipment-slots
+  // Cơ chế game: mở túi (v2.1.14: openBagPanel) → tab #ht-rail [data-tab="trang-bi"] → #equipment-slots
   // (button.equip-slot.equip-<slotId>, aria-label "<Tên ô>: <Tên món>" / ": đang trống") +
   // #bag-list (button.bag-slot[data-item=id]). Bấm món → #bag-detail: .item-bonuses chứa
   // dòng chỉ số "Công +N · Khí Huyết +N · ...", .item-require có ✓/✕ điều kiện,
@@ -18817,10 +18857,7 @@ var ITEM_SLOT = {};
       var waiting = []; // v1.24: món chưa đủ cảnh giới — ghi rõ chờ tầng mấy
       try {
         if (!bagIsOpen()) {
-          var btnBag = $('#btn-bag');
-          if (!btnBag) { log('Mặc đồ: không thấy nút Hành Trang (#btn-bag) — bỏ qua'); return 0; }
-          pressDom(btnBag);
-          if (!(await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang (mặc đồ)', 150))) { log('Mặc đồ: không mở được Hành Trang — bỏ qua'); return 0; }
+          if (!(await openBagPanel(runId))) { log('Mặc đồ: không mở được Hành Trang — bỏ qua'); return 0; } // v2.1.14: openBagPanel thay #btn-bag
         }
         var tabBtn = $('#ht-rail [data-tab="trang-bi"]');
         if (tabBtn) pressDom(tabBtn);
@@ -19037,10 +19074,7 @@ var ITEM_SLOT = {};
     return (async function () {
       try {
         if (!bagIsOpen()) {
-          var btnBag = $('#btn-bag');
-          if (!btnBag) { log('Ăn cơm: không thấy nút Hành Trang (#btn-bag) — bỏ qua'); return false; }
-          pressDom(btnBag);
-          if (!(await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang (ăn cơm)', 150))) { log('Ăn cơm: không mở được Hành Trang — bỏ qua'); return false; }
+          if (!(await openBagPanel(runId))) { log('Ăn cơm: không mở được Hành Trang — bỏ qua'); return false; } // v2.1.14: openBagPanel thay #btn-bag
         }
         var slotEl = document.querySelector('#bag-list .bag-slot[data-item="' + food.id + '"]');
         if (!slotEl) { log('Ăn cơm: không thấy ô "' + food.name + '" trong Hành Trang — bỏ qua'); return false; }
@@ -19257,10 +19291,7 @@ var ITEM_SLOT = {};
       var opened = 0;
       try {
         if (!bagIsOpen()) {
-          var btnBag = $('#btn-bag');
-          if (!btnBag) { log('Mở rương/túi quà: không thấy nút Hành Trang (#btn-bag) — bỏ qua'); return false; }
-          pressDom(btnBag);
-          if (!(await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang (mở rương)', 150))) { log('Mở rương/túi quà: không mở được Hành Trang — bỏ qua'); return false; }
+          if (!(await openBagPanel(runId))) { log('Mở rương/túi quà: không mở được Hành Trang — bỏ qua'); return false; } // v2.1.14: openBagPanel thay #btn-bag
         }
         for (var gi = 0; gi < GIFT_BOX_IDS.length; gi++) {
           var gid = GIFT_BOX_IDS[gi];
@@ -19427,14 +19458,14 @@ var ITEM_SLOT = {};
   // ngay giữa khung dài (câu cá/farm), thay vì chờ bossFrame ở ranh giới vòng
   // mới biết — khung dài nhường đúng giờ xuất phát, bossFrame vẫn là nơi quyết
   // săn thật (đọc lại + luật nhường sự kiện như cũ).
-  function bgBossRefresh(runId) {
+  function bgBossRefresh(runId, cacheOnly) {
     return (async function () {
       if (prisonState().jailed || khaoNghiemOpen()) { S.bossNext = null; S.bossDepartAt = null; return; } // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
       if (!bgOn('boss') || !evOn('boss', 'play')) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; return; }
       if (S.mode === 'boss') return; // chế độ Căn giờ Boss tự quản giờ boss (v2.0.16: Lịch trình thì nhịp nền cập nhật S.bossDepartAt giữa khung)
       var mapId0 = readMapId();
       if (mapId0 && NO_BREW_MAPS[mapId0]) return; // đang trong bí cảnh/đài — không đọc, không chen
-      var hdAll = await readHoatDongAllBosses(runId);
+      var hdAll = await readHoatDongAllBosses(runId, cacheOnly); // v2.1.14: cacheOnly khi đang đánh — tính lại giờ từ số liệu đã đọc, không mở túi
       if (!alive(runId)) return;
       var now0 = Date.now();
       var cands = [];
@@ -19565,9 +19596,20 @@ var ITEM_SLOT = {};
           } finally { S.bagBusy = false; }
         }
         if (!alive(runId)) return;
-        if (bgOn('boss') && Date.now() - (S.bgBossLastAt || 0) >= 60000 && bgSafeWindow() && !prisonState().jailed && !khaoNghiemOpen()) { // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
+        if (bgOn('boss') && Date.now() - (S.bgBossLastAt || 0) >= 60000 && !prisonState().jailed && !khaoNghiemOpen()) { // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
           S.bgBossLastAt = Date.now();
-          await bgBossRefresh(runId);
+          // v2.1.14: cửa an toàn (không mục tiêu/HP>50%) thì mở túi đọc Hoạt
+          // Động lấy số mới như cũ; đang đánh thì chỉ tính lại giờ boss từ
+          // số liệu đã đọc (cacheOnly — đếm ngược tự trừ) để chen ngang săn
+          // vẫn đúng giờ mà không mở túi giữa trận (mở túi làm game dừng
+          // Auto). Trước đây nhịp nền bị bgSafeWindow chặn gần như suốt
+          // khung farm (luôn có mục tiêu) nên S.bossNext hiếm khi được đặt.
+          if (bgSafeWindow()) {
+            S.bagBusy = true;
+            try { await bgBossRefresh(runId, false); } finally { S.bagBusy = false; }
+          } else if (S.hdCacheData) {
+            await bgBossRefresh(runId, true);
+          }
         }
       } catch (e) { /* nhịp nền lỗi không được làm chết phiên */ }
       finally { S.bgBusy = false; }
@@ -19825,8 +19867,24 @@ var ITEM_SLOT = {};
   // Khung mặc định: Dược Công (tới khi hết lượt ngày) → vòng lặp [farm ở map/điểm đang chọn
   // trên bảng → boss sắp ra (đọc mục Hoạt Động, có mặt trước 5 phút) → 22:00 Khe Nứt nếu đủ
   // điều kiện → quay lại farm]. Nhật ký ghi rõ đang ở khung nào, vì sao chuyển khung.
-  function readHoatDongAllBosses(runId) {
+  function readHoatDongAllBosses(runId, cacheOnly) {
     return (async function () {
+      // v2.1.14: cacheOnly = chỉ tính lại từ số liệu Hoạt Động ĐÃ đọc, không
+      // mở túi — dùng cho nhịp nền boss khi đang đánh (mở túi làm game dừng
+      // Auto). Đếm ngược tự trừ theo readAt nên giờ ra vẫn đúng dù số liệu
+      // cũ; dòng "đang/sắp xuất hiện" cũ quá 90s (SỐ TẠM) coi như chưa biết
+      // (boss có thể đã gục) để không chen ngang oan.
+      if (cacheOnly) {
+        if (!S.hdCacheData) return {};
+        var outC = {}, nowC = Date.now();
+        BOSSES.forEach(function (b) {
+          var ce = S.hdCacheData[b.id];
+          if (!ce) return;
+          if (ce.parsed && (ce.parsed.kind === 'alive' || ce.parsed.kind === 'soon') && nowC - (ce.readAt || S.hdCacheAt || 0) > 90000) return;
+          outC[b.id] = ce;
+        });
+        return outC;
+      }
       // v1.82 (tối ưu săn boss): số liệu Hoạt Động vừa đọc <60s trước và đủ cả 4
       // boss thì dùng lại, khỏi mở túi lại — đếm ngược tự trừ theo thời gian thật
       // (bossPlan tính spawnAt = readAt + secsLeft nên số cũ vẫn đúng giờ ra).
@@ -19942,7 +20000,7 @@ var ITEM_SLOT = {};
       // v1.82 (tối ưu săn boss): mốc chu kỳ chỉ cập nhật khi thật sự chứng kiến
       // boss gục ('dead') — lượt 'none' (boss chưa ra/bị người khác hạ) giữ mốc cũ
       // để ước chu kỳ dự phòng không lệch; boss gục thì xóa cache Hoạt Động.
-      if (fought === 'dead') { S.bossAnchor[boss.id] = Date.now(); S.hdCacheData = null; S.hdCacheAt = 0; }
+      if (fought === 'dead') { bossAnchorSet(boss.id); S.hdCacheData = null; S.hdCacheAt = 0; } // v2.1.14: mốc lưu bền
       await ensureAuto(runId, false);
       return fought;
     })();
@@ -23648,6 +23706,13 @@ function runSchedule(runId) {
         }
         if (skippedBoss.length) log('Lịch trình: bỏ qua ' + skippedBoss.join(', ') + ' — đã bị hạ, không hồi sinh trong ngày (hồi qua 00:00)');
         if (!nextBoss && skippedBoss.length) log('Lịch trình: mọi boss đều không hồi sinh trong ngày — farm chờ qua 00:00');
+        // v2.1.14: không boss nào có giờ ra mà cũng không có dòng bỏ qua —
+        // ghi nhật ký (giãn 5 phút) để phân biệt "đang canh đúng, chưa tới
+        // giờ" với "không đọc được giờ boss" khi Bui xem log.
+        if (!nextBoss && !skippedBoss.length && Date.now() - (S.bossNoneLogAt || 0) > 5 * 60000) {
+          S.bossNoneLogAt = Date.now();
+          log('Lịch trình: chưa biết giờ xuất hiện của boss nào (mục Hoạt Động chưa đọc được hoặc chưa có mốc chu kỳ) — farm tiếp, đọc lại ở vòng sau');
+        }
         if (nextBoss) log('Lịch trình: boss ra sớm nhất là ' + nextBoss.name + ' lúc ' + fmtTime(nextPlan.spawnAt) + ' (' + nextPlan.source + ') — xuất phát ' + fmtTime(nextPlan.departAt));
         S.bossDepartAt = nextPlan ? nextPlan.departAt : null;
         var evSoonMs = evNextLeadMs(now0);
@@ -24666,7 +24731,7 @@ function runSchedule(runId) {
   // ở đầu chế độ nữa — Điểm Danh chỉ chạy sau Đại Hội có trận thắng (xem daiHoiFightAndFarm).
   // ============ v1.63 (Bui lệnh 18:47 ngày 2026-11-27): tự nhập Gift Code ============
   // Cơ chế game (mã client openGiftCode trong js/game.531628916167.js): Hành Trang
-  // (#btn-bag) → nút #bag-giftcode → game tự đóng túi + mở thoại "Gift Code": ô nhập
+  // (openBagPanel, v2.1.14) → nút #bag-giftcode → game tự đóng túi + mở thoại "Gift Code": ô nhập
   // .giftcode-o (tối đa 40 ký tự; game tự viết hoa + bỏ khoảng trắng, tối thiểu 3 ký tự),
   // nút .giftcode-nhan "Nhận", dòng lỗi .gopy-loi; gửi Gateway.cmd("giftcode",{ma}) —
   // máy chủ kiểm tra hoàn toàn, nút Nhận disabled + chữ "Đang kiểm…" trong lúc chờ.
@@ -24771,11 +24836,8 @@ function runSchedule(runId) {
     return (async function () {
       if (dialogOpen()) { await giftCloseDialog(runId); await sleep(300); }
       if (!bagIsOpen()) {
-        var btnBag = $('#btn-bag');
-        if (!btnBag) return { kind: 'error', why: 'không thấy nút Hành Trang (#btn-bag)' };
-        pressDom(btnBag);
-        var opened = await waitFor(function () { return bagIsOpen() ? true : null; }, 3000, 'mở Hành Trang (Gift Code)', 150);
-        if (!opened) return { kind: 'error', why: 'bấm nút Hành Trang mà túi chưa mở' };
+        var opened = await openBagPanel(runId); // v2.1.14: openBagPanel thay #btn-bag
+        if (!opened) return { kind: 'error', why: 'không mở được Hành Trang' };
       }
       if (!alive(runId)) return { kind: 'error', why: 'phiên đã dừng' };
       var gcBtn = $('#bag-giftcode');
@@ -31754,7 +31816,7 @@ function runSchedule(runId) {
       if (!alive(runId)) return 'fail';
       await ensureAuto(runId, false);
       if (fought === 'hp') return 'hp';
-      S.bossAnchor[boss.id] = Date.now();
+      bossAnchorSet(boss.id); // v2.1.14: mốc lưu bền
       if ((countYeuDanCap3Plus() || 0) >= 1) { log('Yêu Đan: hạ Xích Long xong — đã nhận Yêu Đan Cấp 3'); return 'ok'; }
       log('Yêu Đan: lượt Xích Long kết thúc (' + fought + ') mà chưa có Yêu Đan (bốc thăm không trúng hoặc boss chưa gục) — vòng sau canh tiếp');
       return 'wait';
