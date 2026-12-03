@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.24
+// @version      2.1.25
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.24';
+    return '2.1.25';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -243,6 +243,12 @@
   // runTamLo không xác nhận được đã vào trận, ngồi canh tới hạn 25 phút. Thêm
   // tối thiểu như lam_lang/yen_lang_son (map trận vào qua banner, không cổng).
   tam_lo:{name:"Tam Lộ Tranh Phong",w:112,h:112,spawn:[6,105],anchor:[6,105],anchorLabel:"suối đội Thanh Long",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
+  // v2.1.25 (Bui báo 22:56 ngày 2026-12-03: vào được Huyền Không Cổ Viện mà
+  // không tự làm trong trận): tam_ma trước đây KHÔNG có trong MAPS →
+  // NAME2ID thiếu tên "Huyền Không Cổ Viện" (MapData.TAM_MA.name trong
+  // client) → readMapId() không bao giờ trả 'tam_ma' (cùng gốc lỗi tam_lo
+  // v2.1.2). Thêm tối thiểu như tam_lo (map trận vào qua ghép, không cổng).
+  tam_ma:{name:"Huyền Không Cổ Viện",w:78,h:58,spawn:[36,34],anchor:[36,34],anchorLabel:"điểm spawn Huyền Không Cổ Viện",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
   phong_dia:{name:"Phong Địa",w:40,h:30,spawn:[37,14],anchor:[34,11],anchorLabel:"cạnh NPC Phong Địa Sứ",enemies:8,farm:null,farmCluster:{tx:12,ty:21,count:3,name:"Lợn Rừng Phong Địa"},monsterPoints:[{name:"Lợn Rừng Phong Địa",tx:5,ty:5,boss:false},{name:"Hắc Mao Lợn Rừng",tx:17,ty:3,boss:false},{name:"Lợn Rừng Đầu Đàn",tx:22,ty:4,boss:false}],bossBoards:[],npcs:[{id:"pd_su_gia",name:"Phong Địa Sứ",tx:35,ty:12}],signs:[[35,17]],portals:[{tx:39,ty:14,to:"mieu_hoang"},{tx:39,ty:15,to:"mieu_hoang"}]},
   van_can:{name:"Hồ Tây",w:56,h:36,spawn:[33,31],anchor:[34,29],anchorLabel:"cạnh NPC Lão Ngư Ông",enemies:21,farm:[33,31],farmCluster:{tx:7,ty:7,count:3,name:"Thiết Giáp Hà Giải"},monsterPoints:[{name:"Hồ Tây Thủy Yêu",tx:3,ty:5,boss:true},{name:"Thiết Giáp Hà Giải",tx:3,ty:10,boss:false},{name:"Thanh Lân Thủy Xà",tx:11,ty:3,boss:false}],bossBoards:[],npcs:[{id:"van_can_lao_ngu",name:"Lão Ngư Ông",tx:35,ty:30}],signs:[[49,15],[41,29]],portals:[{tx:55,ty:13,to:"duoc_vien"},{tx:55,ty:14,to:"duoc_vien"}]}
   ,
@@ -306,7 +312,12 @@
     // hồ Rồng/Baron + 6 bãi + trung tâm tới được cả đi bộ, nhà chính là ô công trình
     // nên A* tới ô trống gần nhất). Trước đây tam_lo KHÔNG có lưới → goToPath rơi
     // xuống lái thẳng, kẹt tường rừng (~45% ô chặn).
-    tam_lo:{w:112,h:112,walk:"//////////////////////////////////////////////////9/AADA/////////////38AAMD/////////////fwAAwP////////////9/AADA/////////////38AAMD/////////////fwAAwP8fAAAAAAAAAAAAAADA/w8AAAAAAAAAAAAAcMD/BwAAAAAAAAAAAABwwP8DAEAAACAAgAAAAHDA/wEAAAAAAAAAAAAAAMD/AAAAAAAAAAAAAEAAwP8AAAAAAAAAAAAAAADA/wD8/z9+/AcPH38AAMD/APD/P37+hw8ffwAAwP8A4P8fcP7DBx5/AADA/wDA/w/g/uEDHH8ABMD/gID/D+Af4AG4fwAAwP+AAf8PAA/wAfg/AADA/4AD4w8AAAAA/B8AAMD/gAeADwAAAAD8DwAAwP+ADwAfwgAAAv4HAADA/4A/AB7gA+AH/wMAAMD/gD8ADuAD4J//A/AB//+AHwAMwwPgn/8B+AH//4AfAMzDB/Af+RD+Af//gB8AzIcPORxxAP8B//+APwDohw94GAOA/wH//4g/AOCHD3AQB4D/Af//gH8A8IePMBgHwD8B//+A/wDgj48AGAPgHwD//4D4A8APiCAZAfgfAP//APg/gA+CBBgA+P8B//8A+D8AH8AAHACA/wH//4D/BwAewOAfCAD+Af//gP8DABzh4R8AAP4B//+A/wEDGODhH0AA/gH//4D/wAcY4OEPQAD+Af//gAfgByDggQNQAH4Q//+AA/gHAPADAAgAHgD//wAA/AcA8AMACAAfAP//AAD8LwDwAwAMgP8B//8AAPz/APAHAA7H/wH//wAA/P8A+AcAzMf/Af//gAH+fwD4BwCMj/8B//+AB/4/APAPIYiP/wH//4Af/h8A4ANwgK//Af//gB/+BxjAAfiAjx8A//+AP/4DPsAAwICfBwD//4A/+IB/AACAgQMBAP//gD9gwP8AAACDAQAA//+IHwDA/wEAAYIAwAH//4AfAMDwA4ABgADwAf//gB8AQuAHwAPCAPgB//+AHwBDwAPgB0IA+AH//4APAAGAAcAPAwD4Af//gAMAQYAAgP8DAPgR//8AAIDBAAAA/wMG/AH//wCAwIEBAAD+AR/8Af//AOD5AQMAA3zAf/wB//8A+PEBH4ADGOB/+AH//4D/9QEOwAcA+H/4Af//gP/xEYTwDwD8f+AB//+A//ExAOAfAP5/gAH//4D/4zMA4B8A/z8AAP//gP/jcADgDwD/PwAA//+A/wEwAMAPAPQ/AAD//wD4ABAAwA8A4D8AAP//AHgAEADADwDgH8AB//8IfgAKwIEHBOAH4AH//4B/AALwhwcY4AP/Af//gH8AAviHBxjAgP8B//+AfwAA+IeHOADA/wH//4B/ABD4BwN4AOD/Af//gP8BADgAA/gA/B8A//+A/x8AGCBB8AH8HwD//wD4H4CYBBHwA8AfAf//APgHwBgA8fEHAP8B//+A/APgGAzx4Q8A/gH//4D/AeAIDvDhBwD8Ef//gP8BwBge8OEXAPwB//+A/wCOOJzw4TMA+AH//4B/CJ/4D+DDMwD4Af//gB+A//kHwMMwAPgB//+AD8D/+QfAB3AA/AH/AwAAwP/gB8AHeAD8Af8DAADgf0AAAEP4APAB/wMAAPA/AAAAAPAB4AH/AwAA+D8AAAAA8MfAAf8DAAD8H4AP8ADw/4AB/wMAAP4dgAf4B/D/AQH/AyAA/jjAh38H8P8DAP8DAAD+eODDfw74/wcA/wMAAP748OF/fvz/DwD/AwAA/vjw4D9+/P8/AP8DAAAAAAAAAAAAAAAA/wMAAgAAAAAAAAAAAAD/AwAAAAAAAAAAAAAAgP8DDgAAAAEABAAAAgDA/wMOAAAAAAAAAAAAAOD/Aw4AAAAAAAAAAAAA8P8DAAAAAAAAAAAAAAD4/wMAAP7/////////////AwAA/v////////////8DAAD+/////////////wMAAP7/////////////AwAA/v////////////8DAAD+//////////////////////////////////////////////////8=",fly:"//////////////////////////////////////////////////9/AADA/////////////38AAMD/////////////fwAAwP////////////9/AADA/////////////38AAMD/////////////fwAAwP8fAAAAAAAAAAAAAADA/w8AAAAAAAAAAAAAAMD/BwAAAAAAAAAAAAAAwP8DAAAAAAAAAAAAAADA/wEAAAAAAAAAAAAAAMD/AAAAAAAAAAAAAAAAwP8AAAAAAAAAAAAAAADA/wD8/z9+/AcPH38AAMD/APD/P37+hw8ffwAAwP8A4P8fcP7DBx5/AADA/wDA/w9g/uEDHH8AAMD/gID/D+Af4AG4fwAAwP+AAf8PAA/wAfg/AADA/4AD4w8AAAAA/B8AAMD/gAeADwAAAAD8DwAAwP+ADwAfwAAAAv4HAADA/4A/AB7gA+AH/wMAAMD/gD8ADuAD4J//A/AB//+AHwAMwwPgn/8B+AH//4AfAMzDB/Af+QD+Af//gB8AzIcPORxxAP8B//+APwDohw8IGAOA/wH//4A/AOCHDwAQB4D/Af//gH8A8IePABgHwD8B//+A/wDgj48AGAPgHwD//4D4A8APiAAYAfgfAP//APg/gA+ABBgA+P8B//8A+D8AH8AAHACA/wH//4D/BwAewOAfAAD+Af//gP8DABzg4R8AAP4B//+A/wEDGODhH0AA/gH//4D/wAcY4OEPQAD+Af//gAfgByDggQNQAH4A//+AA/gHAPADAAgAHgD//wAA/AcA8AMACAAfAP//AAD8DwDwAwAMgP8B//8AAPz/APAHAA7H/wH//wAA/P8A+AcAjMf/Af//gAH+fwD4BwCMj/8B//+AB/4/APAPIIiP/wH//4Af/h8A4ANwgI//Af//gB/+BxjAAfiAjx8A//+AP/4DPsAAwICfBwD//4A/+IB/AACAgQMBAP//gD9gwP8AAACDAQAA//+AHwDA/wEAAYIAwAH//4AfAMDwA4ABgADwAf//gB8AQuAHwAPAAPgB//+AHwADwAPgB0IA+AH//4APAAGAAcAPAwD4Af//gAMAQYAAgP8DAPgB//8AAIDBAAAA/wMG/AH//wCAwIEBAAD+AR/8Af//AOD5AQMAA3zAf/wB//8A+PEBH4ADGOB/+AH//4D/8QEOwAcA+H/4Af//gP/xEQTwDwD8f+AB//+A//ExAOAfAP5/gAH//4D/4zEA4B8A/z8AAP//gP/jcADgDwD/PwAA//+A/wEwAMAPAPA/AAD//wD4ABAAwA8A4D8AAP//AHgAEADADwDgH8AB//8AfgAKwIEHBOAH4AH//4B/AALwhwcY4AP/Af//gH8AAviHBxjAgP8B//+AfwAA+IcHOADA/wH//4B/AAD4BwN4AOD/Af//gP8BADgAA/gA/B8A//+A/x8AGCAB8AH8HwD//wD4H4AYABHwA8AfAf//APgHwBgA8fEHAP8B//+A/APgGADx4Q8A/gH//4D/AeAIAPDhBwD8Af//gP8BwBgQ8OEXAPwB//+A/wCOOJzw4TMA+AH//4B/AJ/4D+DDMwD4Af//gB+A//kHwMMwAPgB//+AD8D/+QfAB3AA/AH/AwAAwP/gB8AHeAD8Af8DAADgf0AAAAP4APAB/wMAAPA/AAAAAPAB4AH/AwAA+D8AAAAA8MfAAf8DAAD8H4AP8ADw/4AB/wMAAP4dgAf4B/D/AQH/AwAA/jjAh38G8P8DAP8DAAD+eODDfw74/wcA/wMAAP748OF/fvz/DwD/AwAA/vjw4D9+/P8/AP8DAAAAAAAAAAAAAAAA/wMAAAAAAAAAAAAAAAD/AwAAAAAAAAAAAAAAgP8DAAAAAAAAAAAAAADA/wMAAAAAAAAAAAAAAOD/AwAAAAAAAAAAAAAA8P8DAAAAAAAAAAAAAAD4/wMAAP7/////////////AwAA/v////////////8DAAD+/////////////wMAAP7/////////////AwAA/v////////////8DAAD+//////////////////////////////////////////////////8="}
+    tam_lo:{w:112,h:112,walk:"//////////////////////////////////////////////////9/AADA/////////////38AAMD/////////////fwAAwP////////////9/AADA/////////////38AAMD/////////////fwAAwP8fAAAAAAAAAAAAAADA/w8AAAAAAAAAAAAAcMD/BwAAAAAAAAAAAABwwP8DAEAAACAAgAAAAHDA/wEAAAAAAAAAAAAAAMD/AAAAAAAAAAAAAEAAwP8AAAAAAAAAAAAAAADA/wD8/z9+/AcPH38AAMD/APD/P37+hw8ffwAAwP8A4P8fcP7DBx5/AADA/wDA/w/g/uEDHH8ABMD/gID/D+Af4AG4fwAAwP+AAf8PAA/wAfg/AADA/4AD4w8AAAAA/B8AAMD/gAeADwAAAAD8DwAAwP+ADwAfwgAAAv4HAADA/4A/AB7gA+AH/wMAAMD/gD8ADuAD4J//A/AB//+AHwAMwwPgn/8B+AH//4AfAMzDB/Af+RD+Af//gB8AzIcPORxxAP8B//+APwDohw94GAOA/wH//4g/AOCHD3AQB4D/Af//gH8A8IePMBgHwD8B//+A/wDgj48AGAPgHwD//4D4A8APiCAZAfgfAP//APg/gA+CBBgA+P8B//8A+D8AH8AAHACA/wH//4D/BwAewOAfCAD+Af//gP8DABzh4R8AAP4B//+A/wEDGODhH0AA/gH//4D/wAcY4OEPQAD+Af//gAfgByDggQNQAH4Q//+AA/gHAPADAAgAHgD//wAA/AcA8AMACAAfAP//AAD8LwDwAwAMgP8B//8AAPz/APAHAA7H/wH//wAA/P8A+AcAzMf/Af//gAH+fwD4BwCMj/8B//+AB/4/APAPIYiP/wH//4Af/h8A4ANwgK//Af//gB/+BxjAAfiAjx8A//+AP/4DPsAAwICfBwD//4A/+IB/AACAgQMBAP//gD9gwP8AAACDAQAA//+IHwDA/wEAAYIAwAH//4AfAMDwA4ABgADwAf//gB8AQuAHwAPCAPgB//+AHwBDwAPgB0IA+AH//4APAAGAAcAPAwD4Af//gAMAQYAAgP8DAPgR//8AAIDBAAAA/wMG/AH//wCAwIEBAAD+AR/8Af//AOD5AQMAA3zAf/wB//8A+PEBH4ADGOB/+AH//4D/9QEOwAcA+H/4Af//gP/xEYTwDwD8f+AB//+A//ExAOAfAP5/gAH//4D/4zMA4B8A/z8AAP//gP/jcADgDwD/PwAA//+A/wEwAMAPAPQ/AAD//wD4ABAAwA8A4D8AAP//AHgAEADADwDgH8AB//8IfgAKwIEHBOAH4AH//4B/AALwhwcY4AP/Af//gH8AAviHBxjAgP8B//+AfwAA+IeHOADA/wH//4B/ABD4BwN4AOD/Af//gP8BADgAA/gA/B8A//+A/x8AGCBB8AH8HwD//wD4H4CYBBHwA8AfAf//APgHwBgA8fEHAP8B//+A/APgGAzx4Q8A/gH//4D/AeAIDvDhBwD8Ef//gP8BwBge8OEXAPwB//+A/wCOOJzw4TMA+AH//4B/CJ/4D+DDMwD4Af//gB+A//kHwMMwAPgB//+AD8D/+QfAB3AA/AH/AwAAwP/gB8AHeAD8Af8DAADgf0AAAEP4APAB/wMAAPA/AAAAAPAB4AH/AwAA+D8AAAAA8MfAAf8DAAD8H4AP8ADw/4AB/wMAAP4dgAf4B/D/AQH/AyAA/jjAh38H8P8DAP8DAAD+eODDfw74/wcA/wMAAP748OF/fvz/DwD/AwAA/vjw4D9+/P8/AP8DAAAAAAAAAAAAAAAA/wMAAgAAAAAAAAAAAAD/AwAAAAAAAAAAAAAAgP8DDgAAAAEABAAAAgDA/wMOAAAAAAAAAAAAAOD/Aw4AAAAAAAAAAAAA8P8DAAAAAAAAAAAAAAD4/wMAAP7/////////////AwAA/v////////////8DAAD+/////////////wMAAP7/////////////AwAA/v////////////8DAAD+//////////////////////////////////////////////////8=",fly:"//////////////////////////////////////////////////9/AADA/////////////38AAMD/////////////fwAAwP////////////9/AADA/////////////38AAMD/////////////fwAAwP8fAAAAAAAAAAAAAADA/w8AAAAAAAAAAAAAAMD/BwAAAAAAAAAAAAAAwP8DAAAAAAAAAAAAAADA/wEAAAAAAAAAAAAAAMD/AAAAAAAAAAAAAAAAwP8AAAAAAAAAAAAAAADA/wD8/z9+/AcPH38AAMD/APD/P37+hw8ffwAAwP8A4P8fcP7DBx5/AADA/wDA/w9g/uEDHH8AAMD/gID/D+Af4AG4fwAAwP+AAf8PAA/wAfg/AADA/4AD4w8AAAAA/B8AAMD/gAeADwAAAAD8DwAAwP+ADwAfwAAAAv4HAADA/4A/AB7gA+AH/wMAAMD/gD8ADuAD4J//A/AB//+AHwAMwwPgn/8B+AH//4AfAMzDB/Af+QD+Af//gB8AzIcPORxxAP8B//+APwDohw8IGAOA/wH//4A/AOCHDwAQB4D/Af//gH8A8IePABgHwD8B//+A/wDgj48AGAPgHwD//4D4A8APiAAYAfgfAP//APg/gA+ABBgA+P8B//8A+D8AH8AAHACA/wH//4D/BwAewOAfAAD+Af//gP8DABzg4R8AAP4B//+A/wEDGODhH0AA/gH//4D/wAcY4OEPQAD+Af//gAfgByDggQNQAH4A//+AA/gHAPADAAgAHgD//wAA/AcA8AMACAAfAP//AAD8DwDwAwAMgP8B//8AAPz/APAHAA7H/wH//wAA/P8A+AcAjMf/Af//gAH+fwD4BwCMj/8B//+AB/4/APAPIIiP/wH//4Af/h8A4ANwgI//Af//gB/+BxjAAfiAjx8A//+AP/4DPsAAwICfBwD//4A/+IB/AACAgQMBAP//gD9gwP8AAACDAQAA//+AHwDA/wEAAYIAwAH//4AfAMDwA4ABgADwAf//gB8AQuAHwAPAAPgB//+AHwADwAPgB0IA+AH//4APAAGAAcAPAwD4Af//gAMAQYAAgP8DAPgB//8AAIDBAAAA/wMG/AH//wCAwIEBAAD+AR/8Af//AOD5AQMAA3zAf/wB//8A+PEBH4ADGOB/+AH//4D/8QEOwAcA+H/4Af//gP/xEQTwDwD8f+AB//+A//ExAOAfAP5/gAH//4D/4zEA4B8A/z8AAP//gP/jcADgDwD/PwAA//+A/wEwAMAPAPA/AAD//wD4ABAAwA8A4D8AAP//AHgAEADADwDgH8AB//8AfgAKwIEHBOAH4AH//4B/AALwhwcY4AP/Af//gH8AAviHBxjAgP8B//+AfwAA+IcHOADA/wH//4B/AAD4BwN4AOD/Af//gP8BADgAA/gA/B8A//+A/x8AGCAB8AH8HwD//wD4H4AYABHwA8AfAf//APgHwBgA8fEHAP8B//+A/APgGADx4Q8A/gH//4D/AeAIAPDhBwD8Af//gP8BwBgQ8OEXAPwB//+A/wCOOJzw4TMA+AH//4B/AJ/4D+DDMwD4Af//gB+A//kHwMMwAPgB//+AD8D/+QfAB3AA/AH/AwAAwP/gB8AHeAD8Af8DAADgf0AAAAP4APAB/wMAAPA/AAAAAPAB4AH/AwAA+D8AAAAA8MfAAf8DAAD8H4AP8ADw/4AB/wMAAP4dgAf4B/D/AQH/AwAA/jjAh38G8P8DAP8DAAD+eODDfw74/wcA/wMAAP748OF/fvz/DwD/AwAA/vjw4D9+/P8/AP8DAAAAAAAAAAAAAAAA/wMAAAAAAAAAAAAAAAD/AwAAAAAAAAAAAAAAgP8DAAAAAAAAAAAAAADA/wMAAAAAAAAAAAAAAOD/AwAAAAAAAAAAAAAA8P8DAAAAAAAAAAAAAAD4/wMAAP7/////////////AwAA/v////////////8DAAD+/////////////wMAAP7/////////////AwAA/v////////////8DAAD+//////////////////////////////////////////////////8="},
+    // v2.1.25: lưới tam_ma trích từ MapData.TAM_MA của client (78x58, 7 đảo + 9 cầu;
+    // BFS từ spawn (36,34) tới được cả 25 điểm việc/Kiếp/Ma Ấn/bến đò). Trước đây
+    // tam_ma KHÔNG có lưới → goToPath rơi xuống lái thẳng goToVia → kẹt bờ nước/
+    // chân cầu giữa các đảo → vào trận mà đứng yên không làm Tông Vụ.
+    tam_ma:{w:78,h:58,walk:"////////////////////////////////////////////v/////j//////+///z/4//v3///7//8P/H8A+P//AP8DAP4fAPz/P8B/AAD/JyAAAADgH+DD/wAAAAAA+Jf+4z8A4P9/8P7B//1PAP//H4A/8P//A+D////gD+D//yDi//8BCAD4///9+P9/+APA////P/7/HwAc4P///4///wcAD+Hz///j//8f/wcC/P//+P//x/8DAP//P8b///H/B/H//w/I/3/8/4////9P4P8f///j////A/QBwP//+P///wA8AMD/P/7//z+Qgz/4/4////+PAAAA/v/j////8wECAPj/+P///3w4ACD8P/7//z//DgAA/4/////PPwARgP/j////8w8AAOD/+P//f/wDQID7P/7//x9+AADg/g/w///HDwIRgP8D+P//4AMAAOJ/APz/f/wAAAAAAAD+/z8/AAAAAADA///P/wgA/D8A8P//8/+AIP8PIID/H/x/APD/CwTAHwDw/x///wAB4AEA8P/H/z8AAHgAAPj/8f8PAED+8/f9f/z/AwKABwAA/B///wAB8AcAAPzH/z9AAP4BAAD88f8PIJB/AAAgPOD/IxjA35/fPATg/wG48AAAwD8E9P8AMHwAfP4/cPj/AIEPAP//Dz7+////AwD//5OP/////wP+///Awf//////////BPD//////////////////////////////////////////w8=",fly:"////////////////////////////////////////////v/////j//////+///z/4//v3///7//8P/H8A+P//AP8DAP4fAPz/P8B/AAD/JyAAAADgHwDA/wAAAAAA+JcA4D8A4P9/8P4BAPxPAP//H4A/gIP/A+D////gD+Dw/yDi//8BCAA4/P/9+P9/+AMAAP//P/7/HwAcAMD//4///wcADwHw///j//8f/wcC/P//+P//x/8DAP//P8b///H/B/H//w/I/3/8/4////9P4P8f///j////A/QBwP//+P///wA8AMD/P/7//z+Qgz/4/4////+PAAAA/v/j////8wECAPj/+P///3w4ACD8P/7//z//DgAA/4/////PPwARgP/j////8w8AAOD/+P//f/wDQID7P/7//x9+AADg/g/w///HDwIRgP8D+P//4AMAAOJ/APz/f/wAAAAAAAD+/z8/AAAAAADA///P/wgA/D8A8P//8/+AIP8PIID/H/x/APD/CwTAHwDw/x///wAB4AEA8P/H/z8AAHgAAPj/8f8PAEAeAAD8f/z/AwKABwAA/B///wAB8AcAAPzH/z9AAP4BAAD88f8PIJB/AAAgPOD/IxjAAwAAPATg/wG48AAAwD8E9P8AMHwAfP4/APj/AIEPAP//DwD+////AwD//xOA/////wP+//8AwP//////////BPD//////////////////////////////////////////w8="}
   };
   var FARM_MAPS = Object.keys(MAPS); // 21 map có cổng (v1.41 thêm Thành Thăng Long) — danh sách chọn map trên bảng tool
   var NAME2ID = {};
@@ -4795,7 +4806,7 @@ var ITEM_SLOT = {};
       // Chạy (cơ chế trận: Auto mục tiêu 190px, đánh trụ/lính ở mặt đất) —
       // không ép Phi Hành (bảng Luyện Khí 7–13 có thể chưa có pháp khí phi
       // hành, ensureFly đốt ~9s mỗi chu kỳ thử lại). Chỉ cần Chạy BẬT.
-      if (readMapId() === 'tam_lo') {
+      if (readMapId() === 'tam_lo' || readMapId() === 'tam_ma') { // v2.1.25: tam_ma cũng là map trận đi bộ + Chạy, không ép Phi Hành
         var rTl = readRunState();
         var runOnTl = rTl == null ? S.runBelief : rTl;
         if (runOnTl) return true;
@@ -22440,7 +22451,8 @@ var ITEM_SLOT = {};
     datTayWaitMs: 52000,    // chờ hoá giải Kiếp sau Đặt tay (Trận Nhãn 45s + dư)
     voteMinMentions: 2,     // số lần bị nhắc nghi ngờ tối thiểu để bỏ phiếu (số tạm)
     ferryWaitMs: 26000,     // chờ đò: chờ 6s + đi 14s + dư (số tạm)
-    maWanderMs: 4000        // vai Ma: đứng giả làm việc tại điểm (số tạm)
+    maWanderMs: 4000,       // vai Ma: đứng giả làm việc tại điểm (số tạm)
+    maxMatches: 8           // v2.1.25: trần số trận tự ghép lại trong 1 đêm (số tạm, chặn vòng lặp vô hạn)
   };
   var TM_POINTS = {
     hon_dang: { tx: 34, ty: 25, game: 'den', label: 'Hồn Đăng — Thắp Bản Mệnh Đăng' },
@@ -22462,7 +22474,7 @@ var ITEM_SLOT = {};
   var TM_CHUONG = { tx: 36, ty: 30 };
   var TM_DO_A = { tx: 23, ty: 23 };
   var TM_DO_B = { tx: 56, ty: 40 };
-  var TM_MA_AN = [[15, 6], [60, 49], [44, 8], [33, 51], [54, 15], [5, 49]];
+  var TM_MA_AN = [[15, 6], [60, 49], [44, 8], [34, 50], [54, 15], [5, 49]]; // v2.1.25: b2 (1104,1616)px = ô (34,50); ô cũ (33,51) cách tâm 45px > MA_AN_TAM 36px
   // Pha trận từ chữ .tmk-gio (hàm thuần): "Lộ vai…" / "Đêm" / "Huyết Nguyệt
   // Xs" / "Vân Triều Xs" / "Nghị Sự" / "Kết thúc" / "Còn Xs" (Kiếp đang chạy).
   function tmParseGio(text) {
@@ -22642,6 +22654,21 @@ var ITEM_SLOT = {};
       else if (vaiEl.classList.contains('dt')) vai = 'de_tu';
     }
     var matEl = document.querySelector('.tmk-vai-mat');
+    // v2.1.25: .tmk-vai là popup lộ vai tự đóng sau 3,8s (mã client
+    // setTimeout 3800) → chỉ dựa vào popup thì sau 3,8s đầu trận tool mất
+    // vai (Ma bị coi là Đệ Tử: không giết, không bày Kiếp) và mất tên mình
+    // (mini-game 'den' bấm đúng tên mình không chạy). Đọc bền qua .tmk-ten
+    // — chữ hiện thường trực trong trận "Tên · Vai[ · Du Hồn]" (hàm P của
+    // client: 'ma'→"Tâm Ma", 'tau_hoa'→"Tẩu Hỏa", còn lại "Đệ Tử") — và
+    // class 'ma' trên .tmk-root (client bật khi vai là Ma).
+    var tenEl = document.querySelector('.tmk-ten');
+    var tenParts = tenEl ? (tenEl.textContent || '').split('·').map(function (s) { return s.trim(); }) : [];
+    var tenVai = tenParts.length > 1 ? tenParts[1] : '';
+    if (!vai) {
+      if (/Tâm Ma/.test(tenVai) || document.querySelector('.tmk-root.ma')) vai = 'ma';
+      else if (/Tẩu Hỏa/.test(tenVai)) vai = 'tau_hoa';
+      else if (/Đệ Tử/.test(tenVai)) vai = 'de_tu';
+    }
     var viec = [];
     var vEls = document.querySelectorAll('.tmk-viec');
     for (var i = 0; i < vEls.length; i++) {
@@ -22661,7 +22688,7 @@ var ITEM_SLOT = {};
       tienDo: tmParseTienDo((document.querySelector('.tmk-tiendo-chu') || {}).textContent),
       kiep: tmParseKiep((document.querySelector('.tmk-kiep') || {}).textContent),
       vai: vai,
-      selfName: matEl ? (matEl.textContent || '').trim() : '',
+      selfName: matEl ? (matEl.textContent || '').trim() : (tenParts[0] || ''),
       viec: viec,
       choText: choEl && elShown(choEl) ? (choEl.textContent || '').trim() : '',
       hopShown: !!(hopEl && elShown(hopEl)),
@@ -22693,7 +22720,7 @@ var ITEM_SLOT = {};
           if (!alive(runId)) return false;
         }
       }
-      try { await goToPath(runId, tx, ty, 1, 180000, label || 'điểm Tam Ma'); return true; } catch (e) { if (!alive(runId)) throw e; return false; }
+      try { await goToPath(runId, tx, ty, 0, 180000, label || 'điểm Tam Ma'); return true; } catch (e) { if (!alive(runId)) throw e; return false; } // v2.1.25: tol 0 đứng đúng ô điểm việc (VIEC_TAM 48px)
     })();
   }
   // Chơi mini-game đang mở trong .tmk-game theo DOM thật. Trả true nếu bảng
@@ -22957,6 +22984,14 @@ var ITEM_SLOT = {};
     var end = function (r) { if (opts.schedule || opts.chain) { log('Tam Ma (' + (opts.chain ? 'trong chuỗi nhiệm vụ' : 'lịch trình') + '): kết thúc — ' + r); return r; } stopToolRun(runId, r); return r; };
     return (async function () {
       await moveGuard(runId, 'Huyền Không Cổ Viện (Tam Ma)'); // v1.67: di chuyển phải Phi Hành + Chạy đều bật
+      // v2.1.25 (Bui bổ sung 22:56 ngày 2026-12-03: hết trận không vào chơi
+      // mới lại): bọc ghép + chơi trận vào vòng ngoài — trận kết thúc mà còn
+      // trong cửa giờ ghép (22:30–23:30) thì tự ghép trận mới: còn ở phòng
+      // chờ trong map thì chờ trận sau ngay tại chỗ, đã ra khỏi map thì quay
+      // lại Chấp Sự Đại Hội ghép. Hết cửa giờ mới kết thúc lượt.
+      var matchesPlayed = 0;
+      while (alive(runId)) {
+      var matchFinished = false;
       if (readMapId() !== TAMMA.map) {
         if (!tmGhepOpen()) {
           var nextMs = tmNextGhepMs(Date.now());
@@ -23056,8 +23091,9 @@ var ITEM_SLOT = {};
             log('Tam Ma: bấm "Về phòng chờ" ở màn kết');
             pressDom(veBtn);
             await sleep(3000);
+            matchFinished = true;
             var st2 = tmReadState();
-            if (readMapId() === TAMMA.map && st2.choText) { log('Tam Ma: đã về phòng chờ (' + st2.choText + ') — kết thúc lượt, không ghép tiếp ván mới'); break; }
+            if (readMapId() === TAMMA.map && st2.choText) { log('Tam Ma: đã về phòng chờ (' + st2.choText + ')'); break; }
             if (readMapId() !== TAMMA.map) break;
           }
           await sleep(2000);
@@ -23113,9 +23149,19 @@ var ITEM_SLOT = {};
         await sleep(3000);
       }
       if (!alive(runId)) return;
-      log('Tam Ma: trận kết thúc sau ' + Math.round((Date.now() - tIn) / 60000) + ' phút — đã ra map ' + (readMapId() || '?'));
-      setDoing('Tam Ma xong 1 trận', null);
+      matchesPlayed++;
+      log('Tam Ma: trận ' + matchesPlayed + ' kết thúc sau ' + Math.round((Date.now() - tIn) / 60000) + ' phút — đang ở map ' + (readMapId() || '?'));
+      // v2.1.25: còn trong cửa giờ ghép + trận vừa kết thúc bình thường thì
+      // tự ghép trận mới; hết cửa giờ (hoặc chạm trần số trận) mới dừng lượt.
+      if (matchFinished && tmGhepOpen() && matchesPlayed < TM81.maxMatches) {
+        log('Tam Ma: còn trong cửa giờ ghép (22:30–23:30) — tự ghép trận mới (trận ' + (matchesPlayed + 1) + ')');
+        setDoing('Tam Ma: ghép trận mới', null);
+        await sleep(2000);
+        continue;
+      }
+      setDoing('Tam Ma xong ' + matchesPlayed + ' trận', null);
       return end('done');
+      }
     })();
   }
 
