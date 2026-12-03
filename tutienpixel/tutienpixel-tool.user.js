@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.26
+// @version      2.1.27
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.26';
+    return '2.1.27';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -3225,6 +3225,13 @@ var ITEM_SLOT = {};
   // bằng chứng mã client: đứng lên ô trận (TruyenTong.padAt) là client TỰ đếm ngược
   // rồi gửi truyentong.di, phí COST=10 Linh Thạch/lượt; 2 trận tan_vien (31,12) ↔
   // bat_quai_thach_phan (33,23). Tool chỉ cần đưa nhân vật lên đúng ô trận + đứng yên.
+  // v2.1.27 (Bui lệnh 00:02 ngày 2026-12-04: Lãm Làng đi bằng Truyền Tống Trận lên
+  // map nhanh): client hiện tại (game.9e1736b41564.js, TruyenTongUI) KHÔNG tự đếm
+  // ngược khi đứng lên trận nữa — đứng trong vùng trận (padAt, elip REACH=56px)
+  // chỉ hiện nút #tt-btn "Truyền Tống → <đích> 10 Linh Thạch"; bấm nút mới gọi
+  // go(): đếm ngược 1,2s (rời trận là hủy) rồi gửi Gateway "truyentong.di"
+  // (online) hoặc pay()+switchMap (offline). Bản cũ chỉ đứng chờ 20s nên truyền
+  // tống hụt lặng rồi quay lại đi cổng — nay đứng lên trận xong bấm #tt-btn.
   var TELEPORT_PADS = {
     tan_vien: { tx: 31, ty: 12, to: 'bat_quai_thach_phan' },
     bat_quai_thach_phan: { tx: 33, ty: 23, to: 'tan_vien' }
@@ -3243,9 +3250,31 @@ var ITEM_SLOT = {};
       await ensureFly(runId, false); // hạ cánh đứng trên trận
       await goToPath(runId, pad.tx, pad.ty, 0, 120000, 'Truyền Tống Trận');
       releaseAllInputs();
-      var changed = await waitFor(function () { var m = readMapId(); return (m && m !== fromMap) ? m : null; }, 20000, 'truyền tống sang ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
+      // v2.1.27: client hiện tại bắt bấm nút #tt-btn mới khởi động truyền tống
+      // (đếm ngược 1,2s đứng yên trên trận, rời trận là hủy). Chờ nút hiện
+      // (client vẽ lại mỗi khung khi padAt đúng) rồi bấm; chưa sang map mà nút
+      // còn hiện thì bấm lại 1 lần.
+      var ttBtn = await waitFor(function () {
+        var b = document.querySelector('#tt-btn');
+        return (b && b.style.display !== 'none' && !b.disabled) ? b : null;
+      }, 6000, 'nút Truyền Tống (#tt-btn)');
+      if (!ttBtn) {
+        log('Truyền Tống Trận: đứng trên trận 6s chưa thấy nút #tt-btn (đọc caption: "' + (readCaption() || 'không có') + '") — quay lại đi qua cổng như cũ');
+        return null;
+      }
+      pressDom(ttBtn);
+      log('Truyền Tống Trận: đã bấm nút Truyền Tống — đứng yên chờ đếm ngược 1,2s + máy chủ chuyển map');
+      var changed = await waitFor(function () { var m = readMapId(); return (m && m !== fromMap) ? m : null; }, 8000, 'truyền tống sang ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
       if (!changed) {
-        log('Truyền Tống Trận: đứng trên trận 20s chưa sang được map đích (đọc caption: "' + (readCaption() || 'không có') + '") — quay lại đi qua cổng như cũ');
+        var ttBtn2 = document.querySelector('#tt-btn');
+        if (ttBtn2 && ttBtn2.style.display !== 'none' && !ttBtn2.disabled) {
+          pressDom(ttBtn2);
+          log('Truyền Tống Trận: 8s chưa sang map, nút còn hiện — bấm lại lần 2');
+          changed = await waitFor(function () { var m = readMapId(); return (m && m !== fromMap) ? m : null; }, 12000, 'truyền tống sang ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' (lần 2)');
+        }
+      }
+      if (!changed) {
+        log('Truyền Tống Trận: đã bấm nút Truyền Tống mà chưa sang được map đích (đọc caption: "' + (readCaption() || 'không có') + '") — quay lại đi qua cổng như cũ');
         return null;
       }
       var stones1 = readStones();
@@ -3267,10 +3296,13 @@ var ITEM_SLOT = {};
       if (cur === targetMap) { if (flyMode) await flyGuardAfterMapChange(runId, true, 'đã ở map đích'); return; }
       // v1.59: cặp map có Truyền Tống Trận + đường cổng còn ≥3 chặng → dùng trận cho nhanh
       // (đủ 10 Linh Thạch mới dùng, không đủ/thất bại thì đi qua cổng như cũ bên dưới)
+      // v2.1.27: thêm trường hợp KHÔNG có đường cổng (bfsPath null — vd chiều
+      // bat_quai_thach_phan → tan_vien không có cổng về) cũng truyền tống trước,
+      // chỉ đi bộ/thoát map phụ khi truyền tống không được (thiếu 10 LT/nút không hiện).
       var tpPad = TELEPORT_PADS[cur];
       if (tpPad && tpPad.to === targetMap) {
         var tpPath = bfsPath(cur, targetMap);
-        if (tpPath && tpPath.length >= 3) {
+        if (!tpPath || tpPath.length >= 3) {
           var tpChanged = null;
           try { tpChanged = await tryTeleportPad(runId, cur, targetMap); }
           catch (e) { if (!alive(runId)) throw e; log('Truyền Tống Trận lỗi: ' + e.message + ' — đi qua cổng như cũ'); }
