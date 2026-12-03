@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.18
+// @version      2.1.19
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.18';
+    return '2.1.19';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -18913,14 +18913,24 @@ var ITEM_SLOT = {};
   // v2.1.16: chờ server trả chỉ số thật rồi mới đọc (dòng "Đang tải chỉ số…"
   // của So.cho) — đọc ngay như trước dễ trúng chữ chờ → điểm null/sai.
   // Trần chờ 2,5s (SỐ TẠM); món không có dòng chỉ số thì thôi sau 700ms.
-  async function readDetailScoreWait(runId) {
-    var t0 = Date.now();
+  // v2.1.19 (Bui báo 19:23 ngày 2026-12-03: tool cứ tự thay đồ liên tục):
+  // đọc điểm phải ỔN ĐỊNH mới tính — chờ chữ chỉ số đứng yên 2 nhịp đọc
+  // liên tiếp (chi tiết vẽ lại sau renderBag/trả số server có thể đổi chữ
+  // giữa chừng) và chi tiết phải đúng tên món vừa bấm (tránh đọc nhầm chi
+  // tiết món trước còn chưa đóng → điểm lệch → hai món đổi qua đổi lại).
+  async function readDetailScoreWait(runId, expectName) {
+    var t0 = Date.now(), lastTx = null;
     while (Date.now() - t0 < 2500) {
       if (!alive(runId)) return null;
+      var det = document.querySelector('#bag-detail');
       var b = document.querySelector('#bag-detail .item-bonuses');
       if (b) {
         var tx = b.textContent || '';
-        if (tx.indexOf('Đang tải') < 0) return parseItemStats(tx);
+        var nameOk = !expectName || (det && (det.textContent || '').indexOf(expectName) >= 0);
+        if (nameOk && tx.indexOf('Đang tải') < 0) {
+          if (tx === lastTx) return parseItemStats(tx);
+          lastTx = tx;
+        } else lastTx = null;
       } else if (Date.now() - t0 > 700) {
         return null;
       }
@@ -18966,10 +18976,62 @@ var ITEM_SLOT = {};
     if (/Kết Đan/.test(t)) return { tier: REALM_ORDER.indexOf('ket_dan_1'), name: 'Kết Đan' };
     return null;
   }
+  // v2.1.19 (Bui báo 19:23–19:24 ngày 2026-12-03: "cứ tự động thay đồ liên
+  // tục" + "đang đánh boss mà tool cứ thay đồ vậy chết liên tục"):
+  // (1) CỔNG AN TOÀN — tuyệt đối không tự thay đồ khi đang đánh nhau/đánh
+  // boss/trong phó bản chiến đấu (mở túi làm game dừng Auto → đứng yên ăn
+  // đòn). Chỉ thay khi ngoài trận: không khóa mục tiêu sống, không hiện
+  // HUD Công Boss, không ở map phó bản/đài chiến đấu (NO_BREW_MAPS), không
+  // gục, Khí Huyết >50%, không có thoại mở.
+  // (2) CHỐNG ĐỔI QUA ĐỔI LẠI — chỉ thay khi món mới hơn RÕ RÀNG (ngưỡng
+  // chênh lệch), nhớ món vừa thay ra trong phiên (không mặc lại khi điểm
+  // không đổi), khóa thay lặp cùng ô 5 phút trừ khi hơn hẳn. Số ngưỡng là
+  // SỐ TẠM gom một chỗ EQUIP_MARGIN.
+  var EQUIP_MARGIN = { pct: 0.05, abs: 1, swapLockMs: 5 * 60000, swapLockPct: 0.15 };
+  function equipBlockReason() {
+    if (isDowned()) return 'đang gục';
+    var mapId = readMapId();
+    if (mapId && NO_BREW_MAPS[mapId]) return 'đang trong phó bản/đài chiến đấu (' + mapId + ')';
+    if (dialogOpen()) return 'đang có thoại/hộp thoại mở';
+    var hp = readHpPct();
+    if (hp != null && hp <= 0.5) return 'Khí Huyết ≤50%';
+    var ti = null;
+    try { ti = readTargetInfo(); } catch (e) {}
+    if (ti && ti.name && (ti.pct == null || ti.pct > 0)) return 'đang khóa mục tiêu "' + ti.name + '"';
+    var bc = null;
+    try { bc = readBossCong(); } catch (e2) {}
+    if (bc) return 'đang đánh boss (HUD Công Boss đang hiện)';
+    return null;
+  }
+  // Quyết định thay đồ (hàm thuần để test offline): cur = {name, score} món
+  // đang mặc (score null = không đọc được), cand = {name, score} món túi,
+  // mem = ghi nhớ phiên của ô {name, score, atMs} (món vừa thay ra).
+  function equipDecision(cur, cand, mem, nowMs) {
+    if (!cur || !cur.name) return { swap: true, why: 'ô đang trống' };
+    if (cur.score == null) return { swap: false, why: 'không đọc được điểm món đang mặc' };
+    var need = Math.max(EQUIP_MARGIN.abs, Math.abs(cur.score) * EQUIP_MARGIN.pct);
+    if (cand.score <= cur.score + need) return { swap: false, why: 'chưa hơn rõ ràng (cần hơn ' + Math.round(need) + ' điểm)' };
+    if (mem && mem.name && mem.name === cand.name && mem.score != null) {
+      var needMem = Math.max(EQUIP_MARGIN.abs, Math.abs(mem.score) * EQUIP_MARGIN.pct);
+      if (cand.score <= mem.score + needMem) return { swap: false, why: 'món vừa thay ra trong phiên, điểm không đổi — không mặc lại' };
+    }
+    if (mem && mem.atMs && nowMs - mem.atMs < EQUIP_MARGIN.swapLockMs) {
+      var needLock = Math.max(EQUIP_MARGIN.abs, Math.abs(cur.score) * EQUIP_MARGIN.swapLockPct);
+      if (cand.score <= cur.score + needLock) return { swap: false, why: 'vừa thay ô này trong phiên — khóa thay lặp 5 phút trừ khi hơn hẳn' };
+    }
+    return { swap: true, why: 'hơn rõ ràng' };
+  }
   function autoEquipBetter(runId) {
     return (async function () {
       var changed = 0;
       var waiting = []; // v1.24: món chưa đủ cảnh giới — ghi rõ chờ tầng mấy
+      // v2.1.19: cổng an toàn — đang đánh nhau/đánh boss/phó bản chiến đấu
+      // thì hoãn thay đồ (trả -1 để nơi gọi biết là bị hoãn, thử lại nhịp sau).
+      var block0 = equipBlockReason();
+      if (block0) {
+        if (!S.equipBlockLogAt || Date.now() - S.equipBlockLogAt > 5 * 60000) { S.equipBlockLogAt = Date.now(); log('Mặc đồ: hoãn thay đồ — ' + block0 + ' (chỉ thay khi an toàn ngoài trận)'); }
+        return -1;
+      }
       try {
         if (!bagIsOpen()) {
           if (!(await openBagPanel(runId))) { log('Mặc đồ: không mở được Hành Trang — bỏ qua'); return 0; } // v2.1.14: openBagPanel thay #btn-bag
@@ -18981,6 +19043,8 @@ var ITEM_SLOT = {};
         var slotEls = document.querySelectorAll('#equipment-slots .equip-slot');
         var equipped = {}; // slotId -> {name, score|null, el}
         for (var i = 0; i < slotEls.length; i++) {
+          var blockEq = equipBlockReason(); // v2.1.19: bị khóa mục tiêu giữa chừng → dừng, đóng túi
+          if (blockEq) { log('Mặc đồ: dừng giữa chừng — ' + blockEq); break; }
           var el = slotEls[i];
           var slotId = equipSlotIdOf(el); // v2.1.16: sửa gốc bắt nhầm "slot"
           if (!slotId) continue;
@@ -18991,7 +19055,7 @@ var ITEM_SLOT = {};
           if (filled && alive(runId)) {
             pressDom(el);
             if (await waitFor(function () { return bagDetailOpen() ? true : null; }, 2000, 'chi tiết món đang mặc', 150)) {
-              var sc = await readDetailScoreWait(runId); // v2.1.16: chờ chỉ số server
+              var sc = await readDetailScoreWait(runId, itemName); // v2.1.16: chờ chỉ số server; v2.1.19: + đúng tên món + chữ ổn định
               equipped[slotId].score = sc ? sc.score : null;
               equipped[slotId].stats = sc ? sc.stats : null;
               closeBagDetail();
@@ -19003,6 +19067,9 @@ var ITEM_SLOT = {};
         var items = document.querySelectorAll('#bag-list .bag-slot[data-item]');
         for (var j = 0; j < items.length; j++) {
           if (!alive(runId)) break;
+          // v2.1.19: đang thay đồ mà quái/boss khóa mục tiêu (bị đánh lén) → dừng ngay, đóng túi.
+          var blockMid = equipBlockReason();
+          if (blockMid) { log('Mặc đồ: dừng giữa chừng — ' + blockMid + ' (đã thay ' + changed + ' món)'); break; }
           var it = items[j];
           var id = it.getAttribute('data-item');
           var slot = ITEM_SLOT[id];
@@ -19018,7 +19085,7 @@ var ITEM_SLOT = {};
             log('Mặc đồ: "' + nm + '" chưa đủ cảnh giới' + (req ? ' — cần ' + req.name + (riNow ? ', đang ' + riNow.name : '') : ' (có ✕ trong yêu cầu)') + ' — giữ trong túi');
             closeBagDetail(); await sleep(250); continue;
           }
-          var cand = await readDetailScoreWait(runId); // v2.1.16: chờ chỉ số server
+          var cand = await readDetailScoreWait(runId, nm); // v2.1.16: chờ chỉ số server; v2.1.19: + đúng tên món + chữ ổn định
           var cur0 = equipped[slot];
           // v1.25 (Bui 20:20): ô Phi Hành trống mà túi có món phi hành (Phi Diệp…) không đọc
           // được điểm "+" (món bay không cộng chỉ số) → vẫn đeo, vì Phi Hành cần món ở ô này.
@@ -19027,14 +19094,15 @@ var ITEM_SLOT = {};
           if (flyFill) { cand = { score: 0, stats: null }; log('Mặc đồ: "' + nm + '" là món Phi Hành, ô đang trống — đeo để dùng Phi Hành (không đọc được điểm chỉ số)'); }
           var cur = equipped[slot];
           var curScore = cur ? cur.score : null;
-          // v2.1.16: chỉ thay khi món mới thật sự hơn món đang mặc. Ô có món
-          // mà không đọc được điểm món đang mặc → KHÔNG thay (tránh mặc đồ
-          // kém hơn như lỗi cũ).
-          var better = false;
-          if (!cur || !cur.name) better = true;
-          else if (curScore != null && cand.score > curScore) better = true;
-          else if (curScore == null) log('Mặc đồ: không đọc được chỉ số món đang mặc ở ô ' + slot + ' "' + cur.name + '" — không thay "' + nm + '" để tránh mặc đồ kém hơn');
-          if (!better) { closeBagDetail(); await sleep(250); continue; }
+          // v2.1.19: quyết định qua equipDecision — hơn rõ ràng (ngưỡng chênh
+          // lệch) + nhớ món vừa thay ra trong phiên + khóa thay lặp cùng ô.
+          // Ô có món mà không đọc được điểm món đang mặc → KHÔNG thay (v2.1.16).
+          var memSlot = (S.equipMem || {})[slot] || null;
+          var dec = equipDecision(cur ? { name: cur.name, score: curScore } : null, { name: nm, score: cand.score }, memSlot, Date.now());
+          if (!dec.swap) {
+            if (curScore == null && cur && cur.name) log('Mặc đồ: không đọc được chỉ số món đang mặc ở ô ' + slot + ' "' + cur.name + '" — không thay "' + nm + '" để tránh mặc đồ kém hơn');
+            closeBagDetail(); await sleep(250); continue;
+          }
           var act = document.querySelector('#bag-detail .equip-action');
           if (!act || (act.textContent || '').trim() !== 'Trang Bị') { log('Mặc đồ: "' + nm + '" tốt hơn nhưng không thấy nút "Trang Bị" — bỏ qua'); closeBagDetail(); await sleep(250); continue; }
           log('Mặc đồ: "' + nm + '" (điểm ' + Math.round(cand.score) + ': ' + fmtItemStats(cand.stats) + ') tốt hơn món đang mặc ở ô ' + slot + (cur && cur.name ? ' "' + cur.name + '" (điểm ' + (curScore != null ? Math.round(curScore) : '?') + ': ' + fmtItemStats(cur.stats) + ')' : ' (ô đang trống)') + ' — bấm Trang Bị');
@@ -19046,6 +19114,8 @@ var ITEM_SLOT = {};
             changed++;
             log('Mặc đồ: đã mặc "' + nm + '" thay ' + (cur && cur.name ? '"' + cur.name + '"' : 'ô trống') + ' (ô ' + slot + ')');
             equipped[slot] = { name: nm, score: cand.score, stats: cand.stats || null, el: slotEl2 };
+            // v2.1.19: nhớ món vừa thay ra + thời điểm thay (chống mặc lại/đổi qua đổi lại trong phiên)
+            (S.equipMem = S.equipMem || {})[slot] = { name: (cur && cur.name) || '', score: curScore, atMs: Date.now() };
           } else {
             log('Mặc đồ: bấm Trang Bị mà ô ' + slot + ' chưa hiện "' + nm + '" (aria-label: "' + label2 + '")');
           }
@@ -19362,8 +19432,10 @@ var ITEM_SLOT = {};
       if (S.lastEquipSig == null) { S.lastEquipSig = sig; return false; }
       if (sig <= S.lastEquipSig) { S.lastEquipSig = sig; return false; }
       log('Mặc đồ tự động: túi vừa có thêm trang bị (tổng món trang bị ' + S.lastEquipSig + ' → ' + sig + ') — kiểm tra đeo món mạnh hơn');
+      var prevSig = S.lastEquipSig;
       S.lastEquipSig = sig;
       var changed = await autoEquipBetter(runId);
+      if (changed < 0) { S.lastEquipSig = prevSig; return false; } // v2.1.19: bị hoãn vì đang đánh nhau — giữ mốc cũ để nhịp sau thử lại
       S.lastEquipSig = equipLootSignature();
       return changed > 0;
     })();
@@ -19398,6 +19470,7 @@ var ITEM_SLOT = {};
       var p2 = readLocal();
       var worn2 = p2 && p2.equipment ? (p2.equipment.phi_hanh || '') : '';
       if (worn2) log('Phi Hành: đã trang bị "' + itemNameV123(worn2) + '" vào ô Phi Hành — nút Phi Hành dùng được');
+      else if (changed < 0) log('Phi Hành: hoãn trang bị món phi hành — đang đánh nhau/đánh boss, kiểm lại sau 5 phút'); // v2.1.19
       else log('Phi Hành: chưa trang bị được món phi hành (có thể chưa đủ cảnh giới của món) — kiểm lại sau 5 phút');
       return changed > 0;
     })();
@@ -35357,6 +35430,7 @@ function runSchedule(runId) {
     skillRotation: skillRotation,
     parseItemStats: parseItemStats,
     itemScore: itemScore, fmtItemStats: fmtItemStats, equipSlotIdOf: equipSlotIdOf, // v2.1.16
+    equipDecision: equipDecision, EQUIP_MARGIN: EQUIP_MARGIN, equipBlockReason: equipBlockReason, // v2.1.19: cổng an toàn + chống thay lặp (equipDecision hàm thuần để test)
     autoEquipBetter: autoEquipBetter,
     countItem: countItem, countYeuDanCap3Plus: countYeuDanCap3Plus,
     STONE_DAY_CAP_V180: STONE_DAY_CAP_V180, stoneDayCapFor: stoneDayCapFor, ngayVNClient: ngayVNClient, stoneTodayFromState: stoneTodayFromState, readStoneDay: readStoneDay,
