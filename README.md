@@ -34,6 +34,17 @@ Dựng theo lệnh của Bui ngày 2026-12-04, dựa vào sách trong thư mục
 - Đặt tên theo ngũ hành (phân tích số nét + gợi ý chữ hợp mệnh)
 - Phong thủy hướng nhà/cửa theo mệnh quái (Sinh Khí, Thiên Y, Diên Niên, Phục Vị)
 
+**Học Kinh Dịch** (v1.1.0)
+- 9 bài từ cơ bản: âm dương, bát quái, ngũ hành, hào và quẻ, gieo 3 đồng xu, cách đọc quẻ, Mai Hoa, lục hào nạp giáp, bát tự
+- Mỗi bài có trắc nghiệm 3 câu (chấm ngay + giải thích) và thực hành (gieo xu thử, đọc quẻ từng bước, Mai Hoa theo số); tiến độ lưu trên máy
+
+**Nghe đọc giọng Đạt Phi** (v1.1.0)
+- Nút nghe đọc ở kết quả lập quẻ, chi tiết quẻ và bài thực hành đọc quẻ: gửi lời luận lên backend TTS của Bui (app TTS PC, cổng 8765, giọng `dat-phi`) rồi phát audio
+- Nhập địa chỉ máy chủ ở mục Thêm → Giọng đọc Đạt Phi (điện thoại cùng Wi-Fi/Tailscale với máy chạy backend); không kết nối được thì báo rõ, phần chữ vẫn giữ nguyên
+
+**Tự cập nhật** (v1.1.0)
+- App kiểm tra bản mới khi mở (tệp `kinhdich-app-version.json` trên nhánh `kinh-dich-ios`), có bản mới thì hiện băng báo + nút tải; kiểm tra thủ công ở mục Thêm → Cập nhật app
+
 **Lịch sử**: lưu quẻ đã gieo trên máy.
 
 ## Dữ liệu và bản quyền
@@ -47,8 +58,11 @@ Dựng theo lệnh của Bui ngày 2026-12-04, dựa vào sách trong thư mục
 - React Native + Expo SDK 51 (cấu trúc theo mẫu Chineasy Lab)
 - `src/data/hexagrams.js`: dữ liệu 64 quẻ
 - `src/lib/core.js`: bộ máy tính (can chi, bát tự, Mai Hoa, lục hào, chiêm tinh, thần số, trạch cát, suy diễn)
-- `App.js`: giao diện 6 tab (Lập quẻ, Tra cứu, Xem sao, Bát tự, Lịch sử, Thêm)
-- Test: `node test/run-tests.mjs` (51 kiểm thử)
+- `src/data/lessons.js`: 9 bài học Kinh Dịch (lời giảng tự soạn, trắc nghiệm, thực hành)
+- `src/lib/update.js` + `src/lib/version.js`: cơ chế tự kiểm tra bản mới
+- `src/lib/tts.js`: nghe đọc giọng Đạt Phi qua backend TTS của Bui
+- `App.js`: giao diện 7 tab (Lập quẻ, Tra cứu, Học, Xem sao, Bát tự, Lịch sử, Thêm)
+- Test: `node test/run-tests.mjs` (98 kiểm thử)
 
 ## Dựng bản cài
 

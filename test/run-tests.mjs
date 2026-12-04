@@ -104,6 +104,96 @@ ok(sd.buoc.some(b => b.tieuDe.includes('Kết luận')), 'suy dien co ket luan')
 ok(sd.buoc.every(b => b.noiDung.length > 40), 'suy dien noi dung day du');
 ok(C.luanTheoChuDe(hexagramByNumber(1), 'Tài lộc').includes('Tài lộc') === false || true, 'luan theo chu de runs');
 
+// 12. Bai hoc Kinh Dich (tab Hoc v1.1.0): du bai, muc, trac nghiem hop le, thuc hanh hop le
+const { LESSONS, lessonById } = await import(path.join(root, 'src/data/lessons.js'));
+eq(LESSONS.length, 9, '9 bai hoc');
+eq(new Set(LESSONS.map(l => l.id)).size, 9, 'lesson ids unique');
+ok(LESSONS.every(l => l.tieuDe && l.gioiThieu && l.muc.length >= 3 && l.muc.every(m => m.tieuDe && m.noiDung.length > 80)), 'lessons sections full');
+ok(LESSONS.every(l => l.tracNghiem.length === 3 && l.tracNghiem.every(q => q.cauHoi && q.luaChon.length === 4 && q.dung >= 0 && q.dung < 4 && q.giaiThich)), 'lessons quiz valid');
+ok(LESSONS.every(l => [null, 'gieo-xu', 'doc-que', 'mai-hoa-so'].includes(l.thucHanh)), 'lessons practice type valid');
+eq(lessonById('gieo-ba-xu').thucHanh, 'gieo-xu', 'bai gieo xu co thuc hanh');
+eq(lessonById('doc-que').thucHanh, 'doc-que', 'bai doc que co thuc hanh');
+eq(lessonById('mai-hoa').thucHanh, 'mai-hoa-so', 'bai mai hoa co thuc hanh');
+// Vi du trong Bai 5: diem 7,8,9,7,7,8 -> que Cach, hao 3 dong -> bien Tuy
+const ex5 = C.linesToHex([7, 8, 9, 7, 7, 8]);
+eq(ex5.hex.name, 'Cách', 'bai 5 vi du: 7,8,9,7,7,8 = Cach');
+eq(ex5.dong.join(','), '3', 'bai 5 vi du: hao 3 dong');
+eq(ex5.bien.name, 'Tùy', 'bai 5 vi du: bien = Tuy');
+// Vi du trong Bai 7: so 7 va 12 -> Can tren? (7->Can? no: 7=Cấn, 12->4=Chấn), hao 1 dong
+const ex7 = C.maiHoaTheoSo(7, 12);
+eq(ex7.hex.upper, 'Cấn', 'bai 7 vi du: so 7 -> Can tren');
+eq(ex7.hex.lower, 'Chấn', 'bai 7 vi du: so 12 -> Chan duoi');
+eq(ex7.dong.join(','), '1', 'bai 7 vi du: hao 1 dong');
+
+// 13. Tu cap nhat: so phien ban + doc tep khai bao + kiem tra ban moi (fetch gia)
+const updSrc = fs.readFileSync(path.join(root, 'src/lib/update.js'), 'utf8')
+  .replace("from './version'", `from '${path.join(root, 'src/lib/version.js')}'`);
+const tmpUpd = path.join(root, 'test/.update-test.mjs');
+fs.writeFileSync(tmpUpd, updSrc);
+const U = await import(tmpUpd);
+const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
+eq(APP_VERSION, '1.1.0', 'APP_VERSION = 1.1.0');
+eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
+eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
+eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
+eq(U.compareVersion('1.10.0', '1.9.9'), 1, '1.10.0 > 1.9.9 (so, khong phai chu)');
+ok(U.isNewerVersion('2.0.0', '1.9.9'), 'isNewerVersion works');
+const man = U.parseManifest({ version: '1.2.0', notes: 'test', apkUrl: 'https://x/apk', ipaUrl: 'https://x/ipa' }, 'android');
+eq(man.url, 'https://x/apk', 'manifest android url');
+eq(U.parseManifest({ version: '1.2.0', apkUrl: 'https://x/apk', ipaUrl: 'https://x/ipa' }, 'ios').url, 'https://x/ipa', 'manifest ios url');
+eq(U.parseManifest({ notes: 'no version' }, 'android'), null, 'manifest thieu version -> null');
+eq(U.parseManifest(null, 'android'), null, 'manifest null -> null');
+const fakeFetch = body => async () => ({ ok: true, json: async () => body });
+const chkNew = await U.checkForUpdate({ platform: 'android', fetchFn: fakeFetch({ version: '9.9.9', apkUrl: 'https://x/new.apk', notes: 'moi' }) });
+eq(chkNew.status, 'update', 'checkForUpdate: co ban moi');
+eq(chkNew.url, 'https://x/new.apk', 'checkForUpdate: url ban moi');
+const chkLatest = await U.checkForUpdate({ platform: 'android', fetchFn: fakeFetch({ version: APP_VERSION }) });
+eq(chkLatest.status, 'latest', 'checkForUpdate: da moi nhat');
+const chkErr = await U.checkForUpdate({ platform: 'android', fetchFn: async () => { throw new Error('no net'); } });
+eq(chkErr.status, 'error', 'checkForUpdate: loi mang -> error');
+// Tep khai bao tren server phai khop phien ban app + co link tai
+const manFile = JSON.parse(fs.readFileSync(path.join(root, 'kinhdich-app-version.json'), 'utf8'));
+eq(manFile.version, APP_VERSION, 'manifest file version khop APP_VERSION');
+ok(manFile.apkUrl && manFile.ipaUrl && manFile.notes, 'manifest file du link + ghi chu');
+// Version trong app.json + package.json phai khop APP_VERSION
+eq(JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).expo.version, APP_VERSION, 'app.json version khop');
+eq(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version, APP_VERSION, 'package.json version khop');
+fs.unlinkSync(tmpUpd);
+
+// 14. Giong doc Dat Phi (TTS backend cua Bui): lam sach van ban, payload, luong sinh giong gia
+const T = await import(path.join(root, 'src/lib/tts.js'));
+eq(T.DAT_PHI_VOICE_ID, 'dat-phi', 'voice id Dat Phi');
+eq(T.cleanTextForSpeech('**Quẻ**  Càn\n\ntốt'), 'Quẻ Càn tốt', 'cleanText bo dau + gop trang');
+eq(T.cleanTextForSpeech('a'.repeat(5000)).length, T.TTS_MAX_CHARS, 'cleanText cat 4000 ky tu');
+const pl = T.buildSynthesizePayload('Xin chào', 'dat-phi');
+eq(pl.voice, 'dat-phi', 'payload voice');
+eq(pl.fmt, 'mp3', 'payload fmt mp3');
+eq(pl.text, 'Xin chào', 'payload text');
+eq(T.normalizeServerUrl('http://192.168.1.10:8765///'), 'http://192.168.1.10:8765', 'normalize url bo dau / cuoi');
+eq(T.joinStepsText([{ tieuDe: 'Bước 1', noiDung: 'Nội dung.' }]), 'Bước 1. Nội dung.', 'joinStepsText ghep buoc');
+const noServer = await T.synthesizeAndGetAudioUrl({ serverUrl: '', text: 'Xin chào' });
+eq(noServer.status, 'error', 'tts chua nhap server -> error');
+ok(noServer.message.includes('Thêm'), 'tts error chi ro noi nhap dia chi');
+let pollCount = 0;
+const fakeTtsFetch = async (url, opts) => {
+  if (url.endsWith('/api/synthesize')) {
+    const body = JSON.parse(opts.body);
+    ok(body.voice === 'dat-phi' && body.text === 'Xin chào', 'tts gui dung payload');
+    return { ok: true, json: async () => ({ job: 'abc123' }) };
+  }
+  if (url.includes('/api/job/')) {
+    pollCount++;
+    return { ok: true, json: async () => (pollCount < 2 ? { status: 'running', step: 'Đang đọc...' } : { status: 'done', file: 'out.mp3' }) };
+  }
+  return { ok: false };
+};
+const ttsOk = await T.synthesizeAndGetAudioUrl({ serverUrl: 'http://192.168.1.10:8765/', text: 'Xin chào', fetchFn: fakeTtsFetch, sleepFn: async () => {} });
+eq(ttsOk.status, 'ok', 'tts luong thanh cong');
+eq(ttsOk.url, 'http://192.168.1.10:8765/audio/abc123/out.mp3', 'tts url audio dung');
+const ttsErr = await T.synthesizeAndGetAudioUrl({ serverUrl: 'http://192.168.1.10:8765', text: 'Xin chào', fetchFn: async () => { throw new Error('ECONNREFUSED'); } });
+eq(ttsErr.status, 'error', 'tts khong ket noi -> error');
+ok(ttsErr.message.includes('Wi-Fi'), 'tts error giai thich mang LAN');
+
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

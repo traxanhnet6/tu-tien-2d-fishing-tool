@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, FlatList } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, FlatList, Linking, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HEXAGRAMS, TRIGRAMS, hexagramByNumber } from './src/data/hexagrams';
+import { LESSONS } from './src/data/lessons';
+import { checkForUpdate } from './src/lib/update';
+import { APP_VERSION } from './src/lib/version';
+import { synthesizeAndGetAudioUrl, joinStepsText, normalizeServerUrl } from './src/lib/tts';
+import { Audio } from 'expo-av';
 import * as C from './src/lib/core';
 
 const HISTORY_KEY = 'kinhdich.history.v1';
 const BIRTH_KEY = 'kinhdich.birth.v1';
+const LESSONS_KEY = 'kinhdich.lessons.v1';
+const TTS_SERVER_KEY = 'kinhdich.ttsServer.v1';
 
 function parseDateStr(s) {
   const m = (s || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -91,7 +98,62 @@ function LucHaoView({ hex }) {
     </View>
   );
 }
-function HexDetail({ hex }) {
+function ListenButton({ text, ttsServer, label = 'Nghe đọc bằng giọng Đạt Phi' }) {
+  const [state, setState] = useState('idle'); // idle | loading | playing | error
+  const [msg, setMsg] = useState('');
+  const soundRef = React.useRef(null);
+  useEffect(() => () => {
+    if (soundRef.current) { soundRef.current.unloadAsync().catch(() => {}); soundRef.current = null; }
+  }, []);
+  async function stop() {
+    if (soundRef.current) {
+      try { await soundRef.current.stopAsync(); await soundRef.current.unloadAsync(); } catch (e) {}
+      soundRef.current = null;
+    }
+    setState('idle');
+  }
+  async function play() {
+    if (state === 'playing') { await stop(); return; }
+    if (state === 'loading') return;
+    setState('loading');
+    setMsg('Đang gửi lên máy chủ giọng đọc...');
+    const r = await synthesizeAndGetAudioUrl({
+      serverUrl: ttsServer,
+      text,
+      onProgress: step => setMsg(step),
+    });
+    if (r.status !== 'ok') {
+      setState('error');
+      setMsg(r.message);
+      return;
+    }
+    try {
+      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+      const { sound } = await Audio.Sound.createAsync({ uri: r.url }, { shouldPlay: true });
+      soundRef.current = sound;
+      setState('playing');
+      setMsg('Đang đọc...');
+      sound.setOnPlaybackStatusUpdate(st => {
+        if (st && st.didJustFinish) { setState('idle'); setMsg(''); soundRef.current = null; }
+      });
+    } catch (e) {
+      setState('error');
+      setMsg('Đã sinh được giọng nhưng không phát được âm thanh trên máy này.');
+    }
+  }
+  return (
+    <View>
+      <TouchableOpacity style={styles.btn2} onPress={play} disabled={state === 'loading'}>
+        <Text style={styles.btn2Text}>
+          {state === 'loading' ? 'Đang sinh giọng...' : state === 'playing' ? 'Dừng đọc' : label}
+        </Text>
+      </TouchableOpacity>
+      {msg ? <Text style={[styles.note, state === 'error' && { color: '#c0392b' }]}>{msg}</Text> : null}
+    </View>
+  );
+}
+
+function HexDetail({ hex, ttsServer }) {
   const [showLucHao, setShowLucHao] = useState(false);
   return (
     <View>
@@ -110,6 +172,11 @@ function HexDetail({ hex }) {
       {['Tổng quan', 'Công việc', 'Tài lộc', 'Tình duyên', 'Sức khỏe'].map(cd => (
         <Text key={cd} style={styles.body}><Text style={styles.bold}>{cd}:</Text> {C.luanTheoChuDe(hex, cd)}</Text>
       ))}
+      <ListenButton
+        ttsServer={ttsServer}
+        label="Nghe đọc ý nghĩa quẻ (giọng Đạt Phi)"
+        text={`Quẻ ${hex.name}. Ý nghĩa dễ hiểu: ${hex.yNghia}. Nên làm: ${hex.nenLam}. Nên tránh: ${hex.nenTranh}. Luận tổng quan: ${C.luanTheoChuDe(hex, 'Tổng quan')}`}
+      />
       <TouchableOpacity style={styles.btn2} onPress={() => setShowLucHao(!showLucHao)}>
         <Text style={styles.btn2Text}>{showLucHao ? 'Ẩn' : 'Xem'} Lục Hào nạp giáp (gắn can chi + lục thân vào từng hào)</Text>
       </TouchableOpacity>
@@ -118,7 +185,7 @@ function HexDetail({ hex }) {
   );
 }
 
-function LapQueScreen({ birth, saveHistory }) {
+function LapQueScreen({ birth, saveHistory, ttsServer }) {
   const [topic, setTopic] = useState('Tổng quan');
   const [question, setQuestion] = useState('');
   const [method, setMethod] = useState('Gieo 3 đồng xu');
@@ -230,6 +297,11 @@ function LapQueScreen({ birth, saveHistory }) {
               <Text style={styles.body}>{b.noiDung}</Text>
             </View>
           ))}
+          <ListenButton
+            ttsServer={ttsServer}
+            label="Nghe đọc luận giải (giọng Đạt Phi)"
+            text={`Kết quả: quẻ ${result.hex.name}${result.bien ? `, biến thành quẻ ${result.bien.name}` : ''}. ${joinStepsText(result.sd.buoc)}`}
+          />
           <TouchableOpacity style={styles.btn2} onPress={() => setShowLucHao(!showLucHao)}>
             <Text style={styles.btn2Text}>{showLucHao ? 'Ẩn' : 'Xem'} Lục Hào nạp giáp của quẻ này</Text>
           </TouchableOpacity>
@@ -241,7 +313,7 @@ function LapQueScreen({ birth, saveHistory }) {
   );
 }
 
-function TraCuuScreen() {
+function TraCuuScreen({ ttsServer }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(null);
   const list = useMemo(() => {
@@ -253,7 +325,7 @@ function TraCuuScreen() {
     return (
       <ScrollView style={styles.screen}>
         <TouchableOpacity style={styles.btn2} onPress={() => setSel(null)}><Text style={styles.btn2Text}>← Quay lại danh sách 64 quẻ</Text></TouchableOpacity>
-        <Section title="Chi tiết quẻ"><HexDetail hex={sel} /></Section>
+        <Section title="Chi tiết quẻ"><HexDetail hex={sel} ttsServer={ttsServer} /></Section>
       </ScrollView>
     );
   }
@@ -365,7 +437,7 @@ function BatTuScreen({ birth, setBirth }) {
   );
 }
 
-function LichSuScreen({ history, setHistory }) {
+function LichSuScreen({ history, setHistory, ttsServer }) {
   const [sel, setSel] = useState(null);
   async function del(idx) {
     const next = history.filter((_, i) => i !== idx);
@@ -381,8 +453,8 @@ function LichSuScreen({ history, setHistory }) {
         <Section title={`Quẻ đã gieo ${new Date(sel.time).toLocaleString('vi-VN')}`}>
           <Text style={styles.body}>Chủ đề: {sel.topic}{sel.question ? ` — Câu hỏi: “${sel.question}”` : ''}</Text>
           <HexagramView lines={sel.lines} dong={sel.dong} />
-          <HexDetail hex={hex} />
-          {bien ? <View><Text style={styles.h3}>Quẻ biến: {bien.name}</Text><HexDetail hex={bien} /></View> : null}
+          <HexDetail hex={hex} ttsServer={ttsServer} />
+          {bien ? <View><Text style={styles.h3}>Quẻ biến: {bien.name}</Text><HexDetail hex={bien} ttsServer={ttsServer} /></View> : null}
         </Section>
       </ScrollView>
     );
@@ -408,7 +480,189 @@ function LichSuScreen({ history, setHistory }) {
   );
 }
 
-function ThemScreen({ birth }) {
+function PracticeGieoXu() {
+  const [vals, setVals] = useState(null);
+  const [res, setRes] = useState(null);
+  function gieo() {
+    const v = C.gieoBaXu();
+    setVals(v);
+    setRes(C.linesToHex(v));
+  }
+  return (
+    <View>
+      <Text style={styles.note}>Thực hành: app gieo 3 đồng xu 6 lần như bạn gieo tay. Điểm từng lần: ngửa = 3, sấp = 2. Tổng 6 hoặc 9 là hào động.</Text>
+      <TouchableOpacity style={styles.btn} onPress={gieo}><Text style={styles.btnText}>Gieo thử 6 lần</Text></TouchableOpacity>
+      {vals ? <Text style={styles.body}>Điểm 6 lần gieo (từ hào 1 dưới cùng lên hào 6): {vals.join(', ')}.</Text> : null}
+      {res ? (
+        <View>
+          <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text> — {res.hex.yNghia}.</Text>
+          <HexagramView lines={res.lines} dong={res.dong} size={0.85} />
+          {res.bien ? <Text style={styles.body}>Hào động: {res.dong.join(', ')} → quẻ biến: <Text style={styles.bold}>{res.bien.name}</Text> — {res.bien.yNghia}.</Text> : <Text style={styles.body}>Không có hào động: quẻ tĩnh, đọc quẻ chính là đủ.</Text>}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function PracticeDocQue({ ttsServer }) {
+  const [res, setRes] = useState(null);
+  function gieo() {
+    const r = C.linesToHex(C.gieoBaXu());
+    const sd = C.suyDien({ hex: r.hex, dong: r.dong, bien: r.bien, topic: 'Tổng quan', question: '', ngaySinh: null });
+    setRes({ ...r, sd });
+  }
+  return (
+    <View>
+      <Text style={styles.note}>Thực hành đọc quẻ: gieo một quẻ rồi đọc theo đúng trình tự bài học — quẻ chính → hào động → quẻ biến → kết luận (phần suy diễn của app).</Text>
+      <TouchableOpacity style={styles.btn} onPress={gieo}><Text style={styles.btnText}>Gieo quẻ và đọc từng bước</Text></TouchableOpacity>
+      {res ? (
+        <View>
+          <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text>{res.bien ? ` → biến thành ${res.bien.name}` : ' (không hào động)'}.</Text>
+          <HexagramView lines={res.lines} dong={res.dong} size={0.85} />
+          {res.sd.buoc.map((b, i) => (
+            <View key={i} style={{ marginVertical: 4 }}>
+              <Text style={styles.bold}>{b.tieuDe}</Text>
+              <Text style={styles.body}>{b.noiDung}</Text>
+            </View>
+          ))}
+          <ListenButton
+            ttsServer={ttsServer}
+            label="Nghe đọc luận giải (giọng Đạt Phi)"
+            text={`Quẻ ${res.hex.name}${res.bien ? `, biến thành quẻ ${res.bien.name}` : ''}. ${joinStepsText(res.sd.buoc)}`}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function PracticeMaiHoaSo() {
+  const [soA, setSoA] = useState('');
+  const [soB, setSoB] = useState('');
+  const [res, setRes] = useState(null);
+  function tinh() {
+    const a = parseInt(soA, 10), b = parseInt(soB, 10);
+    if (!a || !b) { Alert.alert('Thiếu số', 'Hãy nhập 2 số để lập quẻ Mai Hoa.'); return; }
+    setRes(C.maiHoaTheoSo(a, b));
+  }
+  return (
+    <View>
+      <Text style={styles.note}>Thực hành: nhập 2 số bạn chợt nghĩ đến. Số thứ nhất chia 8 lấy quẻ trên, số thứ hai chia 8 lấy quẻ dưới, tổng hai số chia 6 lấy hào động.</Text>
+      <Text style={styles.label}>Số thứ nhất</Text>
+      <TextInput style={styles.input} value={soA} onChangeText={setSoA} keyboardType="numeric" placeholder="Ví dụ 7" />
+      <Text style={styles.label}>Số thứ hai</Text>
+      <TextInput style={styles.input} value={soB} onChangeText={setSoB} keyboardType="numeric" placeholder="Ví dụ 12" />
+      <TouchableOpacity style={styles.btn} onPress={tinh}><Text style={styles.btnText}>Lập quẻ Mai Hoa</Text></TouchableOpacity>
+      {res ? (
+        <View>
+          <Text style={styles.body}>{res.cach}</Text>
+          <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text> — {res.hex.yNghia}.</Text>
+          <HexagramView lines={res.lines} dong={res.dong} size={0.85} />
+          {res.bien ? <Text style={styles.body}>Hào {res.dong.join(', ')} động → quẻ biến: <Text style={styles.bold}>{res.bien.name}</Text> — {res.bien.yNghia}.</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function QuizBlock({ lesson, saved, onSave }) {
+  const [answers, setAnswers] = useState(saved || {});
+  function pick(qi, oi) {
+    const next = { ...answers, [qi]: oi };
+    setAnswers(next);
+    onSave(next);
+  }
+  const done = Object.keys(answers).length;
+  const correct = lesson.tracNghiem.filter((q, i) => answers[i] === q.dung).length;
+  return (
+    <View>
+      <Text style={styles.h3}>Trắc nghiệm ôn bài ({done}/{lesson.tracNghiem.length} câu — đúng {correct})</Text>
+      {lesson.tracNghiem.map((q, qi) => (
+        <View key={qi} style={{ marginVertical: 6 }}>
+          <Text style={styles.bold}>Câu {qi + 1}. {q.cauHoi}</Text>
+          {q.luaChon.map((opt, oi) => {
+            const picked = answers[qi] === oi;
+            const isRight = oi === q.dung;
+            const show = answers[qi] !== undefined;
+            return (
+              <TouchableOpacity
+                key={oi}
+                style={[styles.quizOpt, show && isRight && styles.quizRight, show && picked && !isRight && styles.quizWrong]}
+                onPress={() => pick(qi, oi)}
+              >
+                <Text style={styles.body}>{String.fromCharCode(65 + oi)}. {opt}{show && isRight ? ' ✓' : ''}{show && picked && !isRight ? ' ✗' : ''}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          {answers[qi] !== undefined ? <Text style={styles.note}>{q.giaiThich}</Text> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function HocScreen({ lessonProgress, setLessonProgress, ttsServer }) {
+  const [sel, setSel] = useState(null);
+  async function saveProgress(next) {
+    setLessonProgress(next);
+    try { await AsyncStorage.setItem(LESSONS_KEY, JSON.stringify(next)); } catch (e) {}
+  }
+  function saveQuiz(lessonId, answers) {
+    const cur = lessonProgress[lessonId] || {};
+    saveProgress({ ...lessonProgress, [lessonId]: { ...cur, quiz: answers } });
+  }
+  function toggleDone(lessonId) {
+    const cur = lessonProgress[lessonId] || {};
+    saveProgress({ ...lessonProgress, [lessonId]: { ...cur, done: !cur.done } });
+  }
+  const doneCount = LESSONS.filter(l => (lessonProgress[l.id] || {}).done).length;
+  if (sel) {
+    const lesson = LESSONS.find(l => l.id === sel);
+    const prog = lessonProgress[lesson.id] || {};
+    return (
+      <ScrollView style={styles.screen}>
+        <TouchableOpacity style={styles.btn2} onPress={() => setSel(null)}><Text style={styles.btn2Text}>← Quay lại danh sách bài học</Text></TouchableOpacity>
+        <Section title={lesson.tieuDe}>
+          <Text style={styles.body}>{lesson.gioiThieu}</Text>
+          {lesson.muc.map((m, i) => (
+            <View key={i} style={{ marginVertical: 4 }}>
+              <Text style={styles.bold}>{m.tieuDe}</Text>
+              <Text style={styles.body}>{m.noiDung}</Text>
+            </View>
+          ))}
+          {lesson.thucHanh === 'gieo-xu' ? <PracticeGieoXu /> : null}
+          {lesson.thucHanh === 'doc-que' ? <PracticeDocQue ttsServer={ttsServer} /> : null}
+          {lesson.thucHanh === 'mai-hoa-so' ? <PracticeMaiHoaSo /> : null}
+          <QuizBlock lesson={lesson} saved={prog.quiz} onSave={a => saveQuiz(lesson.id, a)} />
+          <TouchableOpacity style={styles.btn} onPress={() => toggleDone(lesson.id)}>
+            <Text style={styles.btnText}>{prog.done ? 'Đã học xong bài này (bấm để bỏ đánh dấu)' : 'Đánh dấu đã học xong bài này'}</Text>
+          </TouchableOpacity>
+        </Section>
+      </ScrollView>
+    );
+  }
+  return (
+    <ScrollView style={styles.screen}>
+      <Section title={`Học Kinh Dịch từ cơ bản (đã học ${doneCount}/${LESSONS.length} bài)`}>
+        <Text style={styles.note}>Lộ trình 9 bài: âm dương → bát quái → ngũ hành → hào và quẻ → gieo 3 đồng xu → cách đọc quẻ → Mai Hoa → lục hào nạp giáp → bát tự. Học theo thứ tự, làm trắc nghiệm và thực hành ở cuối mỗi bài. Lời giảng do app tự soạn dễ hiểu, tham khảo sách nhập môn/đại cương/diễn giảng trong thư mục TÀI LIỆU TAROT.</Text>
+        {LESSONS.map(l => {
+          const prog = lessonProgress[l.id] || {};
+          const quizDone = prog.quiz ? Object.keys(prog.quiz).length : 0;
+          return (
+            <TouchableOpacity key={l.id} style={styles.row} onPress={() => setSel(l.id)}>
+              <Text style={styles.rowTitle}>{prog.done ? '✓ ' : ''}{l.tieuDe}</Text>
+              <Text style={styles.body}>{l.gioiThieu}</Text>
+              <Text style={styles.note}>{l.muc.length} mục • {l.tracNghiem.length} câu trắc nghiệm (đã làm {quizDone}){l.thucHanh ? ' • có thực hành' : ''}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </Section>
+    </ScrollView>
+  );
+}
+
+function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUpdate, ttsServer, onSaveTtsServer }) {
+  const [ttsInput, setTtsInput] = useState(ttsServer || '');
   const [mucDich, setMucDich] = useState('Khai trương');
   const [namA, setNamA] = useState(''); const [namB, setNamB] = useState('');
   const [ten, setTen] = useState(''); const [net, setNet] = useState('');
@@ -477,6 +731,32 @@ function ThemScreen({ birth }) {
           </View>
         ) : null}
       </Section>
+      <Section title="Giọng đọc Đạt Phi">
+        <Text style={styles.body}>App có thể đọc lời luận giải bằng giọng Đạt Phi (giọng nhân bản trong hệ TTS của bạn). Giọng được sinh bởi backend TTS chạy trên máy tính của bạn (app TTS PC, cổng mặc định 8765) — điện thoại phải cùng mạng Wi-Fi hoặc Tailscale với máy đó. Nếu không kết nối được, app báo rõ và vẫn giữ nguyên phần chữ.</Text>
+        <Text style={styles.label}>Địa chỉ máy chủ giọng đọc (ví dụ http://192.168.1.10:8765)</Text>
+        <TextInput style={styles.input} value={ttsInput} onChangeText={setTtsInput} placeholder="http://192.168.1.10:8765" autoCapitalize="none" autoCorrect={false} />
+        <TouchableOpacity style={styles.btn} onPress={() => onSaveTtsServer(normalizeServerUrl(ttsInput))}>
+          <Text style={styles.btnText}>Lưu địa chỉ máy chủ</Text>
+        </TouchableOpacity>
+        {ttsServer ? (
+          <ListenButton ttsServer={ttsServer} label="Nghe thử giọng Đạt Phi" text="Xin chào, đây là giọng Đạt Phi. Kinh Dịch giúp bạn hiểu việc đang thay đổi thế nào, để ứng xử cho hợp thời." />
+        ) : <Text style={styles.note}>Chưa lưu địa chỉ máy chủ nào.</Text>}
+      </Section>
+      <Section title="Cập nhật app">
+        <Text style={styles.body}>Phiên bản đang dùng: {APP_VERSION}. App tự kiểm tra bản mới mỗi lần mở; bạn cũng có thể kiểm tra thủ công tại đây.</Text>
+        {updateInfo && updateInfo.status === 'update' ? (
+          <View>
+            <Text style={styles.body}>Có bản mới: <Text style={styles.bold}>{updateInfo.remote}</Text>{updateInfo.notes ? ` — ${updateInfo.notes}` : ''}</Text>
+            <TouchableOpacity style={styles.btn} onPress={onOpenUpdate}><Text style={styles.btnText}>Tải bản mới {updateInfo.remote}</Text></TouchableOpacity>
+            <Text style={styles.note}>{Platform.OS === 'ios' ? 'Bản iOS chưa ký: tải về rồi cài bằng ESign/AltStore như các bản trước.' : 'Tải tệp APK về rồi bấm cài đặt (cho phép cài từ nguồn này nếu máy hỏi).'}</Text>
+          </View>
+        ) : null}
+        {updateInfo && updateInfo.status === 'latest' ? <Text style={styles.body}>Bạn đang dùng bản mới nhất.</Text> : null}
+        {updateInfo && updateInfo.status === 'error' ? <Text style={styles.body}>{updateInfo.message}</Text> : null}
+        <TouchableOpacity style={styles.btn2} onPress={onCheckUpdate} disabled={checkingUpdate}>
+          <Text style={styles.btn2Text}>{checkingUpdate ? 'Đang kiểm tra...' : 'Kiểm tra bản mới'}</Text>
+        </TouchableOpacity>
+      </Section>
       <Section title="Nguồn tham khảo">
         <Text style={styles.body}>Kinh văn cổ (64 quẻ, quẻ từ, hào từ) trích từ sách Kinh Dịch Trọn Bộ (Ngô Tất Tố dịch) — văn bản cổ thuộc phạm vi công cộng. Toàn bộ lời luận trong app do app tự soạn bằng tiếng Việt đời thường, tham khảo thêm: Kinh Dịch Đoán 384 Quẻ, Mai Hoa Dịch Số, Tăng Sang Bốc Dịch, Bát Tự Nhập Môn, Chiêm Tinh Học Cơ Bản, Sơ Lược Cơ Bản Về Thần Số Học (thư mục TÀI LIỆU TAROT trên Drive). Nội dung chỉ để tham khảo, không thay thế tư vấn chuyên môn về sức khỏe, pháp lý hay tài chính.</Text>
       </Section>
@@ -488,6 +768,26 @@ export default function App() {
   const [tab, setTab] = useState('Lập quẻ');
   const [birth, setBirth] = useState({ ngay: '', gio: '12', noi: 'Hà Nội' });
   const [history, setHistory] = useState([]);
+  const [lessonProgress, setLessonProgress] = useState({});
+  const [ttsServer, setTtsServer] = useState('');
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  async function runUpdateCheck() {
+    setCheckingUpdate(true);
+    try {
+      const r = await checkForUpdate({ platform: Platform.OS === 'ios' ? 'ios' : 'android' });
+      setUpdateInfo(r);
+    } catch (e) {
+      setUpdateInfo({ status: 'error', current: APP_VERSION, message: 'Không kiểm tra được bản mới. Hãy kiểm tra mạng rồi thử lại.' });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+  function openUpdate() {
+    if (updateInfo && updateInfo.url) {
+      Linking.openURL(updateInfo.url).catch(() => Alert.alert('Không mở được link tải', 'Hãy thử lại sau hoặc vào mục Thêm → Cập nhật app.'));
+    }
+  }
   useEffect(() => {
     (async () => {
       try {
@@ -495,7 +795,12 @@ export default function App() {
         if (h) setHistory(JSON.parse(h));
         const b = await AsyncStorage.getItem(BIRTH_KEY);
         if (b) setBirth(JSON.parse(b));
+        const lp = await AsyncStorage.getItem(LESSONS_KEY);
+        if (lp) setLessonProgress(JSON.parse(lp));
+        const ts = await AsyncStorage.getItem(TTS_SERVER_KEY);
+        if (ts) setTtsServer(ts);
       } catch (e) {}
+      runUpdateCheck();
     })();
   }, []);
   async function updateBirth(b) {
@@ -507,21 +812,32 @@ export default function App() {
     setHistory(next);
     try { await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch (e) {}
   }
-  const tabs = ['Lập quẻ', 'Tra cứu', 'Xem sao', 'Bát tự', 'Lịch sử', 'Thêm'];
+  async function saveTtsServer(url) {
+    setTtsServer(url);
+    try { await AsyncStorage.setItem(TTS_SERVER_KEY, url); } catch (e) {}
+    Alert.alert('Đã lưu', url ? `Máy chủ giọng đọc: ${url}` : 'Đã xóa địa chỉ máy chủ giọng đọc.');
+  }
+  const tabs = ['Lập quẻ', 'Tra cứu', 'Học', 'Xem sao', 'Bát tự', 'Lịch sử', 'Thêm'];
   return (
     <View style={{ flex: 1, backgroundColor: '#f7f3ea' }}>
       <StatusBar style="dark" />
       <View style={styles.header}>
         <Text style={styles.title}>Kinh Dịch Xem Mệnh</Text>
-        <Text style={styles.subtitle}>Lập quẻ • Xem sao • Bát tự — lời luận dễ hiểu cho người mới</Text>
+        <Text style={styles.subtitle}>Lập quẻ • Học Kinh Dịch • Xem sao • Bát tự — v{APP_VERSION}</Text>
       </View>
+      {updateInfo && updateInfo.status === 'update' ? (
+        <TouchableOpacity style={styles.updateBanner} onPress={openUpdate}>
+          <Text style={styles.updateBannerText}>Có bản mới {updateInfo.remote} — bấm để tải về</Text>
+        </TouchableOpacity>
+      ) : null}
       <View style={{ flex: 1 }}>
-        {tab === 'Lập quẻ' ? <LapQueScreen birth={birth} saveHistory={saveHistory} /> : null}
-        {tab === 'Tra cứu' ? <TraCuuScreen /> : null}
+        {tab === 'Lập quẻ' ? <LapQueScreen birth={birth} saveHistory={saveHistory} ttsServer={ttsServer} /> : null}
+        {tab === 'Tra cứu' ? <TraCuuScreen ttsServer={ttsServer} /> : null}
+        {tab === 'Học' ? <HocScreen lessonProgress={lessonProgress} setLessonProgress={setLessonProgress} ttsServer={ttsServer} /> : null}
         {tab === 'Xem sao' ? <XemSaoScreen birth={birth} setBirth={updateBirth} /> : null}
         {tab === 'Bát tự' ? <BatTuScreen birth={birth} setBirth={updateBirth} /> : null}
-        {tab === 'Lịch sử' ? <LichSuScreen history={history} setHistory={setHistory} /> : null}
-        {tab === 'Thêm' ? <ThemScreen birth={birth} /> : null}
+        {tab === 'Lịch sử' ? <LichSuScreen history={history} setHistory={setHistory} ttsServer={ttsServer} /> : null}
+        {tab === 'Thêm' ? <ThemScreen birth={birth} updateInfo={updateInfo} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} onOpenUpdate={openUpdate} ttsServer={ttsServer} onSaveTtsServer={saveTtsServer} /> : null}
       </View>
       <View style={styles.tabBar}>
         {tabs.map(t => (
@@ -562,4 +878,9 @@ const styles = StyleSheet.create({
   tabBtn: { flex: 1, alignItems: 'center' },
   tabText: { fontSize: 12, color: '#888' },
   tabTextOn: { color: '#8b1a1a', fontWeight: 'bold' },
+  updateBanner: { backgroundColor: '#1e7d32', paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center' },
+  updateBannerText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  quizOpt: { borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 10, marginVertical: 3, backgroundColor: '#fff' },
+  quizRight: { borderColor: '#1e7d32', backgroundColor: '#e8f5e9' },
+  quizWrong: { borderColor: '#c0392b', backgroundColor: '#fdecea' },
 });
