@@ -22,7 +22,9 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Prebuild iOS project
-        run: npx expo prebuild --platform ios --clean
+        run: |
+          npx expo prebuild --platform ios --clean
+          ls -la ios/
 
       - name: Install pods
         run: |
@@ -31,18 +33,32 @@ jobs:
 
       - name: Build unsigned app
         run: |
-          WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
-          SCHEME=$(ls ios/*.xcodeproj | head -1 | sed 's|ios/||; s|\.xcodeproj||')
-          echo "Workspace: $WORKSPACE Scheme: $SCHEME"
+          set -o pipefail
+          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -1)
+          echo "Workspace: $WORKSPACE"
+          xcodebuild -list -workspace "$WORKSPACE" | tee xcode-list.txt
+          SCHEME=$(grep -A 20 "Schemes:" xcode-list.txt | grep -v "Schemes:" | sed 's/^[[:space:]]*//' | grep -v '^$' | head -1)
+          echo "Scheme: $SCHEME"
           xcodebuild -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee xcodebuild.log | tail -50
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: |
+            xcodebuild.log
+            xcode-list.txt
+          if-no-files-found: ignore
 
       - name: Package IPA
         run: |
