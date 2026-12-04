@@ -37,7 +37,9 @@ jobs:
           WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -1)
           echo "Workspace: $WORKSPACE"
           xcodebuild -list -workspace "$WORKSPACE" | tee xcode-list.txt
-          SCHEME=$(grep -A 20 "Schemes:" xcode-list.txt | grep -v "Schemes:" | sed 's/^[[:space:]]*//' | grep -v '^$' | head -1)
+          PROJECT=$(find ios -maxdepth 1 -name "*.xcodeproj" | head -1)
+          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          echo "Project: $PROJECT"
           echo "Scheme: $SCHEME"
           xcodebuild -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
@@ -49,33 +51,19 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee xcodebuild.log | tail -50
-
-      - name: Upload build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcodebuild-log
-          path: |
-            xcodebuild.log
-            xcode-list.txt
-          if-no-files-found: ignore
-
-      - name: Publish build log to release on failure
-        if: failure()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: kinh-dich-ios-log-${{ github.run_number }}
-          name: Kinh Dich iOS build log (run ${{ github.run_number }})
-          fail_on_unmatched_files: false
-          files: |
-            xcodebuild.log
-            xcode-list.txt
+          echo "=== Products ===" | tee products.txt
+          find build/Build/Products -maxdepth 2 2>/dev/null | tee -a products.txt || true
 
       - name: Package IPA
         run: |
           mkdir -p Payload
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          APP=$(find build/Build/Products -maxdepth 2 -name "*.app" | head -1)
           echo "App: $APP"
+          if [ -z "$APP" ]; then
+            echo "ERROR: no .app found under build/Build/Products"
+            find build -maxdepth 4 2>/dev/null | head -100
+            exit 1
+          fi
           cp -r "$APP" Payload/
           zip -r KinhDich-unsigned.ipa Payload
           ls -l KinhDich-unsigned.ipa
@@ -109,3 +97,15 @@ jobs:
           tag_name: kinh-dich-ios-v1-${{ github.run_number }}
           name: Kinh Dich Xem Menh iOS unsigned IPA (run ${{ github.run_number }})
           files: KinhDich-unsigned.ipa
+
+      - name: Publish build log to release on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kinh-dich-ios-log-${{ github.run_number }}
+          name: Kinh Dich iOS build log (run ${{ github.run_number }})
+          fail_on_unmatched_files: false
+          files: |
+            xcodebuild.log
+            xcode-list.txt
+            products.txt
