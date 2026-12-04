@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.30
+// @version      2.1.31
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.30';
+    return '2.1.31';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5053,6 +5053,17 @@ var ITEM_SLOT = {};
   var FARM_ZONE_KEY = 'ttpx_farm_zone_v1';
   function farmZoneOn() { try { return localStorage.getItem(FARM_ZONE_KEY) !== 'off'; } catch (e) { return true; } }
   function farmZoneSet(v) { try { localStorage.setItem(FARM_ZONE_KEY, v ? 'on' : 'off'); } catch (e) {} }
+  // v2.1.31 (Bui lệnh 09:16 ngày 2026-12-04): 3 chức năng nhỏ đan dược trong
+  // cày cấp tân thủ — ô tích trên bảng (mục Cày cấp tân thủ), lưu bền
+  // ttpx_caycap_pill_v1, mặc định BẬT cả ba: (1) thao tác luyện đan dược
+  // (nhấp ô đan ở Đan Lô luyện khi đủ nguyên liệu), (2) trồng các loại linh
+  // dược (hái/gieo/tưới ở Vườn Cá Nhân), (3) đổi hạt cho các loại đan (đổi
+  // gói hạt ở Đại Phu khi thiếu hạt + đủ Dược Công). Chạy chủ động trong
+  // chuỗi cày cấp (caycapPillRound), không chờ nhiệm vụ bị chặn mới làm.
+  var CC_PILL_KEY = 'ttpx_caycap_pill_v1';
+  function ccPillLoad() { try { return JSON.parse(localStorage.getItem(CC_PILL_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function ccPillOn(kind) { return ccPillLoad()[kind] !== false; }
+  function ccPillSet(kind, on) { try { var c = ccPillLoad(); c[kind] = !!on; localStorage.setItem(CC_PILL_KEY, JSON.stringify(c)); } catch (e) {} }
   // v2.0.55 (Bui lệnh 00:44 ngày 2026-12-01: "Đầu tiên khi bật là chọn khu theo
   // cảnh giới"): chữ mô tả luật chọn khu theo cảnh giới cho dòng nhật ký
   // "Chọn khu theo cảnh giới: <cảnh giới> → <map> khu <...>" (hàm thuần, kiểm
@@ -33938,6 +33949,119 @@ function runSchedule(runId) {
       log('Chờ hồi Khí Huyết quá 300s — vẫn làm tiếp (không dừng tool)');
     })();
   }
+  // v2.1.31 (Bui lệnh 09:16 ngày 2026-12-04): quyết định vòng chức năng nhỏ
+  // đan dược của cày cấp (hàm thuần, kiểm offline được). Vào: rule
+  // (BREAK_RULES của cảnh giới hiện tại), pillHave (số đan cửa quan đang có),
+  // miss (missingIngredients cho số viên còn thiếu), seedsHave/growingSeeds
+  // (số hạt trong túi / đang lớn theo id hạt), gardenEmpty/gardenReady (số
+  // luống trống/chín), dc (điểm Dược Công), realmId/tier (luật đổi hạt theo
+  // cảnh giới), toggles {brew, plant, seed}. Ra: { needPills,
+  // exchangePackId, exchangeSkip, plant, plantSeeds, brewQty }.
+  function ccPillPlan(inp) {
+    var out = { needPills: 0, exchangePackId: null, exchangeSkip: null, plant: false, plantSeeds: [], brewQty: 0 };
+    if (!inp || !inp.rule) return out;
+    var rule = inp.rule;
+    out.needPills = Math.max(0, rule.qty - (inp.pillHave || 0));
+    if (!out.needPills) return out;
+    var tg = inp.toggles || {};
+    var miss = inp.miss || [];
+    // hạt cần cho nguyên liệu thảo còn thiếu của viên cửa quan
+    var herbSeeds = [];
+    miss.forEach(function (m) { var sd = HERB_SEED[m.id]; if (sd && herbSeeds.indexOf(sd) < 0) herbSeeds.push(sd); });
+    // (3) đổi hạt cho các loại đan: còn thiếu thảo mà túi không có hạt + vườn
+    // không có cây đang lớn của hạt đó → đổi gói hạt của viên. Chỉ đổi khi
+    // Dược Công đã đủ (seedExchangeDecision 'exchange'); thiếu điểm để vòng
+    // gỡ chặn ensurePillIngredients làm Dược Công rồi đổi (không làm ở vòng
+    // nhẹ này). Luật đổi hạt theo cảnh giới như ensurePillIngredients (LK13
+    // cửa Trúc Cơ được đổi gói 'dia' — ngoại lệ đã chốt v2.0.0).
+    if (tg.seed) {
+      var seedShort = herbSeeds.some(function (sd) { return (inp.seedsHave[sd] || 0) <= 0 && (inp.growingSeeds[sd] || 0) <= 0; });
+      if (seedShort) {
+        var pack = seedPackById(PILL_PACK[rule.item] || '');
+        if (!pack) out.exchangeSkip = 'nopack';
+        else {
+          var rulePackId = seedPackIdByRealmRule({ realmId: inp.realmId, tier: inp.tier });
+          var lk13Ex = inp.realmId === 'luyen_khi_13' && pack.id === 'dia';
+          if (rulePackId && pack.id !== rulePackId && !lk13Ex) out.exchangeSkip = 'realm-rule';
+          else {
+            var dec = seedExchangeDecision(pack, inp.dc, inp.tier);
+            if (dec === 'exchange') out.exchangePackId = pack.id;
+            else out.exchangeSkip = dec; // 'dc-first' | 'locked'
+          }
+        }
+      }
+    }
+    // (2) trồng các loại linh dược: có luống chín (hái) hoặc luống trống +
+    // hạt nguyên liệu cửa quan trong túi (gieo) → một vòng vườn.
+    if (tg.plant) {
+      var sowable = herbSeeds.filter(function (sd) { return (inp.seedsHave[sd] || 0) > 0; });
+      if ((inp.gardenReady || 0) > 0 || ((inp.gardenEmpty || 0) > 0 && sowable.length)) { out.plant = true; out.plantSeeds = sowable; }
+    }
+    // (1) thao tác luyện đan dược: đủ nguyên liệu cho số viên còn thiếu →
+    // tới Đan Lô nhấp ô đan luyện ngay (brewPill lo chọn tab + nhấp ô + Luyện).
+    if (tg.brew && !miss.length) out.brewQty = out.needPills;
+    return out;
+  }
+  // v2.1.31: một vòng chức năng nhỏ đan dược trong cày cấp tân thủ (Bui lệnh
+  // 09:16 ngày 2026-12-04) — chủ động, không chờ nhiệm vụ bị chặn mới làm:
+  // (3) đổi hạt → (2) trồng/hái vườn → (1) luyện đan khi đủ nguyên liệu.
+  // Chỉ thao tác nhẹ: đổi hạt chỉ khi Dược Công đã đủ (thiếu điểm để vòng gỡ
+  // chặn ensurePillIngredients làm Dược Công rồi đổi); không săn Linh Thúy/
+  // Huyết Xích ở vòng này. Trả true nếu có làm việc gì.
+  function caycapPillRound(runId, realm) {
+    return (async function () {
+      var rule = BREAK_RULES[realm.realmId] || null;
+      if (!rule) return false;
+      var pillHave = countItem(rule.item) || 0;
+      var needPills = Math.max(0, rule.qty - pillHave);
+      if (!needPills) return false;
+      var miss = missingIngredients(rule.item, needPills, countsForRecipe(rule.item));
+      var sum = gardenSummary(Date.now());
+      var seedsHave = {};
+      Object.keys(SEED_DEFS_V123).forEach(function (sd) { seedsHave[sd] = countItem(sd) || 0; });
+      var dc = (readLocal() || {}).duocCong;
+      var plan = ccPillPlan({
+        rule: rule, pillHave: pillHave, miss: miss, seedsHave: seedsHave,
+        growingSeeds: sum.growingSeeds, gardenEmpty: sum.empty, gardenReady: sum.ready,
+        dc: typeof dc === 'number' ? dc : null, realmId: realm.realmId, tier: realm.tier,
+        toggles: { brew: ccPillOn('brew'), plant: ccPillOn('plant'), seed: ccPillOn('seed') }
+      });
+      var did = false;
+      if (plan.exchangePackId) {
+        var pack = seedPackById(plan.exchangePackId);
+        log('Cày cấp (chức năng nhỏ — đổi hạt): thiếu hạt nguyên liệu ' + rule.itemName + ' cho cửa quan ' + realm.name + ' → đổi ' + pack.name + ' ở Đại Phu (Dược Công ' + dc + '/' + pack.cost + ')');
+        setDoing('Cày cấp — đổi hạt cho ' + rule.itemName, null);
+        var ex = await exchangeSeedPack(runId, pack, false, 'chức năng nhỏ cày cấp: hạt cho ' + rule.itemName);
+        if (!alive(runId)) return did;
+        if (ex === 'ok') did = true;
+        else log('Cày cấp (chức năng nhỏ — đổi hạt): đổi ' + pack.name + ' chưa được (' + ex + ') — vòng gỡ chặn sẽ làm Dược Công rồi đổi');
+      } else if (plan.exchangeSkip === 'dc-first') {
+        log('Cày cấp (chức năng nhỏ — đổi hạt): thiếu hạt cho ' + rule.itemName + ' mà Dược Công chưa đủ (' + dc + ') — để vòng gỡ chặn làm Dược Công rồi đổi');
+      }
+      if (plan.plant) {
+        log('Cày cấp (chức năng nhỏ — trồng linh dược): vào Vườn Cá Nhân ' + (sum.ready > 0 ? 'hái ' + sum.ready + ' luống chín' : '') + (plan.plantSeeds.length ? (sum.ready > 0 ? ' + ' : '') + 'gieo ' + plan.plantSeeds.map(function (sd) { return itemNameV123(sd); }).join(', ') : '') + ' cho ' + rule.itemName);
+        setDoing('Cày cấp — trồng linh dược cho ' + rule.itemName, null);
+        var gr = await gardenRound(runId, plan.plantSeeds.length ? plan.plantSeeds : null);
+        if (!alive(runId)) return did;
+        if (gr.harvested || gr.sown || gr.watered) did = true;
+        // hái xong nguyên liệu có thể vừa đủ → kiểm lại để luyện ngay vòng này
+        miss = missingIngredients(rule.item, needPills, countsForRecipe(rule.item));
+        if (!miss.length && ccPillOn('brew')) plan.brewQty = needPills;
+      }
+      if (plan.brewQty > 0) {
+        log('Cày cấp (chức năng nhỏ — luyện đan): đủ nguyên liệu ' + rule.itemName + ' — tới Đan Lô nhấp ô đan luyện ' + plan.brewQty + ' viên cho cửa quan ' + realm.name);
+        setDoing('Cày cấp — luyện ' + rule.itemName + ' ở Đan Lô', null);
+        for (var bq = 0; bq < plan.brewQty && alive(runId); bq++) {
+          var brw = await brewPill(runId, rule.item, rule.itemName);
+          if (!alive(runId)) return did;
+          if (brw.ok) { did = true; continue; }
+          log('Cày cấp (chức năng nhỏ — luyện đan): luyện ' + rule.itemName + ' chưa được — ' + (brw.missing || []).join('; '));
+          break;
+        }
+      }
+      return did;
+    })();
+  }
   // v2.0.21 (Bui lệnh 10:56): bước nhiệm vụ chưa tự làm được/kẹt thì KHÔNG
   // dừng chờ nữa — làm việc phụ tích Đạo Hạnh (đả tọa nếu đả tọa được, không
   // thì farm Rừng Trúc; Khí Huyết thấp thì chờ hồi) rồi vòng sau thử lại
@@ -34082,6 +34206,22 @@ function runSchedule(runId) {
           '|' + (questStageNum(qstSig.stage) != null ? questStageNum(qstSig.stage) : '?') + '|' + qstSig.objs.map(function (o) { return (o.done ? '1' : '0') + ':' + (o.cur != null ? o.cur : ''); }).join(',');
         if (sig === lastSig) sameSig++; else { sameSig = 0; lastSig = sig; }
         if (sameSig >= 3) { log('Cày cấp: 3 vòng liên tiếp không tiến triển (' + realm.name + ') — đổi việc phụ tích Đạo Hạnh rồi thử lại (không dừng tool, lệnh Bui 10:56)'); summary(); lastSig = ''; sameSig = 0; await caycapFallbackWork(runId, '3 vòng không tiến triển ở ' + realm.name); if (!alive(runId)) return; continue; }
+        // v2.1.31 (Bui lệnh 09:16 ngày 2026-12-04): chức năng nhỏ đan dược của
+        // cày cấp tân thủ — chạy chủ động đầu vòng (tối đa 1 vòng/5 phút) khi
+        // có việc nhẹ làm được: đổi hạt (đủ Dược Công) → trồng/hái vườn →
+        // luyện đan cửa quan khi đủ nguyên liệu. Không chạy khi đang mở thoại,
+        // đang trong phó bản/đài (NO_BREW_MAPS), hoặc mục tiêu nhiệm vụ hiện
+        // tại chính là bước luyện viên đó (questBrew lo trong lượt nhiệm vụ).
+        if ((ccPillOn('brew') || ccPillOn('plant') || ccPillOn('seed')) && !dialogOpen() && !NO_BREW_MAPS[readMapId()]) {
+          var ccRule = BREAK_RULES[realm.realmId] || null;
+          var ccObj = (readQuestState().objs || []).filter(function (o) { return !o.done; })[0];
+          var ccQuestBrew = !!(ccRule && ccObj && questBrewPillId(ccObj.text) === ccRule.item);
+          if (ccRule && !ccQuestBrew && Date.now() - (S.ccPillLastAt || 0) > 5 * 60000) {
+            S.ccPillLastAt = Date.now();
+            await caycapPillRound(runId, realm);
+            if (!alive(runId)) return;
+          }
+        }
 
         // v1.26 (Bui 20:33 ngày 2026-11-26) + v1.42 (Bui 04:22 ngày 2026-11-27): NHIỆM VỤ
         // CHÍNH TRƯỚC mọi việc phụ, đúng thứ tự giai đoạn/mục tiêu game liệt kê. Chỉ khi
@@ -35396,6 +35536,13 @@ function runSchedule(runId) {
           '<option value="0">Tự động (khu vắng nhất)</option>' + Array.from({ length: 20 }, function (_, i) { return '<option value="' + (i + 1) + '">Khu ' + (i + 1) + ' (chọn tay)</option>'; }).join('') + '</select></div>' +
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — điểm mời nhau:</span>' +
           '<span style="flex:1;color:#cfe8da">Rùa: Bãi Đá Khu 17 — ô (19,18) (đội trưởng ô tâm, acc khác ô kề); Auto Farm: làng Khu 15 — ô (19,16)</span></div></div>' +
+        // v2.1.31 (Bui lệnh 09:16 ngày 2026-12-04): 3 ô chức năng nhỏ đan dược
+        // của cày cấp tân thủ — luyện đan / trồng linh dược / đổi hạt, lưu bền.
+        '<div id="ttpx-caycap-opts" style="margin-top:6px">' +
+          '<div><b>Cày cấp tân thủ — chức năng nhỏ đan dược</b></div>' +
+          '<div style="margin-top:3px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-cc-brew"> Thao tác luyện đan dược — đủ nguyên liệu là tới Đan Lô nhấp ô đan luyện viên cửa quan (không chờ nhiệm vụ bị chặn)</label></div>' +
+          '<div style="margin-top:3px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-cc-plant"> Trồng các loại linh dược — có luống chín/hạt trong túi là vào Vườn Cá Nhân hái + gieo + tưới</label></div>' +
+          '<div style="margin-top:3px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-cc-seed"> Đổi hạt cho các loại đan — thiếu hạt nguyên liệu cửa quan + đủ Dược Công là đổi gói hạt ở Đại Phu</label></div></div>' +
         '<div style="display:flex;gap:6px;margin-top:6px">' +
           '<button id="ttpx-run" style="background:#4a5a2a;color:#fff;border:0;border-radius:6px;padding:4px 8px">Chạy</button>' +
           '<button id="ttpx-fly" style="background:#2a4a6f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Bay</button>' +
@@ -35724,6 +35871,7 @@ function runSchedule(runId) {
       $('#ttpx-hx-opts').style.display = (mode === 'huyet' || mode === 'schedule') ? '' : 'none';
       $('#ttpx-yl-opts').style.display = (mode === 'yenlang' || mode === 'schedule') ? '' : 'none';
       $('#ttpx-rua-opts').style.display = (mode === 'rua' || mode === 'autofarm') ? '' : 'none'; // v2.0.27: cài đặt treo rùa tổ đội; v2.0.58: Auto Farm dùng chung cài đặt này nên hiện cả ở chi tiết Auto Farm
+      $('#ttpx-caycap-opts').style.display = (mode === 'caycap') ? '' : 'none'; // v2.1.31: 3 ô chức năng nhỏ đan dược của cày cấp tân thủ
       htRenderFor(mode); // v2.0.59: mục Hẹn giờ theo chức năng đang mở
       var btns = document.querySelectorAll('#ttpx-fnbtns button');
       for (var i = 0; i < btns.length; i++) {
@@ -35767,6 +35915,17 @@ function runSchedule(runId) {
         log('Farm theo khu: ' + (fzBox.checked ? 'BẬT — Auto Farm chọn khu theo luật (Phong Địa khu tông ★/khu nhiều người, map khác khu ít người)' : 'TẮT — Auto Farm farm như mặc định, không chọn khu, farm ngay khu hiện tại'));
       });
     }
+    // v2.1.31 (Bui lệnh 09:16 ngày 2026-12-04): 3 ô chức năng nhỏ đan dược của
+    // cày cấp tân thủ — nạp trạng thái đã lưu + đổi là lưu bền ngay.
+    [['ttpx-cc-brew', 'brew', 'Thao tác luyện đan dược'], ['ttpx-cc-plant', 'plant', 'Trồng các loại linh dược'], ['ttpx-cc-seed', 'seed', 'Đổi hạt cho các loại đan']].forEach(function (cfg) {
+      var el = $('#' + cfg[0]);
+      if (!el) return;
+      el.checked = ccPillOn(cfg[1]);
+      el.addEventListener('change', function () {
+        ccPillSet(cfg[1], el.checked);
+        log('Cày cấp tân thủ — ' + cfg[2] + ': ' + (el.checked ? 'BẬT' : 'TẮT'));
+      });
+    });
     // v2.0.39 (Bui báo 20:14 ngày 2026-11-29: "Auto Farm vẫn không hoạt động khi
     // nhấp vào Auto Farm" — lần hỏng thứ 4): nút #ttpx-autofarm có trong HTML từ
     // v2.0.34 nhưng CHƯA TỪNG được gắn addEventListener (kiểm toàn tệp: id này chỉ
