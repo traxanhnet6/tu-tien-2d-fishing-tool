@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.31
+// @version      2.1.32
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.31';
+    return '2.1.32';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4654,23 +4654,76 @@ var ITEM_SLOT = {};
   // đang mở (người chơi gõ mã — Lịch trình đã tự chờ sẵn). Săn boss + 3 sự
   // kiện khóa cứng vẫn làm trong phiên chờ tay; chỉ nút Dừng mới dừng hẳn.
   var MD = { installed: false };
+  // v2.1.32 (Bui báo 14:10 ngày 2026-12-04 "chạm màn hình là tool dừng"):
+  // chạm ngắn bất kỳ đâu cũng bị tính là tự lái → tool dừng oan. Từ nay chỉ
+  // thao tác LÁI THẬT mới giành quyền: phím di chuyển (WASD/mũi tên), chạm
+  // vào joystick/dpad, kéo lê ≥28px, hoặc giữ ≥700ms trên màn hình game.
+  // Chạm ngắn (tap) = xem/chọn, KHÔNG dừng tool (luật: chỉ nút Dừng mới dừng).
+  function mdGestureIsDrive(kind, distPx, holdMs, onStick) {
+    if (onStick) return true;
+    if (kind === 'move') return distPx >= 28;
+    if (kind === 'up') return holdMs >= 700;
+    return false;
+  }
+  function mdKeyIsDrive(key) {
+    return /^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright)$/i.test(String(key || ''));
+  }
   function manualDriveInstall() {
     if (MD.installed) return;
     MD.installed = true;
-    function onManual(e) {
-      if (!e.isTrusted) return; // sự kiện tổng hợp của tool không tính là thao tác tay
-      if (!S.running || S.mode !== 'schedule') return; // chỉ giành quyền khi Lịch trình đang chạy
+    var press = null; // {x,y,t0,onStick}
+    function eligible(e) {
+      if (!e.isTrusted) return false; // sự kiện tổng hợp của tool không tính là thao tác tay
+      if (!S.running || S.mode !== 'schedule') return false; // chỉ giành quyền khi Lịch trình đang chạy
       var t = e.target;
-      if (t && t.closest && t.closest('#ttpx-panel')) return; // thao tác trên bảng tool xử lý ở nút bấm
-      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')) return; // đang gõ chữ (chat/ô nhập)
-      if (t && t.isContentEditable) return;
-      try { if (khaoNghiemOpen()) return; } catch (err) {} // đang gõ mã Khảo Nghiệm — không tính là lái
+      if (t && t.closest && t.closest('#ttpx-panel')) return false; // thao tác trên bảng tool xử lý ở nút bấm
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')) return false; // đang gõ chữ (chat/ô nhập)
+      if (t && t.isContentEditable) return false;
+      try { if (khaoNghiemOpen()) return false; } catch (err) {} // đang gõ mã Khảo Nghiệm — không tính là lái
+      return true;
+    }
+    function takeOver() {
+      press = null;
       schedSetOn(false, 'người chơi tự lái nhân vật trong lúc Lịch trình đang chạy — làm theo người ấn (chốt Bui 19:05 ngày 2026-12-01)');
       stopTool('người chơi thao tác tay — tắt Lịch trình, làm theo người ấn (chốt Bui 19:05 ngày 2026-12-01)', true);
     }
-    document.addEventListener('keydown', onManual, true);
-    document.addEventListener('pointerdown', onManual, true);
-    document.addEventListener('touchstart', onManual, { capture: true, passive: true });
+    function pt(e) {
+      var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+      if (t) return { x: t.clientX, y: t.clientY };
+      return { x: e.clientX || 0, y: e.clientY || 0 };
+    }
+    function onDown(e) {
+      if (!eligible(e)) return;
+      var t = e.target;
+      var onStick = !!(t && t.closest && (t.closest('#joystick') || t.closest('.dpad-btn')));
+      var p = pt(e);
+      press = { x: p.x, y: p.y, t0: Date.now(), onStick: onStick };
+      if (mdGestureIsDrive('down', 0, 0, onStick)) takeOver();
+    }
+    function onMove(e) {
+      if (!press) return;
+      var p = pt(e);
+      var d = Math.hypot(p.x - press.x, p.y - press.y);
+      if (mdGestureIsDrive('move', d, Date.now() - press.t0, press.onStick)) takeOver();
+    }
+    function onUp(e) {
+      if (!press) return;
+      var hold = Date.now() - press.t0;
+      var wasStick = press.onStick;
+      press = null;
+      if (mdGestureIsDrive('up', 0, hold, wasStick)) takeOver();
+    }
+    document.addEventListener('keydown', function (e) {
+      if (mdKeyIsDrive(e.key) && eligible(e)) takeOver();
+    }, true);
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('pointermove', onMove, true);
+    document.addEventListener('pointerup', onUp, true);
+    document.addEventListener('pointercancel', onUp, true);
+    document.addEventListener('touchstart', onDown, { capture: true, passive: true });
+    document.addEventListener('touchmove', onMove, { capture: true, passive: true });
+    document.addEventListener('touchend', onUp, { capture: true, passive: true });
+    document.addEventListener('touchcancel', onUp, { capture: true, passive: true });
   }
   try { manualDriveInstall(); } catch (e) {}
 
