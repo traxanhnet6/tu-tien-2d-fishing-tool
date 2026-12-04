@@ -1,0 +1,84 @@
+name: Build IPA Kinh Dich (unsigned)
+
+on:
+  push:
+    branches: [kinh-dich-ios]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prebuild iOS project
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Install pods
+        run: |
+          cd ios
+          pod install
+
+      - name: Build unsigned app
+        run: |
+          WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(ls ios/*.xcodeproj | head -1 | sed 's|ios/||; s|\.xcodeproj||')
+          echo "Workspace: $WORKSPACE Scheme: $SCHEME"
+          xcodebuild -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "App: $APP"
+          cp -r "$APP" Payload/
+          zip -r KinhDich-unsigned.ipa Payload
+          ls -l KinhDich-unsigned.ipa
+          md5 KinhDich-unsigned.ipa
+
+      - name: Verify IPA structure
+        run: |
+          rm -rf verify && mkdir verify && cd verify
+          unzip -q ../KinhDich-unsigned.ipa
+          APP=$(ls -d Payload/*.app | head -1)
+          test -d "$APP" || { echo "FAIL: no .app"; exit 1; }
+          PLIST="$APP/Info.plist"
+          for KEY in CFBundleExecutable CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do
+            VAL=$(/usr/libexec/PlistBuddy -c "Print :$KEY" "$PLIST" 2>/dev/null) || { echo "FAIL: Info.plist missing $KEY"; exit 1; }
+            echo "$KEY = $VAL"
+          done
+          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$PLIST")
+          test -f "$APP/$EXE" || { echo "FAIL: executable missing"; exit 1; }
+          file "$APP/$EXE" | grep -q "arm64" || { echo "FAIL: binary is not arm64"; exit 1; }
+          echo "IPA structure OK"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KinhDich-unsigned-ipa
+          path: KinhDich-unsigned.ipa
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kinh-dich-ios-v1-${{ github.run_number }}
+          name: Kinh Dich Xem Menh iOS unsigned IPA (run ${{ github.run_number }})
+          files: KinhDich-unsigned.ipa

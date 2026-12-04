@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+books/
+*.ipa
+*.apk
+test/.core-test.mjs
