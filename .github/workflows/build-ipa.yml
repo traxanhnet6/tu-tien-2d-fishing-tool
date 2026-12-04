@@ -60,6 +60,17 @@ jobs:
             xcode-list.txt
           if-no-files-found: ignore
 
+      - name: Publish build log to release on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kinh-dich-ios-log-${{ github.run_number }}
+          name: Kinh Dich iOS build log (run ${{ github.run_number }})
+          fail_on_unmatched_files: false
+          files: |
+            xcodebuild.log
+            xcode-list.txt
+
       - name: Package IPA
         run: |
           mkdir -p Payload
