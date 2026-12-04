@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.33
+// @version      2.1.34
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.33';
+    return '2.1.34';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -221,9 +221,17 @@
   dong_mach_ngam:{name:"Miếu Ông Trường Con",w:30,h:26,spawn:[15,22],anchor:[19,13],anchorLabel:"cạnh NPC Thủ Điện Sỹ Sách",enemies:0,farm:null,farmCluster:null,monsterPoints:[{name:"Thạch Quy",tx:6,ty:3,boss:false}],bossBoards:[],npcs:[{id:"ong_tu_mieu",name:"Ông Từ Giữ Miếu",tx:9,ty:14},{id:"hu_thien_cuc_lac",name:"Thủ Điện Sỹ Sách",tx:20,ty:14}],signs:[[11,22]],portals:[{tx:14,ty:25,to:"bai_da_hang_gio"},{tx:15,ty:25,to:"bai_da_hang_gio"},{tx:16,ty:25,to:"bai_da_hang_gio"}]},
   vuon_ca_nhan:{name:"Vườn Cá Nhân",w:18,h:13,spawn:[8,10],anchor:[8,10],anchorLabel:"điểm trống",enemies:2,farm:null,farmCluster:{tx:9,ty:2,count:2,name:"Dược Linh Thú"},monsterPoints:[{name:"Dược Linh Thú",tx:9,ty:2,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:8,ty:12,to:"duoc_vien"},{tx:9,ty:12,to:"duoc_vien"}]},
   mieu_hoang:{name:"Miếu Hoang",w:20,h:14,spawn:[18,6],anchor:[11,5],anchorLabel:"cạnh NPC Nữ Tu Trông Miếu",enemies:4,farm:[10,7],farmCluster:{tx:16,ty:8,count:2,name:"Yêu Quái · Nhất Giai Hạ Phẩm"},monsterPoints:[{name:"Yêu Quái · Nhất Giai Hạ Phẩm",tx:12,ty:3,boss:false}],bossBoards:[],npcs:[{id:"nu_tu_mieu_hoang",name:"Nữ Tu Trông Miếu",tx:12,ty:6}],signs:[[16,5]],portals:[{tx:19,ty:6,to:"tan_vien"},{tx:19,ty:7,to:"tan_vien"},{tx:0,ty:6,to:"phong_dia"},{tx:0,ty:7,to:"phong_dia"}]},
-  rung_mang_xa:{name:"Vùng Ngoại Vi — Rừng Mãng Xà",w:40,h:30,spawn:[18,26],anchor:[18,26],anchorLabel:"điểm trống",enemies:8,farm:null,farmCluster:{tx:14,ty:5,count:1,name:"Xích Tinh Mãng"},monsterPoints:[{name:"Xích Mãng Vương · Yêu Thú Cấp 2",tx:19,ty:6,boss:true},{name:"Xích Tinh Mãng",tx:14,ty:5,boss:false},{name:"Xích Tinh Mãng",tx:26,ty:5,boss:false},{name:"Xích Tinh Mãng",tx:8,ty:11,boss:false},{name:"Xích Tinh Mãng",tx:31,ty:11,boss:false},{name:"Xích Tinh Mãng",tx:12,ty:18,boss:false},{name:"Xích Tinh Mãng",tx:27,ty:18,boss:false},{name:"Xích Tinh Mãng",tx:19,ty:14,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:18,ty:0,to:"mach_dat_dong"},{tx:19,ty:0,to:"mach_dat_dong"}]},
-  mach_dat_dong:{name:"Tầng Hang Động — Lòng Đất",w:40,h:30,spawn:[20,27],anchor:[20,27],anchorLabel:"điểm trống",enemies:6,farm:null,farmCluster:{tx:10,ty:8,count:1,name:"Thạch Yêu"},monsterPoints:[{name:"Thạch Mạch Vương · Yêu Thú Cấp 2",tx:30,ty:14,boss:true},{name:"Thạch Yêu",tx:10,ty:8,boss:false},{name:"Thạch Yêu",tx:30,ty:8,boss:false},{name:"Thạch Yêu",tx:15,ty:19,boss:false},{name:"Thạch Yêu",tx:25,ty:19,boss:false},{name:"Thạch Giáp Yêu · Nhất Giai Thượng Phẩm",tx:20,ty:12,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:20,ty:29,to:"rung_mang_xa"},{tx:21,ty:29,to:"rung_mang_xa"},{tx:39,ty:14,to:"dam_lay_boss"},{tx:39,ty:15,to:"dam_lay_boss"}]},
-  dam_lay_boss:{name:"Vùng Trung Tâm — Đầm Lầy",w:40,h:30,spawn:[2,14],anchor:[3,14],anchorLabel:"điểm trống",enemies:3,farm:null,farmCluster:{tx:10,ty:22,count:1,name:"Xích Tinh Mãng"},monsterPoints:[{name:"U Minh Cự Mãng · Yêu Thú Cấp 2",tx:20,ty:23,boss:true},{name:"Xích Tinh Mãng",tx:10,ty:22,boss:false},{name:"Xích Tinh Mãng",tx:30,ty:22,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:0,ty:14,to:"mach_dat_dong"},{tx:0,ty:15,to:"mach_dat_dong"}]},
+  // v2.1.34 (Bui báo 00:52 ngày 2026-12-05 "giết hết quái nhưng không thu hoạch"): mã client
+  // (MapData build, game.9e1736b41564.js) NHÂN BA quái thường lúc dựng map — mỗi spawn không-boss/
+  // không-khongNhan/không-human và không thuộc danh sách loại trừ {thach_giap_yeu,bach_ho_tuyet,
+  // xich_nhan_nguu,ngan_mao_hong,nhen_ngoc_con} được thêm 2 bản (_x2,_x3) ở ô trống đầu tiên theo
+  // vòng Chebyshev 1–3 quanh ô gốc. Cấm chế HuyetSacUI.sealed() đếm MỌI quái còn sống (H() trên
+  // SceneWorld.enemies) nên số thật: rung_mang_xa 22 (không phải 8), mach_dat_dong 14 (không phải 6),
+  // dam_lay_boss 7 (không phải 3). Các điểm extra:true dưới đây là ô _x2/_x3 tính đúng thuật toán
+  // client trên lưới walk runtime — vòng quét từ vòng 2 (và map 3 ngay vòng 1) đi đủ các điểm này.
+  rung_mang_xa:{name:"Vùng Ngoại Vi — Rừng Mãng Xà",w:40,h:30,spawn:[18,26],anchor:[18,26],anchorLabel:"điểm trống",enemies:22,farm:null,farmCluster:{tx:14,ty:5,count:1,name:"Xích Tinh Mãng"},monsterPoints:[{name:"Xích Mãng Vương · Yêu Thú Cấp 2",tx:19,ty:6,boss:true},{name:"Xích Tinh Mãng",tx:14,ty:5,boss:false},{name:"Xích Tinh Mãng",tx:13,ty:4,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:14,ty:4,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:26,ty:5,boss:false},{name:"Xích Tinh Mãng",tx:25,ty:4,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:26,ty:4,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:8,ty:11,boss:false},{name:"Xích Tinh Mãng",tx:7,ty:10,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:8,ty:10,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:31,ty:11,boss:false},{name:"Xích Tinh Mãng",tx:30,ty:10,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:31,ty:10,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:12,ty:18,boss:false},{name:"Xích Tinh Mãng",tx:11,ty:17,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:12,ty:17,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:27,ty:18,boss:false},{name:"Xích Tinh Mãng",tx:26,ty:17,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:27,ty:17,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:19,ty:14,boss:false},{name:"Xích Tinh Mãng",tx:18,ty:13,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:19,ty:13,boss:false,extra:true}],bossBoards:[],npcs:[],signs:[],portals:[{tx:18,ty:0,to:"mach_dat_dong"},{tx:19,ty:0,to:"mach_dat_dong"}]},
+  mach_dat_dong:{name:"Tầng Hang Động — Lòng Đất",w:40,h:30,spawn:[20,27],anchor:[20,27],anchorLabel:"điểm trống",enemies:14,farm:null,farmCluster:{tx:10,ty:8,count:1,name:"Thạch Yêu"},monsterPoints:[{name:"Thạch Mạch Vương · Yêu Thú Cấp 2",tx:30,ty:14,boss:true},{name:"Thạch Yêu",tx:10,ty:8,boss:false},{name:"Thạch Yêu",tx:9,ty:7,boss:false,extra:true},{name:"Thạch Yêu",tx:10,ty:7,boss:false,extra:true},{name:"Thạch Yêu",tx:30,ty:8,boss:false},{name:"Thạch Yêu",tx:29,ty:7,boss:false,extra:true},{name:"Thạch Yêu",tx:30,ty:7,boss:false,extra:true},{name:"Thạch Yêu",tx:15,ty:19,boss:false},{name:"Thạch Yêu",tx:14,ty:18,boss:false,extra:true},{name:"Thạch Yêu",tx:15,ty:18,boss:false,extra:true},{name:"Thạch Yêu",tx:25,ty:19,boss:false},{name:"Thạch Yêu",tx:24,ty:18,boss:false,extra:true},{name:"Thạch Yêu",tx:25,ty:18,boss:false,extra:true},{name:"Thạch Giáp Yêu · Nhất Giai Thượng Phẩm",tx:20,ty:12,boss:false}],bossBoards:[],npcs:[],signs:[],portals:[{tx:20,ty:29,to:"rung_mang_xa"},{tx:21,ty:29,to:"rung_mang_xa"},{tx:39,ty:14,to:"dam_lay_boss"},{tx:39,ty:15,to:"dam_lay_boss"}]},
+  dam_lay_boss:{name:"Vùng Trung Tâm — Đầm Lầy",w:40,h:30,spawn:[2,14],anchor:[3,14],anchorLabel:"điểm trống",enemies:7,farm:null,farmCluster:{tx:10,ty:22,count:1,name:"Xích Tinh Mãng"},monsterPoints:[{name:"U Minh Cự Mãng · Yêu Thú Cấp 2",tx:20,ty:23,boss:true},{name:"Xích Tinh Mãng",tx:10,ty:22,boss:false},{name:"Xích Tinh Mãng",tx:10,ty:21,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:11,ty:21,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:30,ty:22,boss:false},{name:"Xích Tinh Mãng",tx:30,ty:21,boss:false,extra:true},{name:"Xích Tinh Mãng",tx:31,ty:21,boss:false,extra:true}],bossBoards:[],npcs:[],signs:[],portals:[{tx:0,ty:14,to:"mach_dat_dong"},{tx:0,ty:15,to:"mach_dat_dong"}]},
   bai_da_hang_gio:{name:"Bãi Đá",w:40,h:30,spawn:[3,28],anchor:[3,27],anchorLabel:"điểm trống",enemies:17,farm:null,farmCluster:{tx:22,ty:13,count:10,name:"Nhện Ngọc Con · Yêu Thú Cấp 1"},monsterPoints:[{name:"Xuyên Sơn Giáp",tx:5,ty:22,boss:false},{name:"Nhện Bạch Ngọc · Yêu Thú Cấp 5",tx:21,ty:11,boss:true},{name:"Nhện Ngọc Con · Yêu Thú Cấp 1",tx:19,ty:10,boss:false},{name:"duoc_nong",tx:22,ty:17,boss:false},{name:"thuong_nhan",tx:21,ty:12,boss:false},{name:"Tiêu Sư",tx:20,ty:12,boss:false},{name:"son_tac",tx:10,ty:25,boss:false},{name:"Kiếp Tặc",tx:20,ty:14,boss:false}],bossBoards:[],npcs:[],signs:[[5,26],[18,12]],portals:[{tx:0,ty:27,to:"tan_vien"},{tx:0,ty:28,to:"tan_vien"},{tx:19,ty:10,to:"mo_linh_thach"},{tx:20,ty:10,to:"mo_linh_thach"},{tx:21,ty:10,to:"mo_linh_thach"},{tx:22,ty:10,to:"mo_linh_thach"},{tx:23,ty:10,to:"mo_linh_thach"},{tx:24,ty:10,to:"mo_linh_thach"},{tx:9,ty:0,to:"dong_mach_ngam"},{tx:10,ty:0,to:"dong_mach_ngam"},{tx:11,ty:0,to:"dong_mach_ngam"}]},
   mo_linh_thach:{name:"Mỏ Linh Thạch",w:40,h:30,spawn:[3,13],anchor:[3,13],anchorLabel:"điểm trống",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[[4,11],[33,14]],portals:[{tx:1,ty:13,to:"bai_da_hang_gio"},{tx:1,ty:14,to:"bai_da_hang_gio"},{tx:38,ty:16,to:"thach_phong_thung_lung"},{tx:38,ty:17,to:"thach_phong_thung_lung"}]},
   thach_phong_thung_lung:{name:"Thung Lũng",w:40,h:30,spawn:[3,27],anchor:[4,27],anchorLabel:"điểm trống",enemies:4,farm:null,farmCluster:{tx:33,ty:2,count:3,name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1"},monsterPoints:[{name:"Linh Hổ Trấn Sơn · Yêu Thú Cấp 4",tx:30,ty:8,boss:true},{name:"Bạch Hổ Tuyết · Yêu Thú Cấp 1",tx:29,ty:4,boss:false}],bossBoards:[{tx:5,ty:27,bossMap:"thach_phong_thung_lung"}],npcs:[],signs:[],portals:[{tx:1,ty:27,to:"mo_linh_thach"},{tx:38,ty:2,to:"bat_quai_thach_phan"}]},
@@ -6805,6 +6813,23 @@ var ITEM_SLOT = {};
         if (tileFree(x, y)) stands.push({ x: x, y: y, onProp: false });
       });
       var stoodOnPointNoBtn = false, wrongNameEver = false;
+      // v2.1.34: đứng đúng ô điểm mà không thấy nút "Tương Tác" chưa chắc điểm đã thu —
+      // còn quái sống gần điểm thì mục tiêu hiện tại là quái (nút hiện "Công Thường"),
+      // kết luận 'gone' lúc đó là bỏ sót điểm vĩnh viễn. Theo dõi HUD mục tiêu: đang
+      // hiện tên quái của map này (hoặc quét màn hình thấy thanh máu quái trong 2 ô)
+      // thì không kết luận 'gone', trả 'nointeract' để lượt sau thử lại.
+      var enemyTargeted = false;
+      var mobNames = {};
+      ((MAPS[mapId] || {}).monsterPoints || []).forEach(function (p) { var sn = String(p.name || '').split('·')[0].trim(); if (sn) mobNames[sn] = 1; });
+      function enemyTargetedNow() {
+        var ti = null;
+        try { ti = readTargetInfo(); } catch (e) {}
+        if (ti && ti.name && !ti.isPlayer) {
+          for (var sn in mobNames) { if (ti.name === sn || ti.name.indexOf(sn) === 0 || sn.indexOf(ti.name) === 0) return true; }
+        }
+        try { if (hxScreenBarsNear(pt.tx, pt.ty, 2).length) return true; } catch (e) {}
+        return false;
+      }
       for (var si = 0; si < stands.length; si++) {
         if (!alive(runId)) throw new Error('đã dừng');
         if (isDowned()) return { kind: 'downed', tile: null };
@@ -6823,11 +6848,16 @@ var ITEM_SLOT = {};
           if (isDowned()) return { kind: 'downed', tile: null };
           if (btnTargetsPt()) { log('Đứng đúng ô (' + st.x + ',' + st.y + ') — nút Tương Tác đã hiện đúng điểm ' + pt.id); return { kind: 'ok', tile: { x: st.x, y: st.y } }; }
           if (interactLabel() === 'Tương Tác') wrongTarget = interactTargetName() || '(không đọc được tên)';
+          if (enemyTargetedNow()) enemyTargeted = true; // v2.1.34: quái đang chiếm mục tiêu — không kết luận 'gone'
           await sleep(250);
         }
         if (wrongTarget) { wrongNameEver = true; log('Đứng ô (' + st.x + ',' + st.y + ') nút Tương Tác đang nhắm "' + wrongTarget + '" — không phải điểm ' + pt.id + ' (' + pt.name + '), thử ô thẳng khác'); }
         else log('Đứng ô (' + st.x + ',' + st.y + ') chưa thấy nút Tương Tác cho điểm ' + pt.id + ' — thử ô khác');
         if (st.onProp && onTile && !wrongTarget) stoodOnPointNoBtn = true;
+      }
+      if (stoodOnPointNoBtn && enemyTargeted) {
+        log('Điểm ' + pt.id + ': đứng đúng ô điểm không thấy nút Tương Tác nhưng quái còn sống gần điểm đang chiếm mục tiêu — chưa kết luận điểm đã thu, thử lại sau khi quét sạch');
+        return { kind: 'nointeract', tile: null };
       }
       if (stoodOnPointNoBtn && !wrongNameEver) {
         // Kiểm chứng lần 2: quay lại đứng đúng ô điểm, poll nút 3s nữa — cả 2
@@ -6844,8 +6874,10 @@ var ITEM_SLOT = {};
           if (isDowned()) return { kind: 'downed', tile: null };
           if (btnTargetsPt()) { log('Kiểm chứng lần 2: nút Tương Tác đã hiện đúng điểm ' + pt.id + ' — thu luôn'); return { kind: 'ok', tile: { x: pt.tx, y: pt.ty } }; }
           if (interactLabel() === 'Tương Tác') { log('Kiểm chứng lần 2: nút đang nhắm "' + (interactTargetName() || '?') + '" — không phải điểm ' + pt.id + ', thử lại sau'); return { kind: 'nointeract', tile: null }; }
+          if (enemyTargetedNow()) enemyTargeted = true; // v2.1.34
           await sleep(250);
         }
+        if (enemyTargeted) { log('Kiểm chứng lần 2: quái còn sống gần điểm ' + pt.id + ' đang chiếm mục tiêu — chưa kết luận điểm đã thu, thử lại sau'); return { kind: 'nointeract', tile: null }; }
         log('Điểm ' + pt.id + ': đã đứng đúng ô điểm (' + pt.tx + ',' + pt.ty + ') 2 lần, mỗi lần chờ 3s vẫn không có nút Tương Tác — điểm đã được thu trước (prop đã biến mất khỏi map)');
         return { kind: 'gone', tile: { x: pt.tx, y: pt.ty } };
       }
@@ -7424,6 +7456,11 @@ var ITEM_SLOT = {};
       var m = MAPS[mapId];
       totals = totals || {};
       var pts = (m.monsterPoints || []).slice();
+      // v2.1.34: điểm extra (_x2/_x3 do client nhân ba spawn — xem chú thích ở MAPS) chỉ
+      // đi từ vòng 2 (map 3 đi ngay vòng 1 vì chỉ quét 1 vòng): vòng 1 đi điểm gốc như cũ,
+      // Auto thường giết luôn bản nhân ba kề 1 ô trong lúc đánh điểm gốc; cấm chế chưa tan
+      // sau vòng 1 thì vòng 2 đi đủ mọi ô spawn thật để không sót con nào.
+      if (roundNo < 2 && mapId !== 'dam_lay_boss') pts = pts.filter(function (p) { return !p.extra; });
       // v1.92 mục 5 (Bui chọn 20:50 ngày 2026-11-28): đánh boss trước hay dọn quái
       // thường trước tùy sức mạnh nhân vật — khỏe (Trúc Cơ+ hoặc LK12–13 + Khí Huyết
       // ≥70%) thì boss trước, còn lại dọn quái thường trước như cũ.
@@ -7957,10 +7994,22 @@ var ITEM_SLOT = {};
         // cảnh Bui thấy). Caption "Đã quét sạch yêu thú" không nổ trong
         // gameplay thật (chỉ có trong phim hướng dẫn HuyetXichHuongDan) nên
         // không trông chờ tín hiệu đó nữa.
+        // v2.1.34 (Bui báo 00:52 ngày 2026-12-05 "giết hết quái nhưng không thu hoạch"):
+        // đường nhanh v2.0.5 kết luận sạch map KHÔNG kiểm chứng cấm chế — nguy hiểm khi
+        // còn quái nhân ba (_x2/_x3) sống mà vòng quét không gặp giao chiến (hxWaitFightDone
+        // trả 'none' trước khi Auto kịp tới): kết luận sạch oan → pha thu hoạch mọi điểm còn
+        // phong. Nay chỉ tin đường nhanh khi quét màn hình ĐANG chạy (hook canvas đã cài —
+        // "0 giao chiến" khi đó kèm bằng chứng không còn thanh máu quái tại các điểm); không
+        // có quét màn hình thì rơi xuống probe thử thu hoạch bên dưới để cấm chế tự xác nhận
+        // (probe 'done'/'gone'/'sealed:0' mới kết luận sạch; 'tried' vẫn bị trần 2 vòng
+        // không kết luận như cũ nên không quét lặp vô hạn).
         if (totals.bossDead && totals.bossDead[mapId] && totals.lastRoundFought === 0 && !totals.lastRoundUnvisited) {
-          log('Huyết Xích map ' + MAPS[mapId].name + ': vòng quét ' + round + ' không gặp giao chiến ở điểm quái nào + boss đã gục — map đã sạch, chuyển sang thu hoạch ngay');
-          clearedLog(round);
-          return 'done';
+          if (S.hxScreenOn && S.vcScreenHookInstalled) {
+            log('Huyết Xích map ' + MAPS[mapId].name + ': vòng quét ' + round + ' không gặp giao chiến ở điểm quái nào + boss đã gục + quét màn hình không thấy thanh máu quái — map đã sạch, chuyển sang thu hoạch ngay');
+            clearedLog(round);
+            return 'done';
+          }
+          log('Huyết Xích map ' + MAPS[mapId].name + ': vòng quét ' + round + ' không gặp giao chiến + boss đã gục, nhưng quét màn hình chưa chạy — thử thu hoạch kiểm chứng cấm chế trước khi kết luận sạch (tránh sót quái nhân ba)');
         }
         // Tín hiệu 1: caption game báo cấm chế tan (hiện ngay khi con quái cuối gục,
         // chỉ ~2,8s nên hay hụt — tín hiệu 2 thử thu hoạch mới là chính)
