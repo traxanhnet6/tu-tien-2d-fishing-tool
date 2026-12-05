@@ -79,6 +79,9 @@ public class PalmLandmarkerModule: Module {
     }
     let options = HandLandmarkerOptions()
     options.baseOptions.modelAssetPath = modelPath
+    // Ep delegate CPU: delegate GPU (Metal) mac dinh tren iOS loi AllocateTensors
+    // voi hand_landmarker.task tren may that (loi Bui bao 2026-12-05).
+    options.baseOptions.delegate = .cpu
     options.runningMode = .image
     options.numHands = 1
     options.minHandDetectionConfidence = 0.3
@@ -100,6 +103,7 @@ public class PalmLandmarkerModule: Module {
     }
     let options = FaceLandmarkerOptions()
     options.baseOptions.modelAssetPath = modelPath
+    options.baseOptions.delegate = .cpu
     options.runningMode = .image
     options.numFaces = 1
     options.minFaceDetectionConfidence = 0.5
