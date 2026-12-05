@@ -241,6 +241,11 @@ export default function App() {
       />
       <Text style={styles.meta}>{shots.length} cảnh · ~{Math.round(totalDur)} giây (ước lượng)</Text>
 
+      <TouchableOpacity style={[styles.btn, styles.btnMain, styles.btnCreate]} onPress={exportVideo} disabled={!!busy}>
+        <Text style={styles.btnCreateText}>{busy ? 'Đang tạo video...' : '🎬 Tạo video từ kịch bản'}</Text>
+      </TouchableOpacity>
+      <Text style={styles.meta}>Bấm nút trên để đọc giọng + vẽ cảnh + ghép MP4 ngay trên máy. Chỉnh phong cách/giọng ở dưới nếu muốn.</Text>
+
       <Text style={styles.label}>Chế độ cảnh</Text>
       <View style={styles.row}>
         {MODES.map((m) => (
@@ -363,7 +368,7 @@ export default function App() {
           <Text style={styles.btnText}>Xem trước</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.btn, styles.btnMain]} onPress={exportVideo} disabled={!!busy}>
-          <Text style={styles.btnText}>Xuất MP4</Text>
+          <Text style={styles.btnText}>Tạo video — Xuất MP4</Text>
         </TouchableOpacity>
       </View>
 
@@ -414,6 +419,8 @@ const styles = StyleSheet.create({
     marginTop: 12, alignItems: 'center',
   },
   btnMain: { backgroundColor: '#b8860b' },
+  btnCreate: { paddingVertical: 16, marginTop: 10 },
+  btnCreateText: { color: '#fff', fontWeight: 'bold', fontSize: 17 },
   btnText: { color: '#fff', fontWeight: 'bold' },
   busyBox: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
   busyText: { color: '#ffd45a' },

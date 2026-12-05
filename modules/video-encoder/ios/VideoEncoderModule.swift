@@ -70,14 +70,37 @@ public class VideoEncoderModule: Module {
     return (mono, rate)
   }
 
+  // Bộ mã hoá AAC của iOS chỉ chấp nhận bitrate trong khoảng hẹp theo sample rate:
+  // 22.05/24 kHz mono tối đa ~80 kbps, đặt 96 kbps sẽ bị AVAssetWriter từ chối
+  // (-11861 Cannot Encode Media). Vì vậy mọi âm thanh đều resample về 44.1 kHz
+  // (mono 64–128 kbps được chấp nhận) trước khi mã hoá.
+  private static let targetRate = 44100
+
+  // Resample PCM mono 16-bit bằng nội suy tuyến tính (đủ tốt cho giọng đọc).
+  private static func resample(_ pcm: [Int16], fromRate: Int, toRate: Int) -> [Int16] {
+    if fromRate == toRate || pcm.isEmpty || fromRate <= 0 { return pcm }
+    let ratio = Double(fromRate) / Double(toRate)
+    let outCount = max(1, Int(Double(pcm.count) / ratio))
+    var out = [Int16](repeating: 0, count: outCount)
+    let last = pcm.count - 1
+    for i in 0..<outCount {
+      let pos = Double(i) * ratio
+      let idx = min(Int(pos), last)
+      let frac = pos - Double(idx)
+      let a = Double(pcm[idx])
+      let b = Double(pcm[min(idx + 1, last)])
+      out[i] = Int16(a + (b - a) * frac)
+    }
+    return out
+  }
+
   private static func buildTimeline(segments: [(String, Int64)], totalMs: Int64) -> (pcm: [Int16], rate: Int)? {
     if segments.isEmpty { return nil }
-    var rate = 22050
+    let rate = targetRate
     var parts: [([Int16], Int64)] = []
     for (path, startMs) in segments {
       if let r = readWav(path: path) {
-        rate = r.rate
-        parts.append((r.pcm, startMs))
+        parts.append((resample(r.pcm, fromRate: r.rate, toRate: rate), startMs))
       }
     }
     if parts.isEmpty { return nil }
@@ -121,23 +144,31 @@ public class VideoEncoderModule: Module {
 
     let writer = try AVAssetWriter(outputURL: outUrl, fileType: .mp4)
 
+    // H.264 cần kích thước chẵn (4:2:0); làm tròn xuống số chẵn cho chắc.
+    let vw = max(2, width - (width % 2))
+    let vh = max(2, height - (height % 2))
+
     let videoSettings: [String: Any] = [
       AVVideoCodecKey: AVVideoCodecType.h264,
-      AVVideoWidthKey: width,
-      AVVideoHeightKey: height,
+      AVVideoWidthKey: vw,
+      AVVideoHeightKey: vh,
       AVVideoCompressionPropertiesKey: [
         AVVideoAverageBitRateKey: 4_000_000,
         AVVideoMaxKeyFrameIntervalKey: fps * 2,
+        AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
       ],
     ]
+    guard writer.canApply(outputSettings: videoSettings, forMediaType: .video) else {
+      throw VideoEncoderError.message("Thông số video không được hỗ trợ: \(vw)x\(vh) H.264")
+    }
     let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
     videoInput.expectsMediaDataInRealTime = false
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(
       assetWriterInput: videoInput,
       sourcePixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width,
-        kCVPixelBufferHeightKey as String: height,
+        kCVPixelBufferWidthKey as String: vw,
+        kCVPixelBufferHeightKey as String: vh,
       ])
     writer.add(videoInput)
 
@@ -149,6 +180,9 @@ public class VideoEncoderModule: Module {
         AVNumberOfChannelsKey: 1,
         AVEncoderBitRateKey: 96_000,
       ]
+      guard writer.canApply(outputSettings: audioSettings, forMediaType: .audio) else {
+        throw VideoEncoderError.message("Thông số âm thanh không được hỗ trợ: AAC \(tl.rate) Hz mono")
+      }
       let ai = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
       ai.expectsMediaDataInRealTime = false
       writer.add(ai)
@@ -172,7 +206,7 @@ public class VideoEncoderModule: Module {
       var progressed = false
       if !videoDone && videoInput.isReadyForMoreMediaData {
         if frameIdx < files.count {
-          if let pb = makePixelBuffer(path: files[frameIdx], width: width, height: height, pool: adaptor.pixelBufferPool) {
+          if let pb = makePixelBuffer(path: files[frameIdx], width: vw, height: vh, pool: adaptor.pixelBufferPool) {
             let t = CMTimeMultiply(frameDur, multiplier: Int32(frameIdx))
             adaptor.append(pb, withPresentationTime: t)
           }
