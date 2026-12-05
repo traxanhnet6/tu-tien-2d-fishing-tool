@@ -378,11 +378,44 @@ export function ascendant(date, lat, lon) {
   const asc = Math.atan2(Math.cos(ramc), -(Math.sin(ramc) * Math.cos(eps) + Math.tan(latR) * Math.sin(eps))) * R2D;
   return norm360(asc);
 }
+// Danh sach day du 63 tinh/thanh (5 thanh pho truc thuoc trung uong + 58 tinh,
+// theo don vi hanh chinh truoc dot sap nhap 2025 — quen thuoc voi nguoi dung va
+// toa do sat noi sinh hon). Toa do la toa do tinh ly/thanh pho trung tam cua
+// tung tinh, du chinh xac de tinh cung Moc (sai lech trong tinh chi vai phut
+// thoi gian). Nguoi dung chon noi sinh trong danh sach nay thay vi nhap toa do.
 export const THANH_PHO = [
   { ten: 'Hà Nội', lat: 21.03, lon: 105.85 }, { ten: 'TP. Hồ Chí Minh', lat: 10.82, lon: 106.63 },
   { ten: 'Đà Nẵng', lat: 16.05, lon: 108.22 }, { ten: 'Hải Phòng', lat: 20.86, lon: 106.68 },
   { ten: 'Cần Thơ', lat: 10.03, lon: 105.78 }, { ten: 'Huế', lat: 16.46, lon: 107.59 },
   { ten: 'Nha Trang', lat: 12.24, lon: 109.19 }, { ten: 'Đà Lạt', lat: 11.94, lon: 108.44 },
+  { ten: 'An Giang', lat: 10.38, lon: 105.43 }, { ten: 'Bà Rịa - Vũng Tàu', lat: 10.35, lon: 107.07 },
+  { ten: 'Bắc Giang', lat: 21.27, lon: 106.20 }, { ten: 'Bắc Kạn', lat: 22.15, lon: 105.83 },
+  { ten: 'Bạc Liêu', lat: 9.29, lon: 105.72 }, { ten: 'Bắc Ninh', lat: 21.19, lon: 106.08 },
+  { ten: 'Bến Tre', lat: 10.24, lon: 106.38 }, { ten: 'Bình Định', lat: 13.78, lon: 109.22 },
+  { ten: 'Bình Dương', lat: 10.98, lon: 106.65 }, { ten: 'Bình Phước', lat: 11.53, lon: 106.88 },
+  { ten: 'Bình Thuận', lat: 10.93, lon: 108.10 }, { ten: 'Cà Mau', lat: 9.18, lon: 105.15 },
+  { ten: 'Cao Bằng', lat: 22.67, lon: 106.25 }, { ten: 'Đắk Lắk', lat: 12.67, lon: 108.04 },
+  { ten: 'Đắk Nông', lat: 12.00, lon: 107.69 }, { ten: 'Điện Biên', lat: 21.39, lon: 103.02 },
+  { ten: 'Đồng Nai', lat: 10.96, lon: 106.84 }, { ten: 'Đồng Tháp', lat: 10.46, lon: 105.63 },
+  { ten: 'Gia Lai', lat: 13.98, lon: 108.00 }, { ten: 'Hà Giang', lat: 22.82, lon: 104.98 },
+  { ten: 'Hà Nam', lat: 20.54, lon: 105.91 }, { ten: 'Hà Tĩnh', lat: 18.34, lon: 105.91 },
+  { ten: 'Hải Dương', lat: 20.94, lon: 106.33 }, { ten: 'Hậu Giang', lat: 9.78, lon: 105.47 },
+  { ten: 'Hòa Bình', lat: 20.82, lon: 105.34 }, { ten: 'Hưng Yên', lat: 20.65, lon: 106.05 },
+  { ten: 'Kiên Giang', lat: 10.01, lon: 105.08 }, { ten: 'Kon Tum', lat: 14.35, lon: 108.00 },
+  { ten: 'Lai Châu', lat: 22.40, lon: 103.47 }, { ten: 'Lạng Sơn', lat: 21.85, lon: 106.76 },
+  { ten: 'Lào Cai', lat: 22.48, lon: 103.97 }, { ten: 'Long An', lat: 10.54, lon: 106.41 },
+  { ten: 'Nam Định', lat: 20.42, lon: 106.17 }, { ten: 'Nghệ An', lat: 18.68, lon: 105.68 },
+  { ten: 'Ninh Bình', lat: 20.25, lon: 105.97 }, { ten: 'Ninh Thuận', lat: 11.57, lon: 108.99 },
+  { ten: 'Phú Thọ', lat: 21.32, lon: 105.40 }, { ten: 'Phú Yên', lat: 13.09, lon: 109.30 },
+  { ten: 'Quảng Bình', lat: 17.47, lon: 106.60 }, { ten: 'Quảng Nam', lat: 15.57, lon: 108.47 },
+  { ten: 'Quảng Ngãi', lat: 15.12, lon: 108.80 }, { ten: 'Quảng Ninh', lat: 20.97, lon: 107.04 },
+  { ten: 'Quảng Trị', lat: 16.82, lon: 107.10 }, { ten: 'Sóc Trăng', lat: 9.60, lon: 105.97 },
+  { ten: 'Sơn La', lat: 21.33, lon: 103.91 }, { ten: 'Tây Ninh', lat: 11.31, lon: 106.10 },
+  { ten: 'Thái Bình', lat: 20.45, lon: 106.34 }, { ten: 'Thái Nguyên', lat: 21.59, lon: 105.85 },
+  { ten: 'Thanh Hóa', lat: 19.81, lon: 105.78 }, { ten: 'Tiền Giang', lat: 10.36, lon: 106.36 },
+  { ten: 'Trà Vinh', lat: 9.93, lon: 106.34 }, { ten: 'Tuyên Quang', lat: 21.82, lon: 105.21 },
+  { ten: 'Vĩnh Long', lat: 10.25, lon: 105.97 }, { ten: 'Vĩnh Phúc', lat: 21.31, lon: 105.60 },
+  { ten: 'Yên Bái', lat: 21.71, lon: 104.87 },
 ];
 export function banDoSao(date, lat, lon) {
   const bodies = [{ ten: 'Mặt Trời', lon: sunLongitude(date) }, { ten: 'Mặt Trăng', lon: moonLongitude(date) }];

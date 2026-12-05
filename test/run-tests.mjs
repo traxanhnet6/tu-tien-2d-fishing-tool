@@ -635,6 +635,16 @@ ok(thDay.tongKet.includes('Bản tổng hợp này gộp từ'), 'tong hop co ke
 ok(thDay.diemTB !== null, 'tong hop tinh duoc diem trung binh');
 fs.unlinkSync(tmpTongHop);
 
+// --- Danh sach tinh/thanh noi sinh day du (63 tinh/thanh + toa do) ---
+eq(C.THANH_PHO.length, 63, 'THANH_PHO du 63 tinh/thanh');
+eq(new Set(C.THANH_PHO.map(t => t.ten)).size, 63, 'THANH_PHO ten duy nhat');
+ok(C.THANH_PHO.every(t => t.lat >= 8 && t.lat <= 24 && t.lon >= 102 && t.lon <= 110), 'THANH_PHO toa do trong pham vi Viet Nam');
+ok(['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ', 'Huế', 'Nha Trang', 'Đà Lạt'].every(ten => C.THANH_PHO.some(t => t.ten === ten)), 'THANH_PHO giu nguyen 8 ten cu (tuong thich du lieu da luu)');
+ok(['Cà Mau', 'Hà Giang', 'Điện Biên', 'Quảng Ninh', 'Kiên Giang', 'Lào Cai', 'Nghệ An', 'Thanh Hóa'].every(ten => C.THANH_PHO.some(t => t.ten === ten)), 'THANH_PHO co cac tinh o 4 cuc + tinh lon');
+const tpCM = C.THANH_PHO.find(t => t.ten === 'Cà Mau');
+const bdsCM = C.banDoSao(new Date(1990, 7, 15, 9), tpCM.lat, tpCM.lon);
+ok(bdsCM.asc && bdsCM.rows.length === 7, 'banDoSao tinh duoc cung Moc theo toa do tinh moi');
+
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
