@@ -48,14 +48,20 @@ jobs:
 
       - name: Build unsigned IPA
         run: |
-          set -o pipefail
+          touch xcode-build.log xcode-errors.txt
           WS=$(ls ios/*.xcworkspace | head -1)
           SCHEME=$(basename "$WS" .xcworkspace)
-          echo "Workspace: $WS Scheme: $SCHEME"
+          echo "Workspace: $WS Scheme: $SCHEME" | tee -a xcode-build.log
+          xcodebuild -list -workspace "$WS" 2>&1 | tee -a xcode-build.log | head -40
+          set +e
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release \
             -sdk iphoneos -derivedDataPath ios/build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            build 2>&1 | tee xcode-build.log
+            build 2>&1 | tee -a xcode-build.log
+          XC=${PIPESTATUS[0]}
+          grep -n "error:" xcode-build.log | head -60 > xcode-errors.txt || true
+          cat xcode-errors.txt
+          if [ "$XC" != "0" ]; then echo "xcodebuild failed: $XC"; exit $XC; fi
           APP=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
           echo "App: $APP"
           mkdir -p Payload
@@ -85,4 +91,5 @@ jobs:
           name: Loc Video IPA build log (run ${{ github.run_number }})
           files: |
             xcode-build.log
+            xcode-errors.txt
             pod-install.log
