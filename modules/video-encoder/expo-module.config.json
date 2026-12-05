@@ -1,1 +1,1 @@
-{"android":{"modules":["expo.modules.videoencoder.VideoEncoderModule"]},"platforms":["android"]}
+{"android":{"modules":["expo.modules.videoencoder.VideoEncoderModule"]},"ios":{"modules":["VideoEncoderModule"]},"platforms":["android","ios"]}

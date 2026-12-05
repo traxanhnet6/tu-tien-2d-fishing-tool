@@ -1,0 +1,193 @@
+{
+ "split": [
+  {
+   "in": "Ngày xưa ở một làng quê nhỏ, có một chàng trai nghèo. Anh dậy sớm ra đồng!",
+   "out": [
+    "Ngày xưa ở một làng quê nhỏ, có một chàng trai nghèo.",
+    "Anh dậy sớm ra đồng!"
+   ]
+  },
+  {
+   "in": "Giá là 4.200,5 điểm. Tăng 15% so với hôm qua? Thật không?",
+   "out": [
+    "Giá là 4.200,5 điểm.",
+    "Tăng 15% so với hôm qua?",
+    "Thật không?"
+   ]
+  },
+  {
+   "in": "Anh ấy nói: \"Tôi sẽ quay lại. Rồi sao nữa?\" rồi bỏ đi. Trời ơi!",
+   "out": [
+    "Anh ấy nói: \"Tôi sẽ quay lại. Rồi sao nữa?\" rồi bỏ đi.",
+    "Trời ơi!"
+   ]
+  },
+  {
+   "in": "Có phải ... kiểu như: \"Rồi sao nữa? Mình phải làm đến bao giờ?\", đúng không anh?",
+   "out": [
+    "Có phải ...",
+    "kiểu như: \"Rồi sao nữa? Mình phải làm đến bao giờ?\", đúng không anh?"
+   ]
+  },
+  {
+   "in": "Một câu rất dài không có dấu chấm ở cuối",
+   "out": [
+    "Một câu rất dài không có dấu chấm ở cuối"
+   ]
+  },
+  {
+   "in": "Chờ đã... đừng đi! Quay lại đây?!",
+   "out": [
+    "Chờ đã...",
+    "đừng đi!",
+    "Quay lại đây?!"
+   ]
+  },
+  {
+   "in": "Tỉ lệ đạt 68,5% kế hoạch (theo báo cáo) và tăng dần. Hết.",
+   "out": [
+    "Tỉ lệ đạt 68,5% kế hoạch (theo báo cáo) và tăng dần.",
+    "Hết."
+   ]
+  },
+  {
+   "in": "Học sinh lớp 12 chuẩn bị thi. Vào tháng 6 năm 2026 sẽ thi tốt nghiệp.",
+   "out": [
+    "Học sinh lớp 12 chuẩn bị thi.",
+    "Vào tháng 6 năm 2026 sẽ thi tốt nghiệp."
+   ]
+  }
+ ],
+ "pack": [
+  {
+   "in": [
+    "Câu một ngắn.",
+    "Câu hai cũng ngắn.",
+    "Câu ba dài hơn một chút để kiểm tra đóng gói chunk."
+   ],
+   "maxChars": 140,
+   "out": [
+    "Câu một ngắn. Câu hai cũng ngắn. Câu ba dài hơn một chút để kiểm tra đóng gói chunk."
+   ]
+  },
+  {
+   "in": [
+    "Một câu cực kỳ dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài kết thúc."
+   ],
+   "maxChars": 140,
+   "out": [
+    "Một câu cực kỳ dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất",
+    "dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài rất dài kết thúc."
+   ]
+  },
+  {
+   "in": [
+    "Ngắn.",
+    "Một câu vừa phải để nối tiếp theo sau đó, đủ dài để kiểm tra slack đuôi chunk và cơ chế gộp mảnh vụn cuối câu này.",
+    "Ngắn nữa."
+   ],
+   "maxChars": 140,
+   "out": [
+    "Ngắn. Một câu vừa phải để nối tiếp theo sau đó, đủ dài để kiểm tra slack đuôi chunk và cơ chế gộp mảnh vụn cuối câu này. Ngắn nữa."
+   ]
+  },
+  {
+   "in": [
+    "Giá cổ phiếu tăng từ không chấm không không không không bốn lăm lên một nghìn hai trăm ba mươi bốn phẩy năm sáu bảy tám trong ba chấm năm nhân mười mũ sáu giao dịch, theo số liệu mới nhất từ sàn chứng khoán."
+   ],
+   "maxChars": 140,
+   "out": [
+    "Giá cổ phiếu tăng từ không chấm không không không không bốn lăm lên",
+    "một nghìn hai trăm ba mươi bốn phẩy năm sáu bảy tám trong ba chấm năm nhân mười mũ sáu giao dịch, theo số liệu mới nhất từ sàn chứng khoán."
+   ]
+  }
+ ],
+ "full": [
+  {
+   "in": "Ngày xưa ở một làng quê nhỏ, có một chàng trai nghèo nhưng rất chăm chỉ. Mỗi sáng, anh dậy từ sớm ra đồng làm việc. Anh trồng lúa, nuôi cá và chăn vịt trên đồng ruộng.\n\nMột hôm, trời mưa to gió lớn, anh vẫn ra đồng. Người làng ai cũng thương anh.",
+   "normSentencesByPara": [
+    [
+     "ngày xưa ở một làng quê nhỏ, có một chàng trai nghèo nhưng rất chăm chỉ.",
+     "mỗi sáng, anh dậy từ sớm ra đồng làm việc.",
+     "anh trồng lúa, nuôi cá và chăn vịt trên đồng ruộng."
+    ],
+    [
+     "một hôm, trời mưa to gió lớn, anh vẫn ra đồng.",
+     "người làng ai cũng thương anh."
+    ]
+   ],
+   "chunks": [
+    "ngày xưa ở một làng quê nhỏ, có một chàng trai nghèo nhưng rất chăm chỉ. mỗi sáng, anh dậy từ sớm ra đồng làm việc.",
+    "anh trồng lúa, nuôi cá và chăn vịt trên đồng ruộng.",
+    "một hôm, trời mưa to gió lớn, anh vẫn ra đồng. người làng ai cũng thương anh."
+   ],
+   "gaps": [
+    "sentence",
+    "para"
+   ],
+   "phonemes": [
+    "ŋˈa2j sˈyə ˈəː4 mˈo6t̪ lˈaː2ŋ kwˈe ɲˈɔ4, kˈɔɜ mˈo6t̪ tʃˈaː2ŋ tʃˈaːj ŋˈɛ2w ɲˌyŋ ɹˈəɜt̪ tʃˈam tʃˈi4. mˌo5j sˈaːɜŋ, ˈe-ɲ zˈəɪ6 t̪ˌy2 sˈəːɜm ɹˈaː ɗˈo2ŋ lˈaː2m vˈiɛ6c.",
+    "ˈe-ɲ tʃˈo2ŋ lˈuəɜ, nˈuəj kˈaːɜ vˌaː2 tʃˈan vˈi6t̪ tʃˈen ɗˈo2ŋ ɹˈuə6ŋ.",
+    "mˈo6t̪ hˈom, tʃˈəː2j mˈyə t̪ˈɔ zˈɔɜ lˈəːɜn, ˈe-ɲ vˌə5n ɹˈaː ɗˈo2ŋ. ŋˈyə2j lˈaː2ŋ ˈaːj kˈu5ŋ tˈyəŋ ˈe-ɲ."
+   ]
+  },
+  {
+   "in": "Giá SP500 hôm nay là 4.200,5 điểm, tăng 15% so với hôm qua. Học sinh lớp 12 chuẩn bị thi tốt nghiệp vào tháng 6 năm 2026.",
+   "normSentencesByPara": [
+    [
+     "giá ét pê năm trăm hôm nay là bốn nghìn hai trăm phẩy năm điểm, tăng mười lăm phần trăm so với hôm qua.",
+     "học sinh lớp mười hai chuẩn bị thi tốt nghiệp vào tháng sáu năm hai nghìn không trăm hai mươi sáu."
+    ]
+   ],
+   "chunks": [
+    "giá ét pê năm trăm hôm nay là bốn nghìn hai trăm phẩy năm điểm, tăng mười lăm phần trăm so với hôm qua.",
+    "học sinh lớp mười hai chuẩn bị thi tốt nghiệp vào tháng sáu năm hai nghìn không trăm hai mươi sáu."
+   ],
+   "gaps": [
+    "sentence"
+   ],
+   "phonemes": [
+    "zˈaːɜ ˈɛɜt̪ pˈe nˈam tʃˈam hˈom nˈaj lˌaː2 bˈoɜn ŋˈi2n hˈaːj tʃˈam fˈəɪ4 nˈam ɗˈiɛ4m, t̪ˈaŋ mˈyə2j lˈam fˈə2n tʃˈam sˈɔ vˌəːɜj hˈom kwˈaː.",
+    "hˈɔ6k sˈiɲ lˈəːɜp mˈyə2j hˈaːj tʃwˈə4n bˌi6 tˈi t̪ˈoɜt̪ ŋˈiɛ6p vˈaː2w tˈaːɜŋ sˈaɜw nˈam hˈaːj ŋˈi2n xˌoŋ tʃˈam hˈaːj mˈyəj sˈaɜw."
+   ]
+  },
+  {
+   "in": "Cô gái hát một bài hát buồn [thở dài] rồi khóc. Anh chàng cười [cười] và nói: \"Đừng buồn nữa!\"",
+   "normSentencesByPara": [
+    [
+     "cô gái hát một bài hát buồn <|emotion_2|> rồi khóc.",
+     "anh chàng cười <|emotion_1|> và nói, đừng buồn nữa!"
+    ]
+   ],
+   "chunks": [
+    "cô gái hát một bài hát buồn <|emotion_2|> rồi khóc. anh chàng cười <|emotion_1|> và nói, đừng buồn nữa!"
+   ],
+   "gaps": [],
+   "phonemes": [
+    "kˈo ɣˈaːɜj hˈaːɜt̪ mˈo6t̪ bˈaː2j hˈaːɜt̪ bˈuə2n <|emotion_2|> ɹˈo2j xˈɔɜk. ˈe-ɲ tʃˈaː2ŋ kˈyə2j <|emotion_1|> vˌaː2 nˈɔɜj, ɗˈy2ŋ bˈuə2n nˈyə5!"
+   ]
+  },
+  {
+   "in": "Ngắn. Một câu dài hơn hẳn để kiểm tra cơ chế gộp chunk ngắn vào chunk kề trong pipeline v3 của VieNeu, vì chunk một hai từ đứng riêng dễ gây ảo giác cho model. Hết.",
+   "normSentencesByPara": [
+    [
+     "ngắn.",
+     "một câu dài hơn hẳn để kiểm tra cơ chế gộp chunk ngắn vào chunk kề trong pipeline vê ba của vie neu, vì chunk một hai từ đứng riêng dễ gây ảo giác cho model.",
+     "hết."
+    ]
+   ],
+   "chunks": [
+    "ngắn. một câu dài hơn hẳn để kiểm tra cơ chế gộp chunk ngắn vào chunk kề trong pipeline vê ba của vie neu,",
+    "vì chunk một hai từ đứng riêng dễ gây ảo giác cho model. hết."
+   ],
+   "gaps": [
+    "minor"
+   ],
+   "phonemes": [
+    "ŋˈaɜn, mˈo6t̪ kˈə1w zˈaː2j hˈəːn hˈa4n ɗˌe4 kˈiɛ4m tʃˈaː kˈəː tʃˈeɜ ɣˈo6p tʃˈʌŋk ŋˈaɜn vˈaː2w tʃˈʌŋk kˈe2 tʃˈɔŋ pˈaɪplaɪn vˈe bˈaː kˌuə4 vˈaɪ nˈuː.",
+    "vˌi2 tʃˈʌŋk mˈo6t̪ hˈaːj t̪ˌy2 ɗˈyɜŋ ɹˈiɛŋ zˈe5 ɣˈəɪ ˈaː4w zˈaːɜc tʃˌɔ mˈɑːdəl. hˈeɜt̪."
+   ]
+  }
+ ],
+ "phonemize": []
+}

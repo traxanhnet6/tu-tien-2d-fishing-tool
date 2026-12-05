@@ -1,0 +1,1 @@
+{"description":"VieNeu v3 Nano offline TTS (sea-g2p Rust + ONNX Runtime)","main":"src/index.js","name":"vieneu-tts","peerDependencies":{"expo":"*","react":"*","react-native":"*"},"version":"1.0.0"}

@@ -1,0 +1,88 @@
+name: Build IPA Loc Video Offline (unsigned)
+
+on:
+  push:
+    branches: [loc-video-apk, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build sea-g2p (Rust C ABI) static lib for iOS arm64
+        run: |
+          set -e
+          rustup target add aarch64-apple-ios
+          git clone --depth 1 --branch v0.10.0 https://github.com/pnnbao97/sea-g2p.git sea-g2p-src
+          cd sea-g2p-src
+          sed -i '' 's/crate-type = \["cdylib", "rlib"\]/crate-type = ["cdylib", "rlib", "staticlib"]/' Cargo.toml
+          grep crate-type Cargo.toml
+          cargo build --release --no-default-features --features capi --target aarch64-apple-ios
+          cd ..
+          ls -lh sea-g2p-src/target/aarch64-apple-ios/release/libsea_g2p_rs.a
+          cp sea-g2p-src/target/aarch64-apple-ios/release/libsea_g2p_rs.a modules/vieneu-tts/ios/lib/
+          ls -lh modules/vieneu-tts/ios/lib/
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run logic tests
+        run: npm test
+
+      - name: Prebuild iOS project
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Pod install
+        run: |
+          cd ios
+          pod install --repo-update 2>&1 | tee ../pod-install.log
+
+      - name: Build unsigned IPA
+        run: |
+          set -o pipefail
+          WS=$(ls ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          echo "Workspace: $WS Scheme: $SCHEME"
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee xcode-build.log
+          APP=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "App: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r LocVideo.ipa Payload
+          ls -lh LocVideo.ipa
+          md5 LocVideo.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocVideo-ipa
+          path: LocVideo.ipa
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: loc-video-ios-v1-${{ github.run_number }}
+          name: Loc Video Offline iOS IPA unsigned (run ${{ github.run_number }})
+          files: LocVideo.ipa
+
+      - name: Publish build log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: loc-video-ios-log-${{ github.run_number }}
+          name: Loc Video IPA build log (run ${{ github.run_number }})
+          files: |
+            xcode-build.log
+            pod-install.log

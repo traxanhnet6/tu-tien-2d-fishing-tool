@@ -1,1 +1,1 @@
-{"description":"Offline TTS to WAV file (Android TextToSpeech.synthesizeToFile)","main":"src/index.js","name":"tts-file","peerDependencies":{"expo":"*","react":"*","react-native":"*"},"version":"1.0.0"}
+{"description":"Offline TTS to WAV file (Android TextToSpeech / iOS AVSpeechSynthesizer)","main":"src/index.js","name":"tts-file","peerDependencies":{"expo":"*","react":"*","react-native":"*"},"version":"1.0.0"}

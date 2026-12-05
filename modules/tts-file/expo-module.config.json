@@ -1,1 +1,1 @@
-{"android":{"modules":["expo.modules.ttsfile.TtsFileModule"]},"platforms":["android"]}
+{"android":{"modules":["expo.modules.ttsfile.TtsFileModule"]},"ios":{"modules":["TtsFileModule"]},"platforms":["android","ios"]}

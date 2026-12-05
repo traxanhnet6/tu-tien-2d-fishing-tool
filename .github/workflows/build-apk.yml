@@ -23,11 +23,26 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Build sea-g2p (Rust C ABI) for Android arm64
+        run: |
+          set -e
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)"
+          echo "NDK: $ANDROID_NDK_HOME"
+          git clone --depth 1 --branch v0.10.0 https://github.com/pnnbao97/sea-g2p.git sea-g2p-src
+          cd sea-g2p-src
+          cargo ndk -t arm64-v8a -o ../sea-out build --release --no-default-features --features capi
+          cd ..
+          ls -lh sea-out/arm64-v8a/
+          cp sea-out/arm64-v8a/libsea_g2p_rs.so modules/vieneu-tts/android/src/main/jniLibs/arm64-v8a/
+          ls -lh modules/vieneu-tts/android/src/main/jniLibs/arm64-v8a/
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
       - name: Run logic tests
-        run: node test/run-tests.mjs
+        run: npm test
 
       - name: Prebuild Android project
         run: npx expo prebuild --platform android --clean

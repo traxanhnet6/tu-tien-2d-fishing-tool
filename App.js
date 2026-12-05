@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-  ActivityIndicator, Alert, Platform,
+  ActivityIndicator, Alert,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system';
@@ -12,6 +12,9 @@ import { buildShots, captionChunks } from './src/lib/shots';
 import { ENGINE_HTML } from './src/lib/engineHtml';
 import * as TtsFile from './modules/tts-file/src';
 import * as VideoEncoder from './modules/video-encoder/src';
+import { VIENEU_VOICES, DEFAULT_VOICE_ID } from './src/lib/vieneuVoices';
+import { checkPack, downloadPack, PACK_TOTAL_BYTES } from './src/lib/vieneuPack';
+import { synthesizeVieneu } from './src/lib/vieneuSynth';
 
 const MODES = [
   { id: 'stickman', name: 'Người que' },
@@ -32,6 +35,12 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [outUri, setOutUri] = useState(null);
   const [hasVi, setHasVi] = useState(null);
+  const [voiceEngine, setVoiceEngine] = useState('vieneu');
+  const [voiceId, setVoiceId] = useState(DEFAULT_VOICE_ID);
+  const [quality, setQuality] = useState('fast');
+  const [packReady, setPackReady] = useState(null);
+  const [packProgress, setPackProgress] = useState(0);
+  const [downloading, setDownloading] = useState(false);
   const webRef = useRef(null);
   const frameWaiters = useRef({});
   const frameCounter = useRef(0);
@@ -52,10 +61,23 @@ export default function App() {
   const totalDur = shots.length ? shots[shots.length - 1].start + shots[shots.length - 1].dur : 0;
 
   useEffect(() => {
-    if (Platform.OS === 'android') {
-      TtsFile.hasVietnameseVoice().then(setHasVi).catch(() => setHasVi(false));
-    }
+    TtsFile.hasVietnameseVoice().then(setHasVi).catch(() => setHasVi(false));
+    checkPack().then(setPackReady).catch(() => setPackReady(false));
   }, []);
+
+  const doDownloadPack = async () => {
+    setDownloading(true);
+    setPackProgress(0);
+    try {
+      await downloadPack(setPackProgress);
+      setPackReady(true);
+      Alert.alert('Xong', 'Đã tải gói giọng VieNeu. Từ nay đọc offline hoàn toàn.');
+    } catch (e) {
+      Alert.alert('Lỗi tải gói giọng', String(e && e.message ? e.message : e));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const engineConfig = useMemo(() => ({
     w: dims.w, h: dims.h,
@@ -108,11 +130,11 @@ export default function App() {
   };
 
   const exportVideo = async () => {
-    if (Platform.OS !== 'android') {
-      Alert.alert('Chỉ Android', 'Bản này dựng cho Android (APK). iOS sẽ làm sau.');
+    if (!shots.length) { Alert.alert('Chưa có kịch bản', 'Nhập kịch bản trước đã.'); return; }
+    if (voiceEngine === 'vieneu' && !packReady) {
+      Alert.alert('Chưa có gói giọng VieNeu', 'Tải gói giọng VieNeu trước (một lần), hoặc chuyển sang TTS hệ thống.');
       return;
     }
-    if (!shots.length) { Alert.alert('Chưa có kịch bản', 'Nhập kịch bản trước đã.'); return; }
     setOutUri(null);
     try {
       const workDir = FileSystem.documentDirectory + 'locvideo/';
@@ -125,9 +147,31 @@ export default function App() {
       const segments = [];
       const timedShots = [];
       let acc = 0;
+      let useVieneu = voiceEngine === 'vieneu';
+      const synthShot = async (text, wavPath) => {
+        if (useVieneu) {
+          return synthesizeVieneu(text, voiceId, wavPath.replace('file://', ''), {
+            steps: quality === 'quality' ? 16 : 8,
+            cfg: 3.0,
+          });
+        }
+        return TtsFile.synthesize(text, wavPath.replace('file://', ''), 1.0);
+      };
       for (let i = 0; i < shots.length; i++) {
         const wavPath = workDir + 'shot' + i + '.wav';
-        const res = await TtsFile.synthesize(shots[i].text, wavPath.replace('file://', ''), 1.0);
+        let res;
+        try {
+          res = await synthShot(shots[i].text, wavPath);
+        } catch (e) {
+          if (!useVieneu) throw e;
+          // VieNeu lỗi: quay về TTS hệ thống cho TOÀN BỘ cảnh (giữ một sample rate).
+          useVieneu = false;
+          segments.length = 0;
+          timedShots.length = 0;
+          acc = 0;
+          i = -1;
+          continue;
+        }
         const dur = (res.durationSec && res.durationSec > 0.3 ? res.durationSec : shots[i].estSec) + 0.3;
         timedShots.push({ ...shots[i], start: acc, dur });
         segments.push({ path: wavPath.replace('file://', ''), startMs: Math.round(acc * 1000) });
@@ -181,7 +225,7 @@ export default function App() {
     <ScrollView style={styles.root} contentContainerStyle={styles.pad}>
       <Text style={styles.title}>Loc Video Offline</Text>
       <Text style={styles.sub}>Tạo video người que ngay trên máy — không cần mạng.</Text>
-      {hasVi === false && (
+      {hasVi === false && voiceEngine === 'system' && (
         <Text style={styles.warn}>
           Máy chưa có giọng tiếng Việt offline. Vào Cài đặt → Ngôn ngữ → Giọng đọc để tải giọng tiếng Việt, hoặc video sẽ đọc bằng giọng mặc định.
         </Text>
@@ -225,6 +269,58 @@ export default function App() {
         </TouchableOpacity>
       </View>
 
+      <Text style={styles.label}>Giọng đọc</Text>
+      <View style={styles.row}>
+        <TouchableOpacity style={[styles.chip, voiceEngine === 'vieneu' && styles.chipOn]} onPress={() => setVoiceEngine('vieneu')}>
+          <Text style={[styles.chipText, voiceEngine === 'vieneu' && styles.chipTextOn]}>VieNeu (44 giọng)</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.chip, voiceEngine === 'system' && styles.chipOn]} onPress={() => setVoiceEngine('system')}>
+          <Text style={[styles.chipText, voiceEngine === 'system' && styles.chipTextOn]}>TTS hệ thống</Text>
+        </TouchableOpacity>
+      </View>
+
+      {voiceEngine === 'vieneu' && packReady === false && (
+        <View>
+          <Text style={styles.meta}>
+            Gói giọng VieNeu chạy offline trên máy, tải một lần ~{Math.round(PACK_TOTAL_BYTES / 1024 / 1024)} MB.
+          </Text>
+          <TouchableOpacity style={[styles.btn, styles.btnMain]} onPress={doDownloadPack} disabled={downloading}>
+            <Text style={styles.btnText}>
+              {downloading ? 'Đang tải... ' + Math.round(packProgress * 100) + '%' : 'Tải gói giọng VieNeu'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {voiceEngine === 'vieneu' && packReady && (
+        <View>
+          <View style={styles.row}>
+            <TouchableOpacity style={[styles.chip, quality === 'fast' && styles.chipOn]} onPress={() => setQuality('fast')}>
+              <Text style={[styles.chipText, quality === 'fast' && styles.chipTextOn]}>Nhanh</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.chip, quality === 'quality' && styles.chipOn]} onPress={() => setQuality('quality')}>
+              <Text style={[styles.chipText, quality === 'quality' && styles.chipTextOn]}>Chất lượng</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.meta}>Giọng của Bui:</Text>
+          <View style={styles.row}>
+            {VIENEU_VOICES.filter((v) => v.source === 'bui').map((v) => (
+              <TouchableOpacity key={v.id} style={[styles.chip, voiceId === v.id && styles.chipOn]} onPress={() => setVoiceId(v.id)}>
+                <Text style={[styles.chipText, voiceId === v.id && styles.chipTextOn]}>{v.name.replace(' (preset)', '')}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.meta}>Giọng preset Nano:</Text>
+          <View style={styles.row}>
+            {VIENEU_VOICES.filter((v) => v.source === 'nano-preset').map((v) => (
+              <TouchableOpacity key={v.id} style={[styles.chip, voiceId === v.id && styles.chipOn]} onPress={() => setVoiceId(v.id)}>
+                <Text style={[styles.chipText, voiceId === v.id && styles.chipTextOn]}>{v.name.replace(' (Nano)', '')}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
+
       <View style={[styles.preview, aspect === '9:16' ? styles.previewV : styles.previewH]}>
         <WebView
           ref={webRef}
@@ -259,7 +355,8 @@ export default function App() {
       )}
 
       <Text style={styles.note}>
-        Giới hạn: giọng đọc dùng TTS hệ thống của máy (VieNeu quá nặng để đóng gói vào điện thoại).
+        Giới hạn: giọng VieNeu dùng model v3 Nano (bản preview, 24 kHz) chạy trên máy — chất lượng thấp hơn
+        v3 Turbo trên PC, tiếng Anh yếu. Gói model tải một lần ~{Math.round(PACK_TOTAL_BYTES / 1024 / 1024)} MB rồi chạy offline.
         Xuất video 720p, 24 khung/giây; video 60 giây mất vài phút tuỳ máy.
       </Text>
     </ScrollView>

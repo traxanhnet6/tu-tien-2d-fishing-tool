@@ -1,0 +1,318 @@
+{
+ "sampleRate": 24000,
+ "spkDim": 192,
+ "styleShape": [
+  50,
+  256
+ ],
+ "voices": [
+  {
+   "id": "dat-phi",
+   "name": "Đạt Phi",
+   "gender": "nam",
+   "source": "bui",
+   "file": "dat-phi.bin"
+  },
+  {
+   "id": "dan-my",
+   "name": "Đan My",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "dan-my.bin"
+  },
+  {
+   "id": "radio-nu",
+   "name": "Radio Nữ",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "radio-nu.bin"
+  },
+  {
+   "id": "anh-quan",
+   "name": "Anh Quân",
+   "gender": "nam",
+   "source": "bui",
+   "file": "anh-quan.bin"
+  },
+  {
+   "id": "thanh-thanh-tv",
+   "name": "Thanh Thanh TV",
+   "gender": "nam",
+   "source": "bui",
+   "file": "thanh-thanh-tv.bin"
+  },
+  {
+   "id": "binh-minh",
+   "name": "Bình Minh",
+   "gender": "nam",
+   "source": "bui",
+   "file": "binh-minh.bin"
+  },
+  {
+   "id": "zoe-space",
+   "name": "Zoe Space",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "zoe-space.bin"
+  },
+  {
+   "id": "zoe-space-2",
+   "name": "Zoe Space 2",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "zoe-space-2.bin"
+  },
+  {
+   "id": "preset-adam-bua",
+   "name": "Adam bựa (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-adam-bua.bin"
+  },
+  {
+   "id": "preset-truc-ly",
+   "name": "Trúc Ly (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-truc-ly.bin"
+  },
+  {
+   "id": "preset-thien-minh",
+   "name": "Thiện Minh (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-thien-minh.bin"
+  },
+  {
+   "id": "preset-mai-anh",
+   "name": "Mai Anh (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-mai-anh.bin"
+  },
+  {
+   "id": "preset-hai-dang",
+   "name": "Hải Đăng (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-hai-dang.bin"
+  },
+  {
+   "id": "preset-thuy-dung",
+   "name": "Thùy Dung (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-thuy-dung.bin"
+  },
+  {
+   "id": "preset-thien-tam-duc",
+   "name": "Thiền Tâm Đức (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-thien-tam-duc.bin"
+  },
+  {
+   "id": "preset-ngoc-huyen",
+   "name": "Ngọc Huyền (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-ngoc-huyen.bin"
+  },
+  {
+   "id": "preset-quang-son",
+   "name": "Quang Sơn (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-quang-son.bin"
+  },
+  {
+   "id": "preset-ngoc-tran",
+   "name": "Ngọc Trân (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-ngoc-tran.bin"
+  },
+  {
+   "id": "preset-minh-duc",
+   "name": "Minh Đức (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-minh-duc.bin"
+  },
+  {
+   "id": "preset-pham-tuyen",
+   "name": "Phạm Tuyên (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-pham-tuyen.bin"
+  },
+  {
+   "id": "preset-thai-son",
+   "name": "Thái Sơn (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-thai-son.bin"
+  },
+  {
+   "id": "preset-xuan-vinh",
+   "name": "Xuân Vĩnh (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-xuan-vinh.bin"
+  },
+  {
+   "id": "preset-thanh-binh",
+   "name": "Thanh Bình (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-thanh-binh.bin"
+  },
+  {
+   "id": "preset-ngoc-linh",
+   "name": "Ngọc Linh (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-ngoc-linh.bin"
+  },
+  {
+   "id": "preset-doan-trang",
+   "name": "Đoan Trang (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-doan-trang.bin"
+  },
+  {
+   "id": "preset-thuc-doan",
+   "name": "Thục Đoan (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-thuc-doan.bin"
+  },
+  {
+   "id": "preset-minh-triet",
+   "name": "Minh Triết (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-minh-triet.bin"
+  },
+  {
+   "id": "preset-my-duyen",
+   "name": "Mỹ Duyên (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-my-duyen.bin"
+  },
+  {
+   "id": "preset-quynh-anh",
+   "name": "Quỳnh Anh (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-quynh-anh.bin"
+  },
+  {
+   "id": "preset-duc-tri",
+   "name": "Đức Trí (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-duc-tri.bin"
+  },
+  {
+   "id": "preset-kim-thanh",
+   "name": "Kim Thanh (preset)",
+   "gender": "nữ",
+   "source": "bui",
+   "file": "preset-kim-thanh.bin"
+  },
+  {
+   "id": "preset-adam",
+   "name": "Adam (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-adam.bin"
+  },
+  {
+   "id": "preset-quoc-tuan",
+   "name": "Quốc Tuấn (preset)",
+   "gender": "nam",
+   "source": "bui",
+   "file": "preset-quoc-tuan.bin"
+  },
+  {
+   "id": "nano-adam",
+   "name": "Adam (Nano)",
+   "gender": "male",
+   "source": "nano-preset",
+   "file": "nano-adam.bin"
+  },
+  {
+   "id": "nano-ai-han",
+   "name": "Ái Hân (Nano)",
+   "gender": "female",
+   "source": "nano-preset",
+   "file": "nano-ai-han.bin"
+  },
+  {
+   "id": "nano-my-duyen",
+   "name": "Mỹ Duyên (Nano)",
+   "gender": "female",
+   "source": "nano-preset",
+   "file": "nano-my-duyen.bin"
+  },
+  {
+   "id": "nano-duc-tri",
+   "name": "Đức Trí (Nano)",
+   "gender": "male",
+   "source": "nano-preset",
+   "file": "nano-duc-tri.bin"
+  },
+  {
+   "id": "nano-huu-quan",
+   "name": "Hữu Quân (Nano)",
+   "gender": "male",
+   "source": "nano-preset",
+   "file": "nano-huu-quan.bin"
+  },
+  {
+   "id": "nano-xuan-tien",
+   "name": "Xuân Tiên (Nano)",
+   "gender": "female",
+   "source": "nano-preset",
+   "file": "nano-xuan-tien.bin"
+  },
+  {
+   "id": "nano-mai-anh",
+   "name": "Mai Anh (Nano)",
+   "gender": "female",
+   "source": "nano-preset",
+   "file": "nano-mai-anh.bin"
+  },
+  {
+   "id": "nano-truc-ly",
+   "name": "Trúc Ly (Nano)",
+   "gender": "female",
+   "source": "nano-preset",
+   "file": "nano-truc-ly.bin"
+  },
+  {
+   "id": "nano-anh-khoi",
+   "name": "Anh Khôi (Nano)",
+   "gender": "male",
+   "source": "nano-preset",
+   "file": "nano-anh-khoi.bin"
+  },
+  {
+   "id": "nano-minh-quan",
+   "name": "Minh Quân (Nano)",
+   "gender": "male",
+   "source": "nano-preset",
+   "file": "nano-minh-quan.bin"
+  },
+  {
+   "id": "nano-manh-dung",
+   "name": "Mạnh Dũng (Nano)",
+   "gender": "male",
+   "source": "nano-preset",
+   "file": "nano-manh-dung.bin"
+  }
+ ]
+}
