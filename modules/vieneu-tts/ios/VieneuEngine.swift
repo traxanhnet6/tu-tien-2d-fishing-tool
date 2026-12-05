@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(onnxruntime_objc)
+import onnxruntime_objc
+#else
 import OnnxRuntimeBindings
+#endif
 
 // Engine VieNeu v3 Nano (ONNX) — cổng từ vieneu/v3nano.py (giống bản Kotlin).
 final class VieneuEngine {

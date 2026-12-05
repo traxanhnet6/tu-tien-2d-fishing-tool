@@ -44,6 +44,7 @@ jobs:
       - name: Pod install
         run: |
           cd ios
+          set -o pipefail
           pod install --repo-update 2>&1 | tee ../pod-install.log
 
       - name: Build unsigned IPA
