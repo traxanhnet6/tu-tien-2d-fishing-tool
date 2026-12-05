@@ -29,7 +29,8 @@ jobs:
       - name: Install pods
         run: |
           cd ios
-          pod install
+          set -o pipefail
+          pod install 2>&1 | tee ../pod-install.log | tail -30
 
       - name: Build unsigned app
         run: |
@@ -109,3 +110,4 @@ jobs:
             xcodebuild.log
             xcode-list.txt
             products.txt
+            pod-install.log
