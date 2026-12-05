@@ -50,7 +50,7 @@ ghép thành MP4 9:16 hoặc 16:9 ngay trên máy, không cần mạng.
   duyệt thật để tải mã gốc Three.js từ trang.
 - VieNeu v3 Nano là bản preview: 24 kHz, chất lượng thấp hơn v3 Turbo trên PC, tiếng Anh yếu.
 - Video 60 giây ≈ 1.440 khung hình, xuất mất vài phút tuỳ cấu hình điện thoại.
-- Android: chỉ arm64-v8a (máy 64-bit), Android 7.0+. iOS: IPA chưa ký, cài qua ESign/AltStore, iOS 13.4+.
+- Android: chỉ arm64-v8a (máy 64-bit), Android 7.0+. iOS: IPA chưa ký, cài qua ESign/AltStore, iOS 15.1+ (ONNX Runtime 1.23).
 
 ## Dựng
 

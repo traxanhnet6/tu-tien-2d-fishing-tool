@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.swift_version  = '5.4'
 
   s.dependency 'ExpoModulesCore'
-  s.dependency 'onnxruntime-objc', '1.20.0'
+  s.dependency 'onnxruntime-objc', '1.23.0'
 
   s.source_files = '*.swift'
   s.vendored_libraries = 'lib/libsea_g2p_rs.a'
