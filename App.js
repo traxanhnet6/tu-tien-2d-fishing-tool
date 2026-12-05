@@ -1,0 +1,298 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
+  ActivityIndicator, Alert, Platform,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+import * as FileSystem from 'expo-file-system';
+import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
+import { STYLES, STYLE_IDS } from './src/lib/styles';
+import { buildShots, captionChunks } from './src/lib/shots';
+import { ENGINE_HTML } from './src/lib/engineHtml';
+import * as TtsFile from './modules/tts-file/src';
+import * as VideoEncoder from './modules/video-encoder/src';
+
+const MODES = [
+  { id: 'stickman', name: 'Người que' },
+  { id: 'cotrang', name: 'Cổ trang' },
+  { id: 'blueprint', name: 'Sơ đồ' },
+  { id: 'maps', name: 'Bản đồ' },
+];
+
+const SAMPLE = 'Bạn có biết phản xạ của mình nhanh đến mức nào không? Thật ra, não cần khoảng một phần tư giây để ra lệnh cho tay. Khi bạn thấy vật rơi, mắt gửi tín hiệu lên não. Não xử lý rồi gửi lệnh xuống cơ tay. Cả quá trình chỉ mất khoảng 250 mili giây. Luyện tập mỗi ngày sẽ giúp bạn nhanh hơn.';
+
+export default function App() {
+  const [script, setScript] = useState(SAMPLE);
+  const [styleId, setStyleId] = useState('emerald');
+  const [mode, setMode] = useState('stickman');
+  const [aspect, setAspect] = useState('9:16');
+  const [captions, setCaptions] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [outUri, setOutUri] = useState(null);
+  const [hasVi, setHasVi] = useState(null);
+  const webRef = useRef(null);
+  const frameWaiters = useRef({});
+  const frameCounter = useRef(0);
+
+  const dims = aspect === '9:16' ? { w: 720, h: 1280 } : { w: 1280, h: 720 };
+
+  const shots = useMemo(() => {
+    const list = buildShots(script, mode);
+    let acc = 0;
+    return list.map((s) => {
+      const dur = s.estSec + 0.3;
+      const out = { ...s, start: acc, dur, chunks: captionChunks(s.text) };
+      acc += dur;
+      return out;
+    });
+  }, [script, mode]);
+
+  const totalDur = shots.length ? shots[shots.length - 1].start + shots[shots.length - 1].dur : 0;
+
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      TtsFile.hasVietnameseVoice().then(setHasVi).catch(() => setHasVi(false));
+    }
+  }, []);
+
+  const engineConfig = useMemo(() => ({
+    w: dims.w, h: dims.h,
+    style: STYLES[styleId],
+    mode,
+    captions,
+    totalDur,
+    totalKm: 100,
+    stops: [
+      { x: 0.15, y: 0.72, n: 'Hà Nội' },
+      { x: 0.42, y: 0.5, n: 'Huế' },
+      { x: 0.62, y: 0.38, n: 'Đà Nẵng' },
+      { x: 0.85, y: 0.6, n: 'TP.HCM' },
+    ],
+    shots,
+  }), [dims, styleId, mode, captions, totalDur, shots]);
+
+  const sendConfig = () => {
+    if (webRef.current) {
+      webRef.current.injectJavaScript(
+        'window.LV && window.LV.setConfig(' + JSON.stringify(engineConfig) + '); true;'
+      );
+    }
+  };
+
+  useEffect(() => { sendConfig(); }, [engineConfig]);
+
+  const onMessage = (e) => {
+    try {
+      const msg = JSON.parse(e.nativeEvent.data);
+      if (msg.type === 'loaded') sendConfig();
+      if (msg.type === 'frame' && frameWaiters.current[msg.id]) {
+        frameWaiters.current[msg.id](msg.data);
+        delete frameWaiters.current[msg.id];
+      }
+    } catch (err) { /* bỏ qua */ }
+  };
+
+  const captureFrame = (t) => new Promise((resolve) => {
+    const id = ++frameCounter.current;
+    frameWaiters.current[id] = resolve;
+    webRef.current.injectJavaScript('window.LV.capture(' + t + ',' + id + '); true;');
+    setTimeout(() => {
+      if (frameWaiters.current[id]) { delete frameWaiters.current[id]; resolve(null); }
+    }, 15000);
+  });
+
+  const playPreview = () => {
+    webRef.current?.injectJavaScript('window.LV.play(); true;');
+  };
+
+  const exportVideo = async () => {
+    if (Platform.OS !== 'android') {
+      Alert.alert('Chỉ Android', 'Bản này dựng cho Android (APK). iOS sẽ làm sau.');
+      return;
+    }
+    if (!shots.length) { Alert.alert('Chưa có kịch bản', 'Nhập kịch bản trước đã.'); return; }
+    setOutUri(null);
+    try {
+      const workDir = FileSystem.documentDirectory + 'locvideo/';
+      const framesDir = workDir + 'frames/';
+      await FileSystem.deleteAsync(workDir, { idempotent: true });
+      await FileSystem.makeDirectoryAsync(framesDir, { intermediates: true });
+
+      // 1) TTS từng cảnh -> WAV + thời lượng thật
+      setBusy('Đang đọc giọng (offline)...');
+      const segments = [];
+      const timedShots = [];
+      let acc = 0;
+      for (let i = 0; i < shots.length; i++) {
+        const wavPath = workDir + 'shot' + i + '.wav';
+        const res = await TtsFile.synthesize(shots[i].text, wavPath.replace('file://', ''), 1.0);
+        const dur = (res.durationSec && res.durationSec > 0.3 ? res.durationSec : shots[i].estSec) + 0.3;
+        timedShots.push({ ...shots[i], start: acc, dur });
+        segments.push({ path: wavPath.replace('file://', ''), startMs: Math.round(acc * 1000) });
+        acc += dur;
+        setProgress((i + 1) / shots.length * 0.25);
+      }
+      const realTotal = acc;
+
+      // Cập nhật cấu hình engine theo thời lượng thật
+      const cfg = { ...engineConfig, shots: timedShots, totalDur: realTotal };
+      webRef.current.injectJavaScript('window.LV.setConfig(' + JSON.stringify(cfg) + '); true;');
+      await new Promise((r) => setTimeout(r, 400));
+
+      // 2) Chụp từng khung
+      setBusy('Đang vẽ khung hình...');
+      const fps = 24;
+      const totalFrames = Math.max(1, Math.round(realTotal * fps));
+      for (let f = 0; f < totalFrames; f++) {
+        const data = await captureFrame(f / fps);
+        if (!data) throw new Error('Không chụp được khung ' + f);
+        const base64 = data.split(',')[1];
+        const name = 'f' + String(f).padStart(6, '0') + '.jpg';
+        await FileSystem.writeAsStringAsync(framesDir + name, base64, { encoding: FileSystem.EncodingType.Base64 });
+        setProgress(0.25 + (f + 1) / totalFrames * 0.6);
+      }
+
+      // 3) Mã hoá MP4
+      setBusy('Đang ghép MP4...');
+      const outPath = workDir + 'loc-video-' + Date.now() + '.mp4';
+      const res = await VideoEncoder.encode(
+        framesDir.replace('file://', ''), fps, dims.w, dims.h,
+        JSON.stringify(segments), outPath.replace('file://', '')
+      );
+      setProgress(1);
+      setBusy('');
+      setOutUri('file://' + res.path);
+
+      // Lưu vào thư viện ảnh
+      try {
+        const perm = await MediaLibrary.requestPermissionsAsync();
+        if (perm.granted) await MediaLibrary.saveToLibraryAsync('file://' + res.path);
+      } catch (e) { /* không sao, vẫn chia sẻ được */ }
+      Alert.alert('Xong', 'Đã xuất video ' + Math.round(res.sizeBytes / 1024 / 1024 * 10) / 10 + ' MB.');
+    } catch (e) {
+      setBusy('');
+      Alert.alert('Lỗi xuất video', String(e && e.message ? e.message : e));
+    }
+  };
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.pad}>
+      <Text style={styles.title}>Loc Video Offline</Text>
+      <Text style={styles.sub}>Tạo video người que ngay trên máy — không cần mạng.</Text>
+      {hasVi === false && (
+        <Text style={styles.warn}>
+          Máy chưa có giọng tiếng Việt offline. Vào Cài đặt → Ngôn ngữ → Giọng đọc để tải giọng tiếng Việt, hoặc video sẽ đọc bằng giọng mặc định.
+        </Text>
+      )}
+
+      <Text style={styles.label}>Kịch bản (mỗi câu một cảnh)</Text>
+      <TextInput
+        style={styles.input} multiline value={script} onChangeText={setScript}
+        placeholder="Nhập kịch bản..." placeholderTextColor="#7a8a9a"
+      />
+      <Text style={styles.meta}>{shots.length} cảnh · ~{Math.round(totalDur)} giây (ước lượng)</Text>
+
+      <Text style={styles.label}>Chế độ cảnh</Text>
+      <View style={styles.row}>
+        {MODES.map((m) => (
+          <TouchableOpacity key={m.id} style={[styles.chip, mode === m.id && styles.chipOn]} onPress={() => setMode(m.id)}>
+            <Text style={[styles.chipText, mode === m.id && styles.chipTextOn]}>{m.name}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <Text style={styles.label}>Phong cách</Text>
+      <View style={styles.row}>
+        {STYLE_IDS.map((id) => (
+          <TouchableOpacity key={id} style={[styles.chip, styleId === id && styles.chipOn]} onPress={() => setStyleId(id)}>
+            <Text style={[styles.chipText, styleId === id && styles.chipTextOn]}>{STYLES[id].name}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <Text style={styles.meta}>{STYLES[styleId].desc}</Text>
+
+      <View style={styles.row}>
+        <TouchableOpacity style={[styles.chip, aspect === '9:16' && styles.chipOn]} onPress={() => setAspect('9:16')}>
+          <Text style={[styles.chipText, aspect === '9:16' && styles.chipTextOn]}>9:16 dọc</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.chip, aspect === '16:9' && styles.chipOn]} onPress={() => setAspect('16:9')}>
+          <Text style={[styles.chipText, aspect === '16:9' && styles.chipTextOn]}>16:9 ngang</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.chip, captions && styles.chipOn]} onPress={() => setCaptions(!captions)}>
+          <Text style={[styles.chipText, captions && styles.chipTextOn]}>Chú thích</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.preview, aspect === '9:16' ? styles.previewV : styles.previewH]}>
+        <WebView
+          ref={webRef}
+          source={{ html: ENGINE_HTML }}
+          onMessage={onMessage}
+          javaScriptEnabled
+          originWhitelist={['*']}
+          style={{ flex: 1, backgroundColor: '#000' }}
+        />
+      </View>
+
+      <View style={styles.row}>
+        <TouchableOpacity style={styles.btn} onPress={playPreview}>
+          <Text style={styles.btnText}>Xem trước</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.btn, styles.btnMain]} onPress={exportVideo} disabled={!!busy}>
+          <Text style={styles.btnText}>Xuất MP4</Text>
+        </TouchableOpacity>
+      </View>
+
+      {!!busy && (
+        <View style={styles.busyBox}>
+          <ActivityIndicator color="#ffd45a" />
+          <Text style={styles.busyText}>{busy} {Math.round(progress * 100)}%</Text>
+        </View>
+      )}
+
+      {outUri && (
+        <TouchableOpacity style={styles.btn} onPress={() => Sharing.shareAsync(outUri)}>
+          <Text style={styles.btnText}>Chia sẻ / Lưu video</Text>
+        </TouchableOpacity>
+      )}
+
+      <Text style={styles.note}>
+        Giới hạn: giọng đọc dùng TTS hệ thống của máy (VieNeu quá nặng để đóng gói vào điện thoại).
+        Xuất video 720p, 24 khung/giây; video 60 giây mất vài phút tuỳ máy.
+      </Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#0d141c' },
+  pad: { padding: 16, paddingBottom: 40 },
+  title: { color: '#fff', fontSize: 24, fontWeight: 'bold' },
+  sub: { color: '#9fb6d8', marginTop: 4 },
+  warn: { color: '#ffb35c', marginTop: 8, fontSize: 13 },
+  label: { color: '#ffd45a', fontWeight: 'bold', marginTop: 16, marginBottom: 6 },
+  input: {
+    backgroundColor: '#16202c', color: '#fff', borderRadius: 10, padding: 12,
+    minHeight: 110, textAlignVertical: 'top', fontSize: 15,
+  },
+  meta: { color: '#7a8a9a', fontSize: 12, marginTop: 4 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  chip: { borderWidth: 1, borderColor: '#33506e', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+  chipOn: { backgroundColor: '#ffd45a', borderColor: '#ffd45a' },
+  chipText: { color: '#cfe3f5', fontSize: 13 },
+  chipTextOn: { color: '#16202c', fontWeight: 'bold' },
+  preview: { marginTop: 16, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000', alignSelf: 'center' },
+  previewV: { width: 270, height: 480 },
+  previewH: { width: 360, height: 203 },
+  btn: {
+    backgroundColor: '#1d2f45', borderRadius: 10, paddingHorizontal: 18, paddingVertical: 12,
+    marginTop: 12, alignItems: 'center',
+  },
+  btnMain: { backgroundColor: '#b8860b' },
+  btnText: { color: '#fff', fontWeight: 'bold' },
+  busyBox: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
+  busyText: { color: '#ffd45a' },
+  note: { color: '#7a8a9a', fontSize: 12, marginTop: 18, lineHeight: 17 },
+});

@@ -1,0 +1,1 @@
+{"expo":{"android":{"package":"com.traxanhnet.locvideo","permissions":["android.permission.WRITE_EXTERNAL_STORAGE","android.permission.READ_MEDIA_VIDEO"]},"name":"Loc Video Offline","orientation":"portrait","plugins":[],"scheme":"locvideo","slug":"loc-video-offline","version":"1.0.0"}}

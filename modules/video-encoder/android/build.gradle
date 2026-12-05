@@ -1,0 +1,20 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-modules-core'
+
+group = 'expo.modules.videoencoder'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.videoencoder"
+  compileSdkVersion safeExtGet("compileSdkVersion", 34)
+  defaultConfig {
+    minSdkVersion safeExtGet("minSdkVersion", 24)
+    targetSdkVersion safeExtGet("targetSdkVersion", 34)
+  }
+  lintOptions { abortOnError false }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+}

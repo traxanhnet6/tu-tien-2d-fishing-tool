@@ -1,0 +1,1 @@
+{"description":"Encode JPEG frames + WAV segments to MP4 (MediaCodec + MediaMuxer, offline)","main":"src/index.js","name":"video-encoder","peerDependencies":{"expo":"*","react":"*","react-native":"*"},"version":"1.0.0"}

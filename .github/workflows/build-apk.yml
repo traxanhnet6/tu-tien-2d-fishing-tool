@@ -1,0 +1,63 @@
+name: Build APK Loc Video Offline
+
+on:
+  push:
+    branches: [loc-video-apk, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run logic tests
+        run: node test/run-tests.mjs
+
+      - name: Prebuild Android project
+        run: npx expo prebuild --platform android --clean
+
+      - name: Build release APK
+        run: |
+          cd android
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee ../gradle-build.log
+          ls -lh app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-release.apk ../LocVideo.apk
+          md5sum ../LocVideo.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocVideo-apk
+          path: LocVideo.apk
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: loc-video-apk-v1-${{ github.run_number }}
+          name: Loc Video Offline Android APK (run ${{ github.run_number }})
+          files: LocVideo.apk
+
+      - name: Publish build log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: loc-video-apk-log-${{ github.run_number }}
+          name: Loc Video APK build log (run ${{ github.run_number }})
+          files: gradle-build.log
