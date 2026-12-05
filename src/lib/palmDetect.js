@@ -6,9 +6,14 @@
 //   -> do mask -> goi y lua chon trong chitay.js; duong van menh bang xu ly anh co dien
 //   -> diem overlay anh xa nguoc ve toa do anh goc de ve len anh nguoi dung chup.
 //
-// Gioi han trung thuc: mo hinh chi nhan dien 3 duong chinh. Duong van menh chi la
-// goi y so bo do tin cay thap. Hon nhan, con cai, tai loc, suc khoe, go ban tay,
-// mong tay KHONG tu nhan dien duoc tu 1 anh 2D -> giu nguyen chon tay.
+// Gioi han trung thuc: mo hinh chi nhan dien 3 duong chinh. Duong van menh, tai
+// loc (Thai Duong), suc khoe (Thuy Tinh) va hon nhan chi la goi y so bo bang xu
+// ly anh co dien, do tin cay thap — nguoi dung phai xac nhan/sua lai. Duong con
+// cai, dau hieu dac biet (van dao, day xich, chu thap...), go ban tay, mong tay
+// KHONG nhan dien tin cay duoc tu 1 anh 2D -> giu nguyen chon tay, khai ro trong
+// app. Anh duoc tang tuong phan cuc bo (CLAHE) de bat duong mo/nhat: chay mo
+// hinh tren anh goc truoc, mask qua thua (duong mo) thi chay lai tren anh da
+// tang tuong phan va lay mask day hon.
 
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
@@ -28,6 +33,10 @@ import {
   doHinhBanTay,
   rgbaSangXam,
   roiToAnhGoc,
+  tangTuongPhanCucBo,
+  tangTuongPhanRgba,
+  landmarkSangRoi,
+  goiYDuongPhu,
 } from './palmMeasure';
 
 const MAX_DIM = 1600;
@@ -114,22 +123,43 @@ export async function nhanDienChiTay(anh) {
   if (!thamSo) throw new Error('Khong cat duoc vung long ban tay tu anh nay. Hay chup lai gan hon, tay xoe phang.');
   const roi = warpRoi(anhGiaiMa.data, dw, dh, thamSo, ROI_SIZE);
 
-  // 5) Chay mo hinh ONNX phan doan 3 duong chinh
+  // 5) Chay mo hinh ONNX phan doan 3 duong chinh. Neu mask qua thua (duong
+  //    mo/nhat) thi tang tuong phan cuc bo (CLAHE) roi chay lai, lay mask day hon.
   const session = await laySession();
-  const tensor = new Tensor('float32', chuanHoaTensor(roi, ROI_SIZE), [1, 3, ROI_SIZE, ROI_SIZE]);
-  const out = await session.run({ [session.inputNames[0]]: tensor });
-  const logits = out[session.outputNames[0]].data;
-  const mask = argmaxCHW(logits, 4, ROI_SIZE * ROI_SIZE);
+  async function chayMoHinh(roiVao) {
+    const tensor = new Tensor('float32', chuanHoaTensor(roiVao, ROI_SIZE), [1, 3, ROI_SIZE, ROI_SIZE]);
+    const out = await session.run({ [session.inputNames[0]]: tensor });
+    return argmaxCHW(out[session.outputNames[0]].data, 4, ROI_SIZE * ROI_SIZE);
+  }
+  function demPixelDuong(m) {
+    let dem = 0;
+    for (let i = 0; i < m.length; i++) if (m[i] !== 0) dem++;
+    return dem;
+  }
+  let mask = await chayMoHinh(roi);
+  if (demPixelDuong(mask) < 500) {
+    const maskTang = await chayMoHinh(tangTuongPhanRgba(roi, ROI_SIZE));
+    if (demPixelDuong(maskTang) > demPixelDuong(mask)) mask = maskTang;
+  }
 
-  // 6) Do mask -> goi y 3 duong chinh; duong van menh bang xu ly anh co dien;
-  //    hinh dang ban tay + ngon tay do tu diem moc
+  // 6) Do mask -> goi y 3 duong chinh; duong van menh + duong phu (tai loc, suc
+  //    khoe, hon nhan) bang xu ly anh co dien tren anh xam goc va anh da tang
+  //    tuong phan (bat duong mo); hinh dang ban tay + ngon tay do tu diem moc
   const goiY = {};
   const baDuong = goiYBaDuongChinh(mask, ROI_SIZE);
   for (const [ma, luaChon] of Object.entries(baDuong)) {
     if (luaChon) goiY[ma] = luaChon;
   }
-  const vanMenh = doDuongVanMenh(rgbaSangXam(roi, ROI_SIZE), ROI_SIZE);
+  const grayGoc = rgbaSangXam(roi, ROI_SIZE);
+  const grayTang = tangTuongPhanCucBo(grayGoc, ROI_SIZE);
+  const vmGoc = doDuongVanMenh(grayGoc, ROI_SIZE);
+  const vmTang = doDuongVanMenh(grayTang, ROI_SIZE);
+  const vanMenh = vmTang.doPhu > vmGoc.doPhu ? vmTang : vmGoc;
   if (vanMenh.ma) goiY['van-menh'] = vanMenh.ma;
+  const duongPhu = goiYDuongPhu(grayTang, ROI_SIZE, landmarkSangRoi(landmarks, dw, dh, thamSo));
+  for (const [ma, luaChon] of Object.entries(duongPhu.goiY)) {
+    if (luaChon) goiY[ma] = luaChon;
+  }
   const hinhBanTay = doHinhBanTay(landmarks);
   for (const [ma, luaChon] of Object.entries(hinhBanTay.goiY)) {
     if (luaChon) goiY[ma] = luaChon;
@@ -137,7 +167,7 @@ export async function nhanDienChiTay(anh) {
 
   // 7) Diem overlay: tu ROI anh xa nguoc ve anh goc (toa do chuan hoa,
   //    cung ti le khung hinh giua anh da thu nho va anh goc)
-  const diemRoi = [...layDiemOverlay(mask, ROI_SIZE), ...vanMenh.diem];
+  const diemRoi = [...layDiemOverlay(mask, ROI_SIZE), ...vanMenh.diem, ...duongPhu.diem];
   const diemOverlay = diemRoi
     .map(d => {
       const goc = roiToAnhGoc(d.x, d.y, thamSo, dw, dh);

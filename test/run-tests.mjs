@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '1.3.3', 'APP_VERSION = 1.3.3');
+eq(APP_VERSION, '1.3.4', 'APP_VERSION = 1.3.4');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -484,6 +484,48 @@ const tsRoi = PM.tinhThamSoRoi(lmChuan, 1000, 1200, 'Right');
 ok(tsRoi && tsRoi.lat === true, 'tham so ROI: tay phai lat thanh trai');
 const diemGoc = PM.roiToAnhGoc(0.5, 0.5, tsRoi, 1000, 1200);
 ok(diemGoc.x >= 0 && diemGoc.x <= 1 && diemGoc.y >= 0 && diemGoc.y <= 1, 'anh xa ROI -> anh goc trong khung');
+// CLAHE: anh tuong phan thap (nen 150, ranh mo 138) -> sau tang tuong phan,
+// chenh lech ranh so voi nen cuc bo phai tang ro (muc tieu: bat duong mo)
+const grayMo = new Float32Array(512 * 512).fill(150);
+for (let y = 100; y < 400; y++) for (let x = 250; x < 254; x++) grayMo[y * 512 + x] = 138;
+const grayTang = PM.tangTuongPhanCucBo(grayMo, 512);
+const chenhRanh = arr => arr[250 * 512 + 230] - arr[250 * 512 + 251]; // nen (x=230) tru ranh (x=251)
+ok(chenhRanh(grayTang) > chenhRanh(grayMo) * 1.5, 'CLAHE tang chenh lech ranh mo so voi nen');
+ok(grayTang.every(v => v >= 0 && v <= 255), 'CLAHE gia tri trong 0..255');
+// CLAHE RGBA: giu nguyen kich thuoc + alpha
+const rgbaTang = PM.tangTuongPhanRgba(new Uint8ClampedArray(512 * 512 * 4).fill(150), 512);
+ok(rgbaTang.length === 512 * 512 * 4 && rgbaTang[3] === 150, 'CLAHE RGBA giu kich thuoc + alpha');
+// Ranh doc tong quat + ranh ngang: anh xam co ranh doc tai x~256 va 2 vach ngang o mep trai
+const grayPhu = new Float32Array(512 * 512).fill(200);
+for (let y = 60; y < 480; y++) for (let x = 254; x < 258; x++) grayPhu[y * 512 + x] = 80; // ranh doc giua
+for (let y = 128; y < 132; y++) for (let x = 10; x < 90; x++) grayPhu[y * 512 + x] = 80; // vach ngang 1
+for (let y = 152; y < 156; y++) for (let x = 10; x < 90; x++) grayPhu[y * 512 + x] = 80; // vach ngang 2
+const rd = PM.doRanhDoc(grayPhu, 512, { x0: 200, x1: 312, y0: 100, y1: 490 });
+ok(rd.doPhu > 0.8 && Math.abs(rd.cot - 256) <= 2, 'doRanhDoc tim dung cot ranh doc');
+const rn = PM.doRanhNgang(grayPhu, 512, { x0: 0, x1: 110, y0: 110, y1: 200 });
+eq(rn.soDuong, 2, 'doRanhNgang dem duoc 2 vach ngang');
+const rnRong = PM.doRanhNgang(new Float32Array(512 * 512).fill(200), 512, { x0: 0, x1: 110, y0: 110, y1: 200 });
+eq(rnRong.soDuong, 0, 'doRanhNgang anh phang khong co duong');
+// landmarkSangRoi: diem moc nam trong ROI chuan hoa
+const lmRoi = PM.landmarkSangRoi(lmChuan, 1000, 1200, tsRoi);
+ok(lmRoi && lmRoi.length === 21 && lmRoi.every(p => p.x >= -0.2 && p.x <= 1.2 && p.y >= -0.2 && p.y <= 1.2), 'landmarkSangRoi trong khung ROI');
+// goiYDuongPhu: dat goc ngon ap ut tai cot ranh doc -> goi y tai loc ro; ngon ut o mep trai -> hon nhan nhieu duong
+const lmPhu = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+lmPhu[13] = { x: 0.5, y: 0.10 }; // goc ngon ap ut ngay tren ranh doc
+lmPhu[17] = { x: 0.16, y: 0.20 }; // goc ngon ut phia mep trai, tren vung vach ngang
+lmPhu[5] = { x: 0.85, y: 0.12 }; // goc ngon tro phia phai
+const gdp = PM.goiYDuongPhu(grayPhu, 512, lmPhu);
+eq(gdp.goiY['tai-loc'], 'ro', 'goi y tai loc ro tu ranh doc duoi ngon ap ut');
+eq(gdp.goiY['hon-nhan'], 'nhieu-duong', 'goi y hon nhan nhieu duong tu 2 vach ngang');
+ok(gdp.diem.length > 0, 'goi y duong phu co diem overlay');
+const gdpRong = PM.goiYDuongPhu(new Float32Array(512 * 512).fill(200), 512, lmPhu);
+eq(gdpRong.goiY['tai-loc'], 'khong-co', 'anh phang: tai loc khong-co');
+eq(gdpRong.goiY['hon-nhan'], 'khong-co', 'anh phang: hon nhan khong-co');
+// Ket luan chi tiet (chi tay + tuong mat): co ket luan, nhac dung dac diem da chon
+const klCT = CT.luanTongHopChiTay({ 'sinh-dao': 'dai-ro', 'tri-dao': 'dai-thang', 'tai-loc': 'ro' });
+ok(typeof klCT.ketLuan === 'string' && klCT.ketLuan.includes('Kết luận chung') && klCT.ketLuan.includes('Đường sinh đạo') && klCT.ketLuan.includes('Đường tài lộc'), 'ket luan chi tay gop dung dac diem da chon');
+const klNT = NT.luanTongHopNhanTuong({ 'tam-dinh': NT.NHAN_TUONG.find(d => d.ma === 'tam-dinh').luaChon[0].ma });
+ok(typeof klNT.ketLuan === 'string' && klNT.ketLuan.includes('Kết luận chung'), 'ket luan tuong mat co noi dung');
 
 // --- Face measure (tu nhan dien khuon mat, thuan logic) ---
 const FMd = await import(path.join(root, 'src/lib/faceMeasure.js'));

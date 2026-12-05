@@ -332,15 +332,11 @@ export function layDiemOverlay(mask, size = ROI_SIZE, maxMoiDuong = 140) {
   return diem;
 }
 
-// --- Duong van menh bang xu ly anh co dien (giai doan 2, do tin cay thap) ---
-// Tim "ranh toi doc" trong dai giua long ban tay tren ROI xam 512.
-// gray: Uint8Array/Float32Array 512x512 muc xam 0..255.
-// Tra ve { ma, doPhu, diem: [{x,y}] } — ma thuoc {'dai-ro','dut-doan','ngan','khong-co'}.
-export function doDuongVanMenh(gray, size = ROI_SIZE) {
-  const x0 = Math.floor(size * 0.36);
-  const x1 = Math.floor(size * 0.64);
-  const y0 = Math.floor(size * 0.42);
-  const y1 = Math.floor(size * 0.97);
+// --- Tim "ranh toi doc" bang xu ly anh co dien (do tin cay thap) ---
+// gray: Float32Array 512x512 muc xam 0..255. vung: {x0, x1, y0, y1} theo pixel.
+// Tra ve { doPhu, diemTot, cot, hangCoRanh, tiLeKhoangTrong, y0 }.
+export function doRanhDoc(gray, size, vung) {
+  const { x0, x1, y0, y1 } = vung;
   const lech = 8; // khoang cach lay mau hai ben de tinh nen cuc bo
 
   // Do manh ranh toi tai (x, y): trung binh hai ben tru gia tri tai tam
@@ -355,7 +351,7 @@ export function doDuongVanMenh(gray, size = ROI_SIZE) {
   }
 
   // Cot co diem trung binh cao nhat
-  let cotTot = -1;
+  let cotTot = x0;
   let diemTot = -Infinity;
   for (let x = x0; x <= x1; x++) {
     let tong = 0;
@@ -387,6 +383,21 @@ export function doDuongVanMenh(gray, size = ROI_SIZE) {
   const tongHang = y1 - y0 + 1;
   const doPhu = soHangCo / tongHang;
   const tiLeKhoangTrong = khoangTrongLonNhat / tongHang;
+  return { doPhu, diemTot, cot: cotTot, hangCoRanh, tiLeKhoangTrong, y0 };
+}
+
+// --- Duong van menh bang xu ly anh co dien (giai doan 2, do tin cay thap) ---
+// Tim "ranh toi doc" trong dai giua long ban tay tren ROI xam 512.
+// gray: Uint8Array/Float32Array 512x512 muc xam 0..255.
+// Tra ve { ma, doPhu, diem: [{x,y}] } — ma thuoc {'dai-ro','dut-doan','ngan','khong-co'}.
+export function doDuongVanMenh(gray, size = ROI_SIZE) {
+  const kq = doRanhDoc(gray, size, {
+    x0: Math.floor(size * 0.36),
+    x1: Math.floor(size * 0.64),
+    y0: Math.floor(size * 0.42),
+    y1: Math.floor(size * 0.97),
+  });
+  const { doPhu, diemTot, cot: cotTot, hangCoRanh, tiLeKhoangTrong, y0 } = kq;
 
   let ma;
   if (diemTot < 4 || doPhu < 0.12) ma = 'khong-co';
@@ -441,4 +452,277 @@ export function rgbaSangXam(rgba, size = ROI_SIZE) {
     gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
   }
   return gray;
+}
+
+// --- Tang tuong phan cuc bo (CLAHE + lam sac ranh) de bat duong chi tay mo/nhat ---
+// gray: Float32Array size*size muc xam 0..255. Tra ve Float32Array moi da tang
+// tuong phan: chia anh thanh luoi soO x soO o, can bang histogram tung o co gioi
+// han clip (chong nhieu), noi suy tuyen tinh giua cac o de khong lo vet o; sau
+// do lam sac bang mat na mo (unsharp) de ranh toi mong noi ro hon nen cuc bo.
+export function tangTuongPhanCucBo(gray, size = ROI_SIZE, soO = 8, clipLimit = 3.0) {
+  const out = new Float32Array(size * size);
+  const oW = Math.floor(size / soO);
+  const oH = Math.floor(size / soO);
+  if (oW < 4 || oH < 4) { out.set(gray); return out; }
+  // Bang anh xa cho tung o
+  const luts = [];
+  for (let oy = 0; oy < soO; oy++) {
+    for (let ox = 0; ox < soO; ox++) {
+      const hist = new Float64Array(256);
+      const xStart = ox * oW;
+      const yStart = oy * oH;
+      const xEnd = ox === soO - 1 ? size : xStart + oW;
+      const yEnd = oy === soO - 1 ? size : yStart + oH;
+      let tong = 0;
+      for (let y = yStart; y < yEnd; y++) {
+        for (let x = xStart; x < xEnd; x++) {
+          const v = Math.max(0, Math.min(255, Math.round(gray[y * size + x])));
+          hist[v]++;
+          tong++;
+        }
+      }
+      // Clip + phan phoi lai phan thua
+      const clip = Math.max(1, (clipLimit * tong) / 256);
+      let thua = 0;
+      for (let i = 0; i < 256; i++) {
+        if (hist[i] > clip) { thua += hist[i] - clip; hist[i] = clip; }
+      }
+      const cong = thua / 256;
+      const lut = new Float32Array(256);
+      let cum = 0;
+      for (let i = 0; i < 256; i++) {
+        cum += hist[i] + cong;
+        lut[i] = tong > 0 ? (cum / tong) * 255 : i;
+      }
+      luts.push(lut);
+    }
+  }
+  // Noi suy song tuyen tinh giua tam cac o ke can
+  for (let y = 0; y < size; y++) {
+    const fy = (y + 0.5) / oH - 0.5;
+    const oy0 = Math.max(0, Math.min(soO - 1, Math.floor(fy)));
+    const oy1 = Math.min(soO - 1, oy0 + 1);
+    const ty = Math.max(0, Math.min(1, fy - oy0));
+    for (let x = 0; x < size; x++) {
+      const fx = (x + 0.5) / oW - 0.5;
+      const ox0 = Math.max(0, Math.min(soO - 1, Math.floor(fx)));
+      const ox1 = Math.min(soO - 1, ox0 + 1);
+      const tx = Math.max(0, Math.min(1, fx - ox0));
+      const v = Math.max(0, Math.min(255, Math.round(gray[y * size + x])));
+      const a = luts[oy0 * soO + ox0][v];
+      const b = luts[oy0 * soO + ox1][v];
+      const c = luts[oy1 * soO + ox0][v];
+      const d = luts[oy1 * soO + ox1][v];
+      out[y * size + x] = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+    }
+  }
+  // Lam sac ranh (unsharp): tru nen mo cuc bo (blur hop 9x9 tach rieng 2 chieu)
+  // de ranh toi mong dam hon, vung sang sang hon — giup ca mo hinh ONNX lan bo
+  // do ranh co dien bat duoc duong mo.
+  const R = 4;
+  const tmp = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let tong = 0, dem = 0;
+      for (let dx = -R; dx <= R; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= size) continue;
+        tong += out[y * size + xx];
+        dem++;
+      }
+      tmp[y * size + x] = tong / dem;
+    }
+  }
+  const mo = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let tong = 0, dem = 0;
+      for (let dy = -R; dy <= R; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= size) continue;
+        tong += tmp[yy * size + x];
+        dem++;
+      }
+      mo[y * size + x] = tong / dem;
+    }
+  }
+  const HE_SO = 0.7;
+  for (let i = 0; i < size * size; i++) {
+    out[i] = Math.max(0, Math.min(255, out[i] + HE_SO * (out[i] - mo[i])));
+  }
+  return out;
+}
+
+// Tang tuong phan cuc bo cho anh RGBA: ap CLAHE len muc xam roi nhan ti le vao
+// 3 kenh mau (giu mau tuong doi, chi doi do sang cuc bo).
+export function tangTuongPhanRgba(rgba, size = ROI_SIZE) {
+  const gray = rgbaSangXam(rgba, size);
+  const tang = tangTuongPhanCucBo(gray, size);
+  const out = new Uint8ClampedArray(rgba.length);
+  for (let i = 0, p = 0; i < size * size; i++, p += 4) {
+    const goc = gray[i];
+    let tiLe = goc > 1 ? tang[i] / goc : 1;
+    tiLe = Math.max(0.4, Math.min(2.5, tiLe));
+    out[p] = rgba[p] * tiLe;
+    out[p + 1] = rgba[p + 1] * tiLe;
+    out[p + 2] = rgba[p + 2] * tiLe;
+    out[p + 3] = rgba[p + 3];
+  }
+  return out;
+}
+
+// Chuyen 21 diem moc (toa do chuan hoa tren anh lam viec) sang toa do chuan hoa
+// trong ROI 512 (nguoc cua roiToAnhGoc). Dung de xac dinh vung tim duong phu
+// theo vi tri goc ngon that thay vi ti le co dinh.
+export function landmarkSangRoi(landmarks, w, h, thamSo) {
+  if (!landmarks || !thamSo) return null;
+  const m = maTranXoay(thamSo.tam.x, thamSo.tam.y, thamSo.gocDo);
+  const cropW = thamSo.x1 - thamSo.x0;
+  const cropH = thamSo.y1 - thamSo.y0;
+  return landmarks.map(p => {
+    const r = m.xoay({ x: p.x * w, y: p.y * h });
+    const uu = (r.x - thamSo.x0) / cropW;
+    const v = (r.y - thamSo.y0) / cropH;
+    return { x: thamSo.lat ? 1 - uu : uu, y: v };
+  });
+}
+
+// Tim "ranh toi ngang" trong mot vung (cho duong hon nhan): moi hang co mot
+// doan ngang lien tuc ma manh ranh vuot nguong thi coi la co duong.
+// Tra ve { soDuong, cacDuong: [{y, x0, x1}], diemManhNhat } (toa do pixel).
+export function doRanhNgang(gray, size, vung) {
+  const { x0, x1, y0, y1 } = vung;
+  const NGUONG = 12;
+  const rongVung = x1 - x0 + 1;
+
+  function manhRanhNgang(x, y) {
+    let tren = 0, duoi = 0, demT = 0, demD = 0;
+    for (let d = 5; d <= 8; d++) {
+      if (y - d >= 0) { tren += gray[(y - d) * size + x]; demT++; }
+      if (y + d < size) { duoi += gray[(y + d) * size + x]; demD++; }
+    }
+    if (!demT || !demD) return 0;
+    return (tren / demT + duoi / demD) / 2 - gray[y * size + x];
+  }
+
+  const hangCo = []; // { y, x0, x1, manh } cac hang co doan ranh du dai
+  let diemManhNhat = 0;
+  for (let y = y0; y <= y1; y++) {
+    let chayDaiNhat = 0;
+    let chayHienTai = 0;
+    let chayBatDau = x0;
+    let doanTot = null;
+    let tongManh = 0;
+    for (let x = x0; x <= x1; x++) {
+      const manh = manhRanhNgang(x, y);
+      if (manh > diemManhNhat) diemManhNhat = manh;
+      if (manh > NGUONG) {
+        if (chayHienTai === 0) chayBatDau = x;
+        chayHienTai++;
+        tongManh += manh;
+        if (chayHienTai > chayDaiNhat) {
+          chayDaiNhat = chayHienTai;
+          doanTot = { x0: chayBatDau, x1: x, manh: tongManh / chayHienTai };
+        }
+      } else {
+        chayHienTai = 0;
+        tongManh = 0;
+      }
+    }
+    if (doanTot && chayDaiNhat >= rongVung * 0.45) {
+      hangCo.push({ y, x0: doanTot.x0, x1: doanTot.x1, manh: doanTot.manh });
+    }
+  }
+
+  // Gom cac hang ke nhau (cho phep ho <= 2 hang) thanh tung duong
+  const cacDuong = [];
+  for (const h of hangCo) {
+    const cuoi = cacDuong[cacDuong.length - 1];
+    if (cuoi && h.y - cuoi.yCuoi <= 3) {
+      cuoi.yCuoi = h.y;
+      cuoi.soHang++;
+      cuoi.tongY += h.y;
+      cuoi.x0 = Math.min(cuoi.x0, h.x0);
+      cuoi.x1 = Math.max(cuoi.x1, h.x1);
+    } else {
+      cacDuong.push({ yCuoi: h.y, soHang: 1, tongY: h.y, x0: h.x0, x1: h.x1 });
+    }
+  }
+  const duongThat = cacDuong
+    .filter(d => d.soHang >= 2)
+    .map(d => ({ y: Math.round(d.tongY / d.soHang), x0: d.x0, x1: d.x1 }));
+  return { soDuong: duongThat.length, cacDuong: duongThat, diemManhNhat };
+}
+
+// Goi y cac duong phu bang xu ly anh co dien (do tin cay THAP, chi la goi y
+// de nguoi dung xac nhan): duong tai loc (Thai Duong, doc duoi ngon ap ut),
+// duong suc khoe (Thuy Tinh, doc duoi ngon ut xuong co tay), duong hon nhan
+// (vach ngang o mep tay phia ngon ut). Duong con cai va dau hieu dac biet
+// (van dao/day xich/chu thap...) KHONG nhan dien tin cay duoc tu anh 2D nen
+// khong goi y o day — giu chon tay va khai ro trong app.
+// gray: muc xam ROI (nen dung ban da tang tuong phan CLAHE de bat duong mo).
+// diemMocRoi: 21 diem moc trong toa do ROI chuan hoa (landmarkSangRoi).
+// Tra ve { goiY: {<ma dac diem>: <ma lua chon>}, diem: [{x,y,ma}] }.
+export function goiYDuongPhu(gray, size = ROI_SIZE, diemMocRoi) {
+  const goiY = {};
+  const diem = [];
+  if (!diemMocRoi || diemMocRoi.length < 21) return { goiY, diem };
+  const kep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const px = v => Math.round(v * size);
+  const pinky = diemMocRoi[LM.PINKY_MCP];
+  const ring = diemMocRoi[LM.RING_MCP];
+  const index = diemMocRoi[LM.INDEX_MCP];
+  if (!pinky || !ring || !index) return { goiY, diem };
+
+  function themDiemDoc(kq, ma) {
+    for (let i = 0; i < kq.hangCoRanh.length; i += 4) {
+      if (kq.hangCoRanh[i]) diem.push({ x: (kq.cot + 0.5) / size, y: (kq.y0 + i + 0.5) / size, ma });
+    }
+  }
+
+  // Duong tai loc (Thai Duong): ranh doc duoi goc ngon ap ut
+  const tl = doRanhDoc(gray, size, {
+    x0: kep(px(ring.x - 0.07), 0, size - 1),
+    x1: kep(px(ring.x + 0.07), 0, size - 1),
+    y0: kep(px(ring.y + 0.03), 0, size - 1),
+    y1: kep(px(ring.y + 0.40), 0, size - 1),
+  });
+  if (tl.doPhu >= 0.5) { goiY['tai-loc'] = 'ro'; themDiemDoc(tl, 'tai-loc'); }
+  else if (tl.doPhu >= 0.25) { goiY['tai-loc'] = 'ngan-mo'; themDiemDoc(tl, 'tai-loc'); }
+  else if (tl.doPhu < 0.12 && tl.diemTot < 4) goiY['tai-loc'] = 'khong-co';
+
+  // Duong suc khoe (Thuy Tinh): ranh doc duoi goc ngon ut chay xuong co tay
+  const sk = doRanhDoc(gray, size, {
+    x0: kep(px(pinky.x - 0.09), 0, size - 1),
+    x1: kep(px(pinky.x + 0.09), 0, size - 1),
+    y0: kep(px(pinky.y + 0.06), 0, size - 1),
+    y1: Math.floor(size * 0.97),
+  });
+  if (sk.doPhu >= 0.45 && sk.tiLeKhoangTrong <= 0.18) { goiY['duong-suc-khoe'] = 'ro-lien-tuc'; themDiemDoc(sk, 'duong-suc-khoe'); }
+  else if (sk.doPhu >= 0.45) { goiY['duong-suc-khoe'] = 'dut-doan'; themDiemDoc(sk, 'duong-suc-khoe'); }
+  else if (sk.doPhu < 0.12 && sk.diemTot < 4) goiY['duong-suc-khoe'] = 'khong-co';
+
+  // Duong hon nhan: vach ngang o mep tay phia ngon ut, giua goc ngon ut va
+  // duong tam dao. Phia mep ulnar = phia cua ngon ut so voi ngon tro.
+  const phiaUlnarTrai = pinky.x < index.x;
+  const hnX0 = phiaUlnarTrai ? kep(px(pinky.x - 0.20), 0, size - 1) : kep(px(pinky.x), 0, size - 1);
+  const hnX1 = phiaUlnarTrai ? kep(px(pinky.x), 0, size - 1) : kep(px(pinky.x + 0.20), 0, size - 1);
+  const hn = doRanhNgang(gray, size, {
+    x0: hnX0,
+    x1: hnX1,
+    y0: kep(px(pinky.y - 0.01), 0, size - 1),
+    y1: kep(px(pinky.y + 0.17), 0, size - 1),
+  });
+  if (hn.soDuong >= 2) goiY['hon-nhan'] = 'nhieu-duong';
+  else if (hn.soDuong === 1) goiY['hon-nhan'] = 'mot-duong-ro';
+  else if (hn.diemManhNhat < 8) goiY['hon-nhan'] = 'khong-co';
+  if (goiY['hon-nhan'] && goiY['hon-nhan'] !== 'khong-co') {
+    for (const d of hn.cacDuong) {
+      for (let x = d.x0; x <= d.x1; x += 6) {
+        diem.push({ x: (x + 0.5) / size, y: (d.y + 0.5) / size, ma: 'hon-nhan' });
+      }
+    }
+  }
+
+  return { goiY, diem };
 }

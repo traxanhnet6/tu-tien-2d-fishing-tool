@@ -1288,7 +1288,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
     await saveNhatKy(taoMucNhatKy({
       loai: 'Xem chỉ tay',
       tieuDe: `Xem chỉ tay (${tongHop.soChon} đặc điểm — ${tongHop.muc})`,
-      chiTiet: `${chiTiet}. Tổng hợp: ${tongHop.tongHop}`,
+      chiTiet: `${chiTiet}. Tổng hợp: ${tongHop.tongHop} Kết luận: ${tongHop.ketLuan}`,
       time: new Date(),
     }));
     Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử).');
@@ -1296,7 +1296,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
   return (
     <View onLayout={e => { yGocRef.current = e.nativeEvent.layout.y; }}>
       <Section title="Xem chỉ tay">
-        <Text style={styles.note}>Cách xem: nhìn lòng bàn tay của bạn (tay thuận — tay bạn hay dùng — thường được xem trước), đối chiếu từng đường và từng gò rồi chọn mô tả gần đúng nhất. Bạn có thể chụp ảnh bàn tay để nhìn rõ hơn và chạm đánh dấu vị trí các đường ngay trên ảnh. App có thể tự nhận diện 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý đường vận mệnh từ ảnh — kết quả chỉ là gợi ý của máy, bạn kiểm tra và sửa lại trước khi luận. Các đường còn lại (hôn nhân, con cái, tài lộc, sức khỏe) và các gò vẫn do chính bạn nhìn và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu. Nội dung chỉ để tham khảo theo quan niệm truyền thống; phần sức khỏe không thay thế khám bệnh.</Text>
+        <Text style={styles.note}>Cách xem: nhìn lòng bàn tay của bạn (tay thuận — tay bạn hay dùng — thường được xem trước), đối chiếu từng đường và từng gò rồi chọn mô tả gần đúng nhất. Bạn có thể chụp ảnh bàn tay để nhìn rõ hơn và chạm đánh dấu vị trí các đường ngay trên ảnh. App có thể tự nhận diện 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý thêm đường vận mệnh, đường tài lộc (Thái Dương), đường sức khỏe (Thủy Tinh) và đường hôn nhân từ ảnh — các đường phụ này máy chỉ gợi ý sơ bộ, độ tin cậy thấp, bạn phải kiểm tra và sửa lại trước khi luận. Đường con cái, dấu hiệu đặc biệt trên các đường (vân đảo, dây xích, chữ thập...), các gò và móng tay máy chưa nhận diện tin cậy được từ ảnh nên vẫn do chính bạn nhìn và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu. Nội dung chỉ để tham khảo theo quan niệm truyền thống; phần sức khỏe không thay thế khám bệnh.</Text>
         <Text style={styles.note}>Nguồn tham khảo: “Cách Xem Chỉ Tay P1” (Đặng Hoàng Hải), “Bàn Tay Mã Số Cuộc Đời” (biên dịch Hiền Chi Mai), “Bàn Tay Với Sức Khỏe Con Người” (Trang Chấn Tây), “Mật Mã Bàn Tay Giải Mã Cuộc Đời” (Thiệu Vĩ Hoa), “Có Gì Bí Mật Trong Bàn Tay” (Jeanne Dujarric), “Palmistry for All” (Cheiro — sách cổ phạm vi công cộng), “Indian Palmistry” (Dale — Project Gutenberg). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
       </Section>
       <Section title="1. Ảnh bàn tay (không bắt buộc)">
@@ -1309,7 +1309,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
             <TouchableOpacity style={styles.btn} onPress={tuNhanDien} disabled={dangNhanDien}>
               <Text style={styles.btnText}>{dangNhanDien ? 'Đang nhận diện, xin chờ...' : 'Tự nhận diện đường chỉ tay (gợi ý của máy)'}</Text>
             </TouchableOpacity>
-            <Text style={styles.note}>Máy nhận diện được 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý thêm đường vận mệnh, hình dạng bàn tay, ngón tay. Để máy đọc tốt: xòe lòng bàn tay phẳng, đủ sáng, bàn tay lấp đầy khung hình, ngón hướng lên trên. Kết quả là gợi ý — kiểm tra điểm vẽ trên ảnh rồi sửa lựa chọn ở phần 2 nếu chưa đúng. Đường hôn nhân, con cái, tài lộc, sức khỏe và các gò máy chưa nhận diện tin cậy được nên vẫn chọn tay.</Text>
+            <Text style={styles.note}>Máy nhận diện được 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý thêm đường vận mệnh, đường tài lộc, đường sức khỏe, đường hôn nhân, hình dạng bàn tay, ngón tay — ảnh được tăng tương phản cục bộ để bắt cả đường mờ, nhạt. Để máy đọc tốt: xòe lòng bàn tay phẳng, đủ sáng, bàn tay lấp đầy khung hình, ngón hướng lên trên. Kết quả là gợi ý — kiểm tra điểm vẽ trên ảnh rồi sửa lựa chọn ở phần 2 nếu chưa đúng. Đường con cái, dấu hiệu đặc biệt (vân đảo, dây xích, chữ thập...) và các gò máy chưa nhận diện tin cậy được nên vẫn chọn tay.</Text>
             {goiYMay ? (
               <Text style={styles.note}>Máy đã gợi ý: {Object.entries(goiYMay).map(([ma, lc]) => { const dd = CHI_TAY.find(x => x.ma === ma); const l = dd ? dd.luaChon.find(y => y.ma === lc) : null; return dd && l ? `${dd.ten}: ${l.ten}` : ma; }).join('; ')}.</Text>
             ) : null}
@@ -1337,6 +1337,12 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
             <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
           </View>
         ) : null}
+      </Section>
+      <Section title="4. Kết luận">
+        {tongHop.ketLuan.split('\n\n').map((doan, i) => (
+          <Text key={i} style={styles.body}>{doan}</Text>
+        ))}
+        {tongHop.soChon > 0 && ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận (qua máy chủ giọng đọc)" /> : null}
       </Section>
       <Section title="Tham khảo: bấm huyệt bàn tay">
         <Text style={styles.note}>Một số huyệt trên bàn tay thường được nhắc trong sách y học bàn tay. Chỉ để tham khảo chăm sóc sức khỏe hằng ngày, không thay thế điều trị y tế. Day ấn nhẹ nhàng, nếu đau bất thường thì dừng lại và đi khám.</Text>
@@ -1394,7 +1400,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
     await saveNhatKy(taoMucNhatKy({
       loai: 'Xem tướng',
       tieuDe: `Xem tướng mặt (${tongHop.soChon} đặc điểm — ${tongHop.muc})`,
-      chiTiet: `${chiTiet}. Tổng hợp: ${tongHop.tongHop}`,
+      chiTiet: `${chiTiet}. Tổng hợp: ${tongHop.tongHop} Kết luận: ${tongHop.ketLuan}`,
       time: new Date(),
     }));
     Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử).');
@@ -1462,6 +1468,12 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
             <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
           </View>
         ) : null}
+      </Section>
+      <Section title="4. Kết luận">
+        {tongHop.ketLuan.split('\n\n').map((doan, i) => (
+          <Text key={i} style={styles.body}>{doan}</Text>
+        ))}
+        {tongHop.soChon > 0 && ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận (qua máy chủ giọng đọc)" /> : null}
       </Section>
       <Section title="Tham khảo: thập nhị cung trên khuôn mặt">
         <Text style={styles.note}>Theo sách Nhân Tướng Học, khuôn mặt được chia thành 12 cung, mỗi cung ứng với một khu vực trên mặt và một lĩnh vực đời sống. Chỉ để tham khảo theo quan niệm truyền thống; một cung không đủ để kết luận, phải xét cùng toàn bộ khuôn mặt.</Text>

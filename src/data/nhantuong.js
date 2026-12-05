@@ -208,6 +208,36 @@ function mucTheoDiem(diemTB) {
 
 const TEN_DINH = { thuong: 'Thượng đình (trán — thời trẻ, trí tuệ)', trung: 'Trung đình (mày, mắt, mũi, quyền, tai — thời trung niên, phấn đấu)', ha: 'Hạ đình (miệng, nhân trung, cằm — hậu vận)' };
 
+// Ket luan chi tiet: gop TAT CA dac diem da chon theo tung dinh thanh doan
+// ket luan hoan chinh, de hieu (mo dau chung -> tung dinh -> diem manh ->
+// diem can luu y -> loi nhac cuoi). Van ban do app tu soan theo mau cau co
+// san tu tu khoa cua cac lua chon da chon; khong co ma am thanh rieng.
+function ketLuanNhanTuong(cacMuc, theoDinh, diemTB) {
+  const doan = [];
+  doan.push(`Kết luận chung: dựa trên ${cacMuc.length} đặc điểm bạn đã chọn, khuôn mặt của bạn ở mức ${mucTheoDiem(diemTB)} theo thang tham khảo của app. Dưới đây là luận giải chi tiết theo từng đình để bạn đối chiếu với chính mình.`);
+  for (const n of theoDinh) {
+    const mucDinh = cacMuc.filter(m => m.dacDiem.dinh === n.dinh);
+    const chiTiet = mucDinh.map(m => `${m.dacDiem.ten} — ${m.luaChon.ten.toLowerCase()} (${m.luaChon.tuKhoa})`).join('; ');
+    doan.push(`Về ${n.ten} (mức ${n.muc}): ${chiTiet}.`);
+  }
+  const khac = cacMuc.filter(m => !['thuong', 'trung', 'ha'].includes(m.dacDiem.dinh));
+  if (khac.length) {
+    doan.push(`Các đặc điểm khác: ${khac.map(m => `${m.dacDiem.ten} — ${m.luaChon.ten.toLowerCase()} (${m.luaChon.tuKhoa})`).join('; ')}.`);
+  }
+  const manh = [...cacMuc].sort((a, b) => b.luaChon.diem - a.luaChon.diem).filter(m => m.luaChon.diem > 0).slice(0, 3);
+  if (manh.length) {
+    doan.push(`Điểm mạnh nổi bật nhất: ${manh.map(m => `${m.dacDiem.ten} (${m.luaChon.tuKhoa})`).join('; ')}. Đây là những nét quan niệm xưa đánh giá thuận.`);
+  }
+  const yeu = [...cacMuc].sort((a, b) => a.luaChon.diem - b.luaChon.diem).filter(m => m.luaChon.diem < 0).slice(0, 5);
+  if (yeu.length) {
+    doan.push(`Điểm cần lưu ý và bù đắp: ${yeu.map(m => `${m.dacDiem.ten} (${m.luaChon.tuKhoa})`).join('; ')}. Quan niệm xưa cho rằng các đình bù trừ cho nhau được, và nỗ lực cá nhân quyết định phần lớn kết quả — đây không phải điều cố định. Bấm nghe từng đặc điểm ở phần 2 để nghe cách bù đắp cụ thể.`);
+  } else {
+    doan.push('Không có đặc điểm nào rơi vào nhóm cần bù đắp trong các lựa chọn của bạn — theo quan niệm xưa đây là khuôn mặt khá cân bằng.');
+  }
+  doan.push('Lời kết: nhân tướng học là quan niệm truyền thống để tham khảo và tự ngẫm. Tướng tùy tâm sinh: nét mặt thay đổi theo tâm trạng, sức khỏe và cách sống lâu ngày; điều quyết định kết quả thật vẫn là cách bạn sống và đối xử với người xung quanh.');
+  return doan.join('\n\n');
+}
+
 // Luan tong hop theo Tam Dinh / Ngu Quan tu cac lua chon cua nguoi dung:
 // chon = { <ma dac diem>: <ma lua chon> }. Van ban tong hop do app tu soan theo
 // mau cau co san; khong phai van ban tinh nen khong co ma am thanh rieng.
@@ -218,9 +248,10 @@ export function luanTongHopNhanTuong(chon) {
     if (o) cacMuc.push({ dacDiem: d, luaChon: o });
   }
   if (cacMuc.length === 0) {
+    const tongHopRong = 'Bạn chưa chọn đặc điểm nào. Hãy nhìn khuôn mặt của mình trong gương (hoặc ảnh mặt trong app) rồi chọn mô tả gần đúng nhất cho từng bộ phận: khuôn mặt, tam đình, trán, mày, mắt, mũi, gò má, miệng, nhân trung, tai, cằm và nốt ruồi. Bạn cũng có thể bấm nút tự nhận diện để app đo tỉ lệ tam đình và gợi ý đặc điểm ngũ quan từ ảnh, rồi kiểm tra và sửa lại trước khi luận — tai, nốt ruồi và thần thái mắt vẫn do chính bạn nhìn và chọn.';
     return {
       soChon: 0, tongSo: NHAN_TUONG.length, cacMuc, diemTB: 0, muc: 'chưa chọn',
-      theoDinh: [], tongHop: 'Bạn chưa chọn đặc điểm nào. Hãy nhìn khuôn mặt của mình trong gương (hoặc ảnh mặt trong app) rồi chọn mô tả gần đúng nhất cho từng bộ phận: khuôn mặt, tam đình, trán, mày, mắt, mũi, gò má, miệng, nhân trung, tai, cằm và nốt ruồi. Bạn cũng có thể bấm nút tự nhận diện để app đo tỉ lệ tam đình và gợi ý đặc điểm ngũ quan từ ảnh, rồi kiểm tra và sửa lại trước khi luận — tai, nốt ruồi và thần thái mắt vẫn do chính bạn nhìn và chọn.',
+      theoDinh: [], tongHop: tongHopRong, ketLuan: tongHopRong,
     };
   }
   const diemTB = cacMuc.reduce((s, m) => s + m.luaChon.diem, 0) / cacMuc.length;
@@ -249,5 +280,5 @@ export function luanTongHopNhanTuong(chon) {
     tongHop += `Điểm nên bù đắp: ${yeu.map(m => `${m.dacDiem.ten} (${m.luaChon.tuKhoa})`).join('; ')} — đây là những chỗ quan niệm xưa nhắc nên chú ý hơn, không phải điều cố định. `;
   }
   tongHop += 'Nhớ rằng nhân tướng học là quan niệm truyền thống để tham khảo và tự ngẫm. Tướng tùy tâm sinh: nét mặt thay đổi theo tâm trạng, sức khỏe và cách sống lâu ngày; điều quyết định kết quả thật vẫn là cách bạn sống và đối xử với người xung quanh.';
-  return { soChon: cacMuc.length, tongSo: NHAN_TUONG.length, cacMuc, diemTB, muc: mucTheoDiem(diemTB), theoDinh, tongHop };
+  return { soChon: cacMuc.length, tongSo: NHAN_TUONG.length, cacMuc, diemTB, muc: mucTheoDiem(diemTB), theoDinh, tongHop, ketLuan: ketLuanNhanTuong(cacMuc, theoDinh, diemTB) };
 }

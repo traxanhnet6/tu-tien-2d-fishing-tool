@@ -294,6 +294,32 @@ function mucTheoDiem(diemTB) {
   return 'nhiều điểm cần bù đắp';
 }
 
+// Ket luan chi tiet: gop TAT CA dac diem da chon theo tung nhom thanh doan
+// ket luan hoan chinh, de hieu (mo dau chung -> tung nhom -> diem manh ->
+// diem can luu y -> loi nhac cuoi). Van ban do app tu soan theo mau cau co
+// san tu tu khoa cua cac lua chon da chon; khong co ma am thanh rieng.
+function ketLuanChiTay(cacMuc, theoNhom, diemTB) {
+  const doan = [];
+  doan.push(`Kết luận chung: dựa trên ${cacMuc.length} đặc điểm bạn đã chọn, bàn tay của bạn ở mức ${mucTheoDiem(diemTB)} theo thang tham khảo của app. Dưới đây là luận giải chi tiết từng nhóm đặc điểm để bạn đối chiếu với chính mình.`);
+  for (const n of theoNhom) {
+    const mucNhom = cacMuc.filter(m => m.dacDiem.nhom === n.nhom);
+    const chiTiet = mucNhom.map(m => `${m.dacDiem.ten} — ${m.luaChon.ten.toLowerCase()} (${m.luaChon.tuKhoa})`).join('; ');
+    doan.push(`Về nhóm ${n.nhom} (mức ${n.muc}): ${chiTiet}.`);
+  }
+  const manh = [...cacMuc].sort((a, b) => b.luaChon.diem - a.luaChon.diem).filter(m => m.luaChon.diem > 0).slice(0, 3);
+  if (manh.length) {
+    doan.push(`Điểm mạnh nổi bật nhất: ${manh.map(m => `${m.dacDiem.ten} (${m.luaChon.tuKhoa})`).join('; ')}. Đây là những nét quan niệm xưa đánh giá thuận, bạn có thể phát huy trong công việc và đời sống.`);
+  }
+  const yeu = [...cacMuc].sort((a, b) => a.luaChon.diem - b.luaChon.diem).filter(m => m.luaChon.diem < 0).slice(0, 5);
+  if (yeu.length) {
+    doan.push(`Điểm cần lưu ý và bù đắp: ${yeu.map(m => `${m.dacDiem.ten} (${m.luaChon.tuKhoa})`).join('; ')}. Quan niệm xưa coi đây là những chỗ nên chú ý hơn trong sinh hoạt, sức khỏe và cách làm việc — không phải điều cố định không đổi được. Bấm nghe từng đặc điểm ở phần 2 để nghe cách bù đắp cụ thể.`);
+  } else {
+    doan.push('Không có đặc điểm nào rơi vào nhóm cần bù đắp trong các lựa chọn của bạn — theo quan niệm xưa đây là bàn tay khá cân bằng.');
+  }
+  doan.push('Lời kết: xem chỉ tay là quan niệm truyền thống để tham khảo và tự ngẫm, không quyết định được tương lai hay sức khỏe. Đường chỉ tay thay đổi dần theo thời gian, thói quen sống và tuổi tác; điều làm nên kết quả thật vẫn là cách bạn sống, làm việc và chăm sóc bản thân mỗi ngày. Riêng phần sức khỏe, muốn biết chắc vẫn phải khám bác sĩ.');
+  return doan.join('\n\n');
+}
+
 // Luan tong hop tu cac lua chon cua nguoi dung: chon = { <ma dac diem>: <ma lua chon> }.
 // Van ban tong hop do app tu soan theo mau cau co san, chi dung tu khoa cua cac
 // lua chon da chon; khong phai van ban tinh nen khong co ma am thanh rieng.
@@ -304,10 +330,12 @@ export function luanTongHopChiTay(chon) {
     if (o) cacMuc.push({ dacDiem: d, luaChon: o });
   }
   if (cacMuc.length === 0) {
+    const tongHopRong = 'Bạn chưa chọn đặc điểm nào. Hãy nhìn bàn tay của mình (hoặc ảnh bàn tay trong app) rồi chọn mô tả gần đúng nhất cho từng đường và từng gò. Chọn càng nhiều đặc điểm, đoạn tổng hợp càng đầy đủ. Bạn cũng có thể bấm nút tự nhận diện để app gợi ý 3 đường chính và đường vận mệnh từ ảnh, rồi kiểm tra và sửa lại trước khi luận — phần còn lại vẫn do chính bạn nhìn và chọn.';
     return {
       soChon: 0, tongSo: CHI_TAY.length, cacMuc, diemTB: 0, muc: 'chưa chọn',
       theoNhom: [],
-      tongHop: 'Bạn chưa chọn đặc điểm nào. Hãy nhìn bàn tay của mình (hoặc ảnh bàn tay trong app) rồi chọn mô tả gần đúng nhất cho từng đường và từng gò. Chọn càng nhiều đặc điểm, đoạn tổng hợp càng đầy đủ. Bạn cũng có thể bấm nút tự nhận diện để app gợi ý 3 đường chính và đường vận mệnh từ ảnh, rồi kiểm tra và sửa lại trước khi luận — phần còn lại vẫn do chính bạn nhìn và chọn.',
+      tongHop: tongHopRong,
+      ketLuan: tongHopRong,
     };
   }
   const diemTB = cacMuc.reduce((s, m) => s + m.luaChon.diem, 0) / cacMuc.length;
@@ -330,5 +358,5 @@ export function luanTongHopChiTay(chon) {
     tongHop += `Trong các nhóm, nhóm ${nhomManh.nhom} đang thuận nhất, nhóm ${nhomYeu.nhom} cần chú ý hơn. `;
   }
   tongHop += 'Nhớ rằng xem chỉ tay là quan niệm truyền thống để tham khảo và tự ngẫm, không quyết định được tương lai. Đường chỉ tay cũng thay đổi dần theo thời gian và thói quen sống; điều làm nên kết quả thật vẫn là cách bạn sống và làm việc mỗi ngày.';
-  return { soChon: cacMuc.length, tongSo: CHI_TAY.length, cacMuc, diemTB, muc: mucTheoDiem(diemTB), theoNhom, tongHop };
+  return { soChon: cacMuc.length, tongSo: CHI_TAY.length, cacMuc, diemTB, muc: mucTheoDiem(diemTB), theoNhom, tongHop, ketLuan: ketLuanChiTay(cacMuc, theoNhom, diemTB) };
 }
