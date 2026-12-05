@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-  ActivityIndicator, Alert,
+  ActivityIndicator, Alert, Platform, Linking,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
@@ -16,6 +17,10 @@ import * as VideoEncoder from './modules/video-encoder/src';
 import { VIENEU_VOICES, DEFAULT_VOICE_ID } from './src/lib/vieneuVoices';
 import { checkPack, downloadPack, PACK_TOTAL_BYTES } from './src/lib/vieneuPack';
 import { synthesizeVieneu } from './src/lib/vieneuSynth';
+import { checkForUpdate } from './src/lib/update';
+import { APP_VERSION } from './src/lib/version';
+
+const UPDATE_DISMISSED_KEY = 'locvideo.update.dismissed.v1';
 
 const MODES = [
   { id: 'stickman', name: 'Người que' },
@@ -43,6 +48,9 @@ export default function App() {
   const [packReady, setPackReady] = useState(null);
   const [packProgress, setPackProgress] = useState(0);
   const [downloading, setDownloading] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadState, setDownloadState] = useState(null); // { phanTram, trangThai, uri } khi dang tai/cai ban moi (Android)
   const webRef = useRef(null);
   const frameWaiters = useRef({});
   const frameCounter = useRef(0);
@@ -65,7 +73,88 @@ export default function App() {
   useEffect(() => {
     TtsFile.hasVietnameseVoice().then(setHasVi).catch(() => setHasVi(false));
     checkPack().then(setPackReady).catch(() => setPackReady(false));
+    runUpdateCheck(true);
   }, []);
+
+  // silent=true (tự kiểm tra lúc mở app): không có mạng thì bỏ qua lặng lẽ,
+  // không hiện thông báo lỗi. Kiểm tra thủ công thì hiện kết quả đầy đủ.
+  // Khi mở app thấy bản mới (và chưa bấm "Để sau" cho phiên bản đó) thì hiện
+  // hộp thoại báo bản mới kèm nút tải/cài ngay.
+  async function runUpdateCheck(silent = false) {
+    setCheckingUpdate(true);
+    try {
+      const r = await checkForUpdate({ platform: Platform.OS === 'ios' ? 'ios' : 'android' });
+      if (!(silent && r.status === 'error')) setUpdateInfo(r);
+      if (silent && r.status === 'update') {
+        let dismissed = null;
+        try { dismissed = await AsyncStorage.getItem(UPDATE_DISMISSED_KEY); } catch (e) {}
+        if (dismissed !== r.remote) {
+          Alert.alert(
+            `Có bản mới ${r.remote}`,
+            `Bạn đang dùng bản ${r.current}. ${r.notes ? r.notes.slice(0, 300) : ''}`,
+            [
+              { text: 'Để sau', style: 'cancel', onPress: () => { AsyncStorage.setItem(UPDATE_DISMISSED_KEY, r.remote).catch(() => {}); } },
+              Platform.OS === 'ios'
+                ? { text: 'Tải bản mới', onPress: () => { if (r.url) Linking.openURL(r.url).catch(() => {}); } }
+                : { text: 'Tải và cài ngay', onPress: () => taiVaCaiBanMoi(r) },
+            ]
+          );
+        }
+      }
+    } catch (e) {
+      if (!silent) setUpdateInfo({ status: 'error', current: APP_VERSION, message: 'Không kiểm tra được bản mới. Hãy kiểm tra mạng rồi thử lại.' });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  function openUpdate() {
+    if (updateInfo && updateInfo.url) {
+      Linking.openURL(updateInfo.url).catch(() => Alert.alert('Không mở được link tải', 'Hãy thử lại sau hoặc vào mục Cập nhật app ở cuối trang.'));
+    }
+  }
+
+  // Android: tải APK ngay trong app (có tiến trình) rồi mở trình cài đặt của hệ
+  // thống. iOS: IPA chưa ký không tự cài được -> mở link tải bằng trình duyệt,
+  // người dùng cài qua ESign/AltStore như các bản trước.
+  async function taiVaCaiBanMoi(info) {
+    const inf = info || updateInfo;
+    if (!inf || !inf.url) return;
+    if (Platform.OS !== 'android') {
+      Linking.openURL(inf.url).catch(() => Alert.alert('Không mở được link tải', 'Hãy thử lại sau hoặc vào mục Cập nhật app ở cuối trang.'));
+      return;
+    }
+    if (downloadState && downloadState.trangThai === 'dang-tai') return;
+    try {
+      const IntentLauncher = require('expo-intent-launcher');
+      const uri = FileSystem.cacheDirectory + 'LocVideo-update.apk';
+      setDownloadState({ phanTram: 0, trangThai: 'dang-tai', uri: null });
+      const dl = FileSystem.createDownloadResumable(inf.url, uri, {}, p => {
+        if (p.totalBytesExpectedToWrite > 0) {
+          setDownloadState({ phanTram: Math.round((p.totalBytesWritten / p.totalBytesExpectedToWrite) * 100), trangThai: 'dang-tai', uri: null });
+        }
+      });
+      const ketQua = await dl.downloadAsync();
+      if (!ketQua || !ketQua.uri) throw new Error('Tải tệp cài đặt thất bại.');
+      setDownloadState({ phanTram: 100, trangThai: 'da-tai', uri: ketQua.uri });
+      const contentUri = await FileSystem.getContentUriAsync(ketQua.uri);
+      await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+        data: contentUri,
+        flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+        type: 'application/vnd.android.package-archive',
+      });
+    } catch (e) {
+      setDownloadState(null);
+      Alert.alert(
+        'Chưa tải/cài được trong app',
+        'App chưa tải hoặc mở trình cài đặt được. Bạn có thể tải bản mới bằng trình duyệt rồi bấm cài đặt như trước.',
+        [
+          { text: 'Để sau', style: 'cancel' },
+          { text: 'Tải bằng trình duyệt', onPress: () => Linking.openURL(inf.url).catch(() => {}) },
+        ]
+      );
+    }
+  }
 
   const doDownloadPack = async () => {
     setDownloading(true);
@@ -228,6 +317,18 @@ export default function App() {
     <ScrollView style={styles.root} contentContainerStyle={styles.pad}>
       <Text style={styles.title}>Loc Video Offline</Text>
       <Text style={styles.sub}>Tạo video người que ngay trên máy — không cần mạng.</Text>
+
+      {updateInfo && updateInfo.status === 'update' ? (
+        <TouchableOpacity style={styles.updateBanner} onPress={() => taiVaCaiBanMoi()}>
+          <Text style={styles.updateBannerText}>
+            {downloadState && downloadState.trangThai === 'dang-tai'
+              ? `Đang tải bản mới ${updateInfo.remote}… ${downloadState.phanTram}%`
+              : Platform.OS === 'ios'
+                ? `Có bản mới ${updateInfo.remote} — bấm để tải về (IPA chưa ký, cài qua ESign/AltStore)`
+                : `Có bản mới ${updateInfo.remote} — bấm để tải và cài ngay`}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
       {hasVi === false && voiceEngine === 'system' && (
         <Text style={styles.warn}>
           Máy chưa có giọng tiếng Việt offline. Vào Cài đặt → Ngôn ngữ → Giọng đọc để tải giọng tiếng Việt, hoặc video sẽ đọc bằng giọng mặc định.
@@ -385,6 +486,36 @@ export default function App() {
         </TouchableOpacity>
       )}
 
+      <Text style={styles.label}>Cập nhật app</Text>
+      <Text style={styles.meta}>Phiên bản đang dùng: {APP_VERSION}</Text>
+      {updateInfo && updateInfo.status === 'update' ? (
+        <View>
+          <Text style={styles.meta}>Có bản mới: {updateInfo.remote}{updateInfo.notes ? ` — ${updateInfo.notes}` : ''}</Text>
+          {Platform.OS === 'ios' ? (
+            <View>
+              <TouchableOpacity style={[styles.btn, styles.btnMain]} onPress={openUpdate}>
+                <Text style={styles.btnText}>Tải bản mới {updateInfo.remote}</Text>
+              </TouchableOpacity>
+              <Text style={styles.meta}>Bản iOS là IPA chưa ký — tải về rồi cài qua ESign/AltStore như các bản trước, app không tự cài được.</Text>
+            </View>
+          ) : (
+            <View>
+              <TouchableOpacity style={[styles.btn, styles.btnMain]} onPress={() => taiVaCaiBanMoi()} disabled={!!(downloadState && downloadState.trangThai === 'dang-tai')}>
+                <Text style={styles.btnText}>{downloadState && downloadState.trangThai === 'dang-tai' ? `Đang tải… ${downloadState.phanTram}%` : `Tải và cài bản mới ${updateInfo.remote}`}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btn} onPress={openUpdate}>
+                <Text style={styles.btnText}>Tải bằng trình duyệt</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      ) : null}
+      {updateInfo && updateInfo.status === 'latest' ? <Text style={styles.meta}>Bạn đang dùng bản mới nhất.</Text> : null}
+      {updateInfo && updateInfo.status === 'error' ? <Text style={styles.meta}>{updateInfo.message}</Text> : null}
+      <TouchableOpacity style={styles.btn} onPress={() => runUpdateCheck(false)} disabled={checkingUpdate}>
+        <Text style={styles.btnText}>{checkingUpdate ? 'Đang kiểm tra...' : 'Kiểm tra bản mới'}</Text>
+      </TouchableOpacity>
+
       <Text style={styles.note}>
         Giới hạn: giọng VieNeu dùng model v3 Nano (bản preview, 24 kHz) chạy trên máy — chất lượng thấp hơn
         v3 Turbo trên PC, tiếng Anh yếu. Gói model tải một lần ~{Math.round(PACK_TOTAL_BYTES / 1024 / 1024)} MB rồi chạy offline.
@@ -425,4 +556,9 @@ const styles = StyleSheet.create({
   busyBox: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
   busyText: { color: '#ffd45a' },
   note: { color: '#7a8a9a', fontSize: 12, marginTop: 18, lineHeight: 17 },
+  updateBanner: {
+    backgroundColor: '#14532d', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10,
+    marginTop: 10,
+  },
+  updateBannerText: { color: '#d1fae5', fontSize: 13, fontWeight: 'bold' },
 });
