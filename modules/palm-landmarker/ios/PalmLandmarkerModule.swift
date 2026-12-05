@@ -21,7 +21,15 @@ public class PalmLandmarkerModule: Module {
         )
       }
       let mpImage = try MPImage(uiImage: uiImage)
-      let result = try lm.detect(image: mpImage)
+      let result: HandLandmarkerResult
+      do {
+        result = try lm.detect(image: mpImage)
+      } catch {
+        throw NSError(
+          domain: "PalmLandmarker", code: 4,
+          userInfo: [NSLocalizedDescriptionKey: "delegate=GPU hand: \(error.localizedDescription)"]
+        )
+      }
 
       guard let first = result.landmarks.first, !first.isEmpty else {
         return [
@@ -51,7 +59,15 @@ public class PalmLandmarkerModule: Module {
         )
       }
       let mpImage = try MPImage(uiImage: uiImage)
-      let result = try fl.detect(image: mpImage)
+      let result: FaceLandmarkerResult
+      do {
+        result = try fl.detect(image: mpImage)
+      } catch {
+        throw NSError(
+          domain: "PalmLandmarker", code: 5,
+          userInfo: [NSLocalizedDescriptionKey: "delegate=GPU face: \(error.localizedDescription)"]
+        )
+      }
 
       guard let first = result.faceLandmarks.first, !first.isEmpty else {
         return [
@@ -79,9 +95,13 @@ public class PalmLandmarkerModule: Module {
     }
     let options = HandLandmarkerOptions()
     options.baseOptions.modelAssetPath = modelPath
-    // Ep delegate CPU: delegate GPU (Metal) mac dinh tren iOS loi AllocateTensors
-    // voi hand_landmarker.task tren may that (loi Bui bao 2026-12-05).
-    options.baseOptions.delegate = .CPU
+    // Co che loi (2026-12-05, 2 lan sua hut): delegate mac dinh tren iOS von la CPU,
+    // nen ban 1.3.1 "ep CPU" khong doi duong chay nao. Duong CPU chay qua delegate
+    // XNNPACK (inference_interpreter_delegate_runner.cc) va loi AllocateTensors
+    // voi cac model detector trong ban dung nay (binary chua 2 ban XNNPACK:
+    // cua TFLite va cua onnxruntime-c). Chuyen sang GPU (Metal) de tranh han
+    // duong XNNPACK. Model .task da doi chieu md5 trung ban chinh thuc cua Google.
+    options.baseOptions.delegate = .GPU
     options.runningMode = .image
     options.numHands = 1
     options.minHandDetectionConfidence = 0.3
@@ -103,7 +123,8 @@ public class PalmLandmarkerModule: Module {
     }
     let options = FaceLandmarkerOptions()
     options.baseOptions.modelAssetPath = modelPath
-    options.baseOptions.delegate = .CPU
+    // Cung co che nhu HandLandmarker o tren: dung GPU (Metal), tranh duong XNNPACK.
+    options.baseOptions.delegate = .GPU
     options.runningMode = .image
     options.numFaces = 1
     options.minFaceDetectionConfidence = 0.5
