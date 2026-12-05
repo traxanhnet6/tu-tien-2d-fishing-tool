@@ -16,9 +16,11 @@ import { NHAT_KY_KEY, taoMucNhatKy, themMucNhatKy, capNhatGhiChu, xoaMucNhatKy, 
 import { tarotAudioId } from './src/data/tarot';
 import { baitayAudioId } from './src/data/baitay';
 import { lenormandAudioId } from './src/data/lenormand';
-import { CHI_TAY, CHI_TAY_NHOM, DUONG_DANH_DAU, chitayAudioId, chitayLuaChon, luanTongHopChiTay } from './src/data/chitay';
-import { NHAN_TUONG, NHAN_TUONG_NHOM, tuongAudioId, nhantuongLuaChon, luanTongHopNhanTuong } from './src/data/nhantuong';
+import { CHI_TAY, CHI_TAY_NHOM, DUONG_DANH_DAU, BAM_HUYET_BAN_TAY, chitayAudioId, chitayLuaChon, luanTongHopChiTay } from './src/data/chitay';
+import { NHAN_TUONG, NHAN_TUONG_NHOM, THAP_NHI_CUNG, tuongAudioId, nhantuongLuaChon, luanTongHopNhanTuong } from './src/data/nhantuong';
 import { DIEM_MOC_TAM_DINH, chuanHoaDiem, tinhTamDinh } from './src/lib/tamdinh';
+import { nhanDienChiTay } from './src/lib/palmDetect';
+import { nhanDienKhuonMat } from './src/lib/faceDetect';
 
 const HISTORY_KEY = 'kinhdich.history.v1';
 const BIRTH_KEY = 'kinhdich.birth.v1';
@@ -1242,12 +1244,40 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
   const [duongDangDanhDau, setDuongDangDanhDau] = useState(DUONG_DANH_DAU[0].ten);
   const [diemDanhDau, setDiemDanhDau] = useState({}); // { <ma duong>: [{x,y}...] }
   const [chon, setChon] = useState({});
+  const [dangNhanDien, setDangNhanDien] = useState(false);
+  const [goiYMay, setGoiYMay] = useState(null); // { <ma dac diem>: <ma lua chon> } may goi y
   const tongHop = useMemo(() => luanTongHopChiTay(chon), [chon]);
   const duongHienTai = DUONG_DANH_DAU.find(d => d.ten === duongDangDanhDau) || DUONG_DANH_DAU[0];
   const diemList = DUONG_DANH_DAU.flatMap(d => (diemDanhDau[d.ma] || []).map(p => ({ ...p, mau: d.mau, nhan: '' })));
 
   function chamDiem(d) {
     setDiemDanhDau(prev => ({ ...prev, [duongHienTai.ma]: [...(prev[duongHienTai.ma] || []), d] }));
+  }
+  async function tuNhanDien() {
+    if (!anh || dangNhanDien) return;
+    setDangNhanDien(true);
+    try {
+      const kq = await nhanDienChiTay(anh);
+      // Ve diem may nhan dien len anh (gom theo tung duong, dung mau cua DUONG_DANH_DAU)
+      const diemMoi = {};
+      for (const d of kq.diemOverlay) {
+        if (!diemMoi[d.ma]) diemMoi[d.ma] = [];
+        diemMoi[d.ma].push({ x: d.x, y: d.y });
+      }
+      setDiemDanhDau(prev => ({ ...prev, ...diemMoi }));
+      // Dien san lua chon goi y (nguoi dung sua duoc o phan 2)
+      setChon(prev => ({ ...prev, ...kq.goiY }));
+      setGoiYMay(kq.goiY);
+      const soGoiY = Object.keys(kq.goiY).length;
+      Alert.alert(
+        'Đã nhận diện xong',
+        `Máy đã vẽ ${kq.diemOverlay.length} điểm dọc các đường tìm thấy và gợi ý ${soGoiY} đặc điểm. Đây là gợi ý của máy, có thể sai khi ảnh mờ, thiếu sáng hoặc tay nghiêng — hãy kiểm tra lại điểm vẽ trên ảnh và sửa lựa chọn ở phần 2 trước khi luận.`
+      );
+    } catch (e) {
+      Alert.alert('Chưa nhận diện được', e && e.message ? e.message : 'Có lỗi khi nhận diện. Hãy thử ảnh khác rõ hơn.');
+    } finally {
+      setDangNhanDien(false);
+    }
   }
   async function saveToJournal() {
     if (!saveNhatKy || tongHop.soChon === 0) return;
@@ -1263,8 +1293,8 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
   return (
     <View>
       <Section title="Xem chỉ tay">
-        <Text style={styles.note}>Cách xem: nhìn lòng bàn tay của bạn (tay thuận — tay bạn hay dùng — thường được xem trước), đối chiếu từng đường và từng gò rồi chọn mô tả gần đúng nhất. Bạn có thể chụp ảnh bàn tay để nhìn rõ hơn và chạm đánh dấu vị trí các đường ngay trên ảnh. App không tự nhận diện đường chỉ tay từ ảnh — phần đối chiếu là do chính bạn nhìn và chọn, app chỉ luận theo lựa chọn của bạn. Nội dung chỉ để tham khảo theo quan niệm truyền thống.</Text>
-        <Text style={styles.note}>Nguồn tham khảo: “Cách Xem Chỉ Tay P1” (Đặng Hoàng Hải), “Palmistry for All” (Cheiro — sách cổ phạm vi công cộng), “Indian Palmistry” (Dale — Project Gutenberg). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
+        <Text style={styles.note}>Cách xem: nhìn lòng bàn tay của bạn (tay thuận — tay bạn hay dùng — thường được xem trước), đối chiếu từng đường và từng gò rồi chọn mô tả gần đúng nhất. Bạn có thể chụp ảnh bàn tay để nhìn rõ hơn và chạm đánh dấu vị trí các đường ngay trên ảnh. App có thể tự nhận diện 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý đường vận mệnh từ ảnh — kết quả chỉ là gợi ý của máy, bạn kiểm tra và sửa lại trước khi luận. Các đường còn lại (hôn nhân, con cái, tài lộc, sức khỏe) và các gò vẫn do chính bạn nhìn và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu. Nội dung chỉ để tham khảo theo quan niệm truyền thống; phần sức khỏe không thay thế khám bệnh.</Text>
+        <Text style={styles.note}>Nguồn tham khảo: “Cách Xem Chỉ Tay P1” (Đặng Hoàng Hải), “Bàn Tay Mã Số Cuộc Đời” (biên dịch Hiền Chi Mai), “Bàn Tay Với Sức Khỏe Con Người” (Trang Chấn Tây), “Mật Mã Bàn Tay Giải Mã Cuộc Đời” (Thiệu Vĩ Hoa), “Có Gì Bí Mật Trong Bàn Tay” (Jeanne Dujarric), “Palmistry for All” (Cheiro — sách cổ phạm vi công cộng), “Indian Palmistry” (Dale — Project Gutenberg). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
       </Section>
       <Section title="1. Ảnh bàn tay (không bắt buộc)">
         <NutChonAnh onChon={a => { setAnh(a); setDiemDanhDau({}); }} />
@@ -1273,6 +1303,13 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
             <Text style={styles.label}>Đường đang đánh dấu (chạm lên ảnh để đặt điểm dọc theo đường đó)</Text>
             <Chips options={DUONG_DANH_DAU.map(d => d.ten)} value={duongDangDanhDau} onChange={setDuongDangDanhDau} />
             <AnhChamDiem anh={anh} diemList={diemList} onCham={chamDiem} />
+            <TouchableOpacity style={styles.btn} onPress={tuNhanDien} disabled={dangNhanDien}>
+              <Text style={styles.btnText}>{dangNhanDien ? 'Đang nhận diện, xin chờ...' : 'Tự nhận diện đường chỉ tay (gợi ý của máy)'}</Text>
+            </TouchableOpacity>
+            <Text style={styles.note}>Máy nhận diện được 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý thêm đường vận mệnh, hình dạng bàn tay, ngón tay. Để máy đọc tốt: xòe lòng bàn tay phẳng, đủ sáng, bàn tay lấp đầy khung hình, ngón hướng lên trên. Kết quả là gợi ý — kiểm tra điểm vẽ trên ảnh rồi sửa lựa chọn ở phần 2 nếu chưa đúng. Đường hôn nhân, con cái, tài lộc, sức khỏe và các gò máy chưa nhận diện tin cậy được nên vẫn chọn tay.</Text>
+            {goiYMay ? (
+              <Text style={styles.note}>Máy đã gợi ý: {Object.entries(goiYMay).map(([ma, lc]) => { const dd = CHI_TAY.find(x => x.ma === ma); const l = dd ? dd.luaChon.find(y => y.ma === lc) : null; return dd && l ? `${dd.ten}: ${l.ten}` : ma; }).join('; ')}.</Text>
+            ) : null}
             <Text style={styles.note}>Đang đánh dấu: {duongHienTai.ten} ({(diemDanhDau[duongHienTai.ma] || []).length} điểm). Chạm nhiều điểm dọc theo đường để tự đối chiếu độ dài, độ rõ và chỗ đứt đoạn, rồi chọn mô tả ở phần 2.</Text>
             <TouchableOpacity style={styles.btn2} onPress={() => setDiemDanhDau({})}>
               <Text style={styles.btn2Text}>Xóa hết điểm đánh dấu</Text>
@@ -1296,6 +1333,12 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
           </View>
         ) : null}
       </Section>
+      <Section title="Tham khảo: bấm huyệt bàn tay">
+        <Text style={styles.note}>Một số huyệt trên bàn tay thường được nhắc trong sách y học bàn tay. Chỉ để tham khảo chăm sóc sức khỏe hằng ngày, không thay thế điều trị y tế. Day ấn nhẹ nhàng, nếu đau bất thường thì dừng lại và đi khám.</Text>
+        {BAM_HUYET_BAN_TAY.map(h => (
+          <Text key={h.ten} style={styles.body}>• {h.ten}: {h.viTri} {h.tacDung}</Text>
+        ))}
+      </Section>
     </View>
   );
 }
@@ -1304,6 +1347,8 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
   const [anh, setAnh] = useState(null);
   const [diemMoc, setDiemMoc] = useState({}); // { <ma diem moc>: {x,y} }
   const [chon, setChon] = useState({});
+  const [dangNhanDienMat, setDangNhanDienMat] = useState(false);
+  const [goiYMayMat, setGoiYMayMat] = useState(null);
   const tongHop = useMemo(() => luanTongHopNhanTuong(chon), [chon]);
   const tamDinhKq = useMemo(() => tinhTamDinh(diemMoc), [diemMoc]);
   const diemTiepTheo = DIEM_MOC_TAM_DINH.find(d => !diemMoc[d.ma]) || null;
@@ -1316,6 +1361,24 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
   }
   function apDungTamDinh() {
     if (tamDinhKq.hopLe) setChon(prev => ({ ...prev, 'tam-dinh': tamDinhKq.ma }));
+  }
+  async function tuNhanDienMat() {
+    if (!anh || dangNhanDienMat) return;
+    setDangNhanDienMat(true);
+    try {
+      const kq = await nhanDienKhuonMat(anh);
+      if (kq.diemMoc) setDiemMoc(kq.diemMoc);
+      setChon(prev => ({ ...prev, ...kq.goiY }));
+      setGoiYMayMat(kq.goiY);
+      Alert.alert(
+        'Đã nhận diện xong',
+        `Máy đã đo tỉ lệ tam đình và gợi ý ${Object.keys(kq.goiY).length} đặc điểm. Đây là gợi ý của máy đo trên ảnh 2D, có thể sai khi mặt nghiêng, biểu cảm hoặc ánh sáng không đều — hãy kiểm tra 4 điểm mốc trên ảnh (chạm lại nếu lệch) và sửa lựa chọn ở phần 2 trước khi luận. Tai, nốt ruồi, màu da và thần thái mắt máy không đo được nên vẫn chọn tay.`
+      );
+    } catch (e) {
+      Alert.alert('Chưa nhận diện được', e && e.message ? e.message : 'Có lỗi khi nhận diện. Hãy thử ảnh khác rõ hơn.');
+    } finally {
+      setDangNhanDienMat(false);
+    }
   }
   async function saveToJournal() {
     if (!saveNhatKy || tongHop.soChon === 0) return;
@@ -1331,8 +1394,8 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
   return (
     <View>
       <Section title="Xem tướng (nhân tướng học)">
-        <Text style={styles.note}>Cách xem: nhìn khuôn mặt trong gương (hoặc ảnh mặt trong app), đối chiếu từng bộ phận rồi chọn mô tả gần đúng nhất. Với tam đình, bạn có thể chụp ảnh mặt rồi chạm 4 điểm mốc để app tính tỉ lệ 3 phần giúp. App không tự nhận diện khuôn mặt hay điểm mốc từ ảnh — bạn tự chạm điểm và tự chọn đặc điểm, app chỉ tính tỉ lệ và luận theo lựa chọn của bạn. Nội dung chỉ để tham khảo theo quan niệm truyền thống.</Text>
-        <Text style={styles.note}>Nguồn tham khảo: “Nhân Tướng Học” (Hy Trương), “Ma Y Thần Tướng” (astrology.vn). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
+        <Text style={styles.note}>Cách xem: nhìn khuôn mặt trong gương (hoặc ảnh mặt trong app), đối chiếu từng bộ phận rồi chọn mô tả gần đúng nhất. Với tam đình, bạn có thể chụp ảnh mặt rồi chạm 4 điểm mốc để app tính tỉ lệ 3 phần giúp, hoặc bấm nút tự nhận diện để máy đo tỉ lệ tam đình và gợi ý các đặc điểm ngũ quan (trán, mày, mắt, mũi, miệng, cằm, hình mặt) từ ảnh — chỉ là gợi ý đo trên ảnh 2D, bạn kiểm tra và sửa lại trước khi luận. Tai, nốt ruồi, màu da và thần thái mắt máy không đo được nên vẫn do chính bạn nhìn và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu. Nội dung chỉ để tham khảo theo quan niệm truyền thống.</Text>
+        <Text style={styles.note}>Nguồn tham khảo: “Nhân Tướng Học” (Hy Trương), “Ma Y Thần Tướng” (astrology.vn), “Mật Mã Bàn Tay Giải Mã Cuộc Đời” (Thiệu Vĩ Hoa). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
       </Section>
       <Section title="1. Ảnh mặt + đo tam đình bằng điểm mốc (không bắt buộc)">
         <NutChonAnh onChon={a => { setAnh(a); setDiemMoc({}); }} />
@@ -1344,6 +1407,13 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
               <Text style={styles.body}>Đã đủ 4 điểm mốc.</Text>
             )}
             <AnhChamDiem anh={anh} diemList={diemList} onCham={chamDiem} />
+            <TouchableOpacity style={styles.btn} onPress={tuNhanDienMat} disabled={dangNhanDienMat}>
+              <Text style={styles.btnText}>{dangNhanDienMat ? 'Đang nhận diện, xin chờ...' : 'Tự nhận diện khuôn mặt (gợi ý của máy)'}</Text>
+            </TouchableOpacity>
+            <Text style={styles.note}>Máy đo tỉ lệ tam đình và gợi ý đặc điểm trán, mày, mắt, mũi, miệng, cằm, hình mặt từ điểm mốc khuôn mặt. Để máy đo tốt: chụp thẳng mặt, nhìn thẳng, ngang tầm mắt, đủ sáng, mặt lấp đầy khung hình, giữ nét mặt tự nhiên. Điểm chân tóc máy lấy theo đỉnh trán nên có thể thấp hơn chân tóc thật nếu tóc che trán — chạm lại 4 điểm nếu thấy lệch. Tai, nốt ruồi, màu da, thần thái mắt máy không đo được nên vẫn chọn tay ở phần 2.</Text>
+            {goiYMayMat ? (
+              <Text style={styles.note}>Máy đã gợi ý: {Object.entries(goiYMayMat).map(([ma, lc]) => { const dd = NHAN_TUONG.find(x => x.ma === ma); const l = dd ? dd.luaChon.find(y => y.ma === lc) : null; return dd && l ? `${dd.ten}: ${l.ten}` : ma; }).join('; ')}.</Text>
+            ) : null}
             <TouchableOpacity style={styles.btn2} onPress={() => setDiemMoc({})}>
               <Text style={styles.btn2Text}>Chạm lại từ đầu</Text>
             </TouchableOpacity>
@@ -1383,6 +1453,12 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
           </View>
         ) : null}
       </Section>
+      <Section title="Tham khảo: thập nhị cung trên khuôn mặt">
+        <Text style={styles.note}>Theo sách Nhân Tướng Học, khuôn mặt được chia thành 12 cung, mỗi cung ứng với một khu vực trên mặt và một lĩnh vực đời sống. Chỉ để tham khảo theo quan niệm truyền thống; một cung không đủ để kết luận, phải xét cùng toàn bộ khuôn mặt.</Text>
+        {THAP_NHI_CUNG.map(c => (
+          <Text key={c.ten} style={styles.body}>• {c.ten} ({c.viTri}): {c.yNghia}</Text>
+        ))}
+      </Section>
     </View>
   );
 }
@@ -1393,7 +1469,7 @@ function XemTuongScreen({ ttsServer, saveNhatKy }) {
     <ScrollView style={styles.screen}>
       <Section title="Xem tướng — chỉ tay và khuôn mặt">
         <Chips options={['Xem chỉ tay', 'Xem tướng mặt']} value={phan} onChange={setPhan} />
-        <Text style={styles.note}>Giới hạn của app: app không tự nhận diện đường chỉ tay hay khuôn mặt từ ảnh. Bạn tự quan sát, chạm đánh dấu điểm trên ảnh và chọn mô tả đúng với mình; app chỉ tính tỉ lệ tam đình từ điểm bạn chạm và luận theo lựa chọn của bạn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu.</Text>
+        <Text style={styles.note}>Giới hạn của app: ở phần chỉ tay, app tự nhận diện được 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý đường vận mệnh từ ảnh — chỉ là gợi ý, bạn kiểm tra và sửa lại trước khi luận; các đường còn lại và các gò vẫn do bạn tự quan sát và chọn. Ở phần tướng mặt, app tự đo tỉ lệ tam đình và gợi ý đặc điểm ngũ quan từ điểm mốc khuôn mặt trên ảnh — cũng chỉ là gợi ý đo trên ảnh 2D; tai, nốt ruồi, màu da và thần thái mắt vẫn do bạn tự quan sát và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu.</Text>
       </Section>
       {phan === 'Xem chỉ tay' ? <XemChiTayPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : <XemTuongMatPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} />}
     </ScrollView>

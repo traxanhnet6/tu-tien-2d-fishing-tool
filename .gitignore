@@ -8,3 +8,7 @@ books/
 *.apk
 test/.core-test.mjs
 tools/gen-audio.log
+!modules/*/android/
+!modules/*/android/**
+!modules/*/ios/
+!modules/*/ios/**

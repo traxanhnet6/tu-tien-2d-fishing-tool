@@ -1,0 +1,1 @@
+{"android":{"modules":["expo.modules.palmlandmarker.PalmLandmarkerModule"]},"apple":{"modules":["PalmLandmarkerModule"]},"platforms":["apple","android"]}

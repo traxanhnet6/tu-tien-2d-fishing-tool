@@ -2,7 +2,11 @@
 // Nguon tham khao (chi lay kien thuc pho thong ve Tam Dinh, Ngu Quan, Ngu Nhac,
 // ngu hanh hinh tuong va vi tri not ruoi, KHONG chep nguyen van cau chu cua sach):
 //  - "Nhan Tuong Hoc" (Hy Truong) - books/NHAN-TUONG-HOC.pdf
+//  - "Nhan Tuong Hoc" (Hy Truong, ban 433 trang khoahoctamlinh.vn - nguon cho
+//    thap nhi cung, not ruoi, tuong phu nu) - books/NHAN-TUONG-HOC-HY-TRUONG-KHOAHOCTAMLINH.pdf
 //  - "Ma Y Than Tuong" (astrology.vn) - books/MA-Y-THAN-TUONG.html
+//  - "Mat Ma Ban Tay Giai Ma Cuoc Doi" (Thieu Vi Hoa) - phan tuong mat/tai
+//    - books/MAT-MA-BAN-TAY-GIAI-MA-CUOC-DOI-THIEU-VI-HOA.pdf
 // Ma am thanh: dac diem = tuong-<ma>, tung lua chon = tuong-<ma>-<ma lua chon>.
 // dinh: 'thuong' | 'trung' | 'ha' | null - phan Tam Dinh ma dac diem thuoc ve,
 // dung cho doan tong hop theo Tam Dinh / Ngu Quan.
@@ -148,6 +152,34 @@ export const NHAN_TUONG = [
       { ma: 'khong-co', ten: 'Không có nốt ruồi nổi bật', diem: 0, tuKhoa: 'khuôn mặt sạch, không điểm nhấn', luan: 'Không có nốt ruồi nổi bật là điều bình thường và không nói lên điều gì cố định. Quan niệm xưa cũng thừa nhận nốt ruồi chỉ là một nét phụ, phải xét cùng toàn bộ khuôn mặt mới có ý nghĩa.' },
     ],
   },
+  {
+    ma: 'tuong-phu-nu', ten: 'Tướng phụ nữ (chỉ dành cho nữ)', nhom: 'Khuôn mặt & tam đình', dinh: null,
+    viTri: 'Phần này chỉ dành cho người nữ, theo quan niệm tướng học xưa về tướng phụ nữ: mũi được coi là ứng với người chồng (phu tinh), miệng và môi ứng với con cái, mắt ứng với tinh thần. Nhìn tổng thể khuôn mặt: đầy đặn phúc hậu, hiền hòa, sắc sảo hay gầy lộ xương. Đây là quan niệm truyền thống để tham khảo, không phải thước đo giá trị của một người phụ nữ.',
+    luaChon: [
+      { ma: 'phuc-hau', ten: 'Khuôn mặt đầy đặn, phúc hậu, ngũ quan cân đối', diem: 2, tuKhoa: 'vượng phu ích tử theo quan niệm xưa', luan: 'Theo quan niệm tướng học xưa, phụ nữ có khuôn mặt đầy đặn phúc hậu, mũi ngay ngắn đầy đặn, miệng vừa phải, lưỡng quyền bằng phẳng không quá cao, da mặt hồng nhuận thường được gọi là tướng vượng phu ích tử: gia đình êm ấm, công việc của chồng dễ hanh thông nhờ sự hậu thuẫn trong nhà. Sách xưa coi đây là cát tướng của phụ nữ. Hãy hiểu theo nghĩa tham khảo văn hóa: hạnh phúc gia đình thật vẫn do hai người cùng vun đắp.' },
+      { ma: 'on-nhu', ten: 'Nét mặt hiền hòa, ánh mắt ôn nhu', diem: 1, tuKhoa: 'dịu dàng, được lòng người', luan: 'Nét mặt hiền hòa, ánh mắt ôn nhu thường được quan niệm xưa gắn với người phụ nữ dịu dàng, biết giữ hòa khí trong gia đình và được lòng người xung quanh. Sách tướng học coi thần thái ôn hòa là điểm quý ở nữ giới, giúp đời sống gia đình ít sóng gió.' },
+      { ma: 'sac-sao', ten: 'Nét mặt sắc sảo, cá tính mạnh', diem: 0, tuKhoa: 'bản lĩnh, tự lập', luan: 'Nét mặt sắc sảo, cá tính mạnh ở phụ nữ ngày nay thường gắn với người bản lĩnh, tự lập, giỏi việc ngoài xã hội. Quan niệm xưa khắt khe hơn với nét này, nhưng đó là quan niệm của thời xưa; trong đời sống hiện đại, cá tính mạnh là lợi thế khi biết cân bằng với sự mềm mỏng trong gia đình.' },
+      { ma: 'gay-xuong', ten: 'Mặt gầy, xương lộ rõ, sắc mặt kém tươi', diem: -1, tuKhoa: 'nên bồi bổ sức khỏe, giữ tinh thần', luan: 'Khuôn mặt gầy, xương lộ rõ, sắc mặt kém tươi thường được quan niệm xưa nhắc là nên bồi bổ sức khỏe và giữ tinh thần thoải mái. Về mặt thực tế, đây thường là dấu hiệu mệt mỏi, thiếu ngủ hoặc ăn uống chưa đủ chất — chăm sóc sức khỏe thật quan trọng hơn bất kỳ luận đoán nào.' },
+    ],
+  },
+];
+
+// Thap nhi cung tren khuon mat (kien thuc pho thong trong tuong hoc, tu soan lai
+// theo sach "Nhan Tuong Hoc" cua Hy Truong). Moi cung ung voi mot khu vuc tren
+// mat va mot linh vuc doi song theo quan niem xua — chi de tham khao.
+export const THAP_NHI_CUNG = [
+  { ten: 'Cung Mạng', viTri: 'Ấn đường — điểm giữa hai đầu lông mày', yNghia: 'Ứng với khát vọng và học vấn. Ấn đường sáng sủa, rộng rãi thường được coi là nét thuận cho học hành và công danh.' },
+  { ten: 'Cung Quan Lộc', viTri: 'Chính Trung — điểm giữa trán', yNghia: 'Ứng với địa vị và nghề nghiệp. Vùng giữa trán đầy đặn, sáng sủa thường được coi là thuận cho đường công danh.' },
+  { ten: 'Cung Tài Bạch', viTri: 'Toàn bộ mũi (đối với nữ, mũi còn được coi là phu tinh)', yNghia: 'Ứng với tiền bạc, của cải. Mũi ngay ngắn, đầy đặn, cánh mũi không hở thường được coi là giữ được của.' },
+  { ten: 'Cung Điền Trạch', viTri: 'Khoảng giữa lông mày và mắt (có thuyết coi là cặp mắt)', yNghia: 'Ứng với nhà cửa, ruộng vườn, di sản. Vùng này rộng rãi, sáng sủa thường được coi là dễ có nhà đất hoặc được hưởng di sản.' },
+  { ten: 'Cung Huynh Đệ', viTri: 'Cặp lông mày', yNghia: 'Ứng với anh em và bạn bè thân thiết. Mày rõ, đều, không đứt đoạn thường được coi là anh em hòa thuận, có bạn tốt.' },
+  { ten: 'Cung Tử Tức', viTri: 'Lệ đường — vùng ngay dưới mắt', yNghia: 'Ứng với con cái. Vùng dưới mắt đầy đặn, tươi sáng thường được coi là thuận cho đường con cái.' },
+  { ten: 'Cung Nô Bộc', viTri: 'Địa Các — cằm', yNghia: 'Ứng với người dưới quyền, người giúp việc và sự nâng đỡ từ người xung quanh. Cằm đầy đặn, cân xứng thường được coi là được người hỗ trợ.' },
+  { ten: 'Cung Thê Thiếp (Phu Thê)', viTri: 'Gian môn — hai đuôi mắt', yNghia: 'Ứng với vợ chồng, hôn nhân. Đuôi mắt đầy đặn, không hõm thường được coi là hôn nhân êm ấm.' },
+  { ten: 'Cung Tật Ách', viTri: 'Sống mũi (Sơn Căn, Niên Thượng, Thọ Thượng)', yNghia: 'Ứng với sức khỏe và tai ách. Sống mũi thẳng, đầy đặn thường được coi là sức khỏe ổn định, ít gặp trắc trở bất ngờ.' },
+  { ten: 'Cung Thiên Di', viTri: 'Hai bên phía trên góc trán (dịch mã)', yNghia: 'Ứng với việc đi xa, di chuyển, xuất ngoại. Vùng này đầy đặn, sáng sủa thường được coi là thuận cho việc đi xa làm ăn.' },
+  { ten: 'Cung Phúc Đức', viTri: 'Phía trên đuôi lông mày (thiên khố)', yNghia: 'Ứng với phúc phần và may rủi bất định trong tài vận. Vùng này có thịt, sắc tươi thường được coi là phúc đức tốt, gặp may nhiều hơn rủi.' },
+  { ten: 'Cung Tướng Mạo', viTri: 'Toàn bộ khuôn mặt', yNghia: 'Tổng hợp tất cả các cung: nét trội nhất trên mặt thuộc cung nào thì chiều hướng đời sống thường nghiêng về lĩnh vực đó.' },
 ];
 
 export function nhantuongByMa(ma) {
@@ -188,7 +220,7 @@ export function luanTongHopNhanTuong(chon) {
   if (cacMuc.length === 0) {
     return {
       soChon: 0, tongSo: NHAN_TUONG.length, cacMuc, diemTB: 0, muc: 'chưa chọn',
-      theoDinh: [], tongHop: 'Bạn chưa chọn đặc điểm nào. Hãy nhìn khuôn mặt của mình trong gương (hoặc ảnh mặt trong app) rồi chọn mô tả gần đúng nhất cho từng bộ phận: khuôn mặt, tam đình, trán, mày, mắt, mũi, gò má, miệng, nhân trung, tai, cằm và nốt ruồi. App không tự nhận diện khuôn mặt từ ảnh — phần đối chiếu là do chính bạn nhìn và chọn.',
+      theoDinh: [], tongHop: 'Bạn chưa chọn đặc điểm nào. Hãy nhìn khuôn mặt của mình trong gương (hoặc ảnh mặt trong app) rồi chọn mô tả gần đúng nhất cho từng bộ phận: khuôn mặt, tam đình, trán, mày, mắt, mũi, gò má, miệng, nhân trung, tai, cằm và nốt ruồi. Bạn cũng có thể bấm nút tự nhận diện để app đo tỉ lệ tam đình và gợi ý đặc điểm ngũ quan từ ảnh, rồi kiểm tra và sửa lại trước khi luận — tai, nốt ruồi và thần thái mắt vẫn do chính bạn nhìn và chọn.',
     };
   }
   const diemTB = cacMuc.reduce((s, m) => s + m.luaChon.diem, 0) / cacMuc.length;

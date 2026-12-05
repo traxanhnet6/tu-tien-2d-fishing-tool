@@ -2,6 +2,14 @@
 // Nguon tham khao (chi lay kien thuc pho thong ve ten duong/go va cach nhan biet,
 // KHONG chep nguyen van cau chu cua sach):
 //  - "Cach Xem Chi Tay P1" (Dang Hoang Hai) - books/CACH-XEM-CHI-TAY-P1.pdf
+//  - "Ban Tay Ma So Cuoc Doi" (bien dich Hien Chi Mai, NXB Van Hoa - Thong Tin)
+//    - books/BAN-TAY-MA-SO-CUOC-DOI-HIEN-CHI-MAI.pdf
+//  - "Ban Tay Voi Suc Khoe Con Nguoi" (Trang Chan Tay)
+//    - books/BAN-TAY-VOI-SUC-KHOE-CON-NGUOI-TRANG-CHAN-TAY.pdf
+//  - "Mat Ma Ban Tay Giai Ma Cuoc Doi" (Thieu Vi Hoa)
+//    - books/MAT-MA-BAN-TAY-GIAI-MA-CUOC-DOI-THIEU-VI-HOA.pdf
+//  - "Co Gi Bi Mat Trong Ban Tay" (Jeanne Dujarric, dich Ngu Van Bang)
+//    - books/CO-GI-BI-MAT-TRONG-BAN-TAY-JEANNE-DUJARRIC.pdf
 //  - "Palmistry for All" (Cheiro, sach co pham vi cong cong) - books/PALMISTRY-FOR-ALL-CHEIRO.txt
 //  - "Indian Palmistry" (Dale, Project Gutenberg) - books/INDIAN-PALMISTRY-DALE.html
 // Ma am thanh: dac diem = chitay-<ma>, tung lua chon = chitay-<ma>-<ma lua chon>.
@@ -20,6 +28,7 @@ export const CHI_TAY = [
       { ma: 'mo-nhat', ten: 'Mờ, nhạt, khó thấy', diem: -1, tuKhoa: 'sức lực lên xuống, cần bồi bổ', luan: 'Đường mờ nhạt thường được luận là sức lực lên xuống theo thời kỳ, có lúc hăng hái có lúc uể oải. Lời khuyên thực tế là ăn uống điều độ, vận động đều và kiểm tra sức khỏe định kỳ thay vì lo lắng vì một đường chỉ tay.' },
       { ma: 'dut-doan', ten: 'Đứt đoạn hoặc có chỗ gãy', diem: -1, tuKhoa: 'đời sống có bước ngoặt lớn', luan: 'Chỗ đứt trên đường sinh đạo thường được hiểu là một bước ngoặt lớn trong đời sống: đổi việc, chuyển nhà, thay đổi thói quen. Nếu đoạn sau chỗ đứt lại rõ và liền, quan niệm xưa cho rằng sau biến động mọi việc sẽ ổn định dần. Hãy xem đây như lời nhắc chuẩn bị kỹ khi đời sống sắp thay đổi.' },
       { ma: 're-nhanh', ten: 'Rẽ nhánh ở cuối đường', diem: 1, tuKhoa: 'về sau nhiều hướng đi', luan: 'Cuối đường sinh đạo rẽ nhánh thường được luận là càng về sau càng có nhiều hướng đi: có thể là đi xa, đổi môi trường sống hoặc chia sức cho nhiều việc. Người có nét này hợp chuẩn bị sẵn phương án dự phòng thay vì chỉ đi một đường duy nhất.' },
+      { ma: 'hai-duong', ten: 'Có đường phụ chạy song song kèm theo (đường kép)', diem: 2, tuKhoa: 'sức đề kháng tốt, có người đỡ đần', luan: 'Đường sinh đạo có thêm một đường phụ chạy song song bên trong thường được quan niệm xưa gọi là đường kép, gắn với người có sức đề kháng tốt, ít khi ốm vặt kéo dài và hay có người đỡ đần lúc khó khăn. Sách xem tay cổ điển coi đây là nét thuận cho sức khỏe và sự nâng đỡ trong đời sống. Vẫn chỉ là tham khảo: sức khỏe thật cần theo dõi bằng khám định kỳ.' },
     ],
   },
   {
@@ -64,6 +73,7 @@ export const CHI_TAY = [
       { ma: 'nhieu-duong', ten: 'Nhiều đường (2 đường trở lên)', diem: 0, tuKhoa: 'tình duyên nhiều mối, cần rõ ràng', luan: 'Nhiều vạch hôn nhân thường được hiểu là đời sống tình cảm có nhiều mối quan hệ đáng nhớ, hoặc tình cảm sâu đậm với nhiều người ở các giai đoạn khác nhau. Điều quan trọng là rõ ràng, chung thủy trong từng giai đoạn để tránh rối ren không đáng.' },
       { ma: 'mo-ngan', ten: 'Mờ hoặc rất ngắn', diem: -1, tuKhoa: 'duyên đến muộn hoặc kín đáo', luan: 'Đường hôn nhân mờ hoặc ngắn thường được luận là duyên đến muộn, hoặc chuyện tình cảm khá kín đáo, ít phô bày. Đây không phải dấu hiệu xấu; nhiều người kết hôn muộn lại bền chặt vì đã chín chắn. Đừng vì một vạch chỉ tay mà vội vàng trong chuyện trăm năm.' },
       { ma: 'khong-co', ten: 'Không thấy đường này', diem: 0, tuKhoa: 'tình duyên tùy duyên, không cố định', luan: 'Không thấy đường hôn nhân là chuyện rất thường gặp và không nói lên điều gì cố định về hôn nhân. Quan niệm xưa cũng thừa nhận đường này thay đổi theo thời gian. Hãy xem tình duyên bằng cách sống và cách chọn người, không phải bằng một vạch nhỏ trên tay.' },
+      { ma: 'uon-xuong', ten: 'Uốn khúc xuống dưới', diem: -1, tuKhoa: 'dễ bi quan trong tình cảm, cần chia sẻ', luan: 'Đường hôn nhân uốn khúc xuống dưới thường được sách xem tay gắn với người giàu tình cảm nhưng dễ bi quan, hay giữ nỗi buồn trong lòng và dễ bị hiểu lầm là lạnh nhạt. Cách bù thực tế là tập nói ra điều mình nghĩ thay vì giữ trong lòng, để người thương hiểu đúng ý mình.' },
     ],
   },
   {
@@ -188,10 +198,54 @@ export const CHI_TAY = [
       { ma: 'mong-de-gay', ten: 'Mỏng, dễ gãy, hay xước', diem: -1, tuKhoa: 'nên chú ý dinh dưỡng, nghỉ ngơi', luan: 'Móng tay mỏng, dễ gãy thường được quan niệm xưa nhắc là nên chú ý dinh dưỡng và nghỉ ngơi. Về mặt thực tế, móng dễ gãy có nhiều nguyên nhân; nếu kèm mệt mỏi kéo dài, hãy đi khám để biết rõ thay vì tự đoán.' },
     ],
   },
+  {
+    ma: 'duong-suc-khoe', ten: 'Đường sức khỏe (đường Thủy Tinh)', nhom: 'Đường phụ',
+    viTri: 'Đường chạy dọc từ gò dưới ngón út (gò Thủy Tinh) xuống phía cổ tay, gần như song song với đường vận mệnh. Nhiều người không có đường này hoặc chỉ có mờ. Theo sách y học bàn tay, đường này liên quan đến tiêu hóa và sức khỏe nói chung — chỉ để tham khảo dân gian, không thay thế khám bệnh.',
+    luaChon: [
+      { ma: 'khong-co', ten: 'Không có hoặc rất mờ', diem: 1, tuKhoa: 'thường gặp ở người khỏe, tiêu hóa ổn', luan: 'Theo sách y học bàn tay, phần lớn người khỏe mạnh không có đường sức khỏe rõ, hoặc chỉ có rất mờ. Không thấy đường này thường được hiểu là hệ tiêu hóa và thể trạng ổn định, ít khi bị nhắc tới trong các dấu hiệu cần lưu ý. Đây là nét trung tính tốt, không cần lo lắng.' },
+      { ma: 'ro-lien-tuc', ten: 'Rõ và liền một mạch', diem: 0, tuKhoa: 'nên giữ ăn uống điều độ', luan: 'Đường sức khỏe rõ và liền mạch thường được sách y học bàn tay nhắc là nên giữ ăn uống điều độ, tránh ăn uống thất thường kéo dài. Hãy hiểu đây là lời nhắc sinh hoạt: ăn đúng bữa, hạn chế rượu bia và thức khuya sẽ tốt cho tiêu hóa hơn bất kỳ đường chỉ tay nào.' },
+      { ma: 'dut-doan', ten: 'Đứt đoạn, có chỗ gãy', diem: -1, tuKhoa: 'tiêu hóa dễ thất thường theo thời kỳ', luan: 'Đường sức khỏe đứt đoạn thường được quan niệm y học bàn tay gắn với những thời kỳ tiêu hóa thất thường, ăn uống khó tiêu hoặc mệt mỏi do sinh hoạt đảo lộn. Cách xử lý thực tế là ổn định lại giờ ăn, giờ ngủ và đi khám nếu triệu chứng kéo dài, thay vì tự đoán bệnh qua đường chỉ tay.' },
+      { ma: 'day-xich', ten: 'Dạng dây xích (nhiều vòng nhỏ nối nhau)', diem: -1, tuKhoa: 'thể chất mẫn cảm, dễ mệt theo thời tiết', luan: 'Đường dạng dây xích thường được sách xem tay gắn với thể chất mẫn cảm: dễ mệt theo thời tiết, dễ dị ứng hoặc khó chịu trong người khi sinh hoạt thay đổi. Lời khuyên thực tế là giữ ấm, ăn uống thanh đạm và theo dõi sức khỏe định kỳ.' },
+    ],
+  },
+  {
+    ma: 'dau-hieu-tren-duong', ten: 'Dấu hiệu đặc biệt trên các đường chính', nhom: 'Đường phụ',
+    viTri: 'Nhìn kỹ trên đường sinh đạo, trí đạo và tâm đạo xem có dấu hiệu lạ không: vòng tròn nhỏ như hòn đảo (vân đảo), đoạn như dây xích, dấu chữ thập, hình tứ giác (hình #) hoặc hình ngôi sao. Mỗi dấu hiệu chỉ tính khi thấy rõ trên một đường chính.',
+    luaChon: [
+      { ma: 'khong-co', ten: 'Không có dấu hiệu lạ, các đường sạch', diem: 1, tuKhoa: 'đời sống ít biến động bất ngờ', luan: 'Các đường chính sạch, không có dấu hiệu lạ thường được quan niệm xưa hiểu là đời sống ít biến động bất ngờ, mọi việc đi theo nhịp ổn định. Đây là nét thuận cho người thích cuộc sống yên ổn, làm ăn chắc chắn.' },
+      { ma: 'van-dao', ten: 'Có vân đảo (vòng tròn nhỏ trên đường)', diem: -1, tuKhoa: 'giai đoạn sức lực hoặc tinh thần yếu', luan: 'Vân đảo là vòng tròn nhỏ khép kín xuất hiện trên một đường chính. Sách xem tay thường gắn nó với một giai đoạn sức lực hoặc tinh thần đi xuống, cần nghỉ ngơi và bồi bổ. Nếu sau vân đảo đường lại rõ và liền, quan niệm xưa cho rằng giai đoạn khó sẽ qua và mọi việc ổn định lại.' },
+      { ma: 'day-xich', ten: 'Có đoạn dạng dây xích', diem: -1, tuKhoa: 'mẫn cảm, hay lo nghĩ trong một thời kỳ', luan: 'Đoạn đường dạng dây xích thường được gắn với thời kỳ mẫn cảm, hay lo nghĩ hoặc sức khỏe lên xuống. Sách xem tay cổ điển nhắc người có nét này nên tránh ôm đồm quá nhiều việc cùng lúc và giữ sinh hoạt điều độ trong giai đoạn đó.' },
+      { ma: 'chu-thap', ten: 'Có dấu chữ thập cắt ngang đường', diem: 0, tuKhoa: 'bước ngoặt, cần cân nhắc kỹ', luan: 'Dấu chữ thập cắt ngang một đường chính thường được hiểu là một bước ngoặt hoặc quyết định quan trọng tại giai đoạn đó. Không hẳn tốt hay xấu: nó nhắc bạn cân nhắc kỹ trước những thay đổi lớn như đổi việc, chuyển nhà, ký kết quan trọng.' },
+      { ma: 'tu-giac', ten: 'Có hình tứ giác (hình #) trên đường', diem: 1, tuKhoa: 'gặp khó có người giúp, hóa giải', luan: 'Hình tứ giác nhỏ trên đường chính được sách xem tay coi là dấu hiệu hóa giải: khi gặp khó khăn thường có người giúp đỡ hoặc tự tìm được lối ra, mức độ xấu được giảm nhẹ. Quan niệm xưa gọi đây là nét "gặp hung hóa cát" theo nghĩa tham khảo.' },
+      { ma: 'ngoi-sao', ten: 'Có hình ngôi sao (nhiều đường nhỏ giao nhau)', diem: 1, tuKhoa: 'dễ được chú ý, có cơ hội nổi bật', luan: 'Hình ngôi sao trên một đường chính thường được gắn với cơ hội được chú ý hoặc nổi bật trong lĩnh vực mà đường đó đại diện: trên đường trí đạo là học hành, công việc trí óc; trên đường tâm đạo là tình cảm; trên đường sinh đạo là sức khỏe và đời sống. Cơ hội chỉ thành kết quả khi bạn chủ động nắm lấy.' },
+    ],
+  },
+  {
+    ma: 'mau-long-ban-tay', ten: 'Màu lòng bàn tay', nhom: 'Hình dạng bàn tay',
+    viTri: 'Xòe tay dưới ánh sáng thường, nhìn màu da lòng bàn tay: hồng nhuận, trắng nhạt, đỏ đậm, vàng hay tím nhạt. Sách y học bàn tay dùng màu sắc để tham khảo tình trạng khí huyết — chỉ là quan niệm dân gian, màu tay thay đổi bất thường kèm mệt mỏi thì nên đi khám.',
+    luaChon: [
+      { ma: 'hong-nhuan', ten: 'Hồng nhuận, ấm', diem: 2, tuKhoa: 'khí huyết lưu thông tốt theo quan niệm xưa', luan: 'Lòng bàn tay hồng nhuận và ấm thường được sách y học bàn tay gắn với khí huyết lưu thông tốt, thể trạng ổn định. Đây là màu tay được đánh giá thuận nhất trong phép xem màu sắc bàn tay. Giữ thói quen vận động và ngủ đủ sẽ duy trì được nét này.' },
+      { ma: 'trang-nhat', ten: 'Trắng nhạt, hơi lạnh', diem: -1, tuKhoa: 'nên bồi bổ, giữ ấm, ngủ đủ', luan: 'Lòng bàn tay trắng nhạt thường được quan niệm xưa nhắc là khí huyết chưa đầy đủ, dễ mệt và lạnh tay chân. Cách bù thực tế là ăn uống đủ chất, giữ ấm cơ thể, ngủ đủ giấc; nếu kèm chóng mặt, mệt kéo dài thì nên đi khám để kiểm tra thật, đừng chỉ đoán qua màu tay.' },
+      { ma: 'do-dam', ten: 'Đỏ đậm', diem: 0, tuKhoa: 'tính nóng, nên ăn thanh đạm', luan: 'Lòng bàn tay đỏ đậm thường được sách y học bàn tay gắn với người tính nóng, dễ bốc hỏa, nên ăn uống thanh đạm và hạn chế rượu bia, đồ cay nóng. Nếu lòng bàn tay đỏ bất thường kéo dài kèm khó chịu trong người, hãy đi khám thay vì tự luận.' },
+      { ma: 'vang', ten: 'Hơi vàng', diem: 0, tuKhoa: 'nên chú ý ăn uống, tiêu hóa', luan: 'Lòng bàn tay hơi vàng thường được quan niệm xưa nhắc là nên chú ý ăn uống và tiêu hóa, tránh ăn quá nhiều đồ dầu mỡ. Nếu da và mắt vàng rõ rệt thì đó là dấu hiệu cần đi khám ngay, không phải chuyện xem chỉ tay.' },
+      { ma: 'tim-nhat', ten: 'Tím nhạt, mạch máu nổi rõ', diem: -1, tuKhoa: 'tuần hoàn kém theo quan niệm xưa, nên vận động', luan: 'Lòng bàn tay tím nhạt, mạch máu nổi rõ thường được sách y học bàn tay gắn với tuần hoàn chưa tốt, dễ lạnh tay chân. Vận động đều đặn, ngâm tay nước ấm và tránh ngồi lâu một chỗ là cách cải thiện thực tế; tay tím tái kèm tê bì kéo dài cần đi khám.' },
+    ],
+  },
+  {
+    ma: 'van-tay', ten: 'Hoa vân tay (vân trên đầu ngón tay)', nhom: 'Hình dạng bàn tay',
+    viTri: 'Nhìn vân trên đầu các ngón tay (rõ nhất ở ngón cái và ngón trỏ): vân xoáy tròn như hình tròn đồng tâm, vân quai như dòng nước chảy một phía, hay vân vòm như ngọn đồi nhô lên. Mỗi người thường có nhiều ngón khác nhau; hãy chọn loại thấy ở đa số ngón.',
+    luaChon: [
+      { ma: 'xoay-tron', ten: 'Vân xoáy tròn (hoa tay tròn)', diem: 1, tuKhoa: 'kiên định, có chủ kiến', luan: 'Vân xoáy tròn thường được gắn với người kiên định, có chủ kiến rõ ràng, đã quyết thì khó lay chuyển. Sách xem tay cho rằng nét này hợp người làm việc cần lập trường vững. Điểm cần giữ là biết lắng nghe khi ý kiến của mình chưa đúng.' },
+      { ma: 'quai', ten: 'Vân quai (dòng vân chảy về một phía)', diem: 1, tuKhoa: 'linh hoạt, dễ hòa nhập', luan: 'Vân quai là loại phổ biến nhất, thường gắn với người linh hoạt, dễ hòa nhập và thích ứng nhanh với môi trường mới. Quan niệm xem vân tay cho rằng người nhiều vân quai hợp làm việc nhóm và giao tiếp. Cần rèn tính kiên định cho mục tiêu dài hạn.' },
+      { ma: 'vom', ten: 'Vân vòm (vân nhô như ngọn đồi)', diem: 0, tuKhoa: 'thực tế, thích yên ổn', luan: 'Vân vòm thường được gắn với người thực tế, thích yên ổn, không ham thay đổi lớn. Nét này hợp những việc ổn định, làm chắc từng bước. Khi cần đổi mới, nên chuẩn bị kỹ để tránh bị động.' },
+      { ma: 'hon-hop', ten: 'Nhiều loại vân khác nhau trên các ngón', diem: 0, tuKhoa: 'đa dạng, nhiều mặt', luan: 'Các ngón có nhiều loại vân khác nhau thường được hiểu là người đa dạng về tính cách: lúc kiên định, lúc linh hoạt tùy hoàn cảnh. Đây là trường hợp rất thường gặp; điểm mạnh là thích ứng được nhiều môi trường, điểm cần giữ là nhất quán trong việc quan trọng.' },
+    ],
+  },
 ];
 
-// Cac duong nguoi dung co the cham danh dau tren anh ban tay (chi de doi chieu
-// bang mat, app khong tu nhan dien duong chi tay tu anh).
+// Cac duong nguoi dung co the cham danh dau tren anh ban tay de doi chieu
+// bang mat. App co the tu nhan dien 3 duong chinh + goi y duong van menh tu anh
+// (xem src/lib/palmDetect.js); diem may ve van sua duoc bang tay.
 export const DUONG_DANH_DAU = [
   { ma: 'sinh-dao', ten: 'Đường sinh đạo', mau: '#c0392b' },
   { ma: 'tri-dao', ten: 'Đường trí đạo', mau: '#1565c0' },
@@ -199,6 +253,21 @@ export const DUONG_DANH_DAU = [
   { ma: 'van-menh', ten: 'Đường vận mệnh', mau: '#2e7d32' },
   { ma: 'hon-nhan', ten: 'Đường hôn nhân', mau: '#6a1b9a' },
   { ma: 'tai-loc', ten: 'Đường tài lộc', mau: '#ef6c00' },
+  { ma: 'duong-suc-khoe', ten: 'Đường sức khỏe', mau: '#00838f' },
+];
+
+// Tham khao bam huyet ban tay (kien thuc dan gian pho thong, tu soan lai).
+// Chi de tham khao cham soc suc khoe hang ngay, KHONG thay the dieu tri y te.
+// Vi tri mo ta theo cach tim huyet thong dung trong sach y hoc ban tay.
+export const BAM_HUYET_BAN_TAY = [
+  { ten: 'Hợp Cốc', viTri: 'Chỗ lõm giữa ngón cái và ngón trỏ, khép hai ngón lại thì điểm cao nhất của cơ thịt nhô lên chính là huyệt.', tacDung: 'Thường được dùng khi đau đầu, đau răng, mỏi mắt do làm việc lâu. Day ấn nhẹ 1–2 phút mỗi bên.' },
+  { ten: 'Lao Cung', viTri: 'Giữa lòng bàn tay, nắm nhẹ bàn tay lại thì đầu ngón giữa chạm vào đâu, đó là vị trí huyệt.', tacDung: 'Thường được dùng để thư giãn, giảm căng thẳng và hỗ trợ giấc ngủ. Day tròn nhẹ nhàng trước khi ngủ.' },
+  { ten: 'Nội Quan', viTri: 'Mặt trong cổ tay, cách nếp gấp cổ tay khoảng 3 ngón tay ngang, giữa hai gân.', tacDung: 'Thường được dùng khi say xe, buồn nôn, hồi hộp. Ấn giữ nhẹ 1–2 phút.' },
+  { ten: 'Thần Môn', viTri: 'Nếp gấp cổ tay phía ngón út, chỗ lõm nhỏ cạnh gân.', tacDung: 'Thường được dùng để an thần, hỗ trợ ngủ ngon. Day nhẹ trước khi đi ngủ.' },
+  { ten: 'Thiếu Thương', viTri: 'Góc ngoài móng ngón cái, cách chân móng khoảng 2–3 mm.', tacDung: 'Thường được dùng khi đau họng, khản tiếng. Bấm nhẹ bằng móng tay kia vài chục giây.' },
+  { ten: 'Thương Dương', viTri: 'Góc ngoài móng ngón trỏ, cách chân móng khoảng 2–3 mm.', tacDung: 'Thường được dùng khi đau răng, sưng lợi. Bấm nhẹ, không day mạnh.' },
+  { ten: 'Trung Xung', viTri: 'Đỉnh đầu ngón giữa, ngay giữa đầu ngón.', tacDung: 'Thường được dùng khi mệt mỏi, buồn ngủ giữa buổi làm việc. Bấm nhẹ vài lần để tỉnh táo.' },
+  { ten: 'Thiếu Trạch', viTri: 'Góc ngoài móng ngón út, cách chân móng khoảng 2–3 mm.', tacDung: 'Thường được dùng khi mỏi mắt, đau đầu vùng trán. Bấm nhẹ mỗi bên vài chục giây.' },
 ];
 
 export function chitayByMa(ma) {
@@ -238,7 +307,7 @@ export function luanTongHopChiTay(chon) {
     return {
       soChon: 0, tongSo: CHI_TAY.length, cacMuc, diemTB: 0, muc: 'chưa chọn',
       theoNhom: [],
-      tongHop: 'Bạn chưa chọn đặc điểm nào. Hãy nhìn bàn tay của mình (hoặc ảnh bàn tay trong app) rồi chọn mô tả gần đúng nhất cho từng đường và từng gò. Chọn càng nhiều đặc điểm, đoạn tổng hợp càng đầy đủ. App không tự nhận diện đường chỉ tay từ ảnh — phần đối chiếu là do chính bạn nhìn và chọn.',
+      tongHop: 'Bạn chưa chọn đặc điểm nào. Hãy nhìn bàn tay của mình (hoặc ảnh bàn tay trong app) rồi chọn mô tả gần đúng nhất cho từng đường và từng gò. Chọn càng nhiều đặc điểm, đoạn tổng hợp càng đầy đủ. Bạn cũng có thể bấm nút tự nhận diện để app gợi ý 3 đường chính và đường vận mệnh từ ảnh, rồi kiểm tra và sửa lại trước khi luận — phần còn lại vẫn do chính bạn nhìn và chọn.',
     };
   }
   const diemTB = cacMuc.reduce((s, m) => s + m.luaChon.diem, 0) / cacMuc.length;

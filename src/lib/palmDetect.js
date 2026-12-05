@@ -1,0 +1,160 @@
+// Pipeline tu nhan dien duong chi tay (chay offline tren may):
+//   anh chup/chon -> thu nho + chuan hoa JPEG (expo-image-manipulator)
+//   -> MediaPipe Hand Landmarker (native module palm-landmarker) lay 21 diem moc
+//   -> cat ROI dung convention huan luyen (palmMeasure.tinhThamSoRoi + warpRoi)
+//   -> mo hinh ONNX palm-line-reader (MIT) phan doan 3 duong sinh/tri/tam
+//   -> do mask -> goi y lua chon trong chitay.js; duong van menh bang xu ly anh co dien
+//   -> diem overlay anh xa nguoc ve toa do anh goc de ve len anh nguoi dung chup.
+//
+// Gioi han trung thuc: mo hinh chi nhan dien 3 duong chinh. Duong van menh chi la
+// goi y so bo do tin cay thap. Hon nhan, con cai, tai loc, suc khoe, go ban tay,
+// mong tay KHONG tu nhan dien duoc tu 1 anh 2D -> giu nguyen chon tay.
+
+import * as ImageManipulator from 'expo-image-manipulator';
+import { Asset } from 'expo-asset';
+import { decode as decodeJpeg } from 'jpeg-js';
+import { InferenceSession, Tensor } from 'onnxruntime-react-native';
+import { detectHand, palmLandmarkerAvailable } from '../../modules/palm-landmarker/src/index';
+import {
+  ROI_SIZE,
+  tinhThamSoRoi,
+  warpRoi,
+  chuanHoaTensor,
+  argmaxCHW,
+  goiYBaDuongChinh,
+  doMotDuong,
+  layDiemOverlay,
+  doDuongVanMenh,
+  doHinhBanTay,
+  rgbaSangXam,
+  roiToAnhGoc,
+} from './palmMeasure';
+
+const MAX_DIM = 1600;
+
+export function palmDetectAvailable() {
+  return palmLandmarkerAvailable();
+}
+
+function base64SangBytes(base64) {
+  const bang = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const traCuu = {};
+  for (let i = 0; i < bang.length; i++) traCuu[bang[i]] = i;
+  const sach = base64.replace(/[^A-Za-z0-9+/=]/g, '');
+  const doDai = Math.floor((sach.length * 3) / 4);
+  const bytes = new Uint8Array(doDai);
+  let o = 0;
+  for (let i = 0; i < sach.length; i += 4) {
+    const a = traCuu[sach[i]] || 0;
+    const b = traCuu[sach[i + 1]] || 0;
+    const c = sach[i + 2] === '=' ? 0 : traCuu[sach[i + 2]] || 0;
+    const d = sach[i + 3] === '=' ? 0 : traCuu[sach[i + 3]] || 0;
+    if (o < doDai) bytes[o++] = (a << 2) | (b >> 4);
+    if (sach[i + 2] !== '=' && o < doDai) bytes[o++] = ((b & 15) << 4) | (c >> 2);
+    if (sach[i + 3] !== '=' && o < doDai) bytes[o++] = ((c & 3) << 6) | d;
+  }
+  return bytes;
+}
+
+let sessionPromise = null;
+async function laySession() {
+  if (!sessionPromise) {
+    sessionPromise = (async () => {
+      const asset = Asset.fromModule(require('../../assets/models/palm_lines_fp16.onnx'));
+      await asset.downloadAsync();
+      const duongDan = (asset.localUri || asset.uri || '').replace(/^file:\/\//, '');
+      return InferenceSession.create(duongDan);
+    })();
+  }
+  return sessionPromise;
+}
+
+// anh: { uri, width, height } tu expo-image-picker.
+// Tra ve { tay, diemTinCay, goiY, diemOverlay, vanMenh, soDo }
+// goiY: { <ma dac diem>: <ma lua chon> } chi chua muc may goi y duoc.
+// diemOverlay: [{x, y, ma}] toa do chuan hoa tren ANH GOC.
+export async function nhanDienChiTay(anh) {
+  if (!anh || !anh.uri) throw new Error('Chua co anh ban tay.');
+  if (!palmLandmarkerAvailable()) {
+    throw new Error('Ban dung nay chua co module nhan dien ban tay. Hay cap nhat app len ban moi nhat.');
+  }
+
+  // 1) Thu nho + ep JPEG + bake huong anh (EXIF) de moi buoc sau dung chung 1 he toa do
+  const actions = [];
+  const maxDim = Math.max(anh.width || 0, anh.height || 0);
+  if (maxDim > MAX_DIM) {
+    actions.push({ resize: (anh.width || 0) >= (anh.height || 0) ? { width: MAX_DIM } : { height: MAX_DIM } });
+  }
+  const daXuLy = await ImageManipulator.manipulateAsync(anh.uri, actions, {
+    compress: 0.85,
+    format: ImageManipulator.SaveFormat.JPEG,
+    base64: true,
+  });
+  const w = daXuLy.width;
+  const h = daXuLy.height;
+
+  // 2) Dinh vi ban tay bang MediaPipe (native)
+  const ketQuaTay = await detectHand(daXuLy.uri);
+  if (!ketQuaTay.found || !ketQuaTay.landmarks || ketQuaTay.landmarks.length < 21) {
+    throw new Error('Khong thay ban tay trong anh. Hay chup lai: xoe long ban tay phang, du sang, ban tay lap day khung hinh, ngon huong len tren.');
+  }
+  const landmarks = ketQuaTay.landmarks;
+
+  // 3) Giai ma JPEG -> RGBA de cat ROI bang JS
+  if (!daXuLy.base64) throw new Error('Khong doc duoc du lieu anh sau khi xu ly.');
+  const bytes = base64SangBytes(daXuLy.base64);
+  const anhGiaiMa = decodeJpeg(bytes, { useTArray: true });
+  if (!anhGiaiMa || !anhGiaiMa.data) throw new Error('Khong giai ma duoc anh JPEG.');
+  // Kich thuoc giai ma phai khop kich thuoc manipulator bao; neu lech thi dung kich thuoc giai ma
+  const dw = anhGiaiMa.width;
+  const dh = anhGiaiMa.height;
+
+  // 4) Cat ROI dung convention huan luyen
+  const thamSo = tinhThamSoRoi(landmarks, dw, dh, ketQuaTay.handedness);
+  if (!thamSo) throw new Error('Khong cat duoc vung long ban tay tu anh nay. Hay chup lai gan hon, tay xoe phang.');
+  const roi = warpRoi(anhGiaiMa.data, dw, dh, thamSo, ROI_SIZE);
+
+  // 5) Chay mo hinh ONNX phan doan 3 duong chinh
+  const session = await laySession();
+  const tensor = new Tensor('float32', chuanHoaTensor(roi, ROI_SIZE), [1, 3, ROI_SIZE, ROI_SIZE]);
+  const out = await session.run({ [session.inputNames[0]]: tensor });
+  const logits = out[session.outputNames[0]].data;
+  const mask = argmaxCHW(logits, 4, ROI_SIZE * ROI_SIZE);
+
+  // 6) Do mask -> goi y 3 duong chinh; duong van menh bang xu ly anh co dien;
+  //    hinh dang ban tay + ngon tay do tu diem moc
+  const goiY = {};
+  const baDuong = goiYBaDuongChinh(mask, ROI_SIZE);
+  for (const [ma, luaChon] of Object.entries(baDuong)) {
+    if (luaChon) goiY[ma] = luaChon;
+  }
+  const vanMenh = doDuongVanMenh(rgbaSangXam(roi, ROI_SIZE), ROI_SIZE);
+  if (vanMenh.ma) goiY['van-menh'] = vanMenh.ma;
+  const hinhBanTay = doHinhBanTay(landmarks);
+  for (const [ma, luaChon] of Object.entries(hinhBanTay.goiY)) {
+    if (luaChon) goiY[ma] = luaChon;
+  }
+
+  // 7) Diem overlay: tu ROI anh xa nguoc ve anh goc (toa do chuan hoa,
+  //    cung ti le khung hinh giua anh da thu nho va anh goc)
+  const diemRoi = [...layDiemOverlay(mask, ROI_SIZE), ...vanMenh.diem];
+  const diemOverlay = diemRoi
+    .map(d => {
+      const goc = roiToAnhGoc(d.x, d.y, thamSo, dw, dh);
+      return { x: goc.x, y: goc.y, ma: d.ma };
+    })
+    .filter(d => d.x >= 0 && d.x <= 1 && d.y >= 0 && d.y <= 1);
+
+  return {
+    tay: ketQuaTay.handedness || null,
+    diemTinCay: ketQuaTay.score || 0,
+    goiY,
+    diemOverlay,
+    vanMenh: { ma: vanMenh.ma, doPhu: vanMenh.doPhu },
+    soDo: {
+      'sinh-dao': doMotDuong(mask, ROI_SIZE, 3),
+      'tri-dao': doMotDuong(mask, ROI_SIZE, 2),
+      'tam-dao': doMotDuong(mask, ROI_SIZE, 1),
+    },
+  };
+}

@@ -32,7 +32,8 @@ jobs:
       - name: Build release APK
         run: |
           cd android
-          ./gradlew assembleRelease --no-daemon
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee ../gradle-build.log
           ls -lh app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/app-release.apk ../KinhDich.apk
           md5sum ../KinhDich.apk
@@ -49,3 +50,11 @@ jobs:
           tag_name: kinh-dich-apk-v1-${{ github.run_number }}
           name: Kinh Dich Xem Menh Android APK (run ${{ github.run_number }})
           files: KinhDich.apk
+
+      - name: Publish build log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kinh-dich-apk-log-${{ github.run_number }}
+          name: Kinh Dich APK build log (run ${{ github.run_number }})
+          files: gradle-build.log
