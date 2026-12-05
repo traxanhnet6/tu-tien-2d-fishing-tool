@@ -184,6 +184,18 @@
   "text": "Gò Kim Tinh (dưới ngón cái) — Lép, phẳng, ít thịt. Gò Kim Tinh lép thường được hiểu là người kín đáo, ít bộc lộ tình cảm ra ngoài, đôi khi bị hiểu lầm là lạnh lùng. Thực tế chỉ là cách thể hiện khác nhau; chủ động quan tâm bằng hành động nhỏ sẽ giúp người thân hiểu mình hơn."
  },
  {
+  "id": "chitay-go-kim-tinh-co-vach-doc",
+  "text": "Gò Kim Tinh (dưới ngón cái) — Có đường/vạch dọc rõ trên gò. Theo sách xem tay, đường dọc chạy trên một gò thường được coi là làm mạnh thêm tính chất của gò đó. Trên gò Kim Tinh, vạch dọc rõ thường gắn với tình cảm nồng ấm và sức sống tốt được tăng cường. Chỉ tính các vạch rõ nằm ngay trên vùng thịt gốc ngón cái, không tính đường sinh đạo ôm quanh gò."
+ },
+ {
+  "id": "chitay-go-kim-tinh-co-vach-ngang",
+  "text": "Gò Kim Tinh (dưới ngón cái) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua một gò thường được sách xem tay coi là dấu hiệu cản trở tính chất của gò. Trên gò Kim Tinh, vạch ngang thường được luận là chuyện tình cảm hay gặp trở ngại hoặc chậm trễ, cần kiên nhẫn và rõ ràng trong quan hệ. Đây chỉ là quan niệm tham khảo, không phải phán quyết về tình duyên."
+ },
+ {
+  "id": "chitay-go-kim-tinh-co-dau-hieu-la",
+  "text": "Gò Kim Tinh (dưới ngón cái) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Ngôi sao, chữ thập hay lưới nhỏ trên gò Kim Tinh là dấu hiệu đặc biệt mà sách xem tay cổ điển nhắc tới với nhiều cách luận khác nhau tùy hình dạng và vị trí chính xác. App không nhận diện được các dấu hiệu này từ ảnh; nếu bạn thấy rõ một dấu hiệu lạ trên gò, hãy ghi nhận như một nét cần đối chiếu thêm cùng các đường chính, đừng vội kết luận tốt xấu chỉ từ một dấu hiệu."
+ },
+ {
   "id": "chitay-go-moc-tinh",
   "text": "Gò Mộc Tinh (dưới ngón trỏ). Cách nhận biết: Phần thịt ngay dưới gốc ngón trỏ. Gò này theo quan niệm xưa liên quan đến tham vọng, khả năng lãnh đạo."
  },
@@ -198,6 +210,18 @@
  {
   "id": "chitay-go-moc-tinh-lep",
   "text": "Gò Mộc Tinh (dưới ngón trỏ) — Lép, phẳng. Gò Mộc Tinh lép thường được hiểu là người thích yên ổn, ít tranh đua, không ham đứng đầu. Không phải nét xấu; chỉ là hợp những việc ổn định, chuyên môn sâu hơn là chạy đua vị trí."
+ },
+ {
+  "id": "chitay-go-moc-tinh-co-vach-doc",
+  "text": "Gò Mộc Tinh (dưới ngón trỏ) — Có đường/vạch dọc rõ trên gò. Đường dọc trên gò Mộc Tinh được sách xem tay coi là dấu hiệu làm mạnh tính chất của gò: chí tiến thủ và khả năng dẫn dắt được tăng cường, thuận cho đường công danh khi đi cùng nỗ lực thật. Chỉ tính vạch rõ ngay dưới gốc ngón trỏ, không tính đường tham vọng chạy từ đường sinh đạo lên."
+ },
+ {
+  "id": "chitay-go-moc-tinh-co-vach-ngang",
+  "text": "Gò Mộc Tinh (dưới ngón trỏ) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua gò Mộc Tinh thường được sách xem tay luận là đường tiến thân hay gặp cản trở: cơ hội đến chậm hoặc phải qua nhiều lần thử mới thành. Cách bù thực tế là bền bỉ tích lũy tay nghề và quan hệ, tránh nóng vội khi thấy người khác tiến nhanh hơn."
+ },
+ {
+  "id": "chitay-go-moc-tinh-co-dau-hieu-la",
+  "text": "Gò Mộc Tinh (dưới ngón trỏ) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Ngôi sao trên gò Mộc Tinh là dấu hiệu được sách xem tay cổ điển nhắc nhiều, thường gắn với cơ hội nổi bật trong công danh; chữ thập hay lưới nhỏ lại được luận khác nhau tùy sách. App không nhận diện được các dấu hiệu này từ ảnh; nếu thấy rõ, hãy xem đây là nét tham khảo thêm bên cạnh đường vận mệnh và đường tham vọng, không phải bảo đảm thành công."
  },
  {
   "id": "chitay-go-tho-tinh",
@@ -216,6 +240,18 @@
   "text": "Gò Thổ Tinh (dưới ngón giữa) — Lép, phẳng. Gò Thổ Tinh lép thường được hiểu là người thoải mái, ít lo xa, sống nhẹ nhàng. Điểm cần bù là tập thói quen lên kế hoạch cho việc quan trọng, tránh để nước đến chân mới nhảy."
  },
  {
+  "id": "chitay-go-tho-tinh-co-vach-doc",
+  "text": "Gò Thổ Tinh (dưới ngón giữa) — Có đường/vạch dọc rõ trên gò. Đường dọc trên gò Thổ Tinh thường được sách xem tay coi là làm mạnh tính nghiêm túc, trách nhiệm và cẩn thận của gò này. Người có nét này thường được tin cậy giao việc quan trọng. Điểm cần giữ là đừng tự tạo áp lực quá mức; trách nhiệm vừa đủ mới bền."
+ },
+ {
+  "id": "chitay-go-tho-tinh-co-vach-ngang",
+  "text": "Gò Thổ Tinh (dưới ngón giữa) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua gò Thổ Tinh thường được sách xem tay gắn với xu hướng hay lo nghĩ và những việc quan trọng dễ bị chậm trễ nếu chuẩn bị muộn. Cách bù thực tế là lên kế hoạch sớm, chia việc lớn thành từng bước nhỏ và tránh ôm hết trách nhiệm một mình."
+ },
+ {
+  "id": "chitay-go-tho-tinh-co-dau-hieu-la",
+  "text": "Gò Thổ Tinh (dưới ngón giữa) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Dấu hiệu lạ như ngôi sao, chữ thập hay lưới nhỏ trên gò Thổ Tinh được sách xem tay cổ điển nhắc với nhiều cách luận, phần nhiều liên quan đến trách nhiệm nặng và xu hướng khép kín. App không nhận diện được các dấu hiệu này từ ảnh; nếu thấy rõ, hãy xem như lời nhắc chủ động thư giãn và chia sẻ với người thân, không phải phán quyết về tính cách."
+ },
+ {
   "id": "chitay-go-thai-duong",
   "text": "Gò Thái Dương (dưới ngón áp út). Cách nhận biết: Phần thịt ngay dưới gốc ngón áp út. Theo quan niệm xưa, gò này liên quan đến nghệ thuật, danh tiếng và tài lộc."
  },
@@ -230,6 +266,18 @@
  {
   "id": "chitay-go-thai-duong-lep",
   "text": "Gò Thái Dương (dưới ngón áp út) — Lép, phẳng. Gò Thái Dương lép thường được hiểu là người thực tế, ít ham danh tiếng, thích làm việc lặng lẽ. Thành quả của họ thường đến từ chất lượng công việc hơn là sự nổi bật."
+ },
+ {
+  "id": "chitay-go-thai-duong-co-vach-doc",
+  "text": "Gò Thái Dương (dưới ngón áp út) — Có đường/vạch dọc rõ trên gò. Đường dọc trên gò Thái Dương thường chính là phần cuối của đường tài lộc chạy lên gốc ngón áp út, được sách xem tay coi là dấu hiệu làm mạnh khiếu nghệ thuật, danh tiếng và tài lộc đến từ tài năng. Chỉ tính vạch rõ ngay dưới gốc ngón áp út; đường càng liền và rõ càng được đánh giá thuận theo quan niệm xưa."
+ },
+ {
+  "id": "chitay-go-thai-duong-co-vach-ngang",
+  "text": "Gò Thái Dương (dưới ngón áp út) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua gò Thái Dương thường được sách xem tay luận là tài năng dễ bị che khuất hoặc chậm được ghi nhận. Cách bù thực tế là chủ động giới thiệu sản phẩm và thành quả của mình đúng lúc, đúng chỗ, thay vì chỉ lặng lẽ làm việc rồi chờ người khác tự thấy."
+ },
+ {
+  "id": "chitay-go-thai-duong-co-dau-hieu-la",
+  "text": "Gò Thái Dương (dưới ngón áp út) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Ngôi sao trên gò Thái Dương được sách xem tay cổ điển nhắc như dấu hiệu dễ được chú ý và ghi nhận trong lĩnh vực của mình; các dấu hiệu khác như chữ thập hay lưới nhỏ được luận tùy sách. App không nhận diện được các dấu hiệu này từ ảnh; nếu thấy rõ, hãy xem là nét tham khảo thêm bên cạnh đường tài lộc, cơ hội vẫn cần bạn chủ động nắm lấy."
  },
  {
   "id": "chitay-go-thuy-tinh",
@@ -248,36 +296,100 @@
   "text": "Gò Thủy Tinh (dưới ngón út) — Lép, phẳng. Gò Thủy Tinh lép thường được hiểu là người ít nói, ngại giao tiếp đông người, thích làm việc một mình hoặc nhóm nhỏ. Không phải nhược điểm cố định; rèn luyện dần kỹ năng trình bày sẽ giúp công việc thuận hơn."
  },
  {
-  "id": "chitay-go-hoa-tinh",
-  "text": "Gò Hỏa Tinh (hai bên lòng bàn tay). Cách nhận biết: Hai vùng thịt ở hai bên lòng bàn tay: một bên dưới gò Mộc Tinh (phía ngón trỏ), một bên phía trên gò Nguyệt (phía ngón út, gần cổ tay). Theo quan niệm xưa liên quan đến can đảm và sức chịu đựng."
+  "id": "chitay-go-thuy-tinh-co-vach-doc",
+  "text": "Gò Thủy Tinh (dưới ngón út) — Có đường/vạch dọc rõ trên gò. Đường dọc trên gò Thủy Tinh thường được sách xem tay coi là làm mạnh tài ăn nói, sự nhanh nhạy trong giao tiếp và buôn bán của gò này. Người có nét này thường hợp việc đàm phán, bán hàng, truyền thông. Cần giữ lời nói trung thực để tài ăn nói thành lợi thế lâu dài."
  },
  {
-  "id": "chitay-go-hoa-tinh-day",
-  "text": "Gò Hỏa Tinh (hai bên lòng bàn tay) — Đầy, chắc. Gò Hỏa Tinh đầy chắc thường gắn với người can đảm, chịu áp lực tốt, gặp việc khó không dễ lùi. Quan niệm xưa cũng nhắc người có nét này nên học cách kiềm chế nóng giận để sức mạnh dùng đúng chỗ."
+  "id": "chitay-go-thuy-tinh-co-vach-ngang",
+  "text": "Gò Thủy Tinh (dưới ngón út) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua gò Thủy Tinh thường được sách xem tay gắn với giao tiếp dễ trục trặc: hay bị hiểu lầm hoặc nói chưa rõ ý trong việc quan trọng. Cách bù thực tế là tập trình bày ngắn gọn, xác nhận lại ý chính khi bàn việc và tránh hứa miệng những điều chưa chắc chắn."
  },
  {
-  "id": "chitay-go-hoa-tinh-vua",
-  "text": "Gò Hỏa Tinh (hai bên lòng bàn tay) — Vừa phải. Gò Hỏa Tinh vừa phải thường được luận là người bình tĩnh, biết lúc nào tiến lúc nào lui, ít khi hành động bốc đồng. Đây là nét cân bằng được đánh giá cao trong quan niệm xưa."
+  "id": "chitay-go-thuy-tinh-co-dau-hieu-la",
+  "text": "Gò Thủy Tinh (dưới ngón út) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Dấu hiệu lạ trên gò Thủy Tinh như ngôi sao, chữ thập hay lưới nhỏ được sách xem tay cổ điển nhắc với nhiều cách luận liên quan đến ăn nói và quan hệ xã hội. App không nhận diện được các dấu hiệu này từ ảnh; nếu thấy rõ, hãy xem như nét tham khảo thêm và đối chiếu với cách giao tiếp thật của bạn thay vì vội kết luận."
  },
  {
-  "id": "chitay-go-hoa-tinh-lep",
-  "text": "Gò Hỏa Tinh (hai bên lòng bàn tay) — Lép, mềm. Gò Hỏa Tinh lép thường được hiểu là người hiền hòa, ngại va chạm, thích giải quyết bằng lời nói nhẹ nhàng. Điểm cần bù là tập nói rõ quan điểm của mình khi cần thiết, tránh nhịn quá lâu thành ấm ức."
+  "id": "chitay-go-hoa-tinh-tren",
+  "text": "Gò Hỏa Tinh trên (dưới gò Mộc Tinh). Cách nhận biết: Vùng thịt ở phía ngón trỏ, ngay dưới gò Mộc Tinh và phía trên gò Kim Tinh, nằm giữa đường sinh đạo và đường trí đạo. Theo quan niệm xưa, gò Hỏa Tinh trên liên quan đến can đảm chủ động, dám xông pha."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-tren-no-ro",
+  "text": "Gò Hỏa Tinh trên (dưới gò Mộc Tinh) — Đầy, chắc, nở rõ. Gò Hỏa Tinh trên đầy chắc thường gắn với người can đảm, dám xông pha, gặp việc khó không dễ lùi. Quan niệm xưa cũng nhắc người có nét này nên học cách kiềm chế nóng giận để sức mạnh dùng đúng chỗ, tránh biến can đảm thành liều lĩnh."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-tren-vua",
+  "text": "Gò Hỏa Tinh trên (dưới gò Mộc Tinh) — Vừa phải. Gò Hỏa Tinh trên vừa phải thường được luận là người bình tĩnh, biết lúc nào tiến lúc nào lui, ít khi hành động bốc đồng. Đây là nét cân bằng được đánh giá cao trong quan niệm xưa."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-tren-lep",
+  "text": "Gò Hỏa Tinh trên (dưới gò Mộc Tinh) — Lép, mềm. Gò Hỏa Tinh trên lép thường được hiểu là người hiền hòa, ngại va chạm, thích giải quyết bằng lời nói nhẹ nhàng. Điểm cần bù là tập nói rõ quan điểm của mình khi cần thiết, tránh nhịn quá lâu thành ấm ức."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-tren-co-vach-doc",
+  "text": "Gò Hỏa Tinh trên (dưới gò Mộc Tinh) — Có đường/vạch dọc rõ trên gò. Đường dọc trên gò Hỏa Tinh trên thường được sách xem tay coi là làm mạnh tính can đảm và sức chịu đựng của gò này. Người có nét này thường bền bỉ khi gặp áp lực. Cần giữ chừng mực để sự cứng rắn không thành cố chấp trong tranh luận."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-tren-co-vach-ngang",
+  "text": "Gò Hỏa Tinh trên (dưới gò Mộc Tinh) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua gò Hỏa Tinh trên thường được sách xem tay gắn với xu hướng dễ nóng vội khi bị cản trở, hay phản ứng nhanh hơn suy nghĩ. Cách bù thực tế là chậm lại một nhịp trước khi đáp trả trong lúc căng thẳng, để can đảm đi cùng bình tĩnh."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-tren-co-dau-hieu-la",
+  "text": "Gò Hỏa Tinh trên (dưới gò Mộc Tinh) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Dấu hiệu lạ trên gò Hỏa Tinh trên như ngôi sao, chữ thập hay lưới nhỏ được sách xem tay cổ điển nhắc với nhiều cách luận liên quan đến can đảm và va chạm trong đời sống. App không nhận diện được các dấu hiệu này từ ảnh; nếu thấy rõ, hãy xem như nét tham khảo thêm, không phải phán quyết về tính cách hay số phận."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-duoi",
+  "text": "Gò Hỏa Tinh dưới (trên gò Thái Âm). Cách nhận biết: Vùng thịt ở phía ngón út, ngay phía trên gò Thái Âm (gò Nguyệt) và phía dưới gò Thủy Tinh, ở cạnh lòng bàn tay gần cổ tay. Theo quan niệm xưa, gò Hỏa Tinh dưới liên quan đến sức chịu đựng, khả năng nhẫn nại khi bị dồn ép."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-duoi-no-ro",
+  "text": "Gò Hỏa Tinh dưới (trên gò Thái Âm) — Đầy, chắc, nở rõ. Gò Hỏa Tinh dưới đầy chắc thường gắn với người chịu đựng tốt, nhẫn nại, bị dồn ép vẫn giữ được bình tĩnh và không dễ bỏ cuộc. Quan niệm xưa coi đây là nét của người bền bỉ trong nghịch cảnh. Cần tránh nhịn quá mức đến mức thiệt thòi cho bản thân."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-duoi-vua",
+  "text": "Gò Hỏa Tinh dưới (trên gò Thái Âm) — Vừa phải. Gò Hỏa Tinh dưới vừa phải thường được luận là người chịu áp lực vừa đủ: biết nhẫn nại khi cần, biết lên tiếng khi quá giới hạn. Đây là nét cân bằng trong quan hệ và công việc."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-duoi-lep",
+  "text": "Gò Hỏa Tinh dưới (trên gò Thái Âm) — Lép, mềm. Gò Hỏa Tinh dưới lép thường được hiểu là người nhạy cảm với áp lực, dễ mệt khi bị dồn việc hoặc bị thúc ép kéo dài. Cách bù thực tế là chia sẻ sớm khi quá tải, sắp xếp lại nhịp làm việc thay vì cố chịu một mình."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-duoi-co-vach-doc",
+  "text": "Gò Hỏa Tinh dưới (trên gò Thái Âm) — Có đường/vạch dọc rõ trên gò. Đường dọc trên gò Hỏa Tinh dưới thường được sách xem tay coi là làm mạnh sức nhẫn nại và khả năng chịu đựng của gò này. Người có nét này thường đi đường dài tốt trong những việc cần bền bỉ. Cần nhớ nhẫn nại khác với cam chịu; việc quá giới hạn vẫn nên nói rõ."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-duoi-co-vach-ngang",
+  "text": "Gò Hỏa Tinh dưới (trên gò Thái Âm) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua gò Hỏa Tinh dưới thường được sách xem tay gắn với những thời kỳ sức chịu đựng bị bào mòn: dễ mệt, dễ cáu khi áp lực kéo dài. Lời khuyên thực tế là nghỉ ngơi đúng lúc, vận động đều và đừng để căng thẳng tích tụ quá lâu."
+ },
+ {
+  "id": "chitay-go-hoa-tinh-duoi-co-dau-hieu-la",
+  "text": "Gò Hỏa Tinh dưới (trên gò Thái Âm) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Dấu hiệu lạ trên gò Hỏa Tinh dưới như ngôi sao, chữ thập hay lưới nhỏ được sách xem tay cổ điển nhắc với nhiều cách luận liên quan đến sức chịu đựng và những giai đoạn khó khăn. App không nhận diện được các dấu hiệu này từ ảnh; nếu thấy rõ, hãy xem như nét tham khảo thêm bên cạnh các đường chính."
  },
  {
   "id": "chitay-go-nguyet",
-  "text": "Gò Nguyệt (phía cổ tay bên ngón út). Cách nhận biết: Phần thịt ở phía dưới lòng bàn tay bên ngón út, gần cổ tay. Theo quan niệm xưa, gò này liên quan đến tưởng tượng, trực giác và duyên đi xa."
+  "text": "Gò Thái Âm (gò Nguyệt, phía cổ tay bên ngón út). Cách nhận biết: Phần thịt ở phía dưới lòng bàn tay bên ngón út, gần cổ tay. Sách xem tay gọi vùng này là gò Thái Âm, cũng gọi là gò Nguyệt. Theo quan niệm xưa, gò này liên quan đến tưởng tượng, trực giác và duyên đi xa."
  },
  {
   "id": "chitay-go-nguyet-no-ro",
-  "text": "Gò Nguyệt (phía cổ tay bên ngón út) — Nở rõ. Gò Nguyệt nở rõ thường gắn với người giàu tưởng tượng, trực giác tốt, hay có duyên đi xa hoặc làm việc với người nơi khác. Quan niệm xưa coi đây là nét của người mộng mơ; cần cân bằng với thực tế để ý tưởng thành việc thật."
+  "text": "Gò Thái Âm (gò Nguyệt, phía cổ tay bên ngón út) — Nở rõ. Gò Nguyệt nở rõ thường gắn với người giàu tưởng tượng, trực giác tốt, hay có duyên đi xa hoặc làm việc với người nơi khác. Quan niệm xưa coi đây là nét của người mộng mơ; cần cân bằng với thực tế để ý tưởng thành việc thật."
  },
  {
   "id": "chitay-go-nguyet-vua",
-  "text": "Gò Nguyệt (phía cổ tay bên ngón út) — Vừa phải. Gò Nguyệt vừa phải thường được luận là người có trực giác vừa đủ: biết lắng nghe linh cảm nhưng vẫn kiểm chứng bằng lý trí. Đây là nét hài hòa, ít khi quyết định sai vì cảm tính."
+  "text": "Gò Thái Âm (gò Nguyệt, phía cổ tay bên ngón út) — Vừa phải. Gò Nguyệt vừa phải thường được luận là người có trực giác vừa đủ: biết lắng nghe linh cảm nhưng vẫn kiểm chứng bằng lý trí. Đây là nét hài hòa, ít khi quyết định sai vì cảm tính."
  },
  {
   "id": "chitay-go-nguyet-lep",
-  "text": "Gò Nguyệt (phía cổ tay bên ngón út) — Lép, phẳng. Gò Nguyệt lép thường được hiểu là người thực tế, ít mơ mộng, tin vào điều mắt thấy tay làm. Ưu điểm là chắc chắn; nhược điểm là đôi khi bỏ qua linh cảm đúng. Thỉnh thoảng lắng nghe cảm giác đầu tiên cũng có ích."
+  "text": "Gò Thái Âm (gò Nguyệt, phía cổ tay bên ngón út) — Lép, phẳng. Gò Nguyệt lép thường được hiểu là người thực tế, ít mơ mộng, tin vào điều mắt thấy tay làm. Ưu điểm là chắc chắn; nhược điểm là đôi khi bỏ qua linh cảm đúng. Thỉnh thoảng lắng nghe cảm giác đầu tiên cũng có ích."
+ },
+ {
+  "id": "chitay-go-nguyet-co-vach-doc",
+  "text": "Gò Thái Âm (gò Nguyệt, phía cổ tay bên ngón út) — Có đường/vạch dọc rõ trên gò. Đường dọc trên gò Thái Âm thường được sách xem tay coi là làm mạnh trực giác, óc tưởng tượng và duyên đi xa của gò này. Người có nét này thường hay có cơ hội đi xa hoặc làm việc với người nơi khác. Cần cân bằng linh cảm với kiểm chứng thực tế trước quyết định lớn."
+ },
+ {
+  "id": "chitay-go-nguyet-co-vach-ngang",
+  "text": "Gò Thái Âm (gò Nguyệt, phía cổ tay bên ngón út) — Có đường/vạch ngang cắt qua gò. Đường ngang cắt qua gò Thái Âm thường được sách xem tay gắn với xu hướng mơ mộng quá đà hoặc hay thay đổi ý định theo cảm xúc. Cách bù thực tế là ghi lại kế hoạch cụ thể và kiểm chứng bằng việc thật, để trí tưởng tượng thành lợi thế thay vì làm phân tán."
+ },
+ {
+  "id": "chitay-go-nguyet-co-dau-hieu-la",
+  "text": "Gò Thái Âm (gò Nguyệt, phía cổ tay bên ngón út) — Có dấu hiệu lạ trên gò (ngôi sao, chữ thập, lưới...). Dấu hiệu lạ trên gò Thái Âm như ngôi sao, chữ thập hay lưới nhỏ được sách xem tay cổ điển nhắc với nhiều cách luận liên quan đến trực giác, mộng mơ và duyên đi xa. App không nhận diện được các dấu hiệu này từ ảnh; nếu thấy rõ, hãy xem như nét tham khảo thêm bên cạnh đường trực giác và đường du lịch."
  },
  {
   "id": "chitay-hinh-ban-tay",
@@ -434,6 +546,86 @@
  {
   "id": "chitay-van-tay-hon-hop",
   "text": "Hoa vân tay (vân trên đầu ngón tay) — Nhiều loại vân khác nhau trên các ngón. Các ngón có nhiều loại vân khác nhau thường được hiểu là người đa dạng về tính cách: lúc kiên định, lúc linh hoạt tùy hoàn cảnh. Đây là trường hợp rất thường gặp; điểm mạnh là thích ứng được nhiều môi trường, điểm cần giữ là nhất quán trong việc quan trọng."
+ },
+ {
+  "id": "chitay-van-ngon-cai",
+  "text": "Hoa tay ngón cái. Cách nhận biết: Nhìn vân trên đầu ngón cái: vân xoáy tròn (các đường vân cuộn thành vòng tròn đồng tâm), vân móc (vân chảy về một phía như dòng nước, còn gọi là vân quai), hay vân cung (vân nhô lên như ngọn đồi, còn gọi là vân vòm). Theo quan niệm xưa, ngón cái là ngón của ý chí và sự tự chủ. Muốn nhìn rõ cần chụp cận đầu ngón tay, đủ sáng."
+ },
+ {
+  "id": "chitay-van-ngon-cai-xoay-tron",
+  "text": "Hoa tay ngón cái — Vân xoáy tròn (hoa tay tròn). Vân xoáy tròn trên ngón cái thường được gắn với ý chí mạnh, tính kiên định và chủ kiến rõ ràng: đã quyết là khó lay chuyển. Sách xem vân tay coi ngón cái là ngón của ý chí nên nét này được đánh giá thuận cho người làm việc cần lập trường vững. Điểm cần giữ là biết lắng nghe khi ý kiến của mình chưa đúng."
+ },
+ {
+  "id": "chitay-van-ngon-cai-moc",
+  "text": "Hoa tay ngón cái — Vân móc (vân quai, chảy về một phía). Vân móc trên ngón cái thường được luận là ý chí linh hoạt: có mục tiêu nhưng biết đổi cách làm theo hoàn cảnh, dễ thích nghi với môi trường mới. Đây là nét cân bằng giữa kiên định và mềm dẻo. Cần rèn tính nhất quán cho những mục tiêu dài hạn quan trọng."
+ },
+ {
+  "id": "chitay-van-ngon-cai-cung",
+  "text": "Hoa tay ngón cái — Vân cung (vân vòm, nhô như ngọn đồi). Vân cung trên ngón cái thường được gắn với người thực tế, thích yên ổn, không ham thay đổi lớn trong cách sống và làm việc. Nét này hợp những việc ổn định, làm chắc từng bước. Khi cần đổi mới, nên chuẩn bị kỹ để tránh bị động."
+ },
+ {
+  "id": "chitay-van-ngon-tro",
+  "text": "Hoa tay ngón trỏ. Cách nhận biết: Nhìn vân trên đầu ngón trỏ: vân xoáy tròn, vân móc (vân quai chảy về một phía) hay vân cung (vân vòm nhô như ngọn đồi). Theo quan niệm xưa, ngón trỏ liên quan đến tham vọng, khả năng lãnh đạo và sự tự tin. Muốn nhìn rõ cần chụp cận đầu ngón tay, đủ sáng."
+ },
+ {
+  "id": "chitay-van-ngon-tro-xoay-tron",
+  "text": "Hoa tay ngón trỏ — Vân xoáy tròn (hoa tay tròn). Vân xoáy tròn trên ngón trỏ thường được gắn với tham vọng rõ ràng, sự tự tin và khả năng dẫn dắt người khác. Sách xem vân tay coi ngón trỏ là ngón của chí tiến thủ nên nét này được đánh giá thuận cho đường công danh khi đi cùng nỗ lực thật. Cần giữ khiêm tốn để tham vọng không biến thành áp đặt."
+ },
+ {
+  "id": "chitay-van-ngon-tro-moc",
+  "text": "Hoa tay ngón trỏ — Vân móc (vân quai, chảy về một phía). Vân móc trên ngón trỏ thường được luận là người tiến thủ linh hoạt: có mục tiêu nhưng biết phối hợp với tập thể, không cố chấp một cách làm duy nhất. Nét này hợp môi trường làm việc nhóm. Điểm cần giữ là đừng để sự linh hoạt thành thiếu quyết đoán khi cần chốt việc."
+ },
+ {
+  "id": "chitay-van-ngon-tro-cung",
+  "text": "Hoa tay ngón trỏ — Vân cung (vân vòm, nhô như ngọn đồi). Vân cung trên ngón trỏ thường được gắn với người ít tranh đua vị trí, thích yên ổn và làm tốt phần việc của mình hơn là đứng đầu. Không phải nét xấu; chỉ là hợp những việc ổn định, chuyên môn sâu. Muốn tiến xa hơn thì đặt mục tiêu cụ thể từng giai đoạn."
+ },
+ {
+  "id": "chitay-van-ngon-giua",
+  "text": "Hoa tay ngón giữa. Cách nhận biết: Nhìn vân trên đầu ngón giữa: vân xoáy tròn, vân móc (vân quai chảy về một phía) hay vân cung (vân vòm nhô như ngọn đồi). Theo quan niệm xưa, ngón giữa liên quan đến trách nhiệm, sự nghiêm túc và tính cẩn thận. Muốn nhìn rõ cần chụp cận đầu ngón tay, đủ sáng."
+ },
+ {
+  "id": "chitay-van-ngon-giua-xoay-tron",
+  "text": "Hoa tay ngón giữa — Vân xoáy tròn (hoa tay tròn). Vân xoáy tròn trên ngón giữa thường được gắn với trách nhiệm cao, tính nghiêm túc và sự đáng tin: việc đã nhận là làm đến nơi đến chốn. Sách xem vân tay coi ngón giữa là ngón của trách nhiệm nên nét này được đánh giá thuận cho công việc cần sự cẩn thận. Cần tránh tự tạo áp lực quá mức cho bản thân."
+ },
+ {
+  "id": "chitay-van-ngon-giua-moc",
+  "text": "Hoa tay ngón giữa — Vân móc (vân quai, chảy về một phía). Vân móc trên ngón giữa thường được luận là người có trách nhiệm cân bằng: biết lo toan vừa đủ, linh hoạt khi hoàn cảnh thay đổi, không quá cứng nhắc. Đây là nét hài hòa cho cả công việc lẫn đời sống."
+ },
+ {
+  "id": "chitay-van-ngon-giua-cung",
+  "text": "Hoa tay ngón giữa — Vân cung (vân vòm, nhô như ngọn đồi). Vân cung trên ngón giữa thường được gắn với người thoải mái, ít lo xa, sống nhẹ nhàng. Điểm cần bù là tập thói quen lên kế hoạch cho việc quan trọng, tránh để nước đến chân mới nhảy."
+ },
+ {
+  "id": "chitay-van-ngon-ap-ut",
+  "text": "Hoa tay ngón áp út. Cách nhận biết: Nhìn vân trên đầu ngón áp út: vân xoáy tròn, vân móc (vân quai chảy về một phía) hay vân cung (vân vòm nhô như ngọn đồi). Theo quan niệm xưa, ngón áp út liên quan đến nghệ thuật, danh tiếng và tình cảm. Muốn nhìn rõ cần chụp cận đầu ngón tay, đủ sáng."
+ },
+ {
+  "id": "chitay-van-ngon-ap-ut-xoay-tron",
+  "text": "Hoa tay ngón áp út — Vân xoáy tròn (hoa tay tròn). Vân xoáy tròn trên ngón áp út thường được gắn với khiếu nghệ thuật, thẩm mỹ tốt và khả năng được ghi nhận trong lĩnh vực của mình. Sách xem vân tay coi ngón áp út là ngón của nghệ thuật và danh tiếng nên nét này được đánh giá thuận khi bạn chủ động rèn luyện và giới thiệu thành quả của mình."
+ },
+ {
+  "id": "chitay-van-ngon-ap-ut-moc",
+  "text": "Hoa tay ngón áp út — Vân móc (vân quai, chảy về một phía). Vân móc trên ngón áp út thường được luận là người có thẩm mỹ linh hoạt, dễ hòa nhập và biết thưởng thức cái đẹp nhưng vẫn thực tế. Nét này hợp những việc vừa cần sáng tạo vừa cần phối hợp với người khác."
+ },
+ {
+  "id": "chitay-van-ngon-ap-ut-cung",
+  "text": "Hoa tay ngón áp út — Vân cung (vân vòm, nhô như ngọn đồi). Vân cung trên ngón áp út thường được gắn với người thực tế, ít ham danh tiếng, thích làm việc lặng lẽ. Thành quả thường đến từ chất lượng công việc hơn là sự nổi bật. Muốn được ghi nhận hơn thì nên chủ động chia sẻ thành quả đúng lúc."
+ },
+ {
+  "id": "chitay-van-ngon-ut",
+  "text": "Hoa tay ngón út. Cách nhận biết: Nhìn vân trên đầu ngón út: vân xoáy tròn, vân móc (vân quai chảy về một phía) hay vân cung (vân vòm nhô như ngọn đồi). Theo quan niệm xưa, ngón út liên quan đến ăn nói, giao tiếp và buôn bán. Muốn nhìn rõ cần chụp cận đầu ngón tay, đủ sáng."
+ },
+ {
+  "id": "chitay-van-ngon-ut-xoay-tron",
+  "text": "Hoa tay ngón út — Vân xoáy tròn (hoa tay tròn). Vân xoáy tròn trên ngón út thường được gắn với tài ăn nói khéo léo, giao tiếp sắc sảo và nhanh nhạy trong buôn bán, đàm phán. Sách xem vân tay coi ngón út là ngón của giao tiếp nên nét này được đánh giá thuận cho việc cần trình bày và thuyết phục. Cần giữ lời nói trung thực để tài ăn nói thành lợi thế lâu dài."
+ },
+ {
+  "id": "chitay-van-ngon-ut-moc",
+  "text": "Hoa tay ngón út — Vân móc (vân quai, chảy về một phía). Vân móc trên ngón út thường được luận là người giao tiếp linh hoạt, dễ gần, biết nói khi cần và nghe khi cần. Nét này hợp làm việc nhóm và quan hệ xã hội. Điểm cần giữ là rõ ràng trong những thỏa thuận quan trọng, tránh hứa miệng khi chưa chắc chắn."
+ },
+ {
+  "id": "chitay-van-ngon-ut-cung",
+  "text": "Hoa tay ngón út — Vân cung (vân vòm, nhô như ngọn đồi). Vân cung trên ngón út thường được gắn với người ít nói, kín đáo, thích làm việc một mình hoặc nhóm nhỏ hơn là giao tiếp đông người. Không phải nhược điểm cố định; rèn luyện dần kỹ năng trình bày sẽ giúp công việc thuận hơn."
  },
  {
   "id": "chitay-truc-giac",

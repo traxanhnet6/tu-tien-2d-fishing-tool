@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '1.3.7', 'APP_VERSION = 1.3.7');
+eq(APP_VERSION, '1.3.8', 'APP_VERSION = 1.3.8');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -337,7 +337,7 @@ eq(new Set(CT.CHI_TAY.map(d => d.ma)).size, CT.CHI_TAY.length, 'chi tay ma duy n
 ok(CT.CHI_TAY.every(d => CT.CHI_TAY_NHOM.includes(d.nhom)), 'chi tay nhom hop le');
 ok(['sinh-dao', 'tri-dao', 'tam-dao', 'van-menh'].every(ma => CT.chitayByMa(ma)), 'chi tay du 4 duong chinh');
 ok(['hon-nhan', 'con-cai', 'tai-loc', 'suc-khoe'].every(ma => CT.chitayByMa(ma)), 'chi tay du duong phu');
-ok(['go-kim-tinh', 'go-moc-tinh', 'go-tho-tinh', 'go-thai-duong', 'go-thuy-tinh', 'go-hoa-tinh', 'go-nguyet'].every(ma => CT.chitayByMa(ma)), 'chi tay du 7 go');
+ok(['go-kim-tinh', 'go-moc-tinh', 'go-tho-tinh', 'go-thai-duong', 'go-thuy-tinh', 'go-hoa-tinh-tren', 'go-hoa-tinh-duoi', 'go-nguyet'].every(ma => CT.chitayByMa(ma)), 'chi tay du 8 go (Hoa Tinh tren + duoi, Thai Am = go Nguyet)');
 ok(['hinh-ban-tay', 'ngon-tay', 'mong-tay'].every(ma => CT.chitayByMa(ma)), 'chi tay du hinh dang tay');
 ok(CT.CHI_TAY.every(d => d.ten && d.viTri.length > 30 && d.luaChon.length >= 2), 'chi tay du ten + cach nhan biet + lua chon');
 ok(CT.CHI_TAY.every(d => new Set(d.luaChon.map(o => o.ma)).size === d.luaChon.length), 'chi tay ma lua chon duy nhat tung dac diem');
@@ -644,6 +644,70 @@ ok(['Cà Mau', 'Hà Giang', 'Điện Biên', 'Quảng Ninh', 'Kiên Giang', 'Là
 const tpCM = C.THANH_PHO.find(t => t.ten === 'Cà Mau');
 const bdsCM = C.banDoSao(new Date(1990, 7, 15, 9), tpCM.lat, tpCM.lon);
 ok(bdsCM.asc && bdsCM.rows.length === 7, 'banDoSao tinh duoc cung Moc theo toa do tinh moi');
+
+// --- Go ban tay: dau hieu tren go + nhan biet do day + hoa tay tung ngon (1.3.8) ---
+const CAC_GO = ['go-kim-tinh', 'go-moc-tinh', 'go-tho-tinh', 'go-thai-duong', 'go-thuy-tinh', 'go-hoa-tinh-tren', 'go-hoa-tinh-duoi', 'go-nguyet'];
+ok(CAC_GO.every(ma => ['co-vach-doc', 'co-vach-ngang', 'co-dau-hieu-la'].every(lc => CT.chitayLuaChon(ma, lc))), 'moi go co lua chon dau hieu (vach doc/vach ngang/dau hieu la)');
+ok(CAC_GO.every(ma => CT.DUONG_DANH_DAU.some(d => d.ma === ma)), 'DUONG_DANH_DAU co 8 go de ve overlay');
+ok(['van-ngon-cai', 'van-ngon-tro', 'van-ngon-giua', 'van-ngon-ap-ut', 'van-ngon-ut'].every(ma => {
+  const d = CT.chitayByMa(ma);
+  return d && ['xoay-tron', 'moc', 'cung'].every(lc => CT.chitayLuaChon(ma, lc)) && CT.DUONG_DANH_DAU.some(x => x.ma === ma);
+}), 'hoa tay tung ngon: du 5 ngon + 3 loai van + overlay');
+// hopNhatMask: hop 2 mask -> lay day nhat (nen = mask day hon, bo sung pixel thieu)
+const maskA = new Uint8Array(16); maskA[0] = 1; maskA[1] = 2; maskA[2] = 3;
+const maskB = new Uint8Array(16); maskB[1] = 3; maskB[5] = 2;
+const maskHN = PM.hopNhatMask([maskB, maskA]);
+ok(maskHN[0] === 1 && maskHN[1] === 2 && maskHN[2] === 3 && maskHN[5] === 2, 'hopNhatMask: nen day nhat + bo sung pixel thieu');
+eq(PM.hopNhatMask([]).length, 0, 'hopNhatMask rong -> rong');
+// Tang tuong phan MANH: chenh lech ranh mo tang manh hon muc thuong
+const grayTangManh = PM.tangTuongPhanManh(grayMo, 512);
+ok(chenhRanh(grayTangManh) > chenhRanh(grayTang), 'CLAHE manh tang chenh lech ranh hon muc thuong');
+// goiYGoBanTay: landmark tong hop, son dia sang/toi tai tam go Moc Tinh
+const lmGo = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+lmGo[0] = { x: 0.5, y: 0.95 };   // co tay
+lmGo[1] = { x: 0.78, y: 0.62 };  // khop ngon cai (CMC)
+lmGo[2] = { x: 0.8, y: 0.5 };    // goc ngon cai (MCP)
+lmGo[5] = { x: 0.72, y: 0.38 };  // goc ngon tro
+lmGo[9] = { x: 0.5, y: 0.35 };   // goc ngon giua
+lmGo[13] = { x: 0.32, y: 0.38 }; // goc ngon ap ut
+lmGo[17] = { x: 0.18, y: 0.42 }; // goc ngon ut
+// Tam go Moc Tinh = goc ngon tro dich ve co tay 0.16 * daiLongBanTay (0.6) -> ~(0.681, 0.481)
+function sonDia(gray, cx, cy, r, v) {
+  for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+    if (x < 0 || y < 0 || x >= 512 || y >= 512) continue;
+    if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) gray[y * 512 + x] = v;
+  }
+}
+const grayGoSang = new Float32Array(512 * 512).fill(150);
+sonDia(grayGoSang, Math.round(0.681 * 512), Math.round(0.481 * 512), 46, 250);
+const gyGoSang = PM.goiYGoBanTay(grayGoSang, 512, lmGo);
+eq(gyGoSang.goiY['go-moc-tinh'], 'no-ro', 'go Moc Tinh sang noi -> no-ro');
+ok(gyGoSang.diem.length > 0, 'goi y go co diem overlay');
+const grayGoToi = new Float32Array(512 * 512).fill(180);
+sonDia(grayGoToi, Math.round(0.681 * 512), Math.round(0.481 * 512), 46, 60);
+eq(PM.goiYGoBanTay(grayGoToi, 512, lmGo).goiY['go-moc-tinh'], 'lep', 'go Moc Tinh toi lom -> lep');
+eq(Object.keys(PM.goiYGoBanTay(new Float32Array(512 * 512).fill(180), 512, lmGo).goiY).length, 0, 'anh phang: khong goi y do day go (giu chon tay)');
+// doHoaTay: van tong hop tai dau ngon tro (TIP tai (0.5, 0.15), DIP (0.5, 0.25) -> truc ngon thang dung)
+const lmVan = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+lmVan[8] = { x: 0.5, y: 0.15 }; lmVan[7] = { x: 0.5, y: 0.25 };
+const vcx = Math.round(0.5 * 512), vcy = Math.round(0.15 * 512);
+const grayXoay = new Float32Array(512 * 512).fill(150);
+for (let y = vcy - 40; y <= vcy + 40; y++) for (let x = vcx - 40; x <= vcx + 40; x++) {
+  const d = Math.hypot(x - vcx, y - vcy);
+  if (d <= 40) grayXoay[y * 512 + x] = 150 + 60 * Math.sin(d * 0.8);
+}
+eq(PM.doHoaTay(grayXoay, 512, lmVan).goiY['van-ngon-tro'], 'xoay-tron', 'van vong tron dong tam -> xoay-tron');
+const grayCung = new Float32Array(512 * 512).fill(150);
+for (let y = vcy - 40; y <= vcy + 40; y++) for (let x = vcx - 40; x <= vcx + 40; x++) {
+  if (Math.hypot(x - vcx, y - vcy) <= 40) grayCung[y * 512 + x] = 150 + 60 * Math.sin(y * 0.8);
+}
+eq(PM.doHoaTay(grayCung, 512, lmVan).goiY['van-ngon-tro'], 'cung', 'van ngang dau ngon (vuong goc truc ngon) -> cung');
+const grayMoc = new Float32Array(512 * 512).fill(150);
+for (let y = vcy - 40; y <= vcy + 40; y++) for (let x = vcx - 40; x <= vcx + 40; x++) {
+  if (Math.hypot(x - vcx, y - vcy) <= 40) grayMoc[y * 512 + x] = 150 + 60 * Math.sin((x + y) * 0.6);
+}
+eq(PM.doHoaTay(grayMoc, 512, lmVan).goiY['van-ngon-tro'], 'moc', 'van cheo mot phia -> moc');
+eq(Object.keys(PM.doHoaTay(new Float32Array(512 * 512).fill(150), 512, lmVan).goiY).length, 0, 'anh phang khong co van: khong goi y hoa tay (giu chon tay)');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

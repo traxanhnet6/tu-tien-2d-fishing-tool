@@ -14,7 +14,7 @@ import { batTu, dungThan, daiVan, luuNien } from './core';
 export const CHU_DE_TONG_HOP = [
   {
     ma: 'tinh-cach', ten: 'Tính cách',
-    tay: ['hinh-ban-tay', 'ngon-tay', 'van-tay', 'tri-dao', 'go-tho-tinh', 'go-hoa-tinh'],
+    tay: ['hinh-ban-tay', 'ngon-tay', 'van-tay', 'tri-dao', 'go-tho-tinh', 'go-hoa-tinh-tren', 'go-hoa-tinh-duoi', 'go-nguyet'],
     mat: ['khuon-mat', 'tran', 'may', 'mat'],
   },
   {

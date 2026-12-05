@@ -8,14 +8,15 @@
 //
 // Gioi han trung thuc: mo hinh chi nhan dien 3 duong chinh. Duong van menh, tai
 // loc (Thai Duong), suc khoe (Thuy Tinh), hon nhan, con cai, truc giac, du lich,
-// tham vong va vong Tho Tinh chi la goi y so bo bang xu ly anh co dien, do tin
-// cay thap — nguoi dung phai xac nhan/sua lai. Dau hieu van dao / day xich chi
-// goi y tu lo trong mask 3 duong chinh; chu thap / tu giac / ngoi sao, vong Kim
-// Tinh, duong anh huong, go ban tay, mong tay KHONG nhan dien tin cay duoc tu 1
-// anh 2D -> giu nguyen chon tay, khai ro trong app. Anh duoc tang tuong phan
-// cuc bo (CLAHE) de bat duong mo/nhat: chay mo hinh tren anh goc truoc, mask
-// qua thua (duong mo) thi chay lai tren anh da tang tuong phan va lay mask
-// day hon.
+// tham vong, vong Tho Tinh, do day cac go ban tay (uoc luong qua do sang tuong
+// doi) va hoa tay tung ngon (chi khi anh can dau ngon du ro van) chi la goi y
+// so bo bang xu ly anh co dien, do tin cay thap — nguoi dung phai xac nhan/sua
+// lai. Dau hieu van dao / day xich chi goi y tu lo trong mask 3 duong chinh;
+// chu thap / tu giac / ngoi sao (ke ca tren cac go), vong Kim Tinh, duong anh
+// huong, mong tay KHONG nhan dien tin cay duoc tu 1 anh 2D -> giu nguyen chon
+// tay, khai ro trong app. Mo hinh chay DA MUC tang cuong (anh goc -> CLAHE
+// thuong -> CLAHE manh) roi hop nhat mask lay ket qua day nhat de bat duong
+// mo/nhat; xu ly anh co dien chay tren ROI do phan giai cao hon (768).
 
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
@@ -40,9 +41,14 @@ import {
   landmarkSangRoi,
   goiYDuongPhu,
   doDauHieuTrenDuong,
+  hopNhatMask,
+  goiYGoBanTay,
+  doHoaTay,
 } from './palmMeasure';
 
 const MAX_DIM = 1600;
+// ROI do phan giai cao cho xu ly anh co dien (mo hinh ONNX van dung 512)
+const CV_SIZE = 768;
 
 export function palmDetectAvailable() {
   return palmLandmarkerAvailable();
@@ -126,8 +132,9 @@ export async function nhanDienChiTay(anh) {
   if (!thamSo) throw new Error('Khong cat duoc vung long ban tay tu anh nay. Hay chup lai gan hon, tay xoe phang.');
   const roi = warpRoi(anhGiaiMa.data, dw, dh, thamSo, ROI_SIZE);
 
-  // 5) Chay mo hinh ONNX phan doan 3 duong chinh. Neu mask qua thua (duong
-  //    mo/nhat) thi tang tuong phan cuc bo (CLAHE) roi chay lai, lay mask day hon.
+  // 5) Chay mo hinh ONNX phan doan 3 duong chinh theo DA MUC tang cuong:
+  //    anh goc -> CLAHE thuong -> CLAHE manh (chi chay muc tiep theo khi mask
+  //    con thua, tuc duong mo/nhat), roi HOP NHAT cac mask lay ket qua day nhat.
   const session = await laySession();
   async function chayMoHinh(roiVao) {
     const tensor = new Tensor('float32', chuanHoaTensor(roiVao, ROI_SIZE), [1, 3, ROI_SIZE, ROI_SIZE]);
@@ -139,28 +146,46 @@ export async function nhanDienChiTay(anh) {
     for (let i = 0; i < m.length; i++) if (m[i] !== 0) dem++;
     return dem;
   }
-  let mask = await chayMoHinh(roi);
+  const cacMask = [await chayMoHinh(roi)];
+  let mask = cacMask[0];
   if (demPixelDuong(mask) < 500) {
-    const maskTang = await chayMoHinh(tangTuongPhanRgba(roi, ROI_SIZE));
-    if (demPixelDuong(maskTang) > demPixelDuong(mask)) mask = maskTang;
+    cacMask.push(await chayMoHinh(tangTuongPhanRgba(roi, ROI_SIZE)));
+    mask = hopNhatMask(cacMask);
+  }
+  if (demPixelDuong(mask) < 500) {
+    cacMask.push(await chayMoHinh(tangTuongPhanRgba(roi, ROI_SIZE, true)));
+    mask = hopNhatMask(cacMask);
   }
 
-  // 6) Do mask -> goi y 3 duong chinh; duong van menh + duong phu (tai loc, suc
-  //    khoe, hon nhan) bang xu ly anh co dien tren anh xam goc va anh da tang
-  //    tuong phan (bat duong mo); hinh dang ban tay + ngon tay do tu diem moc
+  // 6) Do mask -> goi y 3 duong chinh; duong van menh + duong phu + do day cac
+  //    go + hoa tay tung ngon bang xu ly anh co dien tren ROI do phan giai cao
+  //    (768) — anh xam goc cho do sang go, anh da tang tuong phan cho duong/van;
+  //    hinh dang ban tay + ngon tay do tu diem moc
   const goiY = {};
   const baDuong = goiYBaDuongChinh(mask, ROI_SIZE);
   for (const [ma, luaChon] of Object.entries(baDuong)) {
     if (luaChon) goiY[ma] = luaChon;
   }
-  const grayGoc = rgbaSangXam(roi, ROI_SIZE);
-  const grayTang = tangTuongPhanCucBo(grayGoc, ROI_SIZE);
-  const vmGoc = doDuongVanMenh(grayGoc, ROI_SIZE);
-  const vmTang = doDuongVanMenh(grayTang, ROI_SIZE);
+  const roiCv = warpRoi(anhGiaiMa.data, dw, dh, thamSo, CV_SIZE);
+  const grayGoc = rgbaSangXam(roiCv, CV_SIZE);
+  const grayTang = tangTuongPhanCucBo(grayGoc, CV_SIZE);
+  const diemMocRoi = landmarkSangRoi(landmarks, dw, dh, thamSo);
+  const vmGoc = doDuongVanMenh(grayGoc, CV_SIZE);
+  const vmTang = doDuongVanMenh(grayTang, CV_SIZE);
   const vanMenh = vmTang.doPhu > vmGoc.doPhu ? vmTang : vmGoc;
   if (vanMenh.ma) goiY['van-menh'] = vanMenh.ma;
-  const duongPhu = goiYDuongPhu(grayTang, ROI_SIZE, landmarkSangRoi(landmarks, dw, dh, thamSo));
+  const duongPhu = goiYDuongPhu(grayTang, CV_SIZE, diemMocRoi);
   for (const [ma, luaChon] of Object.entries(duongPhu.goiY)) {
+    if (luaChon) goiY[ma] = luaChon;
+  }
+  // Do day cac go ban tay (do sang tuong doi tren anh xam GOC) + hoa tay tung
+  // ngon (chi khi anh can dau ngon du ro van) — deu la goi y do tin cay thap.
+  const goBanTay = goiYGoBanTay(grayGoc, CV_SIZE, diemMocRoi);
+  for (const [ma, luaChon] of Object.entries(goBanTay.goiY)) {
+    if (luaChon) goiY[ma] = luaChon;
+  }
+  const hoaTay = doHoaTay(grayTang, CV_SIZE, diemMocRoi);
+  for (const [ma, luaChon] of Object.entries(hoaTay.goiY)) {
     if (luaChon) goiY[ma] = luaChon;
   }
   // Dau hieu dac biet tren 3 duong chinh: chi goi y van dao / day xich tu lo
@@ -174,7 +199,7 @@ export async function nhanDienChiTay(anh) {
 
   // 7) Diem overlay: tu ROI anh xa nguoc ve anh goc (toa do chuan hoa,
   //    cung ti le khung hinh giua anh da thu nho va anh goc)
-  const diemRoi = [...layDiemOverlay(mask, ROI_SIZE), ...vanMenh.diem, ...duongPhu.diem, ...dauHieu.diem];
+  const diemRoi = [...layDiemOverlay(mask, ROI_SIZE), ...vanMenh.diem, ...duongPhu.diem, ...goBanTay.diem, ...hoaTay.diem, ...dauHieu.diem];
   const diemOverlay = diemRoi
     .map(d => {
       const goc = roiToAnhGoc(d.x, d.y, thamSo, dw, dh);
