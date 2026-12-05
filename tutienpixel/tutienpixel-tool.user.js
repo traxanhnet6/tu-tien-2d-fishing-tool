@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.35
+// @version      2.1.36
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.35';
+    return '2.1.36';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -1839,7 +1839,23 @@ var ITEM_SLOT = {};
     var aw = Math.abs(w), ah = Math.abs(h);
     return aw >= cw * 0.35 || ah >= ch * 0.35 || (aw * ah) >= (cw * ch) * 0.05;
   }
-  var BRIGHT_PATCH = { installed: false, origFillRect: null, origAddColorStop: null, origDrawImage: null, verdicts: null };
+  // v2.1.36 (Bui báo 16:46 ngày 2026-12-05: câu Hồ Tây vẫn không hoạt động sau
+  // v2.1.35 — gốc nằm ở 2 lớp vá canvas giẫm nhau): Map sáng và vá quét màn
+  // hình (installVcScreenHook) cùng bọc CanvasRenderingContext2D.prototype.
+  // Bản cũ: uninstallBrightPatch khôi phục nguyên bản MÙ theo giá trị đã chụp
+  // lúc cài — nếu Map sáng cài TRƯỚC rồi vá quét màn hình bọc chồng SAU, lúc
+  // Map sáng gỡ (brightAutoCheck tự tắt khi ra map thường, nhịp 2s) nó khôi
+  // phục nguyên bản gốc và GỠ LUÔN lớp vá quét màn hình, trong khi cờ
+  // S.vcScreenHookInstalled vẫn true nên không bao giờ cài lại → quét màn
+  // hình chết lặng cả phiên: không chấm vòng sóng/nhãn luồng/bảng tên → chế
+  // độ Chỉ quăng theo luồng không bao giờ quăng, chế độ Đợi luồng quăng mù +
+  // đứng ô có người bị từ chối → kết luận oan kịch trần. Lịch trình tối
+  // (Khe Nứt 22:00 vet_nut + Tam Ma 22:30 tam_ma là map tối → Map sáng tự
+  // bật) rồi khung câu 23:00 trúng đúng chuỗi này. Nay: wrapper Map sáng có
+  // cờ active (tắt = pass-through ngay cả khi còn nằm dưới lớp vá khác), gỡ
+  // vá chỉ khôi phục prototype khi wrapper vẫn là lớp ngoài cùng; vá quét
+  // màn hình tự kiểm tra + cài lại nếu bị gỡ (installVcScreenHook).
+  var BRIGHT_PATCH = { installed: false, active: false, inChain: false, origFillRect: null, origAddColorStop: null, origDrawImage: null, wrapFillRect: null, wrapAddColorStop: null, wrapDrawImage: null, verdicts: null };
   function ttpxCanvasIsDarkOverlay(cv) {
     // Lấy mẫu pixel: canvas lớp tối gần như toàn pixel xanh-đen alpha cao (lỗ nhìn thì trong suốt)
     try {
@@ -1858,27 +1874,36 @@ var ITEM_SLOT = {};
     } catch (e) { return false; }
   }
   function installBrightPatch() {
-    if (BRIGHT_PATCH.installed) return true;
+    if (BRIGHT_PATCH.installed) { BRIGHT_PATCH.active = true; return true; }
     try {
       var Ctx = PAGE_WIN.CanvasRenderingContext2D, Grad = PAGE_WIN.CanvasGradient;
       if (!Ctx || !Ctx.prototype || !Grad || !Grad.prototype) return false;
+      // v2.1.36: wrapper cũ còn nằm trong chuỗi vá (lần gỡ trước chỉ tắt
+      // active vì có lớp vá khác bọc chồng) → bật lại active, không bọc thêm.
+      if (BRIGHT_PATCH.inChain && BRIGHT_PATCH.wrapFillRect) {
+        BRIGHT_PATCH.active = true;
+        BRIGHT_PATCH.installed = true;
+        return true;
+      }
       BRIGHT_PATCH.verdicts = new WeakMap();
       BRIGHT_PATCH.origFillRect = Ctx.prototype.fillRect;
       BRIGHT_PATCH.origAddColorStop = Grad.prototype.addColorStop;
       BRIGHT_PATCH.origDrawImage = Ctx.prototype.drawImage;
-      Ctx.prototype.fillRect = function (x, y, w, h) {
+      BRIGHT_PATCH.wrapFillRect = function (x, y, w, h) {
         try {
-          if (typeof this.fillStyle === 'string' && ttpxIsDarkFill(this.fillStyle) && this.canvas && ttpxDarkRectBig(this.canvas.width, this.canvas.height, w, h)) return;
+          if (BRIGHT_PATCH.active && typeof this.fillStyle === 'string' && ttpxIsDarkFill(this.fillStyle) && this.canvas && ttpxDarkRectBig(this.canvas.width, this.canvas.height, w, h)) return;
         } catch (e) {}
         return BRIGHT_PATCH.origFillRect.apply(this, arguments);
       };
-      Grad.prototype.addColorStop = function (off, color) {
-        try { if (ttpxIsDarkFill(color)) color = 'rgba(5,7,18,0)'; } catch (e) {}
+      Ctx.prototype.fillRect = BRIGHT_PATCH.wrapFillRect;
+      BRIGHT_PATCH.wrapAddColorStop = function (off, color) {
+        try { if (BRIGHT_PATCH.active && ttpxIsDarkFill(color)) color = 'rgba(5,7,18,0)'; } catch (e) {}
         return BRIGHT_PATCH.origAddColorStop.call(this, off, color);
       };
-      Ctx.prototype.drawImage = function (img) {
+      Grad.prototype.addColorStop = BRIGHT_PATCH.wrapAddColorStop;
+      BRIGHT_PATCH.wrapDrawImage = function (img) {
         try {
-          if (img && img.tagName === 'CANVAS' && this.canvas && img !== this.canvas) {
+          if (BRIGHT_PATCH.active && img && img.tagName === 'CANVAS' && this.canvas && img !== this.canvas) {
             var dw = img.width, dh = img.height;
             if (arguments.length === 5) { dw = arguments[3]; dh = arguments[4]; }
             else if (arguments.length === 9) { dw = arguments[7]; dh = arguments[8]; }
@@ -1891,21 +1916,33 @@ var ITEM_SLOT = {};
         } catch (e) {}
         return BRIGHT_PATCH.origDrawImage.apply(this, arguments);
       };
+      Ctx.prototype.drawImage = BRIGHT_PATCH.wrapDrawImage;
+      BRIGHT_PATCH.active = true;
+      BRIGHT_PATCH.inChain = true;
       BRIGHT_PATCH.installed = true;
       return true;
     } catch (e) { return false; }
   }
   function uninstallBrightPatch() {
     if (!BRIGHT_PATCH.installed) return;
+    // v2.1.36: tắt active trước — wrapper thành pass-through ngay cả khi còn
+    // nằm dưới lớp vá quét màn hình bọc chồng (không khôi phục prototype mù
+    // như bản cũ, tránh gỡ luôn lớp vá quét màn hình).
+    BRIGHT_PATCH.active = false;
     try {
       var Ctx = PAGE_WIN.CanvasRenderingContext2D, Grad = PAGE_WIN.CanvasGradient;
-      if (Ctx && Ctx.prototype && BRIGHT_PATCH.origFillRect) Ctx.prototype.fillRect = BRIGHT_PATCH.origFillRect;
-      if (Ctx && Ctx.prototype && BRIGHT_PATCH.origDrawImage) Ctx.prototype.drawImage = BRIGHT_PATCH.origDrawImage;
-      if (Grad && Grad.prototype && BRIGHT_PATCH.origAddColorStop) Grad.prototype.addColorStop = BRIGHT_PATCH.origAddColorStop;
+      var restoredAll = true;
+      if (Ctx && Ctx.prototype && BRIGHT_PATCH.wrapFillRect && Ctx.prototype.fillRect === BRIGHT_PATCH.wrapFillRect && BRIGHT_PATCH.origFillRect) Ctx.prototype.fillRect = BRIGHT_PATCH.origFillRect; else if (BRIGHT_PATCH.wrapFillRect) restoredAll = false;
+      if (Ctx && Ctx.prototype && BRIGHT_PATCH.wrapDrawImage && Ctx.prototype.drawImage === BRIGHT_PATCH.wrapDrawImage && BRIGHT_PATCH.origDrawImage) Ctx.prototype.drawImage = BRIGHT_PATCH.origDrawImage; else if (BRIGHT_PATCH.wrapDrawImage) restoredAll = false;
+      if (Grad && Grad.prototype && BRIGHT_PATCH.wrapAddColorStop && Grad.prototype.addColorStop === BRIGHT_PATCH.wrapAddColorStop && BRIGHT_PATCH.origAddColorStop) Grad.prototype.addColorStop = BRIGHT_PATCH.origAddColorStop; else if (BRIGHT_PATCH.wrapAddColorStop) restoredAll = false;
+      if (restoredAll) {
+        BRIGHT_PATCH.inChain = false;
+        BRIGHT_PATCH.origFillRect = BRIGHT_PATCH.origAddColorStop = BRIGHT_PATCH.origDrawImage = null;
+        BRIGHT_PATCH.wrapFillRect = BRIGHT_PATCH.wrapAddColorStop = BRIGHT_PATCH.wrapDrawImage = null;
+        BRIGHT_PATCH.verdicts = null;
+      }
     } catch (e) {}
     BRIGHT_PATCH.installed = false;
-    BRIGHT_PATCH.origFillRect = BRIGHT_PATCH.origAddColorStop = BRIGHT_PATCH.origDrawImage = null;
-    BRIGHT_PATCH.verdicts = null;
   }
   function setMapBright(on) {
     var c = gameCanvas();
@@ -10616,11 +10653,31 @@ var ITEM_SLOT = {};
     return ok;
   }
   function hxScreenWatchStop() { S.hxScreenOn = false; }
+  // v2.1.36: lớp vá quét màn hình còn sống không — so hàm trên prototype với
+  // wrapper đã cài (cờ S.vcScreenHookInstalled một mình không đủ tin: lớp vá
+  // khác khôi phục nguyên bản có thể đã gỡ wrapper mà cờ vẫn true).
+  function vcHookAlive() {
+    try {
+      var Ctx = PAGE_WIN.CanvasRenderingContext2D;
+      if (!Ctx || !Ctx.prototype || !S._vcHookFns) return false;
+      return Ctx.prototype.fillRect === S._vcHookFns.fillRect && Ctx.prototype.drawImage === S._vcHookFns.drawImage && Ctx.prototype.fillText === S._vcHookFns.fillText;
+    } catch (e) { return false; }
+  }
   function installVcScreenHook() {
-    if (S.vcScreenHookInstalled || !_vcLabelCanvases) return !!S.vcScreenHookInstalled;
+    if (!_vcLabelCanvases) return false;
     try {
       var Ctx = PAGE_WIN.CanvasRenderingContext2D;
       if (!Ctx || !Ctx.prototype) return false;
+      if (S.vcScreenHookInstalled) {
+        // v2.1.36 tự chữa: wrapper đã bị gỡ khỏi prototype (Map sáng gỡ vá
+        // kiểu cũ / lớp vá khác khôi phục nguyên bản) mà cờ vẫn true → quét
+        // màn hình chết lặng cả phiên (gốc lỗi câu Hồ Tây Bui báo 16:46 ngày
+        // 2026-12-05). Thấy prototype không còn là wrapper của mình thì cài
+        // lại ngay (bọc chồng lên hiện trạng) thay vì trả true giả.
+        if (vcHookAlive()) return true;
+        S.vcScreenHookInstalled = false;
+        log('Vá canvas quét màn hình: lớp vá đã bị gỡ khỏi prototype (lớp vá khác khôi phục nguyên bản) — cài lại ngay để quét màn hình sống tiếp');
+      }
       var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage, origFillRect = Ctx.prototype.fillRect, origEllipse = Ctx.prototype.ellipse, origRect = Ctx.prototype.rect, origBeginPath = Ctx.prototype.beginPath;
       if (typeof origFillText !== 'function' || typeof origDrawImage !== 'function') return false;
       function tagCanvas(ctx, text) {
@@ -10860,6 +10917,9 @@ var ITEM_SLOT = {};
           return origAddColorStop.apply(this, arguments);
         };
       }
+      // v2.1.36: nhớ wrapper đã cài để vcHookAlive() kiểm tra lớp vá còn
+      // nằm trên prototype không (tự chữa khi bị lớp vá khác gỡ).
+      S._vcHookFns = { fillRect: Ctx.prototype.fillRect, drawImage: Ctx.prototype.drawImage, fillText: Ctx.prototype.fillText };
       S.vcScreenHookInstalled = true;
       return true;
     } catch (e) { return false; }
@@ -13368,6 +13428,7 @@ var ITEM_SLOT = {};
         if (nlHud && vcCapHudDecision(nlHud) === 'capped') { vcCapMarkDay(); log('Câu cá Hồ Tây: HUD game báo Ngư Lân ' + nlHud.nl + '/' + nlHud.tran + ' — đã kịch trần cá/ngày, dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
         if (Date.now() - lastBeat >= 60000) {
           lastBeat = Date.now();
+          installVcScreenHook(); // v2.1.36: tự chữa giữa phiên — lớp vá bị gỡ (Map sáng tắt) thì cài lại ngay, không để quét màn hình chết lặng tới hết phiên
           var st = S.vcStats;
           var rate = st.casts > 0 ? Math.round(st.caught * 100 / st.casts) : 0;
           log('Đang câu cá ở Hồ Tây… (đã câu ' + Math.round((Date.now() - t0) / 60000) + ' phút, bắt ' + st.caught + '/' + st.casts + ' lần quăng — tỷ lệ ' + rate + '%)');
@@ -13377,7 +13438,7 @@ var ITEM_SLOT = {};
         // để log chỉ rõ vì sao chưa quăng được thay vì đứng yên lặng.
         if (Date.now() - lastCastAt >= 300000 && Date.now() - lastWatchdogLog >= 300000) {
           lastWatchdogLog = Date.now();
-          log('Câu cá Hồ Tây: đã ' + Math.round((Date.now() - lastCastAt) / 60000) + ' phút chưa quăng được lượt nào — chẩn đoán: pha "' + vcPhase() + '", HUD ' + (vcHudOn() ? 'hiện' : 'KHÔNG hiện') + ', map ' + readMapId() + ', khu ' + readCurrentZone() + ', chế độ quăng "' + VC_CAST_MODES[vcCastModeGet()].ten + '", vá canvas ' + (S.vcScreenHookInstalled ? 'đang chạy' : 'chưa cài được') + ', caption: "' + readCaption() + '"');
+          log('Câu cá Hồ Tây: đã ' + Math.round((Date.now() - lastCastAt) / 60000) + ' phút chưa quăng được lượt nào — chẩn đoán: pha "' + vcPhase() + '", HUD ' + (vcHudOn() ? 'hiện' : 'KHÔNG hiện') + ', map ' + readMapId() + ', khu ' + readCurrentZone() + ', chế độ quăng "' + VC_CAST_MODES[vcCastModeGet()].ten + '", vá canvas ' + (vcHookAlive() ? 'đang chạy' : 'chưa cài được (hoặc đã bị gỡ — vòng câu tự cài lại)') + ', caption: "' + readCaption() + '"');
         }
         // v1.38: bỏ luật "không quăng mới 60s trước giờ Côn" của v1.37 (v3.1) — tệp
         // v3.0.0 không có luật này; Côn trồi giữa phiên thì vcFishOnce tự móc Côn.
@@ -13413,7 +13474,7 @@ var ITEM_SLOT = {};
                 // hiện được luồng — ghi rõ trạng thái phát hiện mỗi chuyến quan
                 // sát để log chỉ ra vì sao chưa thấy luồng (vá canvas/ô chấm/
                 // nhãn màn hình), thay vì đứng yên lặng như Bui báo 07:47.
-                log('Đợi luồng cá: quan sát giữa hồ xong vẫn chưa thấy luồng — vá canvas ' + (S.vcScreenHookInstalled ? 'đang chạy' : 'CHƯA cài được') + ', ô chấm vòng sóng: ' + Object.keys(S.vcRippleCells || {}).length + ', luồng màn hình còn tươi: ' + ((typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh().length : '?') + ' — tiếp tục đợi (chế độ này không quăng mù; muốn câu ngay thì đổi chế độ quăng trên bảng tool)');
+                log('Đợi luồng cá: quan sát giữa hồ xong vẫn chưa thấy luồng — vá canvas ' + (vcHookAlive() ? 'đang chạy' : 'CHƯA cài được (hoặc đã bị gỡ — vòng câu tự cài lại)') + ', ô chấm vòng sóng: ' + Object.keys(S.vcRippleCells || {}).length + ', luồng màn hình còn tươi: ' + ((typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh().length : '?') + ' — tiếp tục đợi (chế độ này không quăng mù; muốn câu ngay thì đổi chế độ quăng trên bảng tool)');
                 continue; // quan sát xong vẫn chưa thấy luồng — đợi tiếp
               }
               log('Đợi luồng cá: đã thấy luồng khi quan sát giữa hồ — quăng ngay lượt này');
