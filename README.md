@@ -21,7 +21,7 @@ ghép thành MP4 9:16 hoặc 16:9 ngay trên máy, không cần mạng.
 - **Giọng đọc VieNeu v3 Nano chạy offline trên máy** (từ bản 1.1.0): 44 giọng
   (33 giọng của Bui đã enroll sang Nano + 11 preset Nano), phonemize bằng sea-g2p
   (Rust, cùng engine bản desktop), tổng hợp bằng ONNX Runtime. Gói model ~345 MB
-  tải một lần trong app (GitHub Release `vieneu-nano-pack-v1`), sau đó offline hoàn toàn.
+  tải một lần trong app (GitHub Release `vieneu-nano-pack-v2`), sau đó offline hoàn toàn.
   Hai mức: Nhanh (8 bước Euler) / Chất lượng (16 bước). TTS hệ thống vẫn giữ làm dự phòng.
 - Xuất MP4 H.264 + AAC, 720p, 24 khung/giây (Android: MediaCodec; iOS: AVAssetWriter).
 
