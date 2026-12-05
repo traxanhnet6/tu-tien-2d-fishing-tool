@@ -38,7 +38,6 @@ final class VieneuEngine {
     try opts.setGraphOptimizationLevel(.all)
     let cores = ProcessInfo.processInfo.activeProcessorCount
     try opts.setIntraOpNumThreads(Int32(min(max(cores / 2, 1), 8)))
-    try opts.setInterOpNumThreads(1)
     let dir = URL(fileURLWithPath: modelDir)
     sText = try ORTSession(env: env, modelPath: dir.appendingPathComponent("text_encoder.onnx").path, sessionOptions: opts)
     sDur = try ORTSession(env: env, modelPath: dir.appendingPathComponent("duration_predictor.onnx").path, sessionOptions: opts)
@@ -121,10 +120,11 @@ final class VieneuEngine {
     return ids
   }
 
+  // ctx_mask is a float tensor (0.0/1.0) in pack v2 graphs: the ORT
+  // Objective-C API has no Bool element type; graphs cast to bool inside.
   private func maskTensor(_ mask: [Bool]) throws -> ORTValue {
-    let bytes: [UInt8] = mask.map { $0 ? 1 : 0 }
-    let md = NSMutableData(bytes: bytes, length: bytes.count)
-    return try ORTValue(tensorData: md, elementType: .bool, shape: [1, NSNumber(value: mask.count)])
+    let floats: [Float] = mask.map { $0 ? 1 : 0 }
+    return try Self.tensor(floats, [1, mask.count])
   }
 
   private func runDuration(ctx: [Float], ctxLen: Int, mask: [Bool], spk: [Float]) throws -> Double {

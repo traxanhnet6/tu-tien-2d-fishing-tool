@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [loc-video-apk]
-    paths: ['.github/workflows/build-model-pack.yml']
+    paths: ['.github/workflows/build-model-pack.yml', 'tools/patch_mask_float.py']
 
 permissions:
   contents: write
@@ -13,6 +13,8 @@ jobs:
   pack:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download VieNeu v3 Nano synthesis graphs from HuggingFace
         run: |
           set -e
@@ -20,6 +22,16 @@ jobs:
           for f in text_encoder.onnx duration_predictor.onnx vector_estimator.onnx codec_decoder.onnx; do
             curl -L --fail -o "pack/$f" "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano/resolve/main/$f"
           done
+          ls -lh pack/
+
+      - name: Patch ctx_mask bool -> float (iOS ORT objc API has no Bool tensor)
+        run: |
+          set -e
+          pip install -q onnx
+          python3 tools/patch_mask_float.py pack/duration_predictor.onnx pack/duration_predictor.patched.onnx
+          mv pack/duration_predictor.patched.onnx pack/duration_predictor.onnx
+          python3 tools/patch_mask_float.py pack/vector_estimator.onnx pack/vector_estimator.patched.onnx
+          mv pack/vector_estimator.patched.onnx pack/vector_estimator.onnx
           ls -lh pack/
 
       - name: Extract sea_g2p.bin from PyPI wheel sea-g2p 0.10.0
@@ -37,18 +49,17 @@ jobs:
           cd pack
           check() { actual=$(stat -c%s "$1"); if [ "$actual" != "$2" ]; then echo "SIZE MISMATCH $1: $actual != $2"; exit 1; fi; echo "OK $1 $actual"; }
           check text_encoder.onnx 26519943
-          check duration_predictor.onnx 727809
-          check vector_estimator.onnx 155132418
           check codec_decoder.onnx 99319941
           check sea_g2p.bin 62829820
+          for f in duration_predictor.onnx vector_estimator.onnx; do echo "PATCHED $f $(stat -c%s $f)"; done
           sha256sum *.onnx sea_g2p.bin > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: vieneu-nano-pack-v1
-          name: VieNeu v3 Nano model pack v1 (cho app Loc Video Offline)
+          tag_name: vieneu-nano-pack-v2
+          name: VieNeu v3 Nano model pack v2 (ctx_mask float, cho app Loc Video Offline)
           files: |
             pack/text_encoder.onnx
             pack/duration_predictor.onnx

@@ -110,11 +110,12 @@ class VieneuEngine(private val context: Context, modelDir: String) {
     return OnnxTensor.createTensor(env, bb.asFloatBuffer(), shape)
   }
 
-  private fun boolTensor(data: BooleanArray, shape: LongArray): OnnxTensor {
-    val bb = ByteBuffer.allocateDirect(data.size)
-    for (b in data) bb.put(if (b) 1 else 0)
-    bb.rewind()
-    return OnnxTensor.createTensor(env, bb, shape, ai.onnxruntime.OnnxJavaType.BOOL)
+  // ctx_mask is a float tensor (0.0/1.0) in pack v2 graphs: the ORT
+  // Objective-C API (iOS) has no Bool element type; graphs cast to bool
+  // inside. Android uses the same float mask for one shared pack.
+  private fun maskTensor(data: BooleanArray, shape: LongArray): OnnxTensor {
+    val floats = FloatArray(data.size) { if (data[it]) 1f else 0f }
+    return floatTensor(floats, shape)
   }
 
   private fun runTextEncoder(ids: LongArray, style: FloatArray): FloatArray {
@@ -150,7 +151,7 @@ class VieneuEngine(private val context: Context, modelDir: String) {
 
   private fun runDuration(ctx: FloatArray, ctxLen: Int, mask: BooleanArray, spk: FloatArray): Double {
     val ctxT = floatTensor(ctx, longArrayOf(1, ctxLen.toLong(), 256))
-    val maskT = boolTensor(mask, longArrayOf(1, ctxLen.toLong()))
+    val maskT = maskTensor(mask, longArrayOf(1, ctxLen.toLong()))
     val spkT = floatTensor(spk, longArrayOf(1, SPK_DIM.toLong()))
     val out = sDur.run(mapOf("ctx" to ctxT, "ctx_mask" to maskT, "spk" to spkT))
     val v = (out[0] as OnnxTensor).floatBuffer.get(0).toDouble()
@@ -163,7 +164,7 @@ class VieneuEngine(private val context: Context, modelDir: String) {
     val xT = floatTensor(x, longArrayOf(1, 144, frames.toLong()))
     val tT = floatTensor(floatArrayOf(t), longArrayOf(1))
     val ctxT = floatTensor(ctx, longArrayOf(1, ctxLen.toLong(), 256))
-    val maskT = boolTensor(mask, longArrayOf(1, ctxLen.toLong()))
+    val maskT = maskTensor(mask, longArrayOf(1, ctxLen.toLong()))
     val spkT = floatTensor(spk, longArrayOf(1, SPK_DIM.toLong()))
     val styleT = floatTensor(style, longArrayOf(1, 50, 256))
     val out = sVe.run(mapOf("x" to xT, "t" to tT, "ctx" to ctxT, "ctx_mask" to maskT, "spk" to spkT, "style" to styleT))
