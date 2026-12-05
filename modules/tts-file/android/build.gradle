@@ -6,10 +6,10 @@ version = '1.0.0'
 
 android {
   namespace "expo.modules.ttsfile"
-  compileSdkVersion safeExtGet("compileSdkVersion", 34)
+  compileSdkVersion 34
   defaultConfig {
-    minSdkVersion safeExtGet("minSdkVersion", 24)
-    targetSdkVersion safeExtGet("targetSdkVersion", 34)
+    minSdkVersion 24
+    targetSdkVersion 34
   }
   lintOptions { abortOnError false }
 }
