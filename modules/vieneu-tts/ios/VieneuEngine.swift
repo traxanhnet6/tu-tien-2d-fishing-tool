@@ -45,10 +45,18 @@ final class VieneuEngine {
     sDec = try ORTSession(env: env, modelPath: dir.appendingPathComponent("codec_decoder.onnx").path, sessionOptions: opts)
 
     func bundleData(_ name: String, _ ext: String) throws -> Data {
-      guard let url = Bundle.main.url(forResource: name, withExtension: ext) else {
-        throw SeaG2pError.message("Thiếu tài nguyên \(name).\(ext) trong app")
+      // Resources ship in the VieneuTts resource bundle (see podspec);
+      // fall back to the main bundle for safety.
+      let bundles: [Bundle] = [
+        Bundle.main.url(forResource: "VieneuTts", withExtension: "bundle").flatMap { Bundle(url: $0) },
+        Bundle.main,
+      ].compactMap { $0 }
+      for b in bundles {
+        if let url = b.url(forResource: name, withExtension: ext) {
+          return try Data(contentsOf: url)
+        }
       }
-      return try Data(contentsOf: url)
+      throw SeaG2pError.message("Thiếu tài nguyên \(name).\(ext) trong app")
     }
     func floats(_ data: Data) -> [Float] {
       var out = [Float](repeating: 0, count: data.count / 4)

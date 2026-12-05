@@ -17,7 +17,13 @@ Pod::Spec.new do |s|
   s.source_files = '*.swift'
   s.vendored_libraries = 'lib/libsea_g2p_rs.a'
   s.frameworks = 'Security', 'SystemConfiguration'
-  s.resources = ['../assets/constants.bin', '../assets/vocab.json', '../assets/voices/*']
+  # NOTE: assets are duplicated under ios/assets (canonical copy for Android
+  # lives in ../assets). s.resources with ../ patterns silently dropped the
+  # files in the first IPA build; resource_bundles with local paths is the
+  # reliable mechanism for static pods.
+  s.resource_bundles = {
+    'VieneuTts' => ['assets/constants.bin', 'assets/vocab.json', 'assets/voices/*']
+  }
   s.pod_target_xcconfig = {
     'OTHER_LDFLAGS' => '-lc++',
     'DEFINES_MODULE' => 'YES',
