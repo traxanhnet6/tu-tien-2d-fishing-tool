@@ -1243,6 +1243,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
   const [anh, setAnh] = useState(null);
   const yGocRef = React.useRef(0); // vị trí gốc của phần này trong ScrollView
   const yPhan2Ref = React.useRef(0); // vị trí mục "2. Chọn đặc điểm" trong phần này
+  const yPhan3Ref = React.useRef(0); // vị trí mục "3. Tổng hợp" (luận giải + kết luận)
   const [duongDangDanhDau, setDuongDangDanhDau] = useState(DUONG_DANH_DAU[0].ten);
   const [diemDanhDau, setDiemDanhDau] = useState({}); // { <ma duong>: [{x,y}...] }
   const [chon, setChon] = useState({});
@@ -1273,8 +1274,8 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
       const soGoiY = Object.keys(kq.goiY).length;
       Alert.alert(
         'Đã nhận diện xong',
-        `Máy đã vẽ ${kq.diemOverlay.length} điểm dọc các đường tìm thấy và điền sẵn ${soGoiY} đặc điểm — luận giải hiện ngay ở phần 2–3 bên dưới. Đây là gợi ý của máy, có thể sai khi ảnh mờ, thiếu sáng hoặc tay nghiêng — bạn vẫn kiểm tra điểm vẽ trên ảnh và sửa lại lựa chọn nếu thấy chưa đúng.`,
-        [{ text: 'Xem luận giải', onPress: () => { if (cuonToi) cuonToi(yGocRef.current + yPhan2Ref.current); } }]
+        `Máy đã vẽ ${kq.diemOverlay.length} điểm dọc các đường tìm thấy và điền sẵn ${soGoiY} đặc điểm — luận giải và kết luận hiện ngay ở phần 3–4 bên dưới. Đây là gợi ý của máy, có thể sai khi ảnh mờ, thiếu sáng hoặc tay nghiêng — bạn vẫn kiểm tra điểm vẽ trên ảnh và sửa lại lựa chọn ở phần 2 nếu thấy chưa đúng.`,
+        [{ text: 'Xem luận giải + kết luận', onPress: () => { if (cuonToi) cuonToi(yGocRef.current + yPhan3Ref.current); } }]
       );
     } catch (e) {
       Alert.alert('Chưa nhận diện được', e && e.message ? e.message : 'Có lỗi khi nhận diện. Hãy thử ảnh khác rõ hơn.');
@@ -1326,6 +1327,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
         </Section>
       </View>
       <DacDiemChon danhSach={CHI_TAY} nhomList={CHI_TAY_NHOM} chon={chon} setChon={setChon} audioIdFn={chitayAudioId} ttsServer={ttsServer} />
+      <View onLayout={e => { yPhan3Ref.current = e.nativeEvent.layout.y; }}>
       <Section title="3. Tổng hợp">
         <Text style={styles.body}>{tongHop.tongHop}</Text>
         {tongHop.theoNhom.map(n => (
@@ -1344,6 +1346,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
         ))}
         {tongHop.soChon > 0 && ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận (qua máy chủ giọng đọc)" /> : null}
       </Section>
+      </View>
       <Section title="Tham khảo: bấm huyệt bàn tay">
         <Text style={styles.note}>Một số huyệt trên bàn tay thường được nhắc trong sách y học bàn tay. Chỉ để tham khảo chăm sóc sức khỏe hằng ngày, không thay thế điều trị y tế. Day ấn nhẹ nhàng, nếu đau bất thường thì dừng lại và đi khám.</Text>
         {BAM_HUYET_BAN_TAY.map(h => (
@@ -1358,6 +1361,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
   const [anh, setAnh] = useState(null);
   const yGocRef = React.useRef(0); // vị trí gốc của phần này trong ScrollView
   const yPhan2Ref = React.useRef(0); // vị trí mục "2. Chọn đặc điểm" trong phần này
+  const yPhan3Ref = React.useRef(0); // vị trí mục "3. Tổng hợp" (luận giải + kết luận)
   const [diemMoc, setDiemMoc] = useState({}); // { <ma diem moc>: {x,y} }
   const [chon, setChon] = useState({});
   const [dangNhanDienMat, setDangNhanDienMat] = useState(false);
@@ -1385,8 +1389,8 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
       setGoiYMayMat(kq.goiY);
       Alert.alert(
         'Đã nhận diện xong',
-        `Máy đã đo tỉ lệ tam đình và điền sẵn ${Object.keys(kq.goiY).length} đặc điểm — luận giải hiện ngay ở phần 2–3 bên dưới. Đây là gợi ý của máy đo trên ảnh 2D, có thể sai khi mặt nghiêng, biểu cảm hoặc ánh sáng không đều — bạn vẫn kiểm tra 4 điểm mốc trên ảnh (chạm lại nếu lệch) và sửa lại lựa chọn nếu thấy chưa đúng. Tai, nốt ruồi, màu da và thần thái mắt máy không đo được nên vẫn chọn tay.`,
-        [{ text: 'Xem luận giải', onPress: () => { if (cuonToi) cuonToi(yGocRef.current + yPhan2Ref.current); } }]
+        `Máy đã đo tỉ lệ tam đình và điền sẵn ${Object.keys(kq.goiY).length} đặc điểm — luận giải và kết luận hiện ngay ở phần 3–4 bên dưới. Đây là gợi ý của máy đo trên ảnh 2D, có thể sai khi mặt nghiêng, biểu cảm hoặc ánh sáng không đều — bạn vẫn kiểm tra 4 điểm mốc trên ảnh (chạm lại nếu lệch) và sửa lại lựa chọn ở phần 2 nếu thấy chưa đúng. Tai, nốt ruồi, màu da và thần thái mắt máy không đo được nên vẫn chọn tay.`,
+        [{ text: 'Xem luận giải + kết luận', onPress: () => { if (cuonToi) cuonToi(yGocRef.current + yPhan3Ref.current); } }]
       );
     } catch (e) {
       Alert.alert('Chưa nhận diện được', e && e.message ? e.message : 'Có lỗi khi nhận diện. Hãy thử ảnh khác rõ hơn.');
@@ -1457,6 +1461,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
         </Section>
       </View>
       <DacDiemChon danhSach={NHAN_TUONG} nhomList={NHAN_TUONG_NHOM} chon={chon} setChon={setChon} audioIdFn={tuongAudioId} ttsServer={ttsServer} />
+      <View onLayout={e => { yPhan3Ref.current = e.nativeEvent.layout.y; }}>
       <Section title="3. Tổng hợp theo tam đình / ngũ quan">
         <Text style={styles.body}>{tongHop.tongHop}</Text>
         {tongHop.theoDinh.map(n => (
@@ -1475,6 +1480,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
         ))}
         {tongHop.soChon > 0 && ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận (qua máy chủ giọng đọc)" /> : null}
       </Section>
+      </View>
       <Section title="Tham khảo: thập nhị cung trên khuôn mặt">
         <Text style={styles.note}>Theo sách Nhân Tướng Học, khuôn mặt được chia thành 12 cung, mỗi cung ứng với một khu vực trên mặt và một lĩnh vực đời sống. Chỉ để tham khảo theo quan niệm truyền thống; một cung không đủ để kết luận, phải xét cùng toàn bộ khuôn mặt.</Text>
         {THAP_NHI_CUNG.map(c => (
