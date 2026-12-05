@@ -31,6 +31,7 @@
   },
   "plugins": [
    "./plugins/withMinSdk24.js",
+   "./plugins/withOnnxruntimeCPod.js",
    "onnxruntime-react-native",
    [
     "expo-image-picker",
