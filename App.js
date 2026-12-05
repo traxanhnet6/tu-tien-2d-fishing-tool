@@ -9,6 +9,7 @@ import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { STYLES, STYLE_IDS } from './src/lib/styles';
 import { buildShots, captionChunks } from './src/lib/shots';
+import { VFX_GROUPS, VFX_GROUP_REPRESENTATIVES, vfxById } from './src/lib/vfxCatalog';
 import { ENGINE_HTML } from './src/lib/engineHtml';
 import * as TtsFile from './modules/tts-file/src';
 import * as VideoEncoder from './modules/video-encoder/src';
@@ -29,6 +30,7 @@ export default function App() {
   const [script, setScript] = useState(SAMPLE);
   const [styleId, setStyleId] = useState('emerald');
   const [mode, setMode] = useState('stickman');
+  const [vfxMode, setVfxMode] = useState('auto');
   const [aspect, setAspect] = useState('9:16');
   const [captions, setCaptions] = useState(true);
   const [busy, setBusy] = useState('');
@@ -48,7 +50,7 @@ export default function App() {
   const dims = aspect === '9:16' ? { w: 720, h: 1280 } : { w: 1280, h: 720 };
 
   const shots = useMemo(() => {
-    const list = buildShots(script, mode);
+    const list = buildShots(script, mode, { vfxMode });
     let acc = 0;
     return list.map((s) => {
       const dur = s.estSec + 0.3;
@@ -56,7 +58,7 @@ export default function App() {
       acc += dur;
       return out;
     });
-  }, [script, mode]);
+  }, [script, mode, vfxMode]);
 
   const totalDur = shots.length ? shots[shots.length - 1].start + shots[shots.length - 1].dur : 0;
 
@@ -83,6 +85,7 @@ export default function App() {
     w: dims.w, h: dims.h,
     style: STYLES[styleId],
     mode,
+    vfxMode,
     captions,
     totalDur,
     totalKm: 100,
@@ -93,7 +96,7 @@ export default function App() {
       { x: 0.85, y: 0.6, n: 'TP.HCM' },
     ],
     shots,
-  }), [dims, styleId, mode, captions, totalDur, shots]);
+  }), [dims, styleId, mode, vfxMode, captions, totalDur, shots]);
 
   const sendConfig = () => {
     if (webRef.current) {
@@ -256,6 +259,29 @@ export default function App() {
         ))}
       </View>
       <Text style={styles.meta}>{STYLES[styleId].desc}</Text>
+
+      <Text style={styles.label}>Hiệu ứng cảnh (VFX)</Text>
+      <View style={styles.row}>
+        <TouchableOpacity style={[styles.chip, vfxMode === 'auto' && styles.chipOn]} onPress={() => setVfxMode('auto')}>
+          <Text style={[styles.chipText, vfxMode === 'auto' && styles.chipTextOn]}>Tự động</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.chip, vfxMode === 'none' && styles.chipOn]} onPress={() => setVfxMode('none')}>
+          <Text style={[styles.chipText, vfxMode === 'none' && styles.chipTextOn]}>Không</Text>
+        </TouchableOpacity>
+        {VFX_GROUPS.map((g) => {
+          const repId = VFX_GROUP_REPRESENTATIVES[g.id];
+          const rep = vfxById(repId);
+          return (
+            <TouchableOpacity key={g.id} style={[styles.chip, vfxMode === repId && styles.chipOn]} onPress={() => setVfxMode(repId)}>
+              <Text style={[styles.chipText, vfxMode === repId && styles.chipTextOn]}>{rep ? rep.nameVi : g.nameVi}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <Text style={styles.meta}>
+        Nhóm hiệu ứng lấy cảm hứng thư viện 00GameDevs (00gamedevs.com, tài sản xuất ra được dùng
+        thương mại và chỉnh sửa tự do). Mã hiện tại là canvas tự viết, chưa phải mã gốc Three.js của họ.
+      </Text>
 
       <View style={styles.row}>
         <TouchableOpacity style={[styles.chip, aspect === '9:16' && styles.chipOn]} onPress={() => setAspect('9:16')}>
