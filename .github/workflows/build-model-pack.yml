@@ -2,6 +2,9 @@ name: Publish VieNeu Nano model pack
 
 on:
   workflow_dispatch:
+  push:
+    branches: [loc-video-apk]
+    paths: ['.github/workflows/build-model-pack.yml']
 
 permissions:
   contents: write
