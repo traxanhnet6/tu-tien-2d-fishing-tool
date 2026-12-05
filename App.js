@@ -113,7 +113,7 @@ function LucHaoView({ hex }) {
 // Nút nghe đọc giọng Đạt Phi. Ưu tiên audio sinh sẵn đóng gói trong app (audioIds —
 // nghe offline, không cần mạng/backend). Không có audio đóng gói mới dùng backend
 // TTS qua mạng với văn bản động (text) như bản trước.
-function ListenButton({ text, ttsServer, audioIds, label = 'Nghe đọc bằng giọng Đạt Phi' }) {
+function ListenButton({ text, ttsServer, audioIds, label = 'Nghe đọc' }) {
   const [state, setState] = useState('idle'); // idle | loading | playing | error
   const [msg, setMsg] = useState('');
   const soundRef = React.useRef(null);
@@ -222,13 +222,13 @@ function HexDetail({ hex, ttsServer }) {
           <Text style={styles.body}><Text style={styles.bold}>{cd}:</Text> {C.luanTheoChuDe(hex, cd)}</Text>
           <ListenButton
             audioIds={[topicAudioId(hex.n, cd)]}
-            label={`Nghe đọc chủ đề ${cd} (giọng Đạt Phi, sẵn trong app)`}
+            label={`Nghe đọc chủ đề ${cd} (sẵn trong app)`}
           />
         </View>
       ))}
       <ListenButton
         audioIds={[hexAudioId(hex.n)]}
-        label="Nghe đọc ý nghĩa quẻ (giọng Đạt Phi, sẵn trong app)"
+        label="Nghe đọc ý nghĩa quẻ (sẵn trong app)"
       />
       <TouchableOpacity style={styles.btn2} onPress={() => setShowLucHao(!showLucHao)}>
         <Text style={styles.btn2Text}>{showLucHao ? 'Ẩn' : 'Xem'} Lục Hào nạp giáp (gắn can chi + lục thân vào từng hào)</Text>
@@ -362,7 +362,7 @@ function LapQueScreen({ birth, saveHistory, ttsServer, saveNhatKy }) {
           ))}
           <ListenButton
             audioIds={[hexAudioId(result.hex.n), ...(result.bien ? [hexAudioId(result.bien.n)] : [])]}
-            label={result.bien ? 'Nghe đọc quẻ chính và quẻ biến (giọng Đạt Phi, sẵn trong app)' : 'Nghe đọc quẻ (giọng Đạt Phi, sẵn trong app)'}
+            label={result.bien ? 'Nghe đọc quẻ chính và quẻ biến (sẵn trong app)' : 'Nghe đọc quẻ (sẵn trong app)'}
           />
           {ttsServer ? (
             <ListenButton
@@ -447,19 +447,19 @@ function BoiBaiScreen({ saveNhatKy }) {
                 <View>
                   <Text style={styles.body}>Từ khóa: {c.tuKhoa}.</Text>
                   <Text style={styles.body}>{c.nguoc ? c.nguoc : c.xuoi}</Text>
-                  <ListenButton audioIds={[tarotAudioId(c.n)]} label={`Nghe đọc lá ${c.ten} (giọng Đạt Phi)`} />
+                  <ListenButton audioIds={[tarotAudioId(c.n)]} label={`Nghe đọc lá ${c.ten}`} />
                 </View>
               ) : null}
               {kq.bo === 'Bài Tây' ? (
                 <View>
                   <Text style={styles.body}>{c.yNghia}</Text>
-                  <ListenButton audioIds={[baitayAudioId(c.chat, c.so)]} label={`Nghe đọc lá ${c.ten} (giọng Đạt Phi)`} />
+                  <ListenButton audioIds={[baitayAudioId(c.chat, c.so)]} label={`Nghe đọc lá ${c.ten}`} />
                 </View>
               ) : null}
               {kq.bo === 'Lenormand' ? (
                 <View>
                   <Text style={styles.body}>Ý nghĩa: {c.yNghia}.</Text>
-                  <ListenButton audioIds={[lenormandAudioId(c.n)]} label={`Nghe đọc lá ${c.ten} (giọng Đạt Phi)`} />
+                  <ListenButton audioIds={[lenormandAudioId(c.n)]} label={`Nghe đọc lá ${c.ten}`} />
                 </View>
               ) : null}
             </View>
@@ -830,7 +830,7 @@ function PracticeDocQue({ ttsServer }) {
           ))}
           <ListenButton
             audioIds={[hexAudioId(res.hex.n), ...(res.bien ? [hexAudioId(res.bien.n)] : [])]}
-            label={res.bien ? 'Nghe đọc quẻ chính và quẻ biến (giọng Đạt Phi, sẵn trong app)' : 'Nghe đọc quẻ (giọng Đạt Phi, sẵn trong app)'}
+            label={res.bien ? 'Nghe đọc quẻ chính và quẻ biến (sẵn trong app)' : 'Nghe đọc quẻ (sẵn trong app)'}
           />
           {ttsServer ? (
             <ListenButton
@@ -935,7 +935,7 @@ function HocScreen({ lessonProgress, setLessonProgress, ttsServer }) {
         <Section title={lesson.tieuDe}>
           <ListenButton
             audioIds={[lessonAudioId(lessonIdx)]}
-            label="Nghe bài học (giọng Đạt Phi, sẵn trong app)"
+            label="Nghe bài học (sẵn trong app)"
           />
           <Text style={styles.body}>{lesson.gioiThieu}</Text>
           {lesson.muc.map((m, i) => (
@@ -1096,7 +1096,7 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
       </Section>
       <Section title="Giọng đọc Đạt Phi">
         <Text style={styles.body}>Giọng Đạt Phi đã tích hợp sẵn trong app: lời luận 64 quẻ, luận theo 8 chủ đề và 9 bài học đều có audio sinh sẵn đóng gói trong app — nghe đọc hoàn toàn offline, không cần mạng, không cần máy chủ. Chỉ phần suy diễn động theo từng lần gieo quẻ (kết hợp quẻ + hào động + sao) là đọc bằng chữ; muốn nghe toàn bộ suy diễn đó thì nhập địa chỉ backend TTS chạy trên máy tính của bạn (app TTS PC, cổng mặc định 8765) làm dự phòng tùy chọn bên dưới.</Text>
-        <ListenButton audioIds={[hexAudioId(1)]} label="Nghe thử giọng Đạt Phi (sẵn trong app)" />
+        <ListenButton audioIds={[hexAudioId(1)]} label="Nghe thử (sẵn trong app)" />
         <Text style={styles.label}>Địa chỉ máy chủ giọng đọc dự phòng (không bắt buộc, ví dụ http://192.168.1.10:8765)</Text>
         <TextInput style={styles.input} value={ttsInput} onChangeText={setTtsInput} placeholder="http://192.168.1.10:8765" autoCapitalize="none" autoCorrect={false} />
         <TouchableOpacity style={styles.btn} onPress={() => onSaveTtsServer(normalizeServerUrl(ttsInput))}>
