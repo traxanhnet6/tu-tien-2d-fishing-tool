@@ -241,6 +241,58 @@ export const CHI_TAY = [
       { ma: 'hon-hop', ten: 'Nhiều loại vân khác nhau trên các ngón', diem: 0, tuKhoa: 'đa dạng, nhiều mặt', luan: 'Các ngón có nhiều loại vân khác nhau thường được hiểu là người đa dạng về tính cách: lúc kiên định, lúc linh hoạt tùy hoàn cảnh. Đây là trường hợp rất thường gặp; điểm mạnh là thích ứng được nhiều môi trường, điểm cần giữ là nhất quán trong việc quan trọng.' },
     ],
   },
+  // ---------- Cac duong phu khac trong sach xem tay ----------
+  {
+    ma: 'truc-giac', ten: 'Đường trực giác', nhom: 'Đường phụ',
+    viTri: 'Đường cong chạy dọc theo mép bàn tay phía ngón út, bắt đầu từ dưới gốc ngón út (gò Thủy Tinh) cong xuống phía gò Nguyệt gần cổ tay. Đường này thường mờ và không phải ai cũng có. Theo sách xem tay cổ điển, đường trực giác liên quan đến linh cảm và khả năng cảm nhận.',
+    luaChon: [
+      { ma: 'ro-cong', ten: 'Rõ, cong đều dọc mép tay', diem: 1, tuKhoa: 'linh cảm nhạy, trực giác tốt', luan: 'Đường trực giác rõ và cong đều thường được sách xem tay cổ điển gắn với người có linh cảm nhạy, hay đoán đúng ý người khác và cảm nhận được không khí xung quanh. Người có nét này hợp việc cần sự tinh tế như tư vấn, chăm sóc, nghệ thuật. Cần cân bằng linh cảm với kiểm chứng thực tế, tránh quyết định chỉ theo cảm giác nhất thời.' },
+      { ma: 'mo', ten: 'Mờ, chỉ có một đoạn ngắn', diem: 0, tuKhoa: 'trực giác vừa phải, thiên về lý trí', luan: 'Đường trực giác mờ hoặc chỉ có một đoạn thường được luận là người thiên về lý trí, tin vào điều nhìn thấy và phân tích được hơn là linh cảm. Đây là nét trung hòa: quyết định chắc chắn, ít bị cảm xúc dẫn dắt. Thỉnh thoảng lắng nghe cảm giác đầu tiên cũng có ích trong quan hệ với người.' },
+      { ma: 'khong-co', ten: 'Không thấy đường này', diem: 0, tuKhoa: 'thực tế, ít dựa vào linh cảm', luan: 'Không có đường trực giác là điều rất thường gặp và không nói lên điều gì cố định. Quan niệm xưa hiểu rằng người không có đường này thường dựa vào kinh nghiệm và lý trí khi quyết định. Trực giác hoàn toàn có thể rèn luyện qua quan sát và trải nghiệm sống.' },
+    ],
+  },
+  {
+    ma: 'anh-huong', ten: 'Đường ảnh hưởng (đường nhỏ rẽ từ đường sinh đạo)', nhom: 'Đường phụ',
+    viTri: 'Những đường nhỏ, mảnh rẽ ra từ đường sinh đạo hướng lên phía đường vận mệnh, đường trí đạo hoặc đường tâm đạo. Đường càng rõ và càng hướng lên trên càng được tính. Theo sách xem tay, các đường này ứng với những người hoặc sự việc có ảnh hưởng lớn trong đời bạn.',
+    luaChon: [
+      { ma: 'nhieu-ro', ten: 'Nhiều đường nhỏ rẽ lên, khá rõ', diem: 1, tuKhoa: 'nhiều người và sự việc tác động, đời sống phong phú', luan: 'Nhiều đường ảnh hưởng rẽ lên từ đường sinh đạo thường được sách xem tay gắn với người có đời sống phong phú: nhiều người quan trọng đi qua đời, nhiều sự việc tác động đến hướng đi. Quan niệm xưa cho rằng đường rẽ càng lên cao thì ảnh hưởng càng lớn và càng về sau càng rõ. Điểm cần giữ là chọn lọc người và việc đáng để ảnh hưởng đến mình.' },
+      { ma: 'it', ten: 'Ít, chỉ 1–2 đường nhỏ', diem: 0, tuKhoa: 'ít mối tác động lớn, đời sống ổn định', luan: 'Chỉ có một hai đường ảnh hưởng nhỏ thường được luận là đời sống tương đối ổn định, ít bị tác động lớn từ bên ngoài, tự mình quyết định phần nhiều. Đây là nét trung hòa, hợp người thích cuộc sống yên ổn, ít biến động.' },
+      { ma: 'khong-co', ten: 'Không thấy đường nào rẽ ra', diem: 0, tuKhoa: 'tự chủ, ít phụ thuộc', luan: 'Không thấy đường ảnh hưởng không phải là xấu. Quan niệm xưa hiểu rằng người như vậy tự chủ cao, ít phụ thuộc vào người khác, đường đời do chính mình quyết định. Điều quan trọng là giữ những mối quan hệ tốt thật sự cần thiết.' },
+    ],
+  },
+  {
+    ma: 'du-lich', ten: 'Đường du lịch (đường đi xa)', nhom: 'Đường phụ',
+    viTri: 'Những vạch ngang ngắn ở mép bàn tay phía ngón út, gần cổ tay, phía dưới gò Nguyệt. Chỉ tính các vạch rõ chạy ngang vào lòng bàn tay. Theo sách xem tay, các vạch này ứng với những chuyến đi xa đáng nhớ.',
+    luaChon: [
+      { ma: 'co-ro', ten: 'Có vạch rõ (1 vạch trở lên)', diem: 1, tuKhoa: 'có duyên đi xa, hay di chuyển', luan: 'Có đường du lịch rõ ở mép tay gần cổ tay thường được sách xem tay gắn với người có duyên đi xa: hay đi công tác, du lịch hoặc có giai đoạn sống xa quê. Quan niệm xưa cho rằng vạch càng dài và rõ thì chuyến đi càng xa hoặc càng đáng nhớ. Đây chỉ là quan niệm tham khảo, cơ hội đi xa thật vẫn do công việc và điều kiện của bạn quyết định.' },
+      { ma: 'khong-co', ten: 'Không thấy vạch nào', diem: 0, tuKhoa: 'ít đi xa, gắn bó nơi ở', luan: 'Không thấy đường du lịch là điều thường gặp, thường được luận là người ít đi xa, gắn bó với nơi ở và môi trường quen thuộc. Không phải nét xấu; nhiều người thành công ngay tại quê hương. Muốn đi xa thì chủ động tạo cơ hội, không cần chờ đường chỉ tay.' },
+    ],
+  },
+  {
+    ma: 'tham-vong', ten: 'Đường tham vọng', nhom: 'Đường phụ',
+    viTri: 'Đường chạy từ điểm đầu của đường sinh đạo (giữa ngón cái và ngón trỏ) hướng lên phía dưới ngón trỏ (gò Mộc Tinh). Đường này thường mảnh và ngắn. Theo sách xem tay, đường tham vọng ứng với chí tiến thủ và mong muốn vươn lên.',
+    luaChon: [
+      { ma: 'ro', ten: 'Rõ, chạy lên dưới ngón trỏ', diem: 2, tuKhoa: 'chí tiến thủ mạnh, ham vươn lên', luan: 'Đường tham vọng rõ thường được sách xem tay gắn với người có chí tiến thủ mạnh, không cam chịu đứng yên một chỗ, luôn muốn vươn lên vị trí tốt hơn. Quan niệm xưa coi đây là nét thuận cho đường công danh khi đi cùng nỗ lực thật. Cần giữ chừng mực để tham vọng không biến thành áp lực quá mức lên bản thân và người xung quanh.' },
+      { ma: 'mo-ngan', ten: 'Mờ hoặc rất ngắn', diem: 0, tuKhoa: 'tiến thủ chừng mực', luan: 'Đường tham vọng mờ hoặc ngắn thường được luận là người tiến thủ chừng mực: có mục tiêu nhưng không quá ham đua tranh. Đây là nét cân bằng, hợp đời sống ổn định, ít va chạm.' },
+      { ma: 'khong-co', ten: 'Không thấy đường này', diem: 0, tuKhoa: 'thích yên ổn, ít tranh đua', luan: 'Không thấy đường tham vọng là điều thường gặp, thường được hiểu là người thích yên ổn, ít tranh đua vị trí. Không phải nét xấu; chỉ là hợp những việc ổn định, chuyên môn sâu hơn là chạy đua thăng tiến. Muốn tiến xa hơn thì đặt mục tiêu cụ thể từng giai đoạn.' },
+    ],
+  },
+  {
+    ma: 'vong-kim-tinh', ten: 'Vòng Kim Tinh', nhom: 'Đường phụ',
+    viTri: 'Đường cong hình vòng cung ở phần trên lòng bàn tay, bắt đầu từ giữa ngón trỏ và ngón giữa, cong xuống rồi lên tới giữa ngón áp út và ngón út, nằm phía trên đường tâm đạo. Đường này khá hiếm, nhiều người chỉ có một đoạn. Theo sách xem tay cổ điển, vòng Kim Tinh liên quan đến tình cảm và cảm xúc mạnh.',
+    luaChon: [
+      { ma: 'co', ten: 'Có vòng cong rõ hoặc một đoạn rõ', diem: 0, tuKhoa: 'cảm xúc mạnh, nhạy cảm', luan: 'Vòng Kim Tinh thường được sách xem tay cổ điển gắn với người có cảm xúc mạnh, nhạy cảm và dễ bị tác động bởi không khí xung quanh. Người có nét này thường giàu tình cảm, hợp nghệ thuật và những việc cần sự tinh tế. Điểm cần giữ là học cách ổn định cảm xúc, tránh để tâm trạng lên xuống chi phối quyết định quan trọng. Đây là đường hiếm nên chỉ nên xem như nét tham khảo thêm.' },
+      { ma: 'khong-co', ten: 'Không thấy vòng này', diem: 0, tuKhoa: 'cảm xúc ổn định', luan: 'Không có vòng Kim Tinh là trường hợp phổ biến nhất và hoàn toàn bình thường. Quan niệm xưa không coi việc thiếu vòng này là xấu; cảm xúc của bạn được xem qua đường tâm đạo là chính.' },
+    ],
+  },
+  {
+    ma: 'vong-tho-tinh', ten: 'Vòng Thổ Tinh', nhom: 'Đường phụ',
+    viTri: 'Đường cong hình vòng cung nhỏ ngay dưới gốc ngón giữa (gò Thổ Tinh), ôm lấy chân ngón giữa. Đường này hiếm gặp. Theo sách xem tay cổ điển, vòng Thổ Tinh liên quan đến sự nghiêm túc, trách nhiệm và xu hướng khép kín.',
+    luaChon: [
+      { ma: 'co', ten: 'Có vòng cong dưới ngón giữa', diem: -1, tuKhoa: 'nghiêm túc, trách nhiệm, dễ khép kín', luan: 'Vòng Thổ Tinh thường được sách xem tay cổ điển gắn với người nghiêm túc, trách nhiệm cao nhưng dễ khép kín, ít chia sẻ và hay tự tạo áp lực. Quan niệm xưa nhắc người có nét này nên chủ động mở lòng với người thân và tập thói quen thư giãn. Đây là đường hiếm, chỉ nên xem như nét tham khảo thêm, không phải phán quyết về tính cách.' },
+      { ma: 'khong-co', ten: 'Không thấy vòng này', diem: 0, tuKhoa: 'không có nét khép kín đặc biệt', luan: 'Không có vòng Thổ Tinh là trường hợp phổ biến và hoàn toàn bình thường. Tính nghiêm túc hay cởi mở của bạn được xem qua các gò và đường chính khác, không phụ thuộc vào vòng hiếm này.' },
+    ],
+  },
 ];
 
 // Cac duong nguoi dung co the cham danh dau tren anh ban tay de doi chieu
@@ -254,6 +306,12 @@ export const DUONG_DANH_DAU = [
   { ma: 'hon-nhan', ten: 'Đường hôn nhân', mau: '#6a1b9a' },
   { ma: 'tai-loc', ten: 'Đường tài lộc', mau: '#ef6c00' },
   { ma: 'duong-suc-khoe', ten: 'Đường sức khỏe', mau: '#00838f' },
+  { ma: 'con-cai', ten: 'Đường con cái', mau: '#7cb342' },
+  { ma: 'truc-giac', ten: 'Đường trực giác', mau: '#5e35b1' },
+  { ma: 'du-lich', ten: 'Đường du lịch', mau: '#00acc1' },
+  { ma: 'tham-vong', ten: 'Đường tham vọng', mau: '#d84315' },
+  { ma: 'vong-tho-tinh', ten: 'Vòng Thổ Tinh', mau: '#6d4c41' },
+  { ma: 'dau-hieu-tren-duong', ten: 'Dấu hiệu trên đường chính', mau: '#f9a825' },
 ];
 
 // Tham khao bam huyet ban tay (kien thuc dan gian pho thong, tu soan lai).
@@ -305,6 +363,10 @@ function ketLuanChiTay(cacMuc, theoNhom, diemTB) {
     const mucNhom = cacMuc.filter(m => m.dacDiem.nhom === n.nhom);
     const chiTiet = mucNhom.map(m => `${m.dacDiem.ten} — ${m.luaChon.ten.toLowerCase()} (${m.luaChon.tuKhoa})`).join('; ');
     doan.push(`Về nhóm ${n.nhom} (mức ${n.muc}): ${chiTiet}.`);
+    // Luan giai chi tiet tung dac diem trong nhom (nguyen doan luan cua lua chon)
+    for (const m of mucNhom) {
+      doan.push(`${m.dacDiem.ten} — ${m.luaChon.ten}: ${m.luaChon.luan}`);
+    }
   }
   const manh = [...cacMuc].sort((a, b) => b.luaChon.diem - a.luaChon.diem).filter(m => m.luaChon.diem > 0).slice(0, 3);
   if (manh.length) {

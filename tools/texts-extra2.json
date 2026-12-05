@@ -24,6 +24,10 @@
   "text": "Đường sinh đạo (đường đời sống) — Rẽ nhánh ở cuối đường. Cuối đường sinh đạo rẽ nhánh thường được luận là càng về sau càng có nhiều hướng đi: có thể là đi xa, đổi môi trường sống hoặc chia sức cho nhiều việc. Người có nét này hợp chuẩn bị sẵn phương án dự phòng thay vì chỉ đi một đường duy nhất."
  },
  {
+  "id": "chitay-sinh-dao-hai-duong",
+  "text": "Đường sinh đạo (đường đời sống) — Có đường phụ chạy song song kèm theo (đường kép). Đường sinh đạo có thêm một đường phụ chạy song song bên trong thường được quan niệm xưa gọi là đường kép, gắn với người có sức đề kháng tốt, ít khi ốm vặt kéo dài và hay có người đỡ đần lúc khó khăn. Sách xem tay cổ điển coi đây là nét thuận cho sức khỏe và sự nâng đỡ trong đời sống. Vẫn chỉ là tham khảo: sức khỏe thật cần theo dõi bằng khám định kỳ."
+ },
+ {
   "id": "chitay-tri-dao",
   "text": "Đường trí đạo (đường trí tuệ). Cách nhận biết: Đường chạy ngang giữa lòng bàn tay, bắt đầu gần chỗ đường sinh đạo khởi đầu (giữa ngón cái và ngón trỏ) rồi đi về phía ngón út. Đường này nói về cách suy nghĩ."
  },
@@ -114,6 +118,10 @@
  {
   "id": "chitay-hon-nhan-khong-co",
   "text": "Đường hôn nhân — Không thấy đường này. Không thấy đường hôn nhân là chuyện rất thường gặp và không nói lên điều gì cố định về hôn nhân. Quan niệm xưa cũng thừa nhận đường này thay đổi theo thời gian. Hãy xem tình duyên bằng cách sống và cách chọn người, không phải bằng một vạch nhỏ trên tay."
+ },
+ {
+  "id": "chitay-hon-nhan-uon-xuong",
+  "text": "Đường hôn nhân — Uốn khúc xuống dưới. Đường hôn nhân uốn khúc xuống dưới thường được sách xem tay gắn với người giàu tình cảm nhưng dễ bi quan, hay giữ nỗi buồn trong lòng và dễ bị hiểu lầm là lạnh nhạt. Cách bù thực tế là tập nói ra điều mình nghĩ thay vì giữ trong lòng, để người thương hiểu đúng ý mình."
  },
  {
   "id": "chitay-con-cai",
@@ -334,6 +342,182 @@
  {
   "id": "chitay-mong-tay-mong-de-gay",
   "text": "Móng tay — Mỏng, dễ gãy, hay xước. Móng tay mỏng, dễ gãy thường được quan niệm xưa nhắc là nên chú ý dinh dưỡng và nghỉ ngơi. Về mặt thực tế, móng dễ gãy có nhiều nguyên nhân; nếu kèm mệt mỏi kéo dài, hãy đi khám để biết rõ thay vì tự đoán."
+ },
+ {
+  "id": "chitay-duong-suc-khoe",
+  "text": "Đường sức khỏe (đường Thủy Tinh). Cách nhận biết: Đường chạy dọc từ gò dưới ngón út (gò Thủy Tinh) xuống phía cổ tay, gần như song song với đường vận mệnh. Nhiều người không có đường này hoặc chỉ có mờ. Theo sách y học bàn tay, đường này liên quan đến tiêu hóa và sức khỏe nói chung — chỉ để tham khảo dân gian, không thay thế khám bệnh."
+ },
+ {
+  "id": "chitay-duong-suc-khoe-khong-co",
+  "text": "Đường sức khỏe (đường Thủy Tinh) — Không có hoặc rất mờ. Theo sách y học bàn tay, phần lớn người khỏe mạnh không có đường sức khỏe rõ, hoặc chỉ có rất mờ. Không thấy đường này thường được hiểu là hệ tiêu hóa và thể trạng ổn định, ít khi bị nhắc tới trong các dấu hiệu cần lưu ý. Đây là nét trung tính tốt, không cần lo lắng."
+ },
+ {
+  "id": "chitay-duong-suc-khoe-ro-lien-tuc",
+  "text": "Đường sức khỏe (đường Thủy Tinh) — Rõ và liền một mạch. Đường sức khỏe rõ và liền mạch thường được sách y học bàn tay nhắc là nên giữ ăn uống điều độ, tránh ăn uống thất thường kéo dài. Hãy hiểu đây là lời nhắc sinh hoạt: ăn đúng bữa, hạn chế rượu bia và thức khuya sẽ tốt cho tiêu hóa hơn bất kỳ đường chỉ tay nào."
+ },
+ {
+  "id": "chitay-duong-suc-khoe-dut-doan",
+  "text": "Đường sức khỏe (đường Thủy Tinh) — Đứt đoạn, có chỗ gãy. Đường sức khỏe đứt đoạn thường được quan niệm y học bàn tay gắn với những thời kỳ tiêu hóa thất thường, ăn uống khó tiêu hoặc mệt mỏi do sinh hoạt đảo lộn. Cách xử lý thực tế là ổn định lại giờ ăn, giờ ngủ và đi khám nếu triệu chứng kéo dài, thay vì tự đoán bệnh qua đường chỉ tay."
+ },
+ {
+  "id": "chitay-duong-suc-khoe-day-xich",
+  "text": "Đường sức khỏe (đường Thủy Tinh) — Dạng dây xích (nhiều vòng nhỏ nối nhau). Đường dạng dây xích thường được sách xem tay gắn với thể chất mẫn cảm: dễ mệt theo thời tiết, dễ dị ứng hoặc khó chịu trong người khi sinh hoạt thay đổi. Lời khuyên thực tế là giữ ấm, ăn uống thanh đạm và theo dõi sức khỏe định kỳ."
+ },
+ {
+  "id": "chitay-dau-hieu-tren-duong",
+  "text": "Dấu hiệu đặc biệt trên các đường chính. Cách nhận biết: Nhìn kỹ trên đường sinh đạo, trí đạo và tâm đạo xem có dấu hiệu lạ không: vòng tròn nhỏ như hòn đảo (vân đảo), đoạn như dây xích, dấu chữ thập, hình tứ giác (hình #) hoặc hình ngôi sao. Mỗi dấu hiệu chỉ tính khi thấy rõ trên một đường chính."
+ },
+ {
+  "id": "chitay-dau-hieu-tren-duong-khong-co",
+  "text": "Dấu hiệu đặc biệt trên các đường chính — Không có dấu hiệu lạ, các đường sạch. Các đường chính sạch, không có dấu hiệu lạ thường được quan niệm xưa hiểu là đời sống ít biến động bất ngờ, mọi việc đi theo nhịp ổn định. Đây là nét thuận cho người thích cuộc sống yên ổn, làm ăn chắc chắn."
+ },
+ {
+  "id": "chitay-dau-hieu-tren-duong-van-dao",
+  "text": "Dấu hiệu đặc biệt trên các đường chính — Có vân đảo (vòng tròn nhỏ trên đường). Vân đảo là vòng tròn nhỏ khép kín xuất hiện trên một đường chính. Sách xem tay thường gắn nó với một giai đoạn sức lực hoặc tinh thần đi xuống, cần nghỉ ngơi và bồi bổ. Nếu sau vân đảo đường lại rõ và liền, quan niệm xưa cho rằng giai đoạn khó sẽ qua và mọi việc ổn định lại."
+ },
+ {
+  "id": "chitay-dau-hieu-tren-duong-day-xich",
+  "text": "Dấu hiệu đặc biệt trên các đường chính — Có đoạn dạng dây xích. Đoạn đường dạng dây xích thường được gắn với thời kỳ mẫn cảm, hay lo nghĩ hoặc sức khỏe lên xuống. Sách xem tay cổ điển nhắc người có nét này nên tránh ôm đồm quá nhiều việc cùng lúc và giữ sinh hoạt điều độ trong giai đoạn đó."
+ },
+ {
+  "id": "chitay-dau-hieu-tren-duong-chu-thap",
+  "text": "Dấu hiệu đặc biệt trên các đường chính — Có dấu chữ thập cắt ngang đường. Dấu chữ thập cắt ngang một đường chính thường được hiểu là một bước ngoặt hoặc quyết định quan trọng tại giai đoạn đó. Không hẳn tốt hay xấu: nó nhắc bạn cân nhắc kỹ trước những thay đổi lớn như đổi việc, chuyển nhà, ký kết quan trọng."
+ },
+ {
+  "id": "chitay-dau-hieu-tren-duong-tu-giac",
+  "text": "Dấu hiệu đặc biệt trên các đường chính — Có hình tứ giác (hình #) trên đường. Hình tứ giác nhỏ trên đường chính được sách xem tay coi là dấu hiệu hóa giải: khi gặp khó khăn thường có người giúp đỡ hoặc tự tìm được lối ra, mức độ xấu được giảm nhẹ. Quan niệm xưa gọi đây là nét \"gặp hung hóa cát\" theo nghĩa tham khảo."
+ },
+ {
+  "id": "chitay-dau-hieu-tren-duong-ngoi-sao",
+  "text": "Dấu hiệu đặc biệt trên các đường chính — Có hình ngôi sao (nhiều đường nhỏ giao nhau). Hình ngôi sao trên một đường chính thường được gắn với cơ hội được chú ý hoặc nổi bật trong lĩnh vực mà đường đó đại diện: trên đường trí đạo là học hành, công việc trí óc; trên đường tâm đạo là tình cảm; trên đường sinh đạo là sức khỏe và đời sống. Cơ hội chỉ thành kết quả khi bạn chủ động nắm lấy."
+ },
+ {
+  "id": "chitay-mau-long-ban-tay",
+  "text": "Màu lòng bàn tay. Cách nhận biết: Xòe tay dưới ánh sáng thường, nhìn màu da lòng bàn tay: hồng nhuận, trắng nhạt, đỏ đậm, vàng hay tím nhạt. Sách y học bàn tay dùng màu sắc để tham khảo tình trạng khí huyết — chỉ là quan niệm dân gian, màu tay thay đổi bất thường kèm mệt mỏi thì nên đi khám."
+ },
+ {
+  "id": "chitay-mau-long-ban-tay-hong-nhuan",
+  "text": "Màu lòng bàn tay — Hồng nhuận, ấm. Lòng bàn tay hồng nhuận và ấm thường được sách y học bàn tay gắn với khí huyết lưu thông tốt, thể trạng ổn định. Đây là màu tay được đánh giá thuận nhất trong phép xem màu sắc bàn tay. Giữ thói quen vận động và ngủ đủ sẽ duy trì được nét này."
+ },
+ {
+  "id": "chitay-mau-long-ban-tay-trang-nhat",
+  "text": "Màu lòng bàn tay — Trắng nhạt, hơi lạnh. Lòng bàn tay trắng nhạt thường được quan niệm xưa nhắc là khí huyết chưa đầy đủ, dễ mệt và lạnh tay chân. Cách bù thực tế là ăn uống đủ chất, giữ ấm cơ thể, ngủ đủ giấc; nếu kèm chóng mặt, mệt kéo dài thì nên đi khám để kiểm tra thật, đừng chỉ đoán qua màu tay."
+ },
+ {
+  "id": "chitay-mau-long-ban-tay-do-dam",
+  "text": "Màu lòng bàn tay — Đỏ đậm. Lòng bàn tay đỏ đậm thường được sách y học bàn tay gắn với người tính nóng, dễ bốc hỏa, nên ăn uống thanh đạm và hạn chế rượu bia, đồ cay nóng. Nếu lòng bàn tay đỏ bất thường kéo dài kèm khó chịu trong người, hãy đi khám thay vì tự luận."
+ },
+ {
+  "id": "chitay-mau-long-ban-tay-vang",
+  "text": "Màu lòng bàn tay — Hơi vàng. Lòng bàn tay hơi vàng thường được quan niệm xưa nhắc là nên chú ý ăn uống và tiêu hóa, tránh ăn quá nhiều đồ dầu mỡ. Nếu da và mắt vàng rõ rệt thì đó là dấu hiệu cần đi khám ngay, không phải chuyện xem chỉ tay."
+ },
+ {
+  "id": "chitay-mau-long-ban-tay-tim-nhat",
+  "text": "Màu lòng bàn tay — Tím nhạt, mạch máu nổi rõ. Lòng bàn tay tím nhạt, mạch máu nổi rõ thường được sách y học bàn tay gắn với tuần hoàn chưa tốt, dễ lạnh tay chân. Vận động đều đặn, ngâm tay nước ấm và tránh ngồi lâu một chỗ là cách cải thiện thực tế; tay tím tái kèm tê bì kéo dài cần đi khám."
+ },
+ {
+  "id": "chitay-van-tay",
+  "text": "Hoa vân tay (vân trên đầu ngón tay). Cách nhận biết: Nhìn vân trên đầu các ngón tay (rõ nhất ở ngón cái và ngón trỏ): vân xoáy tròn như hình tròn đồng tâm, vân quai như dòng nước chảy một phía, hay vân vòm như ngọn đồi nhô lên. Mỗi người thường có nhiều ngón khác nhau; hãy chọn loại thấy ở đa số ngón."
+ },
+ {
+  "id": "chitay-van-tay-xoay-tron",
+  "text": "Hoa vân tay (vân trên đầu ngón tay) — Vân xoáy tròn (hoa tay tròn). Vân xoáy tròn thường được gắn với người kiên định, có chủ kiến rõ ràng, đã quyết thì khó lay chuyển. Sách xem tay cho rằng nét này hợp người làm việc cần lập trường vững. Điểm cần giữ là biết lắng nghe khi ý kiến của mình chưa đúng."
+ },
+ {
+  "id": "chitay-van-tay-quai",
+  "text": "Hoa vân tay (vân trên đầu ngón tay) — Vân quai (dòng vân chảy về một phía). Vân quai là loại phổ biến nhất, thường gắn với người linh hoạt, dễ hòa nhập và thích ứng nhanh với môi trường mới. Quan niệm xem vân tay cho rằng người nhiều vân quai hợp làm việc nhóm và giao tiếp. Cần rèn tính kiên định cho mục tiêu dài hạn."
+ },
+ {
+  "id": "chitay-van-tay-vom",
+  "text": "Hoa vân tay (vân trên đầu ngón tay) — Vân vòm (vân nhô như ngọn đồi). Vân vòm thường được gắn với người thực tế, thích yên ổn, không ham thay đổi lớn. Nét này hợp những việc ổn định, làm chắc từng bước. Khi cần đổi mới, nên chuẩn bị kỹ để tránh bị động."
+ },
+ {
+  "id": "chitay-van-tay-hon-hop",
+  "text": "Hoa vân tay (vân trên đầu ngón tay) — Nhiều loại vân khác nhau trên các ngón. Các ngón có nhiều loại vân khác nhau thường được hiểu là người đa dạng về tính cách: lúc kiên định, lúc linh hoạt tùy hoàn cảnh. Đây là trường hợp rất thường gặp; điểm mạnh là thích ứng được nhiều môi trường, điểm cần giữ là nhất quán trong việc quan trọng."
+ },
+ {
+  "id": "chitay-truc-giac",
+  "text": "Đường trực giác. Cách nhận biết: Đường cong chạy dọc theo mép bàn tay phía ngón út, bắt đầu từ dưới gốc ngón út (gò Thủy Tinh) cong xuống phía gò Nguyệt gần cổ tay. Đường này thường mờ và không phải ai cũng có. Theo sách xem tay cổ điển, đường trực giác liên quan đến linh cảm và khả năng cảm nhận."
+ },
+ {
+  "id": "chitay-truc-giac-ro-cong",
+  "text": "Đường trực giác — Rõ, cong đều dọc mép tay. Đường trực giác rõ và cong đều thường được sách xem tay cổ điển gắn với người có linh cảm nhạy, hay đoán đúng ý người khác và cảm nhận được không khí xung quanh. Người có nét này hợp việc cần sự tinh tế như tư vấn, chăm sóc, nghệ thuật. Cần cân bằng linh cảm với kiểm chứng thực tế, tránh quyết định chỉ theo cảm giác nhất thời."
+ },
+ {
+  "id": "chitay-truc-giac-mo",
+  "text": "Đường trực giác — Mờ, chỉ có một đoạn ngắn. Đường trực giác mờ hoặc chỉ có một đoạn thường được luận là người thiên về lý trí, tin vào điều nhìn thấy và phân tích được hơn là linh cảm. Đây là nét trung hòa: quyết định chắc chắn, ít bị cảm xúc dẫn dắt. Thỉnh thoảng lắng nghe cảm giác đầu tiên cũng có ích trong quan hệ với người."
+ },
+ {
+  "id": "chitay-truc-giac-khong-co",
+  "text": "Đường trực giác — Không thấy đường này. Không có đường trực giác là điều rất thường gặp và không nói lên điều gì cố định. Quan niệm xưa hiểu rằng người không có đường này thường dựa vào kinh nghiệm và lý trí khi quyết định. Trực giác hoàn toàn có thể rèn luyện qua quan sát và trải nghiệm sống."
+ },
+ {
+  "id": "chitay-anh-huong",
+  "text": "Đường ảnh hưởng (đường nhỏ rẽ từ đường sinh đạo). Cách nhận biết: Những đường nhỏ, mảnh rẽ ra từ đường sinh đạo hướng lên phía đường vận mệnh, đường trí đạo hoặc đường tâm đạo. Đường càng rõ và càng hướng lên trên càng được tính. Theo sách xem tay, các đường này ứng với những người hoặc sự việc có ảnh hưởng lớn trong đời bạn."
+ },
+ {
+  "id": "chitay-anh-huong-nhieu-ro",
+  "text": "Đường ảnh hưởng (đường nhỏ rẽ từ đường sinh đạo) — Nhiều đường nhỏ rẽ lên, khá rõ. Nhiều đường ảnh hưởng rẽ lên từ đường sinh đạo thường được sách xem tay gắn với người có đời sống phong phú: nhiều người quan trọng đi qua đời, nhiều sự việc tác động đến hướng đi. Quan niệm xưa cho rằng đường rẽ càng lên cao thì ảnh hưởng càng lớn và càng về sau càng rõ. Điểm cần giữ là chọn lọc người và việc đáng để ảnh hưởng đến mình."
+ },
+ {
+  "id": "chitay-anh-huong-it",
+  "text": "Đường ảnh hưởng (đường nhỏ rẽ từ đường sinh đạo) — Ít, chỉ 1–2 đường nhỏ. Chỉ có một hai đường ảnh hưởng nhỏ thường được luận là đời sống tương đối ổn định, ít bị tác động lớn từ bên ngoài, tự mình quyết định phần nhiều. Đây là nét trung hòa, hợp người thích cuộc sống yên ổn, ít biến động."
+ },
+ {
+  "id": "chitay-anh-huong-khong-co",
+  "text": "Đường ảnh hưởng (đường nhỏ rẽ từ đường sinh đạo) — Không thấy đường nào rẽ ra. Không thấy đường ảnh hưởng không phải là xấu. Quan niệm xưa hiểu rằng người như vậy tự chủ cao, ít phụ thuộc vào người khác, đường đời do chính mình quyết định. Điều quan trọng là giữ những mối quan hệ tốt thật sự cần thiết."
+ },
+ {
+  "id": "chitay-du-lich",
+  "text": "Đường du lịch (đường đi xa). Cách nhận biết: Những vạch ngang ngắn ở mép bàn tay phía ngón út, gần cổ tay, phía dưới gò Nguyệt. Chỉ tính các vạch rõ chạy ngang vào lòng bàn tay. Theo sách xem tay, các vạch này ứng với những chuyến đi xa đáng nhớ."
+ },
+ {
+  "id": "chitay-du-lich-co-ro",
+  "text": "Đường du lịch (đường đi xa) — Có vạch rõ (1 vạch trở lên). Có đường du lịch rõ ở mép tay gần cổ tay thường được sách xem tay gắn với người có duyên đi xa: hay đi công tác, du lịch hoặc có giai đoạn sống xa quê. Quan niệm xưa cho rằng vạch càng dài và rõ thì chuyến đi càng xa hoặc càng đáng nhớ. Đây chỉ là quan niệm tham khảo, cơ hội đi xa thật vẫn do công việc và điều kiện của bạn quyết định."
+ },
+ {
+  "id": "chitay-du-lich-khong-co",
+  "text": "Đường du lịch (đường đi xa) — Không thấy vạch nào. Không thấy đường du lịch là điều thường gặp, thường được luận là người ít đi xa, gắn bó với nơi ở và môi trường quen thuộc. Không phải nét xấu; nhiều người thành công ngay tại quê hương. Muốn đi xa thì chủ động tạo cơ hội, không cần chờ đường chỉ tay."
+ },
+ {
+  "id": "chitay-tham-vong",
+  "text": "Đường tham vọng. Cách nhận biết: Đường chạy từ điểm đầu của đường sinh đạo (giữa ngón cái và ngón trỏ) hướng lên phía dưới ngón trỏ (gò Mộc Tinh). Đường này thường mảnh và ngắn. Theo sách xem tay, đường tham vọng ứng với chí tiến thủ và mong muốn vươn lên."
+ },
+ {
+  "id": "chitay-tham-vong-ro",
+  "text": "Đường tham vọng — Rõ, chạy lên dưới ngón trỏ. Đường tham vọng rõ thường được sách xem tay gắn với người có chí tiến thủ mạnh, không cam chịu đứng yên một chỗ, luôn muốn vươn lên vị trí tốt hơn. Quan niệm xưa coi đây là nét thuận cho đường công danh khi đi cùng nỗ lực thật. Cần giữ chừng mực để tham vọng không biến thành áp lực quá mức lên bản thân và người xung quanh."
+ },
+ {
+  "id": "chitay-tham-vong-mo-ngan",
+  "text": "Đường tham vọng — Mờ hoặc rất ngắn. Đường tham vọng mờ hoặc ngắn thường được luận là người tiến thủ chừng mực: có mục tiêu nhưng không quá ham đua tranh. Đây là nét cân bằng, hợp đời sống ổn định, ít va chạm."
+ },
+ {
+  "id": "chitay-tham-vong-khong-co",
+  "text": "Đường tham vọng — Không thấy đường này. Không thấy đường tham vọng là điều thường gặp, thường được hiểu là người thích yên ổn, ít tranh đua vị trí. Không phải nét xấu; chỉ là hợp những việc ổn định, chuyên môn sâu hơn là chạy đua thăng tiến. Muốn tiến xa hơn thì đặt mục tiêu cụ thể từng giai đoạn."
+ },
+ {
+  "id": "chitay-vong-kim-tinh",
+  "text": "Vòng Kim Tinh. Cách nhận biết: Đường cong hình vòng cung ở phần trên lòng bàn tay, bắt đầu từ giữa ngón trỏ và ngón giữa, cong xuống rồi lên tới giữa ngón áp út và ngón út, nằm phía trên đường tâm đạo. Đường này khá hiếm, nhiều người chỉ có một đoạn. Theo sách xem tay cổ điển, vòng Kim Tinh liên quan đến tình cảm và cảm xúc mạnh."
+ },
+ {
+  "id": "chitay-vong-kim-tinh-co",
+  "text": "Vòng Kim Tinh — Có vòng cong rõ hoặc một đoạn rõ. Vòng Kim Tinh thường được sách xem tay cổ điển gắn với người có cảm xúc mạnh, nhạy cảm và dễ bị tác động bởi không khí xung quanh. Người có nét này thường giàu tình cảm, hợp nghệ thuật và những việc cần sự tinh tế. Điểm cần giữ là học cách ổn định cảm xúc, tránh để tâm trạng lên xuống chi phối quyết định quan trọng. Đây là đường hiếm nên chỉ nên xem như nét tham khảo thêm."
+ },
+ {
+  "id": "chitay-vong-kim-tinh-khong-co",
+  "text": "Vòng Kim Tinh — Không thấy vòng này. Không có vòng Kim Tinh là trường hợp phổ biến nhất và hoàn toàn bình thường. Quan niệm xưa không coi việc thiếu vòng này là xấu; cảm xúc của bạn được xem qua đường tâm đạo là chính."
+ },
+ {
+  "id": "chitay-vong-tho-tinh",
+  "text": "Vòng Thổ Tinh. Cách nhận biết: Đường cong hình vòng cung nhỏ ngay dưới gốc ngón giữa (gò Thổ Tinh), ôm lấy chân ngón giữa. Đường này hiếm gặp. Theo sách xem tay cổ điển, vòng Thổ Tinh liên quan đến sự nghiêm túc, trách nhiệm và xu hướng khép kín."
+ },
+ {
+  "id": "chitay-vong-tho-tinh-co",
+  "text": "Vòng Thổ Tinh — Có vòng cong dưới ngón giữa. Vòng Thổ Tinh thường được sách xem tay cổ điển gắn với người nghiêm túc, trách nhiệm cao nhưng dễ khép kín, ít chia sẻ và hay tự tạo áp lực. Quan niệm xưa nhắc người có nét này nên chủ động mở lòng với người thân và tập thói quen thư giãn. Đây là đường hiếm, chỉ nên xem như nét tham khảo thêm, không phải phán quyết về tính cách."
+ },
+ {
+  "id": "chitay-vong-tho-tinh-khong-co",
+  "text": "Vòng Thổ Tinh — Không thấy vòng này. Không có vòng Thổ Tinh là trường hợp phổ biến và hoàn toàn bình thường. Tính nghiêm túc hay cởi mở của bạn được xem qua các gò và đường chính khác, không phụ thuộc vào vòng hiếm này."
  },
  {
   "id": "tuong-khuon-mat",
@@ -634,106 +818,6 @@
  {
   "id": "tuong-not-ruoi-khong-co",
   "text": "Nốt ruồi (vị trí nổi bật nhất) — Không có nốt ruồi nổi bật. Không có nốt ruồi nổi bật là điều bình thường và không nói lên điều gì cố định. Quan niệm xưa cũng thừa nhận nốt ruồi chỉ là một nét phụ, phải xét cùng toàn bộ khuôn mặt mới có ý nghĩa."
- },
- {
-  "id": "chitay-sinh-dao-hai-duong",
-  "text": "Đường sinh đạo (đường đời sống) — Có đường phụ chạy song song kèm theo (đường kép). Đường sinh đạo có thêm một đường phụ chạy song song bên trong thường được quan niệm xưa gọi là đường kép, gắn với người có sức đề kháng tốt, ít khi ốm vặt kéo dài và hay có người đỡ đần lúc khó khăn. Sách xem tay cổ điển coi đây là nét thuận cho sức khỏe và sự nâng đỡ trong đời sống. Vẫn chỉ là tham khảo: sức khỏe thật cần theo dõi bằng khám định kỳ."
- },
- {
-  "id": "chitay-hon-nhan-uon-xuong",
-  "text": "Đường hôn nhân — Uốn khúc xuống dưới. Đường hôn nhân uốn khúc xuống dưới thường được sách xem tay gắn với người giàu tình cảm nhưng dễ bi quan, hay giữ nỗi buồn trong lòng và dễ bị hiểu lầm là lạnh nhạt. Cách bù thực tế là tập nói ra điều mình nghĩ thay vì giữ trong lòng, để người thương hiểu đúng ý mình."
- },
- {
-  "id": "chitay-duong-suc-khoe",
-  "text": "Đường sức khỏe (đường Thủy Tinh). Cách nhận biết: Đường chạy dọc từ gò dưới ngón út (gò Thủy Tinh) xuống phía cổ tay, gần như song song với đường vận mệnh. Nhiều người không có đường này hoặc chỉ có mờ. Theo sách y học bàn tay, đường này liên quan đến tiêu hóa và sức khỏe nói chung — chỉ để tham khảo dân gian, không thay thế khám bệnh."
- },
- {
-  "id": "chitay-duong-suc-khoe-khong-co",
-  "text": "Đường sức khỏe (đường Thủy Tinh) — Không có hoặc rất mờ. Theo sách y học bàn tay, phần lớn người khỏe mạnh không có đường sức khỏe rõ, hoặc chỉ có rất mờ. Không thấy đường này thường được hiểu là hệ tiêu hóa và thể trạng ổn định, ít khi bị nhắc tới trong các dấu hiệu cần lưu ý. Đây là nét trung tính tốt, không cần lo lắng."
- },
- {
-  "id": "chitay-duong-suc-khoe-ro-lien-tuc",
-  "text": "Đường sức khỏe (đường Thủy Tinh) — Rõ và liền một mạch. Đường sức khỏe rõ và liền mạch thường được sách y học bàn tay nhắc là nên giữ ăn uống điều độ, tránh ăn uống thất thường kéo dài. Hãy hiểu đây là lời nhắc sinh hoạt: ăn đúng bữa, hạn chế rượu bia và thức khuya sẽ tốt cho tiêu hóa hơn bất kỳ đường chỉ tay nào."
- },
- {
-  "id": "chitay-duong-suc-khoe-dut-doan",
-  "text": "Đường sức khỏe (đường Thủy Tinh) — Đứt đoạn, có chỗ gãy. Đường sức khỏe đứt đoạn thường được quan niệm y học bàn tay gắn với những thời kỳ tiêu hóa thất thường, ăn uống khó tiêu hoặc mệt mỏi do sinh hoạt đảo lộn. Cách xử lý thực tế là ổn định lại giờ ăn, giờ ngủ và đi khám nếu triệu chứng kéo dài, thay vì tự đoán bệnh qua đường chỉ tay."
- },
- {
-  "id": "chitay-duong-suc-khoe-day-xich",
-  "text": "Đường sức khỏe (đường Thủy Tinh) — Dạng dây xích (nhiều vòng nhỏ nối nhau). Đường dạng dây xích thường được sách xem tay gắn với thể chất mẫn cảm: dễ mệt theo thời tiết, dễ dị ứng hoặc khó chịu trong người khi sinh hoạt thay đổi. Lời khuyên thực tế là giữ ấm, ăn uống thanh đạm và theo dõi sức khỏe định kỳ."
- },
- {
-  "id": "chitay-dau-hieu-tren-duong",
-  "text": "Dấu hiệu đặc biệt trên các đường chính. Cách nhận biết: Nhìn kỹ trên đường sinh đạo, trí đạo và tâm đạo xem có dấu hiệu lạ không: vòng tròn nhỏ như hòn đảo (vân đảo), đoạn như dây xích, dấu chữ thập, hình tứ giác (hình #) hoặc hình ngôi sao. Mỗi dấu hiệu chỉ tính khi thấy rõ trên một đường chính."
- },
- {
-  "id": "chitay-dau-hieu-tren-duong-khong-co",
-  "text": "Dấu hiệu đặc biệt trên các đường chính — Không có dấu hiệu lạ, các đường sạch. Các đường chính sạch, không có dấu hiệu lạ thường được quan niệm xưa hiểu là đời sống ít biến động bất ngờ, mọi việc đi theo nhịp ổn định. Đây là nét thuận cho người thích cuộc sống yên ổn, làm ăn chắc chắn."
- },
- {
-  "id": "chitay-dau-hieu-tren-duong-van-dao",
-  "text": "Dấu hiệu đặc biệt trên các đường chính — Có vân đảo (vòng tròn nhỏ trên đường). Vân đảo là vòng tròn nhỏ khép kín xuất hiện trên một đường chính. Sách xem tay thường gắn nó với một giai đoạn sức lực hoặc tinh thần đi xuống, cần nghỉ ngơi và bồi bổ. Nếu sau vân đảo đường lại rõ và liền, quan niệm xưa cho rằng giai đoạn khó sẽ qua và mọi việc ổn định lại."
- },
- {
-  "id": "chitay-dau-hieu-tren-duong-day-xich",
-  "text": "Dấu hiệu đặc biệt trên các đường chính — Có đoạn dạng dây xích. Đoạn đường dạng dây xích thường được gắn với thời kỳ mẫn cảm, hay lo nghĩ hoặc sức khỏe lên xuống. Sách xem tay cổ điển nhắc người có nét này nên tránh ôm đồm quá nhiều việc cùng lúc và giữ sinh hoạt điều độ trong giai đoạn đó."
- },
- {
-  "id": "chitay-dau-hieu-tren-duong-chu-thap",
-  "text": "Dấu hiệu đặc biệt trên các đường chính — Có dấu chữ thập cắt ngang đường. Dấu chữ thập cắt ngang một đường chính thường được hiểu là một bước ngoặt hoặc quyết định quan trọng tại giai đoạn đó. Không hẳn tốt hay xấu: nó nhắc bạn cân nhắc kỹ trước những thay đổi lớn như đổi việc, chuyển nhà, ký kết quan trọng."
- },
- {
-  "id": "chitay-dau-hieu-tren-duong-tu-giac",
-  "text": "Dấu hiệu đặc biệt trên các đường chính — Có hình tứ giác (hình #) trên đường. Hình tứ giác nhỏ trên đường chính được sách xem tay coi là dấu hiệu hóa giải: khi gặp khó khăn thường có người giúp đỡ hoặc tự tìm được lối ra, mức độ xấu được giảm nhẹ. Quan niệm xưa gọi đây là nét \"gặp hung hóa cát\" theo nghĩa tham khảo."
- },
- {
-  "id": "chitay-dau-hieu-tren-duong-ngoi-sao",
-  "text": "Dấu hiệu đặc biệt trên các đường chính — Có hình ngôi sao (nhiều đường nhỏ giao nhau). Hình ngôi sao trên một đường chính thường được gắn với cơ hội được chú ý hoặc nổi bật trong lĩnh vực mà đường đó đại diện: trên đường trí đạo là học hành, công việc trí óc; trên đường tâm đạo là tình cảm; trên đường sinh đạo là sức khỏe và đời sống. Cơ hội chỉ thành kết quả khi bạn chủ động nắm lấy."
- },
- {
-  "id": "chitay-mau-long-ban-tay",
-  "text": "Màu lòng bàn tay. Cách nhận biết: Xòe tay dưới ánh sáng thường, nhìn màu da lòng bàn tay: hồng nhuận, trắng nhạt, đỏ đậm, vàng hay tím nhạt. Sách y học bàn tay dùng màu sắc để tham khảo tình trạng khí huyết — chỉ là quan niệm dân gian, màu tay thay đổi bất thường kèm mệt mỏi thì nên đi khám."
- },
- {
-  "id": "chitay-mau-long-ban-tay-hong-nhuan",
-  "text": "Màu lòng bàn tay — Hồng nhuận, ấm. Lòng bàn tay hồng nhuận và ấm thường được sách y học bàn tay gắn với khí huyết lưu thông tốt, thể trạng ổn định. Đây là màu tay được đánh giá thuận nhất trong phép xem màu sắc bàn tay. Giữ thói quen vận động và ngủ đủ sẽ duy trì được nét này."
- },
- {
-  "id": "chitay-mau-long-ban-tay-trang-nhat",
-  "text": "Màu lòng bàn tay — Trắng nhạt, hơi lạnh. Lòng bàn tay trắng nhạt thường được quan niệm xưa nhắc là khí huyết chưa đầy đủ, dễ mệt và lạnh tay chân. Cách bù thực tế là ăn uống đủ chất, giữ ấm cơ thể, ngủ đủ giấc; nếu kèm chóng mặt, mệt kéo dài thì nên đi khám để kiểm tra thật, đừng chỉ đoán qua màu tay."
- },
- {
-  "id": "chitay-mau-long-ban-tay-do-dam",
-  "text": "Màu lòng bàn tay — Đỏ đậm. Lòng bàn tay đỏ đậm thường được sách y học bàn tay gắn với người tính nóng, dễ bốc hỏa, nên ăn uống thanh đạm và hạn chế rượu bia, đồ cay nóng. Nếu lòng bàn tay đỏ bất thường kéo dài kèm khó chịu trong người, hãy đi khám thay vì tự luận."
- },
- {
-  "id": "chitay-mau-long-ban-tay-vang",
-  "text": "Màu lòng bàn tay — Hơi vàng. Lòng bàn tay hơi vàng thường được quan niệm xưa nhắc là nên chú ý ăn uống và tiêu hóa, tránh ăn quá nhiều đồ dầu mỡ. Nếu da và mắt vàng rõ rệt thì đó là dấu hiệu cần đi khám ngay, không phải chuyện xem chỉ tay."
- },
- {
-  "id": "chitay-mau-long-ban-tay-tim-nhat",
-  "text": "Màu lòng bàn tay — Tím nhạt, mạch máu nổi rõ. Lòng bàn tay tím nhạt, mạch máu nổi rõ thường được sách y học bàn tay gắn với tuần hoàn chưa tốt, dễ lạnh tay chân. Vận động đều đặn, ngâm tay nước ấm và tránh ngồi lâu một chỗ là cách cải thiện thực tế; tay tím tái kèm tê bì kéo dài cần đi khám."
- },
- {
-  "id": "chitay-van-tay",
-  "text": "Hoa vân tay (vân trên đầu ngón tay). Cách nhận biết: Nhìn vân trên đầu các ngón tay (rõ nhất ở ngón cái và ngón trỏ): vân xoáy tròn như hình tròn đồng tâm, vân quai như dòng nước chảy một phía, hay vân vòm như ngọn đồi nhô lên. Mỗi người thường có nhiều ngón khác nhau; hãy chọn loại thấy ở đa số ngón."
- },
- {
-  "id": "chitay-van-tay-xoay-tron",
-  "text": "Hoa vân tay (vân trên đầu ngón tay) — Vân xoáy tròn (hoa tay tròn). Vân xoáy tròn thường được gắn với người kiên định, có chủ kiến rõ ràng, đã quyết thì khó lay chuyển. Sách xem tay cho rằng nét này hợp người làm việc cần lập trường vững. Điểm cần giữ là biết lắng nghe khi ý kiến của mình chưa đúng."
- },
- {
-  "id": "chitay-van-tay-quai",
-  "text": "Hoa vân tay (vân trên đầu ngón tay) — Vân quai (dòng vân chảy về một phía). Vân quai là loại phổ biến nhất, thường gắn với người linh hoạt, dễ hòa nhập và thích ứng nhanh với môi trường mới. Quan niệm xem vân tay cho rằng người nhiều vân quai hợp làm việc nhóm và giao tiếp. Cần rèn tính kiên định cho mục tiêu dài hạn."
- },
- {
-  "id": "chitay-van-tay-vom",
-  "text": "Hoa vân tay (vân trên đầu ngón tay) — Vân vòm (vân nhô như ngọn đồi). Vân vòm thường được gắn với người thực tế, thích yên ổn, không ham thay đổi lớn. Nét này hợp những việc ổn định, làm chắc từng bước. Khi cần đổi mới, nên chuẩn bị kỹ để tránh bị động."
- },
- {
-  "id": "chitay-van-tay-hon-hop",
-  "text": "Hoa vân tay (vân trên đầu ngón tay) — Nhiều loại vân khác nhau trên các ngón. Các ngón có nhiều loại vân khác nhau thường được hiểu là người đa dạng về tính cách: lúc kiên định, lúc linh hoạt tùy hoàn cảnh. Đây là trường hợp rất thường gặp; điểm mạnh là thích ứng được nhiều môi trường, điểm cần giữ là nhất quán trong việc quan trọng."
  },
  {
   "id": "tuong-tuong-phu-nu",

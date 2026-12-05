@@ -21,11 +21,15 @@ import { NHAN_TUONG, NHAN_TUONG_NHOM, THAP_NHI_CUNG, tuongAudioId, nhantuongLuaC
 import { DIEM_MOC_TAM_DINH, chuanHoaDiem, tinhTamDinh } from './src/lib/tamdinh';
 import { nhanDienChiTay } from './src/lib/palmDetect';
 import { nhanDienKhuonMat } from './src/lib/faceDetect';
+import { tongHopMotNguoi } from './src/lib/tonghopnguoi';
 
 const HISTORY_KEY = 'kinhdich.history.v1';
 const BIRTH_KEY = 'kinhdich.birth.v1';
 const LESSONS_KEY = 'kinhdich.lessons.v1';
 const TTS_SERVER_KEY = 'kinhdich.ttsServer.v1';
+const CHITAY_CHON_KEY = 'kinhdich.chitay.chon.v1';
+const TUONGMAT_CHON_KEY = 'kinhdich.tuongmat.chon.v1';
+const UPDATE_DISMISSED_KEY = 'kinhdich.update.dismissed.v1';
 
 function parseDateStr(s) {
   const m = (s || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -975,7 +979,7 @@ function HocScreen({ lessonProgress, setLessonProgress, ttsServer }) {
   );
 }
 
-function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUpdate, ttsServer, onSaveTtsServer }) {
+function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUpdate, onTaiVaCai, downloadState, ttsServer, onSaveTtsServer }) {
   const [ttsInput, setTtsInput] = useState(ttsServer || '');
   const [mucDich, setMucDich] = useState('Khai trương');
   const [namA, setNamA] = useState(''); const [namB, setNamB] = useState('');
@@ -1107,12 +1111,24 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
         ) : <Text style={styles.note}>Chưa lưu địa chỉ máy chủ dự phòng nào — không sao, giọng trong app vẫn nghe offline bình thường.</Text>}
       </Section>
       <Section title="Cập nhật app">
-        <Text style={styles.body}>Phiên bản đang dùng: {APP_VERSION}. App tự kiểm tra bản mới mỗi lần mở; bạn cũng có thể kiểm tra thủ công tại đây.</Text>
+        <Text style={styles.body}>Phiên bản đang dùng: {APP_VERSION}. App tự kiểm tra bản mới mỗi lần mở và hiện thông báo khi có bản mới; bạn cũng có thể kiểm tra thủ công tại đây.</Text>
         {updateInfo && updateInfo.status === 'update' ? (
           <View>
             <Text style={styles.body}>Có bản mới: <Text style={styles.bold}>{updateInfo.remote}</Text>{updateInfo.notes ? ` — ${updateInfo.notes}` : ''}</Text>
-            <TouchableOpacity style={styles.btn} onPress={onOpenUpdate}><Text style={styles.btnText}>Tải bản mới {updateInfo.remote}</Text></TouchableOpacity>
-            <Text style={styles.note}>{Platform.OS === 'ios' ? 'Bản iOS chưa ký: tải về rồi cài bằng ESign/AltStore như các bản trước.' : 'Tải tệp APK về rồi bấm cài đặt (cho phép cài từ nguồn này nếu máy hỏi).'}</Text>
+            {Platform.OS === 'ios' ? (
+              <View>
+                <TouchableOpacity style={styles.btn} onPress={onOpenUpdate}><Text style={styles.btnText}>Tải bản mới {updateInfo.remote}</Text></TouchableOpacity>
+                <Text style={styles.note}>Bản iOS chưa ký nên app không tự cài được: tải tệp IPA về rồi cài bằng ESign/AltStore như các bản trước.</Text>
+              </View>
+            ) : (
+              <View>
+                <TouchableOpacity style={styles.btn} onPress={() => onTaiVaCai && onTaiVaCai()} disabled={downloadState && downloadState.trangThai === 'dang-tai'}>
+                  <Text style={styles.btnText}>{downloadState && downloadState.trangThai === 'dang-tai' ? `Đang tải… ${downloadState.phanTram}%` : `Tải và cài bản mới ${updateInfo.remote}`}</Text>
+                </TouchableOpacity>
+                <Text style={styles.note}>App tải tệp cài đặt ngay trong app rồi mở trình cài đặt của máy; nếu máy hỏi, hãy cho phép app cài đặt ứng dụng. Nếu tải trong app không được, dùng nút dưới đây để tải bằng trình duyệt.</Text>
+                <TouchableOpacity style={styles.btn2} onPress={onOpenUpdate}><Text style={styles.btn2Text}>Tải bằng trình duyệt</Text></TouchableOpacity>
+              </View>
+            )}
           </View>
         ) : null}
         {updateInfo && updateInfo.status === 'latest' ? <Text style={styles.body}>Bạn đang dùng bản mới nhất.</Text> : null}
@@ -1128,11 +1144,13 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
   );
 }
 
-// ===== Xem chỉ tay + Xem tướng (tab "Xem tướng") =====
+// ===== Xem chỉ tay + Xem tướng + Tổng hợp 1 người (tab "Xem tướng") =====
 // Ảnh chỉ hiển thị và xử lý ngay trên máy người dùng, không tải lên đâu.
-// App KHÔNG tự nhận diện đường chỉ tay hay khuôn mặt từ ảnh: người dùng tự
-// nhìn ảnh, chạm đánh dấu điểm và chọn mô tả đúng với mình; app chỉ tính
-// tỉ lệ tam đình từ 4 điểm mốc người dùng chạm và luận theo lựa chọn đó.
+// App tự nhận diện 3 đường chỉ tay chính bằng mô hình máy + gợi ý các đường
+// phụ bằng xử lý ảnh (độ tin cậy thấp, người dùng kiểm tra sửa lại); tướng mặt
+// tự đo tam đình + gợi ý ngũ quan từ điểm mốc khuôn mặt. Lựa chọn đặc điểm
+// được lưu bền trên máy để phần "Tổng hợp 1 người" gộp cả chỉ tay + tướng mặt
+// + bát tự thành một bản luận chi tiết.
 
 async function chonAnhTuMay(loai, onChon) {
   // Nạp expo-image-picker theo kiểu lười (lazy require) để bản app cũ chưa có
@@ -1239,14 +1257,14 @@ function DacDiemChon({ danhSach, nhomList, chon, setChon, audioIdFn, ttsServer }
   );
 }
 
-function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
+function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi, chon, setChon }) {
   const [anh, setAnh] = useState(null);
   const yGocRef = React.useRef(0); // vị trí gốc của phần này trong ScrollView
   const yPhan2Ref = React.useRef(0); // vị trí mục "2. Chọn đặc điểm" trong phần này
   const yPhan3Ref = React.useRef(0); // vị trí mục "3. Tổng hợp" (luận giải + kết luận)
   const [duongDangDanhDau, setDuongDangDanhDau] = useState(DUONG_DANH_DAU[0].ten);
   const [diemDanhDau, setDiemDanhDau] = useState({}); // { <ma duong>: [{x,y}...] }
-  const [chon, setChon] = useState({});
+  // chon/setChon do XemTuongScreen giu + luu ben (de phan Tong hop 1 nguoi dung chung)
   const [dangNhanDien, setDangNhanDien] = useState(false);
   const [goiYMay, setGoiYMay] = useState(null); // { <ma dac diem>: <ma lua chon> } may goi y
   const tongHop = useMemo(() => luanTongHopChiTay(chon), [chon]);
@@ -1357,13 +1375,13 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
   );
 }
 
-function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
+function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi, chon, setChon }) {
   const [anh, setAnh] = useState(null);
   const yGocRef = React.useRef(0); // vị trí gốc của phần này trong ScrollView
   const yPhan2Ref = React.useRef(0); // vị trí mục "2. Chọn đặc điểm" trong phần này
   const yPhan3Ref = React.useRef(0); // vị trí mục "3. Tổng hợp" (luận giải + kết luận)
   const [diemMoc, setDiemMoc] = useState({}); // { <ma diem moc>: {x,y} }
-  const [chon, setChon] = useState({});
+  // chon/setChon do XemTuongScreen giu + luu ben (de phan Tong hop 1 nguoi dung chung)
   const [dangNhanDienMat, setDangNhanDienMat] = useState(false);
   const [goiYMayMat, setGoiYMayMat] = useState(null);
   const tongHop = useMemo(() => luanTongHopNhanTuong(chon), [chon]);
@@ -1491,22 +1509,94 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
   );
 }
 
-function XemTuongScreen({ ttsServer, saveNhatKy }) {
+function XemTuongScreen({ ttsServer, saveNhatKy, birth, setBirth }) {
   const [phan, setPhan] = useState('Xem chỉ tay');
+  const [chonTay, setChonTay] = useState({});
+  const [chonMat, setChonMat] = useState({});
   const scrollRef = React.useRef(null);
   // Cuộn tới vị trí y (trong nội dung ScrollView) — dùng sau khi tự nhận diện xong
   // để đưa người dùng thẳng tới phần luận giải.
   const cuonToi = y => {
     if (scrollRef.current) scrollRef.current.scrollTo({ y: Math.max(0, y - 12), animated: true });
   };
+  // Lựa chọn đặc điểm được lưu bền trên máy: mở lại app vẫn còn, và phần
+  // "Tổng hợp 1 người" dùng chung dữ liệu này.
+  useEffect(() => {
+    (async () => {
+      try {
+        const ct = await AsyncStorage.getItem(CHITAY_CHON_KEY);
+        if (ct) setChonTay(JSON.parse(ct));
+        const tm = await AsyncStorage.getItem(TUONGMAT_CHON_KEY);
+        if (tm) setChonMat(JSON.parse(tm));
+      } catch (e) {}
+    })();
+  }, []);
+  function capNhatChonTay(next) {
+    setChonTay(next);
+    AsyncStorage.setItem(CHITAY_CHON_KEY, JSON.stringify(next)).catch(() => {});
+  }
+  function capNhatChonMat(next) {
+    setChonMat(next);
+    AsyncStorage.setItem(TUONGMAT_CHON_KEY, JSON.stringify(next)).catch(() => {});
+  }
   return (
     <ScrollView ref={scrollRef} style={styles.screen}>
-      <Section title="Xem tướng — chỉ tay và khuôn mặt">
-        <Chips options={['Xem chỉ tay', 'Xem tướng mặt']} value={phan} onChange={setPhan} />
-        <Text style={styles.note}>Giới hạn của app: ở phần chỉ tay, app tự nhận diện được 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý đường vận mệnh từ ảnh — chỉ là gợi ý, bạn kiểm tra và sửa lại trước khi luận; các đường còn lại và các gò vẫn do bạn tự quan sát và chọn. Ở phần tướng mặt, app tự đo tỉ lệ tam đình và gợi ý đặc điểm ngũ quan từ điểm mốc khuôn mặt trên ảnh — cũng chỉ là gợi ý đo trên ảnh 2D; tai, nốt ruồi, màu da và thần thái mắt vẫn do bạn tự quan sát và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu.</Text>
+      <Section title="Xem tướng — chỉ tay, khuôn mặt và tổng hợp 1 người">
+        <Chips options={['Xem chỉ tay', 'Xem tướng mặt', 'Tổng hợp 1 người']} value={phan} onChange={setPhan} />
+        <Text style={styles.note}>Giới hạn của app: ở phần chỉ tay, app tự nhận diện được 3 đường chính (sinh đạo, trí đạo, tâm đạo) bằng mô hình máy, và gợi ý thêm bằng xử lý ảnh: đường vận mệnh, tài lộc, sức khỏe, hôn nhân, con cái, trực giác, du lịch, tham vọng, vòng Thổ Tinh, cùng dấu hiệu vân đảo/dây xích trên 3 đường chính — tất cả chỉ là gợi ý độ tin cậy thấp, bạn kiểm tra và sửa lại trước khi luận; dấu hiệu chữ thập/tứ giác/ngôi sao, vòng Kim Tinh, đường ảnh hưởng, các gò và móng tay vẫn do bạn tự quan sát và chọn. Ở phần tướng mặt, app tự đo tỉ lệ tam đình và gợi ý đặc điểm ngũ quan từ điểm mốc khuôn mặt trên ảnh — cũng chỉ là gợi ý đo trên ảnh 2D; tai, nốt ruồi, màu da và thần thái mắt vẫn do bạn tự quan sát và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu.</Text>
       </Section>
-      {phan === 'Xem chỉ tay' ? <XemChiTayPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} cuonToi={cuonToi} /> : <XemTuongMatPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} cuonToi={cuonToi} />}
+      {phan === 'Xem chỉ tay' ? <XemChiTayPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} cuonToi={cuonToi} chon={chonTay} setChon={capNhatChonTay} /> : null}
+      {phan === 'Xem tướng mặt' ? <XemTuongMatPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} cuonToi={cuonToi} chon={chonMat} setChon={capNhatChonMat} /> : null}
+      {phan === 'Tổng hợp 1 người' ? <TongHopNguoiPhan chonTay={chonTay} chonMat={chonMat} birth={birth} setBirth={setBirth} ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : null}
     </ScrollView>
+  );
+}
+
+// ===== Tổng hợp chi tiết về 1 người: gộp chỉ tay + tướng mặt + bát tự =====
+function TongHopNguoiPhan({ chonTay, chonMat, birth, setBirth, ttsServer, saveNhatKy }) {
+  const [gioiTinh, setGioiTinh] = useState('nam');
+  const kq = useMemo(
+    () => tongHopMotNguoi({ chonTay, chonMat, ngaySinh: birthDate(birth), gioSinh: Number(birth.gio) || 12, gioiTinh }),
+    [chonTay, chonMat, birth, gioiTinh]
+  );
+  function luuNhatKy() {
+    if (!saveNhatKy) return;
+    const chiTiet = [kq.tongKet, ...kq.muc.map(m => `${m.ten} (mức ${m.muc}):\n${m.doan.join('\n\n')}`)].join('\n\n');
+    saveNhatKy(taoMucNhatKy({
+      loai: 'Tổng hợp 1 người',
+      tieuDe: `Tổng hợp 1 người (chỉ tay ${kq.coDuLieu.tay} đặc điểm, tướng mặt ${kq.coDuLieu.mat} đặc điểm${kq.coDuLieu.batTu ? ', có bát tự' : ''})`,
+      chiTiet,
+    }));
+    Alert.alert('Đã lưu vào nhật ký vận mệnh', 'Bạn xem lại ở tab Lịch sử.');
+  }
+  return (
+    <View>
+      <Section title="1. Dữ liệu đang có của bạn">
+        <Text style={styles.body}>Chỉ tay: {kq.coDuLieu.tay} đặc điểm đã chọn. Tướng mặt: {kq.coDuLieu.mat} đặc điểm đã chọn. Bát tự: {kq.coDuLieu.batTu ? 'đã tính từ ngày sinh' : 'chưa có ngày sinh hợp lệ'}.</Text>
+        <Text style={styles.note}>Phần này gộp kết quả xem chỉ tay + xem tướng mặt (và bát tự nếu có ngày sinh) thành một bản tổng hợp chi tiết về một người theo từng chủ đề. Muốn đầy đủ hơn, hãy chọn thêm đặc điểm ở hai phần trên và nhập ngày sinh ở dưới. Lựa chọn của bạn được lưu trên máy, lần sau mở app vẫn còn.</Text>
+        <BirthInputs birth={birth} setBirth={setBirth} />
+        <Text style={styles.label}>Giới tính (để tính hướng đại vận)</Text>
+        <Chips options={['nam', 'nu']} value={gioiTinh} onChange={setGioiTinh} />
+      </Section>
+      <Section title="2. Kết luận chung">
+        <Text style={styles.body}>{kq.tongKet}</Text>
+        {ttsServer ? <ListenButton ttsServer={ttsServer} text={kq.tongKet} label="Nghe đoạn kết luận chung (qua máy chủ giọng đọc)" /> : null}
+        <TouchableOpacity style={styles.btn2} onPress={luuNhatKy}>
+          <Text style={styles.btn2Text}>Lưu bản tổng hợp vào nhật ký</Text>
+        </TouchableOpacity>
+      </Section>
+      {kq.muc.map(m => (
+        <Section key={m.ma} title={`${m.ten} — mức ${m.muc}`}>
+          {m.doan.map((doan, i) => (
+            <Text key={i} style={styles.body}>{doan}</Text>
+          ))}
+          {ttsServer && m.doan.length ? <ListenButton ttsServer={ttsServer} text={m.doan.join(' ')} label={`Nghe phần ${m.ten} (qua máy chủ giọng đọc)`} /> : null}
+        </Section>
+      ))}
+      <Section title="Giới hạn của phần tổng hợp">
+        <Text style={styles.body}>Bản tổng hợp này ghép từ các lựa chọn đặc điểm của chính bạn (và gợi ý của máy mà bạn đã giữ lại) cùng bát tự tính từ ngày sinh. Đây là quan niệm truyền thống để tham khảo và tự ngẫm, không phải phán quyết về một con người: đường chỉ tay và nét mặt thay đổi theo thời gian, thói quen sống và tuổi tác. Riêng sức khỏe, muốn biết chắc vẫn phải khám bác sĩ.</Text>
+      </Section>
+    </View>
   );
 }
 
@@ -1519,13 +1609,32 @@ export default function App() {
   const [ttsServer, setTtsServer] = useState('');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadState, setDownloadState] = useState(null); // { phanTram, trangThai, uri } khi dang tai/cai ban moi (Android)
   // silent=true (tự kiểm tra lúc mở app): không có mạng thì bỏ qua lặng lẽ,
   // không hiện thông báo lỗi. Kiểm tra thủ công thì hiện kết quả đầy đủ.
+  // Khi mo app thay ban moi (va chua bam "De sau" cho phien ban do) thi hien
+  // hop thoai bao ban moi kem nut tai/cai ngay.
   async function runUpdateCheck(silent = false) {
     setCheckingUpdate(true);
     try {
       const r = await checkForUpdate({ platform: Platform.OS === 'ios' ? 'ios' : 'android' });
       if (!(silent && r.status === 'error')) setUpdateInfo(r);
+      if (silent && r.status === 'update') {
+        let dismissed = null;
+        try { dismissed = await AsyncStorage.getItem(UPDATE_DISMISSED_KEY); } catch (e) {}
+        if (dismissed !== r.remote) {
+          Alert.alert(
+            `Có bản mới ${r.remote}`,
+            `Bạn đang dùng bản ${r.current}. ${r.notes ? r.notes.slice(0, 300) : ''}`,
+            [
+              { text: 'Để sau', style: 'cancel', onPress: () => { AsyncStorage.setItem(UPDATE_DISMISSED_KEY, r.remote).catch(() => {}); } },
+              Platform.OS === 'ios'
+                ? { text: 'Tải bản mới', onPress: () => { if (r.url) Linking.openURL(r.url).catch(() => {}); } }
+                : { text: 'Tải và cài ngay', onPress: () => taiVaCaiBanMoi(r) },
+            ]
+          );
+        }
+      }
     } catch (e) {
       if (!silent) setUpdateInfo({ status: 'error', current: APP_VERSION, message: 'Không kiểm tra được bản mới. Hãy kiểm tra mạng rồi thử lại.' });
     } finally {
@@ -1535,6 +1644,48 @@ export default function App() {
   function openUpdate() {
     if (updateInfo && updateInfo.url) {
       Linking.openURL(updateInfo.url).catch(() => Alert.alert('Không mở được link tải', 'Hãy thử lại sau hoặc vào mục Thêm → Cập nhật app.'));
+    }
+  }
+  // Android: tai APK ngay trong app (co tien trinh) roi mo trinh cai dat cua he
+  // thong. iOS: IPA chua ky khong tu cai duoc -> mo link tai bang trinh duyet,
+  // nguoi dung cai qua ESign/AltStore nhu cac ban truoc.
+  async function taiVaCaiBanMoi(info) {
+    const inf = info || updateInfo;
+    if (!inf || !inf.url) return;
+    if (Platform.OS !== 'android') {
+      Linking.openURL(inf.url).catch(() => Alert.alert('Không mở được link tải', 'Hãy thử lại sau hoặc vào mục Thêm → Cập nhật app.'));
+      return;
+    }
+    if (downloadState && downloadState.trangThai === 'dang-tai') return;
+    try {
+      const FileSystem = require('expo-file-system');
+      const IntentLauncher = require('expo-intent-launcher');
+      const uri = FileSystem.cacheDirectory + 'KinhDich-update.apk';
+      setDownloadState({ phanTram: 0, trangThai: 'dang-tai', uri: null });
+      const dl = FileSystem.createDownloadResumable(inf.url, uri, {}, p => {
+        if (p.totalBytesExpectedToWrite > 0) {
+          setDownloadState({ phanTram: Math.round((p.totalBytesWritten / p.totalBytesExpectedToWrite) * 100), trangThai: 'dang-tai', uri: null });
+        }
+      });
+      const ketQua = await dl.downloadAsync();
+      if (!ketQua || !ketQua.uri) throw new Error('Tải tệp cài đặt thất bại.');
+      setDownloadState({ phanTram: 100, trangThai: 'da-tai', uri: ketQua.uri });
+      const contentUri = await FileSystem.getContentUriAsync(ketQua.uri);
+      await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+        data: contentUri,
+        flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+        type: 'application/vnd.android.package-archive',
+      });
+    } catch (e) {
+      setDownloadState(null);
+      Alert.alert(
+        'Chưa tải/cài được trong app',
+        'App chưa tải hoặc mở trình cài đặt được. Bạn có thể tải bản mới bằng trình duyệt rồi bấm cài đặt như trước.',
+        [
+          { text: 'Để sau', style: 'cancel' },
+          { text: 'Tải bằng trình duyệt', onPress: () => Linking.openURL(inf.url).catch(() => {}) },
+        ]
+      );
     }
   }
   useEffect(() => {
@@ -1582,21 +1733,27 @@ export default function App() {
         <Text style={styles.subtitle}>Lập quẻ • Học Kinh Dịch • Xem sao • Bát tự — v{APP_VERSION}</Text>
       </View>
       {updateInfo && updateInfo.status === 'update' ? (
-        <TouchableOpacity style={styles.updateBanner} onPress={openUpdate}>
-          <Text style={styles.updateBannerText}>Có bản mới {updateInfo.remote} — bấm để tải về</Text>
+        <TouchableOpacity style={styles.updateBanner} onPress={() => taiVaCaiBanMoi()}>
+          <Text style={styles.updateBannerText}>
+            {downloadState && downloadState.trangThai === 'dang-tai'
+              ? `Đang tải bản mới ${updateInfo.remote}… ${downloadState.phanTram}%`
+              : Platform.OS === 'ios'
+                ? `Có bản mới ${updateInfo.remote} — bấm để tải về (cài qua ESign/AltStore)`
+                : `Có bản mới ${updateInfo.remote} — bấm để tải và cài ngay`}
+          </Text>
         </TouchableOpacity>
       ) : null}
       <View style={{ flex: 1 }}>
         {tab === 'Lập quẻ' ? <LapQueScreen birth={birth} saveHistory={saveHistory} ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : null}
         {tab === 'Bói bài' ? <BoiBaiScreen saveNhatKy={saveNhatKy} /> : null}
-        {tab === 'Xem tướng' ? <XemTuongScreen ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : null}
+        {tab === 'Xem tướng' ? <XemTuongScreen ttsServer={ttsServer} saveNhatKy={saveNhatKy} birth={birth} setBirth={updateBirth} /> : null}
         {tab === 'Tra cứu' ? <TraCuuScreen ttsServer={ttsServer} /> : null}
         {tab === 'Học' ? <HocScreen lessonProgress={lessonProgress} setLessonProgress={setLessonProgress} ttsServer={ttsServer} /> : null}
         {tab === 'Xem sao' ? <XemSaoScreen birth={birth} setBirth={updateBirth} /> : null}
         {tab === 'Bát tự' ? <BatTuScreen birth={birth} setBirth={updateBirth} /> : null}
         {tab === 'Tử vi' ? <TuViScreen birth={birth} setBirth={updateBirth} /> : null}
         {tab === 'Lịch sử' ? <LichSuScreen history={history} setHistory={setHistory} ttsServer={ttsServer} nhatKy={nhatKy} setNhatKy={setNhatKy} /> : null}
-        {tab === 'Thêm' ? <ThemScreen birth={birth} updateInfo={updateInfo} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} onOpenUpdate={openUpdate} ttsServer={ttsServer} onSaveTtsServer={saveTtsServer} /> : null}
+        {tab === 'Thêm' ? <ThemScreen birth={birth} updateInfo={updateInfo} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} onOpenUpdate={openUpdate} onTaiVaCai={taiVaCaiBanMoi} downloadState={downloadState} ttsServer={ttsServer} onSaveTtsServer={saveTtsServer} /> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBarScroll} contentContainerStyle={styles.tabBar}>
         {tabs.map(t => (

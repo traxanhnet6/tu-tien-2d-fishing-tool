@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '1.3.6', 'APP_VERSION = 1.3.6');
+eq(APP_VERSION, '1.3.7', 'APP_VERSION = 1.3.7');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -550,6 +550,90 @@ const goiYMat = FMd.goiYTuSoDoMat(soDoMat);
 ok(goiYMat['tran'] && goiYMat['mui'] && goiYMat['mieng'] && goiYMat['cam'], 'goi y mat co tran/mui/mieng/cam');
 ok(!('tai' in goiYMat) && !('not-ruoi' in goiYMat), 'goi y mat khong do tai/not ruoi (chon tay)');
 ok(FMd.doKhuonMat(null, 100, 100) === null && FMd.diemMocTamDinhTuLandmark([]) === null, 'face measure xu ly du lieu thieu');
+
+// --- Duong chi tay moi + dau hieu dac biet (1.3.7) ---
+ok(['con-cai', 'truc-giac', 'anh-huong', 'du-lich', 'tham-vong', 'vong-kim-tinh', 'vong-tho-tinh'].every(ma => { const d = CT.chitayByMa(ma); return d && d.luaChon.length >= 2 && d.luaChon.every(o => o.luan && o.luan.length > 60); }), 'chi tay co duong con cai/truc giac/anh huong/du lich/tham vong/vong Kim Tinh/vong Tho Tinh');
+ok(CT.DUONG_DANH_DAU.some(d => d.ma === 'con-cai') && CT.DUONG_DANH_DAU.some(d => d.ma === 'dau-hieu-tren-duong'), 'DUONG_DANH_DAU co duong moi de ve overlay');
+// Ket luan chi tay / tuong mat kem nguyen doan luan cua tung dac diem da chon
+const luaChonSinhDao = CT.chitayLuaChon('sinh-dao', 'dai-ro');
+ok(klCT.ketLuan.includes(luaChonSinhDao.luan), 'ket luan chi tay kem nguyen doan luan sinh dao');
+const tamDinhO = NT.NHAN_TUONG.find(d => d.ma === 'tam-dinh').luaChon[0];
+ok(klNT.ketLuan.includes(tamDinhO.luan), 'ket luan tuong mat kem nguyen doan luan tam dinh');
+// doVachDocNgan: 3 vach doc ngan trong vung -> dem 3; anh phang -> 0
+const grayCC = new Float32Array(512 * 512).fill(200);
+for (const x of [30, 45, 60]) for (let y = 100; y < 122; y++) grayCC[y * 512 + x] = 80;
+const vcc = PM.doVachDocNgan(grayCC, 512, { x0: 0, x1: 100, y0: 80, y1: 150 });
+eq(vcc.soVach, 3, 'doVachDocNgan dem duoc 3 vach doc ngan');
+eq(PM.doVachDocNgan(new Float32Array(512 * 512).fill(200), 512, { x0: 0, x1: 100, y0: 80, y1: 150 }).soVach, 0, 'doVachDocNgan anh phang = 0');
+// doDauHieuTrenDuong: 1 vong kin trong mask -> van dao; 3 vong -> day xich; duong thang -> khong goi y
+const maskVD = new Uint8Array(512 * 512);
+function veVong(mask, cx, cy) {
+  for (let y = cy - 12; y <= cy + 12; y++) for (let x = cx - 12; x <= cx + 12; x++) {
+    if (Math.abs(x - cx) >= 8 || Math.abs(y - cy) >= 8) mask[y * 512 + x] = 2;
+  }
+}
+veVong(maskVD, 200, 200);
+eq(PM.doDauHieuTrenDuong(maskVD, 512).ma, 'van-dao', 'dau hieu: 1 lo trong mask -> van dao');
+veVong(maskVD, 300, 200); veVong(maskVD, 200, 320);
+eq(PM.doDauHieuTrenDuong(maskVD, 512).ma, 'day-xich', 'dau hieu: 3 lo trong mask -> day xich');
+eq(PM.doDauHieuTrenDuong(maskT, 512).ma, null, 'dau hieu: mask duong thang khong goi y');
+// goiYDuongPhu mo rong: vach doc ngan o mep tay sat goc ngon ut -> con cai;
+// vach ngang gan co tay -> du lich; ranh doc duoi ngon tro -> tham vong;
+// vach ngang ngay duoi goc ngon giua -> vong Tho Tinh
+const grayMoi = new Float32Array(512 * 512).fill(200);
+for (const x of [20, 34]) for (let y = 110; y < 132; y++) grayMoi[y * 512 + x] = 80; // 2 vach doc ngan duoi goc ngon ut (con cai)
+for (let y = 420; y < 424; y++) for (let x = 5; x < 70; x++) grayMoi[y * 512 + x] = 80; // vach ngang gan co tay (du lich)
+for (let y = 90; y < 300; y++) for (let x = 430; x < 434; x++) grayMoi[y * 512 + x] = 80; // ranh doc duoi ngon tro (tham vong)
+for (let y = 70; y < 74; y++) for (let x = 220; x < 300; x++) grayMoi[y * 512 + x] = 80; // vach ngang duoi goc ngon giua (vong Tho Tinh)
+const lmMoi = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+lmMoi[17] = { x: 0.16, y: 0.20 }; // goc ngon ut
+lmMoi[5] = { x: 0.85, y: 0.12 };  // goc ngon tro (cot 435)
+lmMoi[9] = { x: 0.5, y: 0.10 };   // goc ngon giua
+const gdpMoi = PM.goiYDuongPhu(grayMoi, 512, lmMoi);
+eq(gdpMoi.goiY['con-cai'], 'co-vach-ro', 'goi y con cai tu vach doc ngan duoi goc ngon ut');
+eq(gdpMoi.goiY['du-lich'], 'co-ro', 'goi y du lich tu vach ngang gan co tay');
+eq(gdpMoi.goiY['tham-vong'], 'ro', 'goi y tham vong tu ranh doc duoi ngon tro');
+eq(gdpMoi.goiY['vong-tho-tinh'], 'co', 'goi y vong Tho Tinh tu vach ngang duoi ngon giua');
+const gdpMoiRong = PM.goiYDuongPhu(new Float32Array(512 * 512).fill(200), 512, lmMoi);
+ok(!('con-cai' in gdpMoiRong.goiY) && !('truc-giac' in gdpMoiRong.goiY) && !('du-lich' in gdpMoiRong.goiY) && !('tham-vong' in gdpMoiRong.goiY) && !('vong-tho-tinh' in gdpMoiRong.goiY), 'anh phang: khong goi y duong moi (giu chon tay)');
+
+// --- Tong hop chi tiet ve 1 nguoi (chi tay + tuong mat + bat tu) ---
+const tongHopSrc = fs.readFileSync(path.join(root, 'src/lib/tonghopnguoi.js'), 'utf8')
+  .replace("from '../data/chitay'", `from '${path.join(root, 'src/data/chitay.js')}'`)
+  .replace("from '../data/nhantuong'", `from '${path.join(root, 'src/data/nhantuong.js')}'`)
+  .replace("from './core'", `from '${tmpCore}'`);
+const tmpTongHop = path.join(root, 'test/.tonghop-test.mjs');
+fs.writeFileSync(tmpTongHop, tongHopSrc);
+const TH = await import(tmpTongHop);
+const thRong = TH.tongHopMotNguoi({});
+eq(thRong.muc.length, 8, 'tong hop co 8 muc');
+ok(thRong.muc.every(m => m.muc === 'chưa có dữ liệu'), 'tong hop rong: tat ca muc chua co du lieu');
+ok(thRong.tongKet.includes('chưa có dữ liệu'), 'tong hop rong: ket luan huong dan lam tiep');
+const chonCT = ma => CT.chitayByMa(ma).luaChon[0].ma;
+const chonNT = ma => NT.nhantuongByMa(ma).luaChon[0].ma;
+const thDay = TH.tongHopMotNguoi({
+  chonTay: { 'sinh-dao': chonCT('sinh-dao'), 'tri-dao': chonCT('tri-dao'), 'tam-dao': chonCT('tam-dao'), 'van-menh': chonCT('van-menh'), 'tai-loc': chonCT('tai-loc'), 'con-cai': chonCT('con-cai') },
+  chonMat: { 'tran': chonNT('tran'), 'mui': chonNT('mui'), 'mieng': chonNT('mieng'), 'tam-dinh': chonNT('tam-dinh') },
+  ngaySinh: new Date(1990, 7, 15, 9), gioSinh: 9, gioiTinh: 'nam', homNay: new Date(2026, 11, 5),
+});
+eq(thDay.coDuLieu.tay, 6, 'tong hop dem du dac diem tay');
+eq(thDay.coDuLieu.mat, 4, 'tong hop dem du dac diem mat');
+ok(thDay.coDuLieu.batTu === true, 'tong hop co bat tu khi co ngay sinh');
+const mucSucKhoe = thDay.muc.find(m => m.ma === 'suc-khoe');
+ok(mucSucKhoe.doan.some(d => d.includes(CT.chitayLuaChon('sinh-dao', chonCT('sinh-dao')).luan)), 'tong hop suc khoe kem nguyen doan luan sinh dao');
+ok(mucSucKhoe.doan.some(d => d.includes('Theo bát tự')), 'tong hop suc khoe kem luan bat tu');
+const mucTaiLoc = thDay.muc.find(m => m.ma === 'tai-loc');
+ok(mucTaiLoc.doan.some(d => d.includes('dụng thần')), 'tong hop tai loc kem dung than bat tu');
+const mucVanHan = thDay.muc.find(m => m.ma === 'van-han');
+ok(mucVanHan.doan.some(d => d.includes('đại vận')), 'tong hop van han kem dai van');
+ok(mucVanHan.doan.some(d => d.includes('Lưu niên')), 'tong hop van han kem luu nien');
+const mucGiaDinh = thDay.muc.find(m => m.ma === 'gia-dinh');
+ok(mucGiaDinh.doan.some(d => d.includes(CT.chitayLuaChon('con-cai', chonCT('con-cai')).luan)), 'tong hop gia dinh kem doan luan con cai');
+const mucManhYeu = thDay.muc.find(m => m.ma === 'diem-manh-yeu');
+ok(mucManhYeu.doan.some(d => d.includes('Điểm mạnh') || d.includes('cân bằng')), 'tong hop co muc diem manh/yeu');
+ok(thDay.tongKet.includes('Bản tổng hợp này gộp từ'), 'tong hop co ket luan chung');
+ok(thDay.diemTB !== null, 'tong hop tinh duoc diem trung binh');
+fs.unlinkSync(tmpTongHop);
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

@@ -219,10 +219,17 @@ function ketLuanNhanTuong(cacMuc, theoDinh, diemTB) {
     const mucDinh = cacMuc.filter(m => m.dacDiem.dinh === n.dinh);
     const chiTiet = mucDinh.map(m => `${m.dacDiem.ten} — ${m.luaChon.ten.toLowerCase()} (${m.luaChon.tuKhoa})`).join('; ');
     doan.push(`Về ${n.ten} (mức ${n.muc}): ${chiTiet}.`);
+    // Luan giai chi tiet tung dac diem trong dinh (nguyen doan luan cua lua chon)
+    for (const m of mucDinh) {
+      doan.push(`${m.dacDiem.ten} — ${m.luaChon.ten}: ${m.luaChon.luan}`);
+    }
   }
   const khac = cacMuc.filter(m => !['thuong', 'trung', 'ha'].includes(m.dacDiem.dinh));
   if (khac.length) {
     doan.push(`Các đặc điểm khác: ${khac.map(m => `${m.dacDiem.ten} — ${m.luaChon.ten.toLowerCase()} (${m.luaChon.tuKhoa})`).join('; ')}.`);
+    for (const m of khac) {
+      doan.push(`${m.dacDiem.ten} — ${m.luaChon.ten}: ${m.luaChon.luan}`);
+    }
   }
   const manh = [...cacMuc].sort((a, b) => b.luaChon.diem - a.luaChon.diem).filter(m => m.luaChon.diem > 0).slice(0, 3);
   if (manh.length) {

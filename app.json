@@ -5,7 +5,11 @@
     "backgroundColor": "#8b1a1a",
     "foregroundImage": "./assets/adaptive-icon.png"
    },
-   "package": "com.kinhdich.xemmenh"
+   "package": "com.kinhdich.xemmenh",
+   "permissions": [
+    "android.permission.INTERNET",
+    "android.permission.REQUEST_INSTALL_PACKAGES"
+   ]
   },
   "extra": {
    "note": "Kinh van co Kinh Dich (pham vi cong cong) trich tu sach Kinh Dich Tron Bo (Ngo Tat To) trong thu muc Drive cua Bui. Loi luan do app tu soan bang tieng Viet doi thuong, khong chep loi giai sach hien dai."
@@ -25,7 +29,7 @@
    "resizeMode": "contain"
   },
   "userInterfaceStyle": "light",
-  "version": "1.3.6",
+  "version": "1.3.7",
   "web": {
    "favicon": "./assets/favicon.png"
   },

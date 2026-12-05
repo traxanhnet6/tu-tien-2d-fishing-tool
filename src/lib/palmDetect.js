@@ -7,13 +7,15 @@
 //   -> diem overlay anh xa nguoc ve toa do anh goc de ve len anh nguoi dung chup.
 //
 // Gioi han trung thuc: mo hinh chi nhan dien 3 duong chinh. Duong van menh, tai
-// loc (Thai Duong), suc khoe (Thuy Tinh) va hon nhan chi la goi y so bo bang xu
-// ly anh co dien, do tin cay thap — nguoi dung phai xac nhan/sua lai. Duong con
-// cai, dau hieu dac biet (van dao, day xich, chu thap...), go ban tay, mong tay
-// KHONG nhan dien tin cay duoc tu 1 anh 2D -> giu nguyen chon tay, khai ro trong
-// app. Anh duoc tang tuong phan cuc bo (CLAHE) de bat duong mo/nhat: chay mo
-// hinh tren anh goc truoc, mask qua thua (duong mo) thi chay lai tren anh da
-// tang tuong phan va lay mask day hon.
+// loc (Thai Duong), suc khoe (Thuy Tinh), hon nhan, con cai, truc giac, du lich,
+// tham vong va vong Tho Tinh chi la goi y so bo bang xu ly anh co dien, do tin
+// cay thap — nguoi dung phai xac nhan/sua lai. Dau hieu van dao / day xich chi
+// goi y tu lo trong mask 3 duong chinh; chu thap / tu giac / ngoi sao, vong Kim
+// Tinh, duong anh huong, go ban tay, mong tay KHONG nhan dien tin cay duoc tu 1
+// anh 2D -> giu nguyen chon tay, khai ro trong app. Anh duoc tang tuong phan
+// cuc bo (CLAHE) de bat duong mo/nhat: chay mo hinh tren anh goc truoc, mask
+// qua thua (duong mo) thi chay lai tren anh da tang tuong phan va lay mask
+// day hon.
 
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
@@ -37,6 +39,7 @@ import {
   tangTuongPhanRgba,
   landmarkSangRoi,
   goiYDuongPhu,
+  doDauHieuTrenDuong,
 } from './palmMeasure';
 
 const MAX_DIM = 1600;
@@ -160,6 +163,10 @@ export async function nhanDienChiTay(anh) {
   for (const [ma, luaChon] of Object.entries(duongPhu.goiY)) {
     if (luaChon) goiY[ma] = luaChon;
   }
+  // Dau hieu dac biet tren 3 duong chinh: chi goi y van dao / day xich tu lo
+  // trong mask (chu thap / tu giac / ngoi sao giu chon tay).
+  const dauHieu = doDauHieuTrenDuong(mask, ROI_SIZE);
+  if (dauHieu.ma) goiY['dau-hieu-tren-duong'] = dauHieu.ma;
   const hinhBanTay = doHinhBanTay(landmarks);
   for (const [ma, luaChon] of Object.entries(hinhBanTay.goiY)) {
     if (luaChon) goiY[ma] = luaChon;
@@ -167,7 +174,7 @@ export async function nhanDienChiTay(anh) {
 
   // 7) Diem overlay: tu ROI anh xa nguoc ve anh goc (toa do chuan hoa,
   //    cung ti le khung hinh giua anh da thu nho va anh goc)
-  const diemRoi = [...layDiemOverlay(mask, ROI_SIZE), ...vanMenh.diem, ...duongPhu.diem];
+  const diemRoi = [...layDiemOverlay(mask, ROI_SIZE), ...vanMenh.diem, ...duongPhu.diem, ...dauHieu.diem];
   const diemOverlay = diemRoi
     .map(d => {
       const goc = roiToAnhGoc(d.x, d.y, thamSo, dw, dh);
