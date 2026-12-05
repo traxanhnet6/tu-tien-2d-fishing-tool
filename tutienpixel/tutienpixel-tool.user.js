@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.36
+// @version      2.1.37
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.36';
+    return '2.1.37';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -12540,6 +12540,17 @@ var ITEM_SLOT = {};
         await vcRetrieveLine(runId);
         if (!alive(runId)) return { r: 'stopped' };
       }
+      if (pha0 === 'luc') {
+        // v2.1.37: pha kẹt "luc" (nhấn giữ chưa thả — cờ pressHeld lệch trạng
+        // thái thật của game) thì chờ pha rảnh sẽ hết giờ mãi; thả thẳng bằng
+        // sự kiện pointerup bất kể cờ để game tự gỡ pha (W() trong mã client
+        // xử lý pointerup/pointercancel/lostpointercapture).
+        log('Câu: pha đang kẹt "luc" (nhấn chưa thả) — thả thẳng để gỡ pha trước khi quăng lại');
+        vcPointer('pointerup');
+        vcV3.pressHeld = false;
+        await sleep(300);
+        if (!alive(runId)) return { r: 'stopped' };
+      }
       var pha = await vcWaitPhase(runId, ['ranh', 'conRanh'], 20000);
       if (!alive(runId) || pha === 'stopped') return { r: 'stopped' };
       if (!pha) {
@@ -12550,6 +12561,8 @@ var ITEM_SLOT = {};
         // lại 1 lần; vẫn không về rảnh thì trả 'denied' (pressOk:false) để vòng
         // câu thử lại/lệch ô, KHÔNG giết phiên. Chỉ 'stopped' khi phiên chết thật.
         log('Câu: chờ pha rảnh quá 20s chưa được (pha hiện "' + vcPhase() + '") — thử thu cần + chờ lại…');
+        vcPointer('pointerup'); // v2.1.37: gỡ pha "luc" kẹt (nhấn chưa thả) — nút Thu cần không gỡ được pha này
+        vcV3.pressHeld = false;
         try { await vcRetrieveLine(runId); } catch (e) {}
         if (!alive(runId)) return { r: 'stopped' };
         pha = await vcWaitPhase(runId, ['ranh', 'conRanh'], 15000);
@@ -12642,6 +12655,25 @@ var ITEM_SLOT = {};
         var _nw = vcNearWaterDist(_ppx2.x, _ppx2.y);
         if (_nw != null && _nw > VC_SAT_NUOC_PX) {
           log('Câu: chưa sát nước — cách ô nước gần nhất ~' + Math.round(_nw) + 'px (>52px của game, tính theo px thật) — không quăng lượt này, bước sang ô bờ gần nước hơn');
+          return { r: 'denied', cast: false, pressOk: false };
+        }
+      }
+      // v2.1.37 (gốc lỗi Bui báo 17:13 ngày 2026-12-05 "vẫn không quăng câu"):
+      // máy chủ từ chối vc.quang khi nhân vật ĐANG BAY (lỗi dang_bay "Hạ
+      // xuống bờ rồi hãy quăng câu" trong bảng LOI_VE của client) mà client
+      // không hiện chữ lỗi — tool cũ bay quan sát giữa hồ (vcScoutLake /
+      // vcRecheckEdgeMark) xong KHÔNG quay về bờ/hạ cánh; kế hoạch giữ
+      // nguyên ô bờ thì quăng ngay giữa hồ lúc đang bay → bị từ chối lặng →
+      // đếm oan kịch trần → dừng câu cả ngày. Nay: cổng hạ cánh cứng ngay
+      // trước khi nhấn — còn bay thì hạ cánh trước, hạ không được thì bỏ
+      // lượt (pressOk:false, vòng câu về bờ thử lại), tuyệt đối không quăng
+      // lúc đang bay.
+      if (readFlyState() === true) {
+        log('Câu: nhân vật còn đang bay — hạ cánh xuống bờ rồi mới quăng (máy chủ từ chối quăng lúc đang bay)');
+        await ensureFly(runId, false);
+        if (!alive(runId)) return { r: 'stopped' };
+        if (readFlyState() === true) {
+          log('Câu: hạ cánh chưa được (Phi Hành vẫn BẬT) — bỏ lượt này, vòng câu về bờ thử lại');
           return { r: 'denied', cast: false, pressOk: false };
         }
       }
@@ -12927,6 +12959,26 @@ var ITEM_SLOT = {};
     return best;
   }
   function vcCapConclude(streak, baitOk) { return (streak || 0) >= VC_DENIED_CAP_STREAK && baitOk !== false; }
+  // v2.1.37 (Bui báo 17:13 ngày 2026-12-05: câu Hồ Tây vẫn không quăng sau
+  // v2.1.35 + v2.1.36): kết luận kịch trần có đối chiếu HUD Ngư Lân — HUD đọc
+  // được mà chưa kịch trần ('ok'/'near') thì KHÔNG kết luận du_ca dù quăng bị
+  // từ chối 3 lượt liên tiếp. Máy chủ từ chối vc.quang còn vì đang bay
+  // (dang_bay), chưa sát nước (khong_ben), chỗ có người câu (chat_ben), sai
+  // khu (khu_san)… mà client chỉ phát tiếng deny, không hiện chữ lỗi — bản cũ
+  // kết luận oan kịch trần rồi dừng câu cả ngày. HUD không đọc được
+  // ('unknown') thì giữ luật cũ.
+  function vcCapConcludeHud(streak, baitOk, hudDec) {
+    if (!vcCapConclude(streak, baitOk)) return false;
+    return hudDec !== 'ok' && hudDec !== 'near';
+  }
+  // v2.1.37: nhân vật có cần về ô bờ + hạ cánh trước khi quăng không (hàm
+  // thuần): đang bay (máy chủ từ chối quăng dang_bay) hoặc đứng lệch ô bờ
+  // đích quá 1 ô (vd vừa bay quan sát giữa hồ về chưa tới bờ) → phải về bờ.
+  function vcNeedReturnToShore(pos, spot, flying) {
+    if (flying === true) return true;
+    if (!pos || !spot) return true;
+    return Math.max(Math.abs(pos.x - spot[0]), Math.abs(pos.y - spot[1])) > 1;
+  }
   function vcCapCaptionHit(text) { return /đủ cá|mai quay lại|đã đóng cửa/.test(String(text || '')); }
   function vcCapMarkDay(nowMs) { try { localStorage.setItem(vcCapDayKey(), String(vnDayStartMs(nowMs || Date.now(), 0))); } catch (e) {} }
   function vcCapHitToday(nowMs) {
@@ -13037,6 +13089,21 @@ var ITEM_SLOT = {};
         catch (e) { if (!alive(runId)) return spot; log('Câu: đi tới bờ hồ (' + s[0] + ',' + s[1] + ') chưa được (' + e.message + ') — hạ cánh tại chỗ, vòng câu thử tiếp'); }
         await ensureFly(runId, false); // hạ cánh đứng bờ câu
         await ensureAuto(runId, false);
+        // v2.1.37: goToPath dung sai 1 ô có thể hạ cánh lệch 1 ô phía trong
+        // bờ — điểm đứng cách nước >52px thì cổng sát nước của vcFishOnce
+        // chặn quăng (denied lặp, nhân vật đổi ô mãi không quăng). Đo khoảng
+        // cách tới nước theo px thật, xa quá thì bước đúng ô bờ (dung sai 0)
+        // rồi hạ cánh lại.
+        var _ppL = null; try { _ppL = vcPlayerPx(); } catch (e) {}
+        if (_ppL) {
+          var _dL = vcNearWaterDist(_ppL.x, _ppL.y);
+          if (_dL != null && _dL > VC_SAT_NUOC_PX) {
+            log('Câu: hạ cánh lệch ô bờ (' + s[0] + ',' + s[1] + ') — cách nước ~' + Math.round(_dL) + 'px (>52px) — bước đúng ô bờ rồi mới câu');
+            try { await goToPath(runId, s[0], s[1], 0, 60000, 'đúng ô bờ Hồ Tây'); } catch (e) { if (!alive(runId)) return spot; log('Câu: bước đúng ô bờ chưa được (' + e.message + ') — câu tại chỗ, vòng câu tự xử'); }
+            await ensureFly(runId, false);
+            await ensureAuto(runId, false);
+          }
+        }
         // v2.0.87 (Bui lệnh 14:17+14:18): hạ đất mà ô có người đứng → lui ra
         // ô trống gần đó; nhiều người → kiếm ô trống câu trúng luồng cá.
         var triedLand = {}; triedLand[s[0] + ',' + s[1]] = 1;
@@ -13167,6 +13234,15 @@ var ITEM_SLOT = {};
             if (!alive(runId)) return;
           }
         }
+        // v2.1.37: như vòng Hồ Tây — sau khi bay bắt lại dấu giữa màn hình
+        // (vcRecheckEdgeMark) nhân vật còn bay giữa hồ; chưa ở ô bờ (lệch >1
+        // ô) hoặc còn bay thì về ô bờ + hạ cánh rồi mới quăng (máy chủ từ
+        // chối quăng lúc đang bay — dang_bay).
+        if (vcNeedReturnToShore(readPos(), spot, readFlyState())) {
+          log('Câu: nhân vật chưa ở ô bờ (' + spot[0] + ',' + spot[1] + ') hoặc còn bay (vừa bắt lại dấu giữa hồ về) — về ô bờ + hạ cánh rồi mới quăng');
+          await gotoShore(shoreIdx);
+          if (!alive(runId)) return;
+        }
         var res = await vcFishOnce(runId, plan);
         vcNoteShore(spot, res);
         if (!alive(runId)) return;
@@ -13215,11 +13291,23 @@ var ITEM_SLOT = {};
           // mà mồi còn → kịch trần du_ca (client không hiện chữ lỗi) — ghi nhớ
           // ngày; còn xa khung Côn thì kết thúc khung, gần/trong khung Côn thì
           // chỉ chờ móc Côn.
-          if (vcCapConclude(deniedStreak, vcBaitOkForCast())) {
+          // v2.1.37: như vòng Hồ Tây — HUD Ngư Lân đọc được mà chưa kịch trần
+          // thì không kết luận du_ca (từ chối có thể do đang bay/chưa sát
+          // nước/có người câu), tự phục hồi thay vì chốt cờ kịch trần oan.
+          var _nlCapC = vcReadNguLan();
+          var _hudDecC = _nlCapC ? vcCapHudDecision(_nlCapC) : 'unknown';
+          if (vcCapConcludeHud(deniedStreak, vcBaitOkForCast(), _hudDecC)) {
             vcCapMarkDay();
             if (Date.now() < targetWin.start - 15 * 60000) { log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca), khung Côn còn xa — kết thúc khung chuyển việc khác ngay'); vcRelease(); return schedStop('hôm nay câu đủ cá'); }
             capOnlyCon = true;
             log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp, mồi còn — kết luận kịch trần cá/ngày (du_ca), từ giờ chỉ chờ móc Côn, không quăng cá thường');
+          } else if (vcCapConclude(deniedStreak, vcBaitOkForCast())) {
+            log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp nhưng HUD Ngư Lân ' + (_nlCapC ? _nlCapC.nl + '/' + _nlCapC.tran : '?') + ' chưa kịch trần — không kết luận du_ca, tự phục hồi: đặt lại chuỗi từ chối, về ô bờ khác + hạ cánh rồi câu tiếp');
+            deniedStreak = 0;
+            deniedTried = {};
+            shoreIdx++;
+            await gotoShore(shoreIdx);
+            if (!alive(runId)) return;
           } else {
             // v2.0.26 (Bui lệnh 12:38): chỗ này bị báo có người câu (chat_ben) /
             // chưa sát mép nước → lệch sang ô bờ KỀ BÊN gần nhất chưa thử.
@@ -13322,6 +13410,21 @@ var ITEM_SLOT = {};
         catch (e) { if (!alive(runId)) return spot; log('Câu: đi tới bờ hồ (' + s[0] + ',' + s[1] + ') chưa được (' + e.message + ') — hạ cánh tại chỗ, vòng câu thử tiếp'); }
         await ensureFly(runId, false); // hạ cánh đứng bờ câu
         await ensureAuto(runId, false);
+        // v2.1.37: goToPath dung sai 1 ô có thể hạ cánh lệch 1 ô phía trong
+        // bờ — điểm đứng cách nước >52px thì cổng sát nước của vcFishOnce
+        // chặn quăng (denied lặp, nhân vật đổi ô mãi không quăng). Đo khoảng
+        // cách tới nước theo px thật, xa quá thì bước đúng ô bờ (dung sai 0)
+        // rồi hạ cánh lại.
+        var _ppL = null; try { _ppL = vcPlayerPx(); } catch (e) {}
+        if (_ppL) {
+          var _dL = vcNearWaterDist(_ppL.x, _ppL.y);
+          if (_dL != null && _dL > VC_SAT_NUOC_PX) {
+            log('Câu: hạ cánh lệch ô bờ (' + s[0] + ',' + s[1] + ') — cách nước ~' + Math.round(_dL) + 'px (>52px) — bước đúng ô bờ rồi mới câu');
+            try { await goToPath(runId, s[0], s[1], 0, 60000, 'đúng ô bờ Hồ Tây'); } catch (e) { if (!alive(runId)) return spot; log('Câu: bước đúng ô bờ chưa được (' + e.message + ') — câu tại chỗ, vòng câu tự xử'); }
+            await ensureFly(runId, false);
+            await ensureAuto(runId, false);
+          }
+        }
         // v2.0.87 (Bui lệnh 14:17+14:18): hạ đất mà ô có người đứng → lui ra
         // ô trống gần đó; nhiều người → kiếm ô trống câu trúng luồng cá.
         var triedLand = {}; triedLand[s[0] + ',' + s[1]] = 1;
@@ -13438,7 +13541,8 @@ var ITEM_SLOT = {};
         // để log chỉ rõ vì sao chưa quăng được thay vì đứng yên lặng.
         if (Date.now() - lastCastAt >= 300000 && Date.now() - lastWatchdogLog >= 300000) {
           lastWatchdogLog = Date.now();
-          log('Câu cá Hồ Tây: đã ' + Math.round((Date.now() - lastCastAt) / 60000) + ' phút chưa quăng được lượt nào — chẩn đoán: pha "' + vcPhase() + '", HUD ' + (vcHudOn() ? 'hiện' : 'KHÔNG hiện') + ', map ' + readMapId() + ', khu ' + readCurrentZone() + ', chế độ quăng "' + VC_CAST_MODES[vcCastModeGet()].ten + '", vá canvas ' + (vcHookAlive() ? 'đang chạy' : 'chưa cài được (hoặc đã bị gỡ — vòng câu tự cài lại)') + ', caption: "' + readCaption() + '"');
+          var _wdPos = readPos(), _wdFly = readFlyState(); // v2.1.37: thêm ô đứng thật + trạng thái bay vào chẩn đoán (gốc lỗi quăng lúc đang bay)
+          log('Câu cá Hồ Tây: đã ' + Math.round((Date.now() - lastCastAt) / 60000) + ' phút chưa quăng được lượt nào — chẩn đoán: pha "' + vcPhase() + '", HUD ' + (vcHudOn() ? 'hiện' : 'KHÔNG hiện') + ', map ' + readMapId() + ', khu ' + readCurrentZone() + ', chế độ quăng "' + VC_CAST_MODES[vcCastModeGet()].ten + '", vá canvas ' + (vcHookAlive() ? 'đang chạy' : 'chưa cài được (hoặc đã bị gỡ — vòng câu tự cài lại)') + ', Phi Hành ' + (_wdFly === true ? 'BẬT (đang bay)' : _wdFly === false ? 'TẮT' : 'không đọc được') + ', ô đứng ' + (_wdPos ? _wdPos.x + ',' + _wdPos.y : '?') + ' (ô bờ đích ' + spot[0] + ',' + spot[1] + '), caption: "' + readCaption() + '"');
         }
         // v1.38: bỏ luật "không quăng mới 60s trước giờ Côn" của v1.37 (v3.1) — tệp
         // v3.0.0 không có luật này; Côn trồi giữa phiên thì vcFishOnce tự móc Côn.
@@ -13561,6 +13665,17 @@ var ITEM_SLOT = {};
             if (!alive(runId)) return;
           }
         }
+        // v2.1.37: sau chuyến bay quan sát giữa hồ / bắt lại dấu (vcScoutLake,
+        // vcRecheckEdgeMark) nhân vật còn bay giữa hồ — kế hoạch giữ nguyên
+        // ô bờ thì bản cũ quăng ngay tại chỗ (máy chủ từ chối dang_bay, kết
+        // luận oan kịch trần). Nay kiểm tra vị trí + trạng thái bay trước
+        // mỗi lượt quăng: chưa ở ô bờ (lệch >1 ô) hoặc còn bay → về ô bờ +
+        // hạ cánh rồi mới quăng.
+        if (vcNeedReturnToShore(readPos(), spot, readFlyState())) {
+          log('Câu: nhân vật chưa ở ô bờ (' + spot[0] + ',' + spot[1] + ') hoặc còn bay (vừa quan sát giữa hồ về) — về ô bờ + hạ cánh rồi mới quăng');
+          await gotoShore(shoreIdx);
+          if (!alive(runId)) return;
+        }
         var res = await vcFishOnce(runId, plan);
         vcNoteShore(spot, res);
         if (!alive(runId)) return;
@@ -13627,19 +13742,34 @@ var ITEM_SLOT = {};
           // v2.0.23 (Bui lệnh 11:29): quăng bị từ chối liên tiếp qua nhiều ô bờ
           // mà mồi còn → kịch trần du_ca (client không hiện chữ lỗi khi quăng
           // bị từ chối) — dừng câu NGAY, chuyển việc khác.
-          if (vcCapConclude(deniedStreak, vcBaitOkForCast())) { vcCapMarkDay(); log('Câu cá Hồ Tây: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca: "Hôm nay câu đủ cá rồi — mai quay lại."), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
-          // v2.0.26 (Bui lệnh 12:38): chỗ này bị báo có người câu (chat_ben) /
-          // chưa sát mép nước → lệch sang ô bờ KỀ BÊN gần nhất chưa thử.
-          deniedTried[spot[0] + ',' + spot[1]] = true;
-          var adjH = vcAdjacentShore(spot, deniedTried);
-          if (adjH) {
-            log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') (chỗ có người câu/chưa sát mép nước — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — lệch sang ô bờ bên cạnh (' + adjH.shore[0] + ',' + adjH.shore[1] + '), cách ' + adjH.dist + ' ô');
-            shoreIdx = adjH.shoreIdx;
-          } else {
+          // v2.1.37: chỉ kết luận kịch trần khi HUD Ngư Lân không phủ nhận —
+          // HUD đọc được mà chưa kịch trần thì 3 lượt từ chối là do nguyên
+          // nhân khác (đang bay/chưa sát nước/có người câu/sai khu), tự phục
+          // hồi thay vì dừng câu oan cả ngày.
+          var _nlCapH = vcReadNguLan();
+          var _hudDecH = _nlCapH ? vcCapHudDecision(_nlCapH) : 'unknown';
+          if (vcCapConcludeHud(deniedStreak, vcBaitOkForCast(), _hudDecH)) { vcCapMarkDay(); log('Câu cá Hồ Tây: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca: "Hôm nay câu đủ cá rồi — mai quay lại."), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
+          if (vcCapConclude(deniedStreak, vcBaitOkForCast())) {
+            log('Câu cá Hồ Tây: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp nhưng HUD Ngư Lân ' + (_nlCapH ? _nlCapH.nl + '/' + _nlCapH.tran : '?') + ' chưa kịch trần — không kết luận du_ca, tự phục hồi: đặt lại chuỗi từ chối, về ô bờ khác + hạ cánh rồi câu tiếp');
+            deniedStreak = 0;
+            deniedTried = {};
             shoreIdx++;
-            log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') — hết ô kề bên chưa thử, đổi ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+            await gotoShore(shoreIdx);
+            if (!alive(runId)) return;
+          } else {
+            // v2.0.26 (Bui lệnh 12:38): chỗ này bị báo có người câu (chat_ben) /
+            // chưa sát mép nước → lệch sang ô bờ KỀ BÊN gần nhất chưa thử.
+            deniedTried[spot[0] + ',' + spot[1]] = true;
+            var adjH = vcAdjacentShore(spot, deniedTried);
+            if (adjH) {
+              log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') (chỗ có người câu/chưa sát mép nước — ' + deniedStreak + '/' + VC_DENIED_CAP_STREAK + ' lượt liên tiếp) — lệch sang ô bờ bên cạnh (' + adjH.shore[0] + ',' + adjH.shore[1] + '), cách ' + adjH.dist + ' ô');
+              shoreIdx = adjH.shoreIdx;
+            } else {
+              shoreIdx++;
+              log('Quăng bị từ chối ở ô (' + spot[0] + ',' + spot[1] + ') — hết ô kề bên chưa thử, đổi ô bờ kế (' + CONBANG.shore[shoreIdx % CONBANG.shore.length] + ')');
+            }
+            await gotoShore(shoreIdx);
           }
-          await gotoShore(shoreIdx);
         } else if (res.r === 'timeout') {
           timeouts++;
           log('Một lượt câu quá lâu không xong (' + timeouts + '/3)');
