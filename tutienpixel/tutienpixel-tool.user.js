@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.37
+// @version      2.1.38
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.37';
+    return '2.1.38';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -29010,21 +29010,86 @@ function runSchedule(runId) {
   }
   // Qua cửa ải (Cửa Trăng/Giếng Cổ/Cửa Đồng/Trận Tâm): tới ô cửa, bấm Tương
   // Tác, bấm nút hành động trong thoại, chờ đổi map.
+  // v2.1.38 (Bui báo 22:54 ngày 2026-12-05: đội trưởng không tự qua cổng ở
+  // map 1): cơ chế cổng trong client (HacSatGiaoUI.interact, bundle 05/12) —
+  // cổng là interactable r=64 (tầm tương tác 88px), bấm Tương Tác mở thoại
+  // có nút hành động "Mở Cửa Trăng"/"Sang <ải sau>"/"Đi qua" (partySend
+  // hsg_mo_cua); cổng ải (hsg_cua_ai) chỉ có nút hành động khi máy chủ đã
+  // mở cửa (ai.cua), chưa mở thì thoại ghi "Cửa chưa mở" và không có nút.
+  // Gốc hụt của bản cũ: goToPath tol=1 dừng ở ô kề đầu tiên chạm được —
+  // ở Phủ Lục Cửu ô (2,7)/(2,5) nút Tương Tác nhắm Người Đưa Tin (3,7)/
+  // Giếng Cổ trang trí (3,5) thay vì Cửa Trăng (1,6) (Targeting chọn mục
+  // tiêu gần nhất trong tầm), pressInteractBtn thấy sai đích là trả false
+  // ngay, vòng sau lại tới đúng ô đó (đã trong tol nên không đổi ô) → kẹt
+  // cổng vĩnh viễn; thêm nữa không hạ cánh/tắt Auto trước khi tương tác.
+  // Sửa: thử lần lượt các ô đứng chuẩn quanh cổng (ô cổng nếu trống, rồi
+  // ô kề xa NPC khác nhất), hạ cánh + tắt Auto, chờ nút nhắm đúng cổng,
+  // thoại "Cửa chưa mở" trả 'closed' để vòng việc bỏ ghi nhận cục bộ và
+  // làm lại việc còn thiếu thay vì đứng chờ cổng mãi.
   function hsgGate(runId, mapId, gate) {
     return (async function () {
       log('Hắc Sát Giáo: qua ' + gate.name + ' (' + gate.tx + ',' + gate.ty + ') sang ải kế');
-      try { await goToPath(runId, gate.tx, gate.ty, 1, 60000, gate.name); } catch (e) { if (!alive(runId)) throw e; }
-      if (!alive(runId)) return 'none';
-      if (readMapId() !== mapId) return 'map';
-      var pressed = await pressInteractBtn(runId, 6000, gate.name, gate.name);
-      if (!pressed) { log('Hắc Sát Giáo: không thấy nút Tương Tác ở ' + gate.name + ' — thử lại vòng sau'); return 'tried'; }
-      await sleep(600);
-      if (dialogOpen()) await handleQuestDialog(runId);
-      var moved = await waitFor(function () { return readMapId() === gate.to ? true : null; }, 15000, 'qua ' + gate.name, 500);
-      if (!alive(runId)) return 'none';
-      if (!moved) { log('Hắc Sát Giáo: bấm ' + gate.name + ' xong chưa thấy đổi map (cửa có thể chưa mở — đủ điều kiện ải mới qua được)'); return 'tried'; }
-      log('Hắc Sát Giáo: đã qua ' + gate.name + ' → ' + (MAPS[gate.to] ? MAPS[gate.to].name : gate.to));
-      return 'done';
+      var tiles = [];
+      var gw = gridFor(mapId, false), gf = gridFor(mapId, true);
+      if (gw && !gridBlocked(gw, gate.tx, gate.ty) && !(gf && gridBlocked(gf, gate.tx, gate.ty))) tiles.push({ x: gate.tx, y: gate.ty });
+      adjacentTilesForNpc(mapId, gate.tx, gate.ty, gate.name).forEach(function (t) { tiles.push({ x: t.x, y: t.y }); });
+      if (!tiles.length) tiles.push({ x: gate.tx, y: gate.ty });
+      var tries = Math.min(4, tiles.length);
+      for (var ti = 0; ti < tries; ti++) {
+        if (!alive(runId)) return 'none';
+        if (readMapId() !== mapId) return 'map';
+        var t = tiles[ti];
+        var p = readPos();
+        if (!(p && p.x === t.x && p.y === t.y)) {
+          try { await goToPath(runId, t.x, t.y, 0, 60000, gate.name); } catch (e) { if (!alive(runId)) throw e; log('Hắc Sát Giáo: chưa tới được ô đứng (' + t.x + ',' + t.y + ') cạnh ' + gate.name + ': ' + e.message); continue; }
+        }
+        if (!alive(runId)) return 'none';
+        if (readMapId() !== mapId) return 'map';
+        await ensureFly(runId, false); // hạ cánh, đứng cạnh cổng mới tương tác được
+        if (!alive(runId)) return 'none';
+        await hxAutoHoldOff(runId);
+        // Chờ nút Tương Tác ổn định mục tiêu (aria-label cập nhật theo khung
+        // hình) — còn nhắm mục tiêu cũ lúc đang đi đường thì pressInteractBtn
+        // trả false oan ngay ở kiểm tra đầu.
+        await waitFor(function () {
+          var tn = interactTargetName();
+          return (!tn || tn === gate.name || tn.indexOf(gate.name) === 0) ? true : null;
+        }, 2000, 'nút Tương Tác nhắm ' + gate.name, 300);
+        S.lastInteractWrong = '';
+        var pressed = await pressInteractBtn(runId, 6000, gate.name, gate.name);
+        if (!pressed) {
+          await hxAutoHoldOn(runId);
+          log('Hắc Sát Giáo: ô đứng (' + t.x + ',' + t.y + ') chưa bấm được Tương Tác ' + gate.name + (S.lastInteractWrong ? ' (nút đang nhắm "' + S.lastInteractWrong + '")' : '') + ' — đổi ô đứng khác');
+          continue;
+        }
+        var dlg = await waitFor(function () { return dialogOpen() ? true : null; }, 4000, 'thoại ' + gate.name + ' mở', 300);
+        if (!alive(runId)) return 'none';
+        if (!dlg) { await hxAutoHoldOn(runId); log('Hắc Sát Giáo: bấm Tương Tác mà thoại ' + gate.name + ' chưa hiện — đổi ô đứng khác'); continue; }
+        var title = dialogTitle();
+        if (title && title.indexOf(gate.name) < 0) {
+          log('Hắc Sát Giáo: thoại vừa mở là "' + title + '" — không phải ' + gate.name + ', đóng rồi đổi ô đứng');
+          closeDialogIfOpen();
+          await hxAutoHoldOn(runId);
+          await sleep(600);
+          continue;
+        }
+        if (readDialogText().indexOf('Cửa chưa mở') >= 0) {
+          log('Hắc Sát Giáo: ' + gate.name + ' chưa mở (máy chủ chưa ghi nhận đủ điều kiện ải) — quay lại làm việc còn thiếu của ải');
+          closeDialogIfOpen();
+          await hxAutoHoldOn(runId);
+          return 'closed';
+        }
+        await handleQuestDialog(runId);
+        if (!alive(runId)) return 'none';
+        var moved = await waitFor(function () { return readMapId() === gate.to ? true : null; }, 15000, 'qua ' + gate.name, 500);
+        await hxAutoHoldOn(runId);
+        if (!alive(runId)) return 'none';
+        if (!moved) { log('Hắc Sát Giáo: bấm ' + gate.name + ' xong chưa thấy đổi map — thử lại vòng sau'); return 'tried'; }
+        log('Hắc Sát Giáo: đã qua ' + gate.name + ' → ' + (MAPS[gate.to] ? MAPS[gate.to].name : gate.to));
+        return 'done';
+      }
+      log('Hắc Sát Giáo: thử ' + tries + ' ô đứng quanh ' + gate.name + ' vẫn chưa qua được — thử lại vòng sau');
+      return 'tried';
     })();
   }
   // Lùi hồi máu ở Huyết Sảnh: v2.1.17 gợi ý 7 — chọn ô Sinh Môn hoặc ô không
@@ -29256,7 +29321,15 @@ function runSchedule(runId) {
         if (step.kind === 'gate') {
           var gr = await hsgGate(runId, cur, HSG_GATES[step.gate]);
           if (!alive(runId)) return 'none';
-          if (gr === 'tried') await sleep(3000);
+          if (gr === 'closed') {
+            // v2.1.38: cửa chưa mở thật — ghi nhận cục bộ (done) đã đi trước
+            // máy chủ (vd vận nhãn đủ giờ mà máy chủ chưa ghi nhận): bỏ ghi
+            // nhận của ải này để vòng sau làm lại việc còn thiếu theo HUD,
+            // thay vì đứng chờ cổng không bao giờ mở.
+            if (cur === 'hac_sat_giao_ngoai') done.nhan = {};
+            else if (cur === 'hac_sat_giao_dia') { done.then = {}; done.mach = {}; }
+            await sleep(3000);
+          } else if (gr === 'tried') await sleep(3000);
           continue;
         }
         if (step.kind === 'van') {
