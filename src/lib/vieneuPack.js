@@ -3,15 +3,17 @@
 // (workflow build-model-pack.yml). Tải một lần, sau đó chạy offline hoàn toàn.
 import * as FileSystem from 'expo-file-system';
 
-export const PACK_TAG = 'vieneu-nano-pack-v1';
+export const PACK_TAG = 'vieneu-nano-pack-v2';
 const BASE = 'https://github.com/traxanhnet6/tu-tien-2d-fishing-tool/releases/download/' + PACK_TAG + '/';
 
-// Kích thước byte đo thật từ kho HuggingFace pnnbao-ump/VieNeu-TTS-v3-Nano
-// + sea_g2p.bin từ wheel sea-g2p 0.10.0.
+// Kích thước byte đo thật từ bản phát hành vieneu-nano-pack-v2 (đồ thị gốc từ
+// HuggingFace pnnbao-ump/VieNeu-TTS-v3-Nano; duration_predictor + vector_estimator
+// đã vá ctx_mask bool->float bằng tools/patch_mask_float.py; sea_g2p.bin từ
+// wheel sea-g2p 0.10.0).
 export const PACK_FILES = [
   { name: 'text_encoder.onnx', size: 26519943 },
-  { name: 'duration_predictor.onnx', size: 727809 },
-  { name: 'vector_estimator.onnx', size: 155132418 },
+  { name: 'duration_predictor.onnx', size: 727876 },
+  { name: 'vector_estimator.onnx', size: 155132490 },
   { name: 'codec_decoder.onnx', size: 99319941 },
   { name: 'sea_g2p.bin', size: 62829820 },
 ];
