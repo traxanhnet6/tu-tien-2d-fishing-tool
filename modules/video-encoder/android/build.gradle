@@ -8,7 +8,7 @@ android {
   namespace "expo.modules.videoencoder"
   compileSdkVersion 34
   defaultConfig {
-    minSdkVersion 24
+    minSdkVersion 23
     targetSdkVersion 34
   }
   lintOptions { abortOnError false }
