@@ -1215,7 +1215,7 @@ function DacDiemChon({ danhSach, nhomList, chon, setChon, audioIdFn, ttsServer }
               <View key={d.ma} style={{ marginVertical: 6 }}>
                 <Text style={styles.bold}>{d.ten}</Text>
                 <Text style={styles.note}>Cách nhận biết: {d.viTri}</Text>
-                <ListenButton audioIds={[audioIdFn(d.ma)]} text={`${d.ten}. Cách nhận biết: ${d.viTri}`} ttsServer={ttsServer} label="Nghe cách nhận biết (giọng Đạt Phi)" />
+                <ListenButton audioIds={[audioIdFn(d.ma)]} text={`${d.ten}. Cách nhận biết: ${d.viTri}`} ttsServer={ttsServer} label="Nghe cách nhận biết" />
                 <Chips
                   options={d.luaChon.map(o => o.ten)}
                   value={daChon ? daChon.ten : ''}
@@ -1227,7 +1227,7 @@ function DacDiemChon({ danhSach, nhomList, chon, setChon, audioIdFn, ttsServer }
                 {daChon ? (
                   <View>
                     <Text style={styles.body}>{daChon.luan}</Text>
-                    <ListenButton audioIds={[audioIdFn(d.ma, daChon.ma)]} text={`${d.ten} — ${daChon.ten}. ${daChon.luan}`} ttsServer={ttsServer} label="Nghe đọc đoạn luận này (giọng Đạt Phi)" />
+                    <ListenButton audioIds={[audioIdFn(d.ma, daChon.ma)]} text={`${d.ten} — ${daChon.ten}. ${daChon.luan}`} ttsServer={ttsServer} label="Nghe đọc đoạn luận này" />
                   </View>
                 ) : null}
               </View>
@@ -1239,8 +1239,10 @@ function DacDiemChon({ danhSach, nhomList, chon, setChon, audioIdFn, ttsServer }
   );
 }
 
-function XemChiTayPhan({ ttsServer, saveNhatKy }) {
+function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi }) {
   const [anh, setAnh] = useState(null);
+  const yGocRef = React.useRef(0); // vị trí gốc của phần này trong ScrollView
+  const yPhan2Ref = React.useRef(0); // vị trí mục "2. Chọn đặc điểm" trong phần này
   const [duongDangDanhDau, setDuongDangDanhDau] = useState(DUONG_DANH_DAU[0].ten);
   const [diemDanhDau, setDiemDanhDau] = useState({}); // { <ma duong>: [{x,y}...] }
   const [chon, setChon] = useState({});
@@ -1271,7 +1273,8 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
       const soGoiY = Object.keys(kq.goiY).length;
       Alert.alert(
         'Đã nhận diện xong',
-        `Máy đã vẽ ${kq.diemOverlay.length} điểm dọc các đường tìm thấy và gợi ý ${soGoiY} đặc điểm. Đây là gợi ý của máy, có thể sai khi ảnh mờ, thiếu sáng hoặc tay nghiêng — hãy kiểm tra lại điểm vẽ trên ảnh và sửa lựa chọn ở phần 2 trước khi luận.`
+        `Máy đã vẽ ${kq.diemOverlay.length} điểm dọc các đường tìm thấy và điền sẵn ${soGoiY} đặc điểm — luận giải hiện ngay ở phần 2–3 bên dưới. Đây là gợi ý của máy, có thể sai khi ảnh mờ, thiếu sáng hoặc tay nghiêng — bạn vẫn kiểm tra điểm vẽ trên ảnh và sửa lại lựa chọn nếu thấy chưa đúng.`,
+        [{ text: 'Xem luận giải', onPress: () => { if (cuonToi) cuonToi(yGocRef.current + yPhan2Ref.current); } }]
       );
     } catch (e) {
       Alert.alert('Chưa nhận diện được', e && e.message ? e.message : 'Có lỗi khi nhận diện. Hãy thử ảnh khác rõ hơn.');
@@ -1291,7 +1294,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
     Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử).');
   }
   return (
-    <View>
+    <View onLayout={e => { yGocRef.current = e.nativeEvent.layout.y; }}>
       <Section title="Xem chỉ tay">
         <Text style={styles.note}>Cách xem: nhìn lòng bàn tay của bạn (tay thuận — tay bạn hay dùng — thường được xem trước), đối chiếu từng đường và từng gò rồi chọn mô tả gần đúng nhất. Bạn có thể chụp ảnh bàn tay để nhìn rõ hơn và chạm đánh dấu vị trí các đường ngay trên ảnh. App có thể tự nhận diện 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý đường vận mệnh từ ảnh — kết quả chỉ là gợi ý của máy, bạn kiểm tra và sửa lại trước khi luận. Các đường còn lại (hôn nhân, con cái, tài lộc, sức khỏe) và các gò vẫn do chính bạn nhìn và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu. Nội dung chỉ để tham khảo theo quan niệm truyền thống; phần sức khỏe không thay thế khám bệnh.</Text>
         <Text style={styles.note}>Nguồn tham khảo: “Cách Xem Chỉ Tay P1” (Đặng Hoàng Hải), “Bàn Tay Mã Số Cuộc Đời” (biên dịch Hiền Chi Mai), “Bàn Tay Với Sức Khỏe Con Người” (Trang Chấn Tây), “Mật Mã Bàn Tay Giải Mã Cuộc Đời” (Thiệu Vĩ Hoa), “Có Gì Bí Mật Trong Bàn Tay” (Jeanne Dujarric), “Palmistry for All” (Cheiro — sách cổ phạm vi công cộng), “Indian Palmistry” (Dale — Project Gutenberg). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
@@ -1317,9 +1320,11 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
           </View>
         ) : null}
       </Section>
-      <Section title="2. Chọn đặc điểm đúng với tay bạn">
-        <Text style={styles.note}>Mỗi đặc điểm chọn 1 mô tả gần đúng nhất. Không chắc về đặc điểm nào thì bỏ qua, đoạn tổng hợp vẫn chạy với các đặc điểm đã chọn.</Text>
-      </Section>
+      <View onLayout={e => { yPhan2Ref.current = e.nativeEvent.layout.y; }}>
+        <Section title="2. Chọn đặc điểm đúng với tay bạn">
+          <Text style={styles.note}>Mỗi đặc điểm chọn 1 mô tả gần đúng nhất. Không chắc về đặc điểm nào thì bỏ qua, đoạn tổng hợp vẫn chạy với các đặc điểm đã chọn.</Text>
+        </Section>
+      </View>
       <DacDiemChon danhSach={CHI_TAY} nhomList={CHI_TAY_NHOM} chon={chon} setChon={setChon} audioIdFn={chitayAudioId} ttsServer={ttsServer} />
       <Section title="3. Tổng hợp">
         <Text style={styles.body}>{tongHop.tongHop}</Text>
@@ -1343,8 +1348,10 @@ function XemChiTayPhan({ ttsServer, saveNhatKy }) {
   );
 }
 
-function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
+function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi }) {
   const [anh, setAnh] = useState(null);
+  const yGocRef = React.useRef(0); // vị trí gốc của phần này trong ScrollView
+  const yPhan2Ref = React.useRef(0); // vị trí mục "2. Chọn đặc điểm" trong phần này
   const [diemMoc, setDiemMoc] = useState({}); // { <ma diem moc>: {x,y} }
   const [chon, setChon] = useState({});
   const [dangNhanDienMat, setDangNhanDienMat] = useState(false);
@@ -1372,7 +1379,8 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
       setGoiYMayMat(kq.goiY);
       Alert.alert(
         'Đã nhận diện xong',
-        `Máy đã đo tỉ lệ tam đình và gợi ý ${Object.keys(kq.goiY).length} đặc điểm. Đây là gợi ý của máy đo trên ảnh 2D, có thể sai khi mặt nghiêng, biểu cảm hoặc ánh sáng không đều — hãy kiểm tra 4 điểm mốc trên ảnh (chạm lại nếu lệch) và sửa lựa chọn ở phần 2 trước khi luận. Tai, nốt ruồi, màu da và thần thái mắt máy không đo được nên vẫn chọn tay.`
+        `Máy đã đo tỉ lệ tam đình và điền sẵn ${Object.keys(kq.goiY).length} đặc điểm — luận giải hiện ngay ở phần 2–3 bên dưới. Đây là gợi ý của máy đo trên ảnh 2D, có thể sai khi mặt nghiêng, biểu cảm hoặc ánh sáng không đều — bạn vẫn kiểm tra 4 điểm mốc trên ảnh (chạm lại nếu lệch) và sửa lại lựa chọn nếu thấy chưa đúng. Tai, nốt ruồi, màu da và thần thái mắt máy không đo được nên vẫn chọn tay.`,
+        [{ text: 'Xem luận giải', onPress: () => { if (cuonToi) cuonToi(yGocRef.current + yPhan2Ref.current); } }]
       );
     } catch (e) {
       Alert.alert('Chưa nhận diện được', e && e.message ? e.message : 'Có lỗi khi nhận diện. Hãy thử ảnh khác rõ hơn.');
@@ -1392,7 +1400,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
     Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử).');
   }
   return (
-    <View>
+    <View onLayout={e => { yGocRef.current = e.nativeEvent.layout.y; }}>
       <Section title="Xem tướng (nhân tướng học)">
         <Text style={styles.note}>Cách xem: nhìn khuôn mặt trong gương (hoặc ảnh mặt trong app), đối chiếu từng bộ phận rồi chọn mô tả gần đúng nhất. Với tam đình, bạn có thể chụp ảnh mặt rồi chạm 4 điểm mốc để app tính tỉ lệ 3 phần giúp, hoặc bấm nút tự nhận diện để máy đo tỉ lệ tam đình và gợi ý các đặc điểm ngũ quan (trán, mày, mắt, mũi, miệng, cằm, hình mặt) từ ảnh — chỉ là gợi ý đo trên ảnh 2D, bạn kiểm tra và sửa lại trước khi luận. Tai, nốt ruồi, màu da và thần thái mắt máy không đo được nên vẫn do chính bạn nhìn và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu. Nội dung chỉ để tham khảo theo quan niệm truyền thống.</Text>
         <Text style={styles.note}>Nguồn tham khảo: “Nhân Tướng Học” (Hy Trương), “Ma Y Thần Tướng” (astrology.vn), “Mật Mã Bàn Tay Giải Mã Cuộc Đời” (Thiệu Vĩ Hoa). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
@@ -1425,7 +1433,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
                 {luaChonTamDinh ? (
                   <View>
                     <Text style={styles.body}><Text style={styles.bold}>{luaChonTamDinh.ten}:</Text> {luaChonTamDinh.luan}</Text>
-                    <ListenButton audioIds={[tuongAudioId('tam-dinh', luaChonTamDinh.ma)]} text={`Tam đình — ${luaChonTamDinh.ten}. ${luaChonTamDinh.luan}`} ttsServer={ttsServer} label="Nghe đọc đoạn luận tam đình (giọng Đạt Phi)" />
+                    <ListenButton audioIds={[tuongAudioId('tam-dinh', luaChonTamDinh.ma)]} text={`Tam đình — ${luaChonTamDinh.ten}. ${luaChonTamDinh.luan}`} ttsServer={ttsServer} label="Nghe đọc đoạn luận tam đình" />
                   </View>
                 ) : null}
                 <TouchableOpacity style={styles.btn2} onPress={apDungTamDinh}>
@@ -1437,9 +1445,11 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
           </View>
         ) : null}
       </Section>
-      <Section title="2. Chọn đặc điểm đúng với mặt bạn">
-        <Text style={styles.note}>Mỗi đặc điểm chọn 1 mô tả gần đúng nhất. Không chắc về đặc điểm nào thì bỏ qua, đoạn tổng hợp vẫn chạy với các đặc điểm đã chọn.</Text>
-      </Section>
+      <View onLayout={e => { yPhan2Ref.current = e.nativeEvent.layout.y; }}>
+        <Section title="2. Chọn đặc điểm đúng với mặt bạn">
+          <Text style={styles.note}>Mỗi đặc điểm chọn 1 mô tả gần đúng nhất. Không chắc về đặc điểm nào thì bỏ qua, đoạn tổng hợp vẫn chạy với các đặc điểm đã chọn.</Text>
+        </Section>
+      </View>
       <DacDiemChon danhSach={NHAN_TUONG} nhomList={NHAN_TUONG_NHOM} chon={chon} setChon={setChon} audioIdFn={tuongAudioId} ttsServer={ttsServer} />
       <Section title="3. Tổng hợp theo tam đình / ngũ quan">
         <Text style={styles.body}>{tongHop.tongHop}</Text>
@@ -1465,13 +1475,19 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
 
 function XemTuongScreen({ ttsServer, saveNhatKy }) {
   const [phan, setPhan] = useState('Xem chỉ tay');
+  const scrollRef = React.useRef(null);
+  // Cuộn tới vị trí y (trong nội dung ScrollView) — dùng sau khi tự nhận diện xong
+  // để đưa người dùng thẳng tới phần luận giải.
+  const cuonToi = y => {
+    if (scrollRef.current) scrollRef.current.scrollTo({ y: Math.max(0, y - 12), animated: true });
+  };
   return (
-    <ScrollView style={styles.screen}>
+    <ScrollView ref={scrollRef} style={styles.screen}>
       <Section title="Xem tướng — chỉ tay và khuôn mặt">
         <Chips options={['Xem chỉ tay', 'Xem tướng mặt']} value={phan} onChange={setPhan} />
         <Text style={styles.note}>Giới hạn của app: ở phần chỉ tay, app tự nhận diện được 3 đường chính (sinh đạo, trí đạo, tâm đạo) và gợi ý đường vận mệnh từ ảnh — chỉ là gợi ý, bạn kiểm tra và sửa lại trước khi luận; các đường còn lại và các gò vẫn do bạn tự quan sát và chọn. Ở phần tướng mặt, app tự đo tỉ lệ tam đình và gợi ý đặc điểm ngũ quan từ điểm mốc khuôn mặt trên ảnh — cũng chỉ là gợi ý đo trên ảnh 2D; tai, nốt ruồi, màu da và thần thái mắt vẫn do bạn tự quan sát và chọn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu.</Text>
       </Section>
-      {phan === 'Xem chỉ tay' ? <XemChiTayPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : <XemTuongMatPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} />}
+      {phan === 'Xem chỉ tay' ? <XemChiTayPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} cuonToi={cuonToi} /> : <XemTuongMatPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} cuonToi={cuonToi} />}
     </ScrollView>
   );
 }

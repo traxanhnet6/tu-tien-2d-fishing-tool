@@ -125,6 +125,15 @@ public class PalmLandmarkerModule: Module {
     options.baseOptions.modelAssetPath = modelPath
     // Cung co che nhu HandLandmarker o tren: dung GPU (Metal), tranh duong XNNPACK.
     options.baseOptions.delegate = .GPU
+    // App khong dung blendshapes + ma tran bien doi: tat ca hai dau ra nay.
+    // Luu y co che (doc ma nguon MediaPipe 0.10.21): subgraph FaceBlendshapesGraph
+    // duoc them vao graph chi vi tep face_blendshapes.tflite co trong goi .task
+    // (SetSubTaskBaseOptions gan options + ep acceleration XNNPACK bat ke delegate
+    // chinh), con co outputFaceBlendshapes chi quyet dinh noi luong ra o tang tren.
+    // Vi vay da loai tep face_blendshapes.tflite khoi goi face_landmarker.task
+    // (xem modules/palm-landmarker) de subgraph khong con duoc dung nua.
+    options.outputFaceBlendshapes = false
+    options.outputFacialTransformationMatrixes = false
     options.runningMode = .image
     options.numFaces = 1
     options.minFaceDetectionConfidence = 0.5

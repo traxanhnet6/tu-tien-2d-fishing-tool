@@ -89,6 +89,11 @@ class PalmLandmarkerModule : Module() {
           .build()
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
           .setBaseOptions(baseOptions)
+          // App khong dung blendshapes + ma tran bien doi: tat ca hai dau ra nay.
+          // Tep face_blendshapes.tflite cung da loai khoi goi face_landmarker.task
+          // de subgraph blendshapes khong duoc dung (xem ban iOS de biet co che).
+          .setOutputFaceBlendshapes(false)
+          .setOutputFacialTransformationMatrixes(false)
           .setRunningMode(RunningMode.IMAGE)
           .setNumFaces(1)
           .setMinFaceDetectionConfidence(0.5f)
