@@ -50,7 +50,7 @@ jobs:
       - name: Build unsigned IPA
         run: |
           touch xcode-build.log xcode-errors.txt
-          WS=$(ls ios/*.xcworkspace | head -1)
+          WS=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -1)
           SCHEME=$(basename "$WS" .xcworkspace)
           echo "Workspace: $WS Scheme: $SCHEME" | tee -a xcode-build.log
           xcodebuild -list -workspace "$WS" 2>&1 | tee -a xcode-build.log | head -40
