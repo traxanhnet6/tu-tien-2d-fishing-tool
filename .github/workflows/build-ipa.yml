@@ -94,3 +94,5 @@ jobs:
             xcode-build.log
             xcode-errors.txt
             pod-install.log
+
+# retry 2026-12-06: pod install loi mang tam thoi (clone fmt)
