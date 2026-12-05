@@ -30,6 +30,7 @@
    "favicon": "./assets/favicon.png"
   },
   "plugins": [
+   "./plugins/withMinSdk24.js",
    [
     "expo-image-picker",
     {
