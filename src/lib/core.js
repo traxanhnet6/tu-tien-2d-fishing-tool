@@ -604,3 +604,257 @@ export function luanTheoChuDe(hex, chuDe) {
   const goc = CHU_DE_GOC[chuDe] || CHU_DE_GOC['Tổng quan'];
   return `Xét về ${goc}: quẻ ${hex.name} (${hex.yNghia}) cho thấy tình hình ${mucText(hex.muc)}. Lời quẻ gốc: “${hex.queTu.nghia}”. Nên làm: ${hex.nenLam}. Nên tránh: ${hex.nenTranh}.`;
 }
+
+// ---------- Bat tu nang cao: dai van, luu nien, dung than (loi luan tu soan) ----------
+// Moc tiet khi gan dung (thang duong, ngay tiet) - dung de tinh tuoi khoi van xap xi.
+const MOC_TIET = [[1, 6], [2, 4], [3, 6], [4, 5], [5, 6], [6, 6], [7, 7], [8, 8], [9, 8], [10, 8], [11, 7], [12, 7]];
+function ngayTietKeCan(date, thuan) {
+  const y = date.getFullYear();
+  const mocList = [];
+  for (const yy of [y - 1, y, y + 1]) {
+    for (const [mm, dd] of MOC_TIET) mocList.push(new Date(yy, mm - 1, dd));
+  }
+  mocList.sort((a, b) => a - b);
+  if (thuan) return mocList.find(d => d > date) || mocList[mocList.length - 1];
+  const truoc = mocList.filter(d => d <= date);
+  return truoc[truoc.length - 1] || mocList[0];
+}
+export function daiVan(bt, gioiTinh, ngaySinh) {
+  const canNam = bt.tru[0].can;
+  const canNamDuong = canNam % 2 === 0; // Giap Binh Mau Canh Nham la can duong
+  const thuan = (gioiTinh === 'nam' && canNamDuong) || (gioiTinh !== 'nam' && !canNamDuong);
+  const moc = ngayTietKeCan(ngaySinh, thuan);
+  const soNgay = Math.abs(Math.round((moc - ngaySinh) / 86400000));
+  const tuoiKhoiVan = Math.max(1, Math.round(soNgay / 3)); // quy tac: 3 ngay = 1 tuoi
+  const thang = bt.tru[1];
+  const danhSach = [];
+  for (let i = 1; i <= 8; i++) {
+    const buoc = thuan ? i : -i;
+    const can = ((thang.can + buoc) % 10 + 10) % 10;
+    const chi = ((thang.chi + buoc) % 12 + 12) % 12;
+    const tuoiTu = tuoiKhoiVan + (i - 1) * 10;
+    danhSach.push({
+      tuoiTu, tuoiDen: tuoiTu + 9, can, chi,
+      ten: CAN[can] + ' ' + CHI[chi],
+      hanhCan: CAN_HANH[can], hanhChi: CHI_HANH[chi],
+      quanHe: quanHeHanh(bt.nhatChu, CAN_HANH[can]),
+    });
+  }
+  return {
+    huong: thuan ? 'thuận (đi tới)' : 'nghịch (đi lui)',
+    tuoiKhoiVan,
+    ghiChu: `Hướng đại vận tính theo giới tính và can năm sinh (nam can dương / nữ can âm thì đi thuận, ngược lại đi nghịch). Tuổi khởi vận tính xấp xỉ: từ ngày sinh tới tiết khí ${thuan ? 'kế tiếp' : 'gần nhất phía trước'} khoảng ${soNgay} ngày, quy đổi 3 ngày thành 1 tuổi nên khởi vận khoảng ${tuoiKhoiVan} tuổi. Con số này là xấp xỉ vì mốc tiết khí trong app là mốc gần đúng, không phải giờ tiết chính xác.`,
+    danhSach,
+  };
+}
+const TAM_HOP_CHI = [[0, 4, 8], [1, 5, 9], [2, 6, 10], [3, 7, 11]];
+const LUC_HOP_CHI = [[0, 1], [2, 11], [3, 10], [4, 9], [5, 8], [6, 7]];
+const LUC_XUNG_CHI = [[0, 6], [1, 7], [2, 8], [3, 9], [4, 10], [5, 11]];
+function quanHeChi(a, b) {
+  if (a === b) return { ten: 'trùng chi', diem: 0 };
+  if (TAM_HOP_CHI.some(g => g.includes(a) && g.includes(b))) return { ten: 'tam hợp (hỗ trợ tốt)', diem: 2 };
+  if (LUC_HOP_CHI.some(g => g.includes(a) && g.includes(b))) return { ten: 'lục hợp (hợp nhau)', diem: 2 };
+  if (LUC_XUNG_CHI.some(g => g.includes(a) && g.includes(b))) return { ten: 'lục xung (đối xung, dễ biến động)', diem: -2 };
+  return { ten: 'bình thường', diem: 0 };
+}
+export function luuNien(bt, tuNam, soNam = 10) {
+  const nhatChi = bt.tru[2].chi;
+  const res = [];
+  for (let i = 0; i < soNam; i++) {
+    const nam = tuNam + i;
+    const yc = canChiYear(nam, 6, 15);
+    const hanhNam = CAN_HANH[yc.can];
+    let diem = 0;
+    if (hanhNam === bt.nhatChu) diem += 1;
+    else if (SINH[hanhNam] === bt.nhatChu) diem += 2;
+    else if (SINH[bt.nhatChu] === hanhNam) diem -= 1;
+    else if (KHAC[hanhNam] === bt.nhatChu) diem -= 2;
+    else if (KHAC[bt.nhatChu] === hanhNam) diem += 1;
+    const qc = quanHeChi(yc.chi, nhatChi);
+    diem += qc.diem;
+    const muc = diem >= 3 ? 'rất thuận' : diem >= 1 ? 'thuận' : diem === 0 ? 'bình thường' : diem >= -2 ? 'hơi nghịch, nên chậm lại' : 'nghịch, tránh việc lớn';
+    res.push({
+      nam, canChi: yc.ten, hanhNam,
+      quanHe: `Can năm hành ${hanhNam} so với nhật chủ ${bt.nhatChu}: ${quanHeHanh(bt.nhatChu, hanhNam)}. Chi năm ${CHI[yc.chi]} so với chi ngày sinh ${CHI[nhatChi]}: ${qc.ten}.`,
+      diem, muc,
+      luan: `Năm ${nam} (${yc.ten}) đối với bạn ở mức ${muc}. ${diem >= 1 ? 'Hợp tiến hành việc đã chuẩn bị, tranh thủ cơ hội.' : diem <= -1 ? 'Nên giữ sức, tránh quyết định lớn, chú ý sức khỏe và giấy tờ.' : 'Năm bình thường, việc thành bại do cách làm.'}`,
+    });
+  }
+  return res;
+}
+export function dungThan(bt) {
+  const nc = bt.nhatChu;
+  const sinhCho = Object.keys(SINH).find(k => SINH[k] === nc); // hanh sinh nhat chu
+  const khacNc = Object.keys(KHAC).find(k => KHAC[k] === nc); // hanh khac nhat chu
+  const ncSinh = SINH[nc]; // hanh nhat chu sinh ra (hao luc)
+  const ncKhac = KHAC[nc]; // hanh nhat chu khac (tai)
+  let diem = bt.dem[nc] + bt.dem[sinhCho] - bt.dem[khacNc] - 0.5 * bt.dem[ncSinh] - 0.5 * bt.dem[ncKhac];
+  const hanhChiThang = bt.tru[1].hanhChi;
+  let muaGhi = '';
+  if (hanhChiThang === sinhCho || hanhChiThang === nc) { diem += 1; muaGhi = `Sinh vào tháng có chi hành ${hanhChiThang} nâng đỡ nhật chủ, được mùa sinh hỗ trợ.`; }
+  else if (hanhChiThang === khacNc) { diem -= 1; muaGhi = `Sinh vào tháng có chi hành ${hanhChiThang} khắc nhật chủ, mùa sinh không thuận.`; }
+  else muaGhi = `Tháng sinh có chi hành ${hanhChiThang}, không trực tiếp nâng đỡ hay khắc nhật chủ.`;
+  const muc = diem >= 3 ? 'vượng' : diem <= 0 ? 'nhược' : 'trung bình';
+  let dungThanList, luan;
+  if (muc === 'vượng') {
+    dungThanList = [khacNc, ncSinh];
+    luan = `Nhật chủ ${nc} khá vượng (điểm ${diem}). Hành dụng thần nên chọn ${khacNc} (khắc bớt sự vượng) và ${ncSinh} (tiết hao, dùng sức vào việc sinh ra thành quả). Trong sinh hoạt, hợp với màu sắc, hướng và nghề nghiệp thuộc hai hành này.`;
+  } else if (muc === 'nhược') {
+    dungThanList = [sinhCho, nc];
+    luan = `Nhật chủ ${nc} khá nhược (điểm ${diem}). Hành dụng thần nên chọn ${sinhCho} (sinh cho nhật chủ, nuôi dưỡng) và ${nc} (cùng hành, tăng lực). Trong sinh hoạt, nên bổ sung hai hành này qua màu sắc, hướng và môi trường sống.`;
+  } else {
+    const yeuNhat = Object.entries(bt.dem).sort((a, b) => a[1] - b[1])[0][0];
+    dungThanList = [yeuNhat];
+    luan = `Nhật chủ ${nc} ở mức trung bình (điểm ${diem}), không quá vượng cũng không quá nhược. Dụng thần gợi ý theo hành đang yếu nhất trong lá số là ${yeuNhat}, bổ sung hành này giúp ngũ hành cân bằng hơn.`;
+  }
+  return { muc, diem, dungThan: dungThanList, luan: `${muaGhi} ${luan} Đây là cách xác định vượng nhược đơn giản theo mùa sinh và số chữ ngũ hành trong tứ trụ, chỉ để tham khảo.` };
+}
+
+// ---------- Xem tuoi vo chong / doi tac nang cao: so bat tu hai nguoi ----------
+export function hopBatTu(btA, btB) {
+  let diem = 0;
+  const ghi = [];
+  const qhNc = quanHeHanh(btA.nhatChu, btB.nhatChu);
+  if (btA.nhatChu === btB.nhatChu) { diem += 1; ghi.push(`Hai nhật chủ cùng hành ${btA.nhatChu}: dễ hiểu nhau, bình hòa.`); }
+  else if (SINH[btA.nhatChu] === btB.nhatChu) { diem += 2; ghi.push(`Nhật chủ người 1 (${btA.nhatChu}) sinh nhật chủ người 2 (${btB.nhatChu}): người 1 thường nâng đỡ, nuôi dưỡng người 2.`); }
+  else if (SINH[btB.nhatChu] === btA.nhatChu) { diem += 2; ghi.push(`Nhật chủ người 2 (${btB.nhatChu}) sinh nhật chủ người 1 (${btA.nhatChu}): người 2 thường nâng đỡ, nuôi dưỡng người 1.`); }
+  else if (KHAC[btA.nhatChu] === btB.nhatChu || KHAC[btB.nhatChu] === btA.nhatChu) { diem -= 2; ghi.push(`Hai nhật chủ tương khắc (${qhNc}): dễ va chạm tính cách, cần nhường nhịn và phân vai rõ ràng.`); }
+  const qcNgay = quanHeChi(btA.tru[2].chi, btB.tru[2].chi);
+  diem += qcNgay.diem;
+  ghi.push(`Chi ngày sinh của hai người (${CHI[btA.tru[2].chi]} - ${CHI[btB.tru[2].chi]}): ${qcNgay.ten}.`);
+  const qcNam = quanHeChi(btA.tru[0].chi, btB.tru[0].chi);
+  diem += qcNam.diem;
+  ghi.push(`Chi năm sinh của hai người (${CHI[btA.tru[0].chi]} - ${CHI[btB.tru[0].chi]}): ${qcNam.ten}.`);
+  const qhNapAm = quanHeHanh(btA.hanhNam, btB.hanhNam);
+  if (SINH[btA.hanhNam] === btB.hanhNam || SINH[btB.hanhNam] === btA.hanhNam) diem += 1;
+  else if (KHAC[btA.hanhNam] === btB.hanhNam || KHAC[btB.hanhNam] === btA.hanhNam) diem -= 1;
+  ghi.push(`Ngũ hành nạp âm năm sinh (${btA.hanhNam} - ${btB.hanhNam}): ${qhNapAm}.`);
+  const buTru = [];
+  for (const h of HANH_LIST) {
+    if (btA.dem[h] === 0 && btB.dem[h] > 0) buTru.push(`Người 1 thiếu hành ${h}, người 2 có ${btB.dem[h]} chữ ${h} bù vào.`);
+    if (btB.dem[h] === 0 && btA.dem[h] > 0) buTru.push(`Người 2 thiếu hành ${h}, người 1 có ${btA.dem[h]} chữ ${h} bù vào.`);
+  }
+  if (buTru.length) { diem += 1; ghi.push('Hai lá số bù trừ ngũ hành cho nhau: ' + buTru.join(' ')); }
+  const ket = diem >= 4 ? 'Rất hợp: hai lá số nâng đỡ nhau nhiều mặt, hợp gắn bó lâu dài và cùng làm việc lớn.'
+    : diem >= 2 ? 'Hợp: nền tảng tốt, chỉ cần chú ý điểm khắc nhỏ đã ghi ở trên.'
+    : diem >= 0 ? 'Bình thường: không xung khắc lớn, hợp hay không chủ yếu do cách hai người đối xử với nhau.'
+    : diem >= -2 ? 'Hơi khắc: có vài điểm va chạm, cần nhường nhịn, phân vai rõ ràng và tránh tranh thắng thua.'
+    : 'Khắc nhiều: hai lá số đối xung ở nhiều mặt, nếu gắn bó cần hóa giải bằng cách nhường nhịn, chọn việc chung hợp hành và tôn trọng khoảng riêng của nhau.';
+  return { diem, ghi, ket };
+}
+
+// ---------- Dat ten con theo bat tu: chu bu hanh (danh sach tu soan) ----------
+export const CHU_TEN_BE = {
+  'Kim': [
+    { chu: 'Kim', nghia: 'vàng, quý giá và bền vững' }, { chu: 'Ngân', nghia: 'bạc, sáng và thanh khiết' },
+    { chu: 'Tuấn', nghia: 'tuấn tú, tài giỏi' }, { chu: 'Thanh', nghia: 'trong trẻo, thanh cao' },
+    { chu: 'Quang', nghia: 'ánh sáng, rạng rỡ' }, { chu: 'Châu', nghia: 'ngọc châu, quý báu' },
+    { chu: 'Duy', nghia: 'duy nhất, có chủ kiến' }, { chu: 'Hân', nghia: 'vui mừng, hân hoan' },
+  ],
+  'Mộc': [
+    { chu: 'Lâm', nghia: 'rừng cây, sum suê' }, { chu: 'An', nghia: 'bình an, yên ổn' },
+    { chu: 'Bình', nghia: 'bình hòa, êm đềm' }, { chu: 'Khang', nghia: 'khỏe mạnh, an khang' },
+    { chu: 'Nguyên', nghia: 'nguyên vẹn, khởi nguồn' }, { chu: 'Gia', nghia: 'gia đình, ấm êm' },
+    { chu: 'Hòa', nghia: 'hòa thuận, êm ấm' }, { chu: 'Phúc', nghia: 'phúc đức, may mắn' },
+  ],
+  'Thủy': [
+    { chu: 'Hải', nghia: 'biển lớn, bao dung' }, { chu: 'Hà', nghia: 'dòng sông, hiền hòa' },
+    { chu: 'Giang', nghia: 'sông dài, vững chãi' }, { chu: 'Vân', nghia: 'mây, nhẹ nhàng bay bổng' },
+    { chu: 'Ngọc', nghia: 'ngọc quý, trong sáng' }, { chu: 'Linh', nghia: 'linh thiêng, nhanh nhẹn' },
+    { chu: 'Huyền', nghia: 'huyền diệu, sâu sắc' }, { chu: 'Băng', nghia: 'băng trong, thanh khiết' },
+  ],
+  'Hỏa': [
+    { chu: 'Minh', nghia: 'sáng suốt, minh mẫn' }, { chu: 'Nhật', nghia: 'mặt trời, rạng rỡ' },
+    { chu: 'Dương', nghia: 'ánh dương, ấm áp' }, { chu: 'Hồng', nghia: 'hồng hào, may mắn' },
+    { chu: 'Đăng', nghia: 'đèn sáng, soi đường' }, { chu: 'Hưng', nghia: 'hưng thịnh, phát đạt' },
+    { chu: 'Anh', nghia: 'anh tài, xuất chúng' }, { chu: 'Huy', nghia: 'huy hoàng, rực rỡ' },
+  ],
+  'Thổ': [
+    { chu: 'Sơn', nghia: 'núi, vững chãi' }, { chu: 'Đức', nghia: 'đức độ, nhân hậu' },
+    { chu: 'Hậu', nghia: 'hậu hĩnh, phúc hậu' }, { chu: 'Trung', nghia: 'trung thành, chính trực' },
+    { chu: 'Kiên', nghia: 'kiên cường, bền bỉ' }, { chu: 'Vĩnh', nghia: 'vĩnh cửu, bền lâu' },
+    { chu: 'Trường', nghia: 'trường thọ, lâu bền' }, { chu: 'Hùng', nghia: 'hùng mạnh, bản lĩnh' },
+  ],
+};
+export function datTenBe(bt) {
+  const entries = Object.entries(bt.dem).sort((a, b) => a[1] - b[1]);
+  const hanhThieu = entries.filter(([, n]) => n === 0).map(([h]) => h);
+  const hanhYeu = entries[0][0];
+  const canBu = hanhThieu.length ? hanhThieu : [hanhYeu];
+  const goiY = canBu.map(h => {
+    const sinhCho = Object.keys(SINH).find(k => SINH[k] === h);
+    return { hanh: h, chuCungHanh: CHU_TEN_BE[h], hanhSinh: sinhCho, chuSinh: CHU_TEN_BE[sinhCho] };
+  });
+  const demText = HANH_LIST.map(h => `${h} ${bt.dem[h]} chữ`).join(', ');
+  const luan = `Tứ trụ của bé có ngũ hành: ${demText}. ` +
+    (hanhThieu.length
+      ? `Hành đang thiếu hẳn là ${hanhThieu.join(', ')}, nên chọn chữ tên thuộc hành này (hoặc hành sinh cho nó) để bù vào.`
+      : `Không hành nào thiếu hẳn, hành yếu nhất là ${hanhYeu} (${bt.dem[hanhYeu]} chữ), nên ưu tiên chữ thuộc hành ${hanhYeu} hoặc hành sinh cho ${hanhYeu} để cân bằng.`) +
+    ' Danh sách chữ dưới đây do app tự soạn kèm nghĩa ngắn, cha mẹ chọn chữ nào thấy hợp tai và hợp họ tên gia đình.';
+  return { hanhThieu, hanhYeu, goiY, luan };
+}
+
+// ---------- Phong thuy nha o: mo rong menh quai (loi luan tu soan) ----------
+const CHI_HUONG = ['Bắc', 'Đông Bắc', 'Đông', 'Đông', 'Đông Nam', 'Đông Nam', 'Nam', 'Tây Nam', 'Tây', 'Tây', 'Tây Bắc', 'Tây Bắc'];
+const TAM_SAT_HUONG = { 0: 'Nam', 4: 'Nam', 8: 'Nam', 2: 'Tây', 6: 'Tây', 10: 'Tây', 1: 'Đông', 5: 'Đông', 9: 'Đông', 3: 'Bắc', 7: 'Bắc', 11: 'Bắc' };
+export function phongThuyNha(mq, namHienTai) {
+  const yc = canChiYear(namHienTai, 6, 15);
+  const thaiTue = CHI_HUONG[yc.chi];
+  const tamSat = TAM_SAT_HUONG[yc.chi];
+  return {
+    cuaChinh: { huong: mq.sinhKhi, luan: `Cửa chính nên mở về hướng Sinh Khí (${mq.sinhKhi}) của mệnh quái ${mq.quai}, đây là hướng tốt nhất để đón khí tốt vào nhà, hợp người trụ cột.` },
+    bep: { huong: mq.thienY, luan: `Bếp nên đặt ở góc ít dùng trong nhà và quay miệng bếp (hướng người nấu nhìn) về hướng Thiên Y (${mq.thienY}) hoặc Sinh Khí (${mq.sinhKhi}), tượng trưng đốt điều xấu, đón điều tốt cho sức khỏe gia đình.` },
+    giuongNgu: { huong: mq.thienY, luan: `Giường ngủ nên kê đầu giường về hướng Thiên Y (${mq.thienY}) để tốt cho sức khỏe; vợ chồng có thể cân nhắc hướng Diên Niên (${mq.dienNien}) để hòa thuận.` },
+    banTho: { huong: mq.phucVi, luan: `Bàn thờ nên đặt ở vị trí trang trọng, hướng Phục Vị (${mq.phucVi}) hoặc Sinh Khí (${mq.sinhKhi}), lưng bàn thờ tựa tường vững, tránh đặt đối diện nhà vệ sinh và dưới xà ngang.` },
+    banLamViec: { huong: mq.sinhKhi, luan: `Bàn học và bàn làm việc nên quay mặt về hướng Sinh Khí (${mq.sinhKhi}) hoặc Phục Vị (${mq.phucVi}) để tập trung và thuận đường công danh.` },
+    nam: {
+      canChi: yc.ten, thaiTue, tamSat,
+      luan: `Năm ${namHienTai} là năm ${yc.ten}. Hướng ${thaiTue} là hướng Thái Tuế của năm (hướng của chi năm), hướng ${tamSat} là hướng Tam Sát. Theo cách xem truyền thống rút gọn, trong năm nên tránh động thổ, sửa chữa lớn hoặc đào bới ở hai hướng này; nếu bắt buộc phải làm thì nên chọn ngày tốt và làm nhẹ nhàng. Đây là gợi ý tự soạn rút gọn, chỉ để tham khảo.`,
+    },
+  };
+}
+
+// ---------- Xem ngay gio tot chi tiet: truc ngay + sao tot/xau + diem tong hop ----------
+// Bang sao theo chi ngay (rut gon, tu soan): moi chi ngay co 2 sao tot, 2 sao xau.
+const SAO_TOT_CHI = [
+  ['Thiên Đức', 'Thiên Ân'], ['Nguyệt Đức', 'Phúc Sinh'], ['Thiên Hỷ', 'Lộc Mã'],
+  ['Thiên Đức', 'Phúc Sinh'], ['Nguyệt Đức', 'Thiên Ân'], ['Lộc Mã', 'Thiên Hỷ'],
+  ['Thiên Đức', 'Lộc Mã'], ['Nguyệt Đức', 'Thiên Hỷ'], ['Thiên Ân', 'Phúc Sinh'],
+  ['Thiên Đức', 'Thiên Hỷ'], ['Nguyệt Đức', 'Lộc Mã'], ['Thiên Ân', 'Thiên Đức'],
+];
+const SAO_XAU_CHI = [
+  ['Kiếp Sát', 'Câu Trận'], ['Tai Sát', 'Bạch Hổ'], ['Thiên Hình', 'Huyền Vũ'],
+  ['Kiếp Sát', 'Bạch Hổ'], ['Tai Sát', 'Câu Trận'], ['Thiên Hình', 'Kiếp Sát'],
+  ['Huyền Vũ', 'Tai Sát'], ['Bạch Hổ', 'Thiên Hình'], ['Câu Trận', 'Kiếp Sát'],
+  ['Tai Sát', 'Huyền Vũ'], ['Thiên Hình', 'Bạch Hổ'], ['Kiếp Sát', 'Tai Sát'],
+];
+const TRUC_DIEM = { 'Kiến': 0, 'Trừ': 1, 'Mãn': 1, 'Bình': 0, 'Định': 2, 'Chấp': 0, 'Phá': -2, 'Nguy': -1, 'Thành': 2, 'Thu': 0, 'Khai': 2, 'Bế': -2 };
+const TRUC_LUAN = {
+  'Kiến': 'hợp khởi đầu việc mới, gặp gỡ, khai trương nhỏ.',
+  'Trừ': 'hợp dọn dẹp, chữa bệnh, bỏ điều cũ.',
+  'Mãn': 'hợp việc cần đầy đủ, cầu tài, nhập kho.',
+  'Bình': 'hợp việc thường ngày, san bằng, hòa giải.',
+  'Định': 'hợp ký kết, cưới hỏi, việc cần ổn định lâu dài.',
+  'Chấp': 'hợp giữ gìn, tu sửa, việc cần kiên trì.',
+  'Phá': 'nên tránh việc lớn, chỉ hợp phá dỡ, bỏ điều xấu.',
+  'Nguy': 'nên cẩn thận, tránh mạo hiểm và đi xa.',
+  'Thành': 'hợp mọi việc quan trọng, nhất là khai trương, cưới hỏi, ký kết.',
+  'Thu': 'hợp thu hoạch, nhận tiền, cất giữ.',
+  'Khai': 'hợp mở đầu, khai trương, xuất hành, bắt đầu việc mới.',
+  'Bế': 'nên nghỉ ngơi, tránh khởi sự việc lớn.',
+};
+export function chiTietNgay(date) {
+  const dc = canChiDay(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  const truc = trucNgay(date);
+  const gio = gioHoangDao(dc.chi);
+  const gioTot = gio.filter(g => g.hoangDao).map(g => g.chi);
+  const saoTot = SAO_TOT_CHI[dc.chi];
+  const saoXau = SAO_XAU_CHI[dc.chi];
+  const diem = (TRUC_DIEM[truc] || 0) + saoTot.length - saoXau.length + gioTot.length - 6;
+  const muc = diem >= 3 ? 'ngày rất tốt' : diem >= 1 ? 'ngày tốt' : diem === 0 ? 'ngày bình thường' : diem >= -2 ? 'ngày hơi xấu, nên chọn việc nhẹ' : 'ngày xấu, tránh việc lớn';
+  return {
+    canChi: dc.ten, truc, saoTot, saoXau, gioTot, gio, diem, muc,
+    luan: `Ngày ${dc.ten}, trực ${truc} — trực này ${TRUC_LUAN[truc]} Sao tốt trong ngày: ${saoTot.join(', ')} (hỗ trợ việc lành). Sao xấu trong ngày: ${saoXau.join(', ')} (cần đề phòng, tránh khởi sự việc lớn vào giờ xấu). Giờ hoàng đạo (giờ tốt) trong ngày: ${gioTot.join(', ')}. Điểm tổng hợp ${diem} — ${muc}. Bảng sao theo ngày can chi ở đây là bản rút gọn tự soạn, chỉ để tham khảo khi chọn ngày.`,
+  };
+}
+

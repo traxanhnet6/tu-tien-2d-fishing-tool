@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '1.1.0', 'APP_VERSION = 1.1.0');
+eq(APP_VERSION, '1.2.0', 'APP_VERSION = 1.2.0');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -193,6 +193,240 @@ eq(ttsOk.url, 'http://192.168.1.10:8765/audio/abc123/out.mp3', 'tts url audio du
 const ttsErr = await T.synthesizeAndGetAudioUrl({ serverUrl: 'http://192.168.1.10:8765', text: 'Xin chào', fetchFn: async () => { throw new Error('ECONNREFUSED'); } });
 eq(ttsErr.status, 'error', 'tts khong ket noi -> error');
 ok(ttsErr.message.includes('Wi-Fi'), 'tts error giai thich mang LAN');
+
+// 15. Audio Dat Phi dong goi trong app (offline): danh sach id khop texts.json,
+// moi id co tep mp3 trong assets/audio, cac ham id dung.
+const texts = JSON.parse(fs.readFileSync(path.join(root, 'tools/texts.json'), 'utf8'));
+const assetsSrc = fs.readFileSync(path.join(root, 'src/lib/audioAssets.js'), 'utf8');
+const assetIds = [...assetsSrc.matchAll(/'(que-\d+|bai-\d+|chude-\d+-\d+|tarot-\d+|baitay-[a-z]+-\d+|lenormand-\d+|chitay-[a-z0-9-]+|tuong-[a-z0-9-]+)': require/g)].map(m => m[1]);
+eq(assetIds.length, texts.length, 'audioAssets du so doan nhu texts.json');
+ok(texts.every(t => assetIds.includes(t.id)), 'moi van ban co audio dong goi tuong ung');
+ok(texts.every(t => fs.existsSync(path.join(root, 'assets/audio', `${t.id}.mp3`))), 'moi tep mp3 ton tai trong assets/audio');
+const hexId = n => `que-${String(n).padStart(2, '0')}`;
+ok(texts.filter(t => t.id.startsWith('que-')).every(t => t.id === hexId(parseInt(t.id.slice(4), 10))), 'id que dung dinh dang que-NN');
+eq(texts.filter(t => t.id.startsWith('chude-')).length, 64 * 8, 'du 512 doan loi luan chu de');
+eq(texts.filter(t => t.id.startsWith('bai-')).length, 9, 'du 9 doan bai hoc');
+
+// 16. Boi bai: Tarot 78 / bai Tay 52 / Lenormand 36 du la, trai dung so la
+const { TAROT, tarotAudioId } = await import(path.join(root, 'src/data/tarot.js'));
+const { BAITAY, baitayAudioId } = await import(path.join(root, 'src/data/baitay.js'));
+const { LENORMAND, lenormandAudioId, luanCapLenormand } = await import(path.join(root, 'src/data/lenormand.js'));
+const B = await import(path.join(root, 'src/lib/boibai.js'));
+eq(TAROT.length, 78, 'tarot du 78 la');
+eq(TAROT.filter(c => c.nhom === 'Ẩn chính').length, 22, 'tarot 22 an chinh');
+eq(TAROT.filter(c => c.nhom === 'Ẩn phụ').length, 56, 'tarot 56 an phu');
+eq(new Set(TAROT.map(c => c.n)).size, 78, 'tarot n duy nhat 0..77');
+ok(TAROT.every(c => c.ten && c.tenAnh && c.xuoi.length > 20 && c.nguoc.length > 20), 'tarot du ten + xuoi/nguoc');
+eq(BAITAY.length, 52, 'bai tay du 52 la');
+eq(new Set(BAITAY.map(c => `${c.chat}-${c.so}`)).size, 52, 'bai tay chat-so duy nhat');
+ok(BAITAY.every(c => c.yNghia.length > 20), 'bai tay du y nghia');
+eq(LENORMAND.length, 36, 'lenormand du 36 la');
+ok(LENORMAND.every(c => c.ten && c.yNghia && c.cum), 'lenormand du ten + y nghia + cum');
+eq(tarotAudioId(0), 'tarot-0', 'audio id tarot-0');
+eq(tarotAudioId(77), 'tarot-77', 'audio id tarot-77');
+eq(baitayAudioId('co', 1), 'baitay-co-1', 'audio id baitay-co-1');
+eq(lenormandAudioId(36), 'lenormand-36', 'audio id lenormand-36');
+const tt1 = B.traiTarot('1 lá'); eq(tt1.la.length, 1, 'tarot trai 1 la');
+const tt3 = B.traiTarot('3 lá'); eq(tt3.la.length, 3, 'tarot trai 3 la');
+eq(tt3.la[0].viTri, 'Quá khứ', 'tarot 3 la vi tri qua khu');
+eq(new Set(tt3.la.map(c => c.n)).size, 3, 'tarot 3 la khong trung');
+const tt10 = B.traiTarot('10 lá (Celtic Cross)'); eq(tt10.la.length, 10, 'tarot celtic cross 10 la');
+ok(tt10.la.every(c => c.viTri), 'celtic cross du vi tri tung la');
+ok(tt10.tongHop.length > 50, 'tarot tong hop co noi dung');
+const btay5 = B.traiBaiTay('5 lá'); eq(btay5.la.length, 5, 'bai tay trai 5 la');
+eq(new Set(btay5.la.map(c => `${c.chat}-${c.so}`)).size, 5, 'bai tay khong trung la');
+ok(btay5.tongHop.length > 30, 'bai tay tong hop co noi dung');
+const ln3 = B.traiLenormand('3 lá'); eq(ln3.la.length, 3, 'lenormand trai 3 la');
+eq(ln3.cap.length, 2, 'lenormand 3 la co 2 cap ke');
+ok(ln3.cap.every(cp => cp.luan.includes(cp.a.ten) && cp.luan.includes(cp.b.ten)), 'luan cap nhac ca 2 la');
+const ln9 = B.traiLenormand('9 lá (3x3)'); eq(ln9.la.length, 9, 'lenormand trai 9 la');
+ok(luanCapLenormand(LENORMAND[0], LENORMAND[1]).length > 30, 'luan cap lenormand chay');
+const textsExtra = JSON.parse(fs.readFileSync(path.join(root, 'tools/texts-extra.json'), 'utf8'));
+eq(textsExtra.length, 78 + 52 + 36, 'texts-extra du 166 doan');
+eq(textsExtra.filter(t => t.id.startsWith('tarot-')).length, 78, 'texts-extra 78 tarot');
+eq(textsExtra.filter(t => t.id.startsWith('baitay-')).length, 52, 'texts-extra 52 bai tay');
+eq(textsExtra.filter(t => t.id.startsWith('lenormand-')).length, 36, 'texts-extra 36 lenormand');
+ok(textsExtra.every(t => t.id && t.text && t.text.length > 15), 'texts-extra du id + text');
+
+// 17. Am lich Viet Nam: doi dung cac moc da biet (Tet, ram thang Gieng)
+const L = await import(path.join(root, 'src/lib/lunar.js'));
+const am1 = L.duongSangAm(10, 2, 2024);
+eq(`${am1.ngay}/${am1.thang}/${am1.nam}`, '1/1/2024', '10/02/2024 = Tet Giap Thin');
+const am2 = L.duongSangAm(29, 1, 2025);
+eq(`${am2.ngay}/${am2.thang}/${am2.nam}`, '1/1/2025', '29/01/2025 = Tet At Ty');
+const am3 = L.duongSangAm(17, 2, 2026);
+eq(`${am3.ngay}/${am3.thang}/${am3.nam}`, '1/1/2026', '17/02/2026 = Tet Binh Ngo');
+const am4 = L.duongSangAm(24, 2, 2024);
+eq(`${am4.ngay}/${am4.thang}/${am4.nam}`, '15/1/2024', '24/02/2024 = ram thang Gieng');
+const am5 = L.duongSangAm(1, 1, 2024);
+eq(`${am5.ngay}/${am5.thang}/${am5.nam}`, '20/11/2023', '01/01/2024 = 20/11 Quy Mao');
+const am6 = L.duongSangAm(15, 8, 1990);
+eq(`${am6.ngay}/${am6.thang}/${am6.nam}`, '25/6/1990', '15/08/1990 = 25/6 Canh Ngo');
+
+// 18. Tu vi dau so co ban: 12 cung, 14 chinh tinh, menh/than/cuc
+const TV = await import(path.join(root, 'src/lib/tuvi.js'));
+const ls = TV.lapLaSoTuVi(new Date(1990, 7, 15, 9), 9);
+eq(ls.cungList.length, 12, 'tu vi du 12 cung');
+eq(ls.cungList.reduce((s, c) => s + c.sao.length, 0), 14, 'tu vi du 14 chinh tinh');
+eq(new Set(ls.cungList.map(c => c.cung)).size, 12, 'tu vi 12 ten cung duy nhat');
+eq(ls.cungList.filter(c => c.laMenh).length, 1, 'tu vi 1 cung menh');
+eq(ls.cungList.filter(c => c.laThan).length, 1, 'tu vi 1 cung than');
+ok([2, 3, 4, 5, 6].includes(ls.cucSo), 'tu vi cuc so hop le');
+ok(ls.cungList.every(c => c.luan.length > 30), 'tu vi luan tung cung day du');
+ok(ls.ghiChu.includes('cơ bản'), 'tu vi ghi ro ban co ban');
+eq(TV.anTuVi(2, 1), 1, 'thuy nhi cuc ngay 1: Tu Vi tai Suu');
+eq(TV.anTuVi(2, 2), 2, 'thuy nhi cuc ngay 2: Tu Vi tai Dan');
+
+// 19. Bat tu nang cao: dai van dung huong, luu nien, dung than
+const btNam = C.batTu(new Date(1990, 7, 15, 9), 9); // 1990 = Canh Ngo, can Canh duong
+const dvNam = C.daiVan(btNam, 'nam', new Date(1990, 7, 15, 9));
+ok(dvNam.huong.startsWith('thuận'), 'nam can duong -> dai van thuan');
+const dvNu = C.daiVan(btNam, 'nu', new Date(1990, 7, 15, 9));
+ok(dvNu.huong.startsWith('nghịch'), 'nu can duong -> dai van nghich');
+eq(dvNam.danhSach.length, 8, 'dai van 8 van');
+ok(dvNam.tuoiKhoiVan >= 1 && dvNam.tuoiKhoiVan <= 10, 'tuoi khoi van xap xi hop le');
+ok(dvNam.ghiChu.includes('xấp xỉ'), 'dai van ghi ro xap xi');
+eq(dvNam.danhSach[1].tuoiTu - dvNam.danhSach[0].tuoiTu, 10, 'dai van cach nhau 10 tuoi');
+const ln2 = C.luuNien(btNam, 2026, 10);
+eq(ln2.length, 10, 'luu nien 10 nam');
+eq(ln2[0].canChi, 'Bính Ngọ', 'luu nien 2026 = Binh Ngo');
+ok(ln2.every(l => l.luan && l.quanHe), 'luu nien du luan + quan he');
+const dt2 = C.dungThan(btNam);
+ok(['vượng', 'nhược', 'trung bình'].includes(dt2.muc), 'dung than muc hop le');
+ok(dt2.dungThan.length >= 1 && dt2.luan.length > 50, 'dung than co goi y + luan');
+
+// 20. Hop bat tu 2 nguoi + dat ten be + phong thuy nha + ngay tot chi tiet
+const btB = C.batTu(new Date(1992, 2, 20, 14), 14);
+const hopBT2 = C.hopBatTu(btNam, btB);
+ok(hopBT2.ket && hopBT2.ghi.length >= 4, 'hop bat tu co ket luan + ghi chu');
+const tenBe2 = C.datTenBe(btNam);
+ok(tenBe2.goiY.length >= 1 && tenBe2.goiY[0].chuCungHanh.length >= 5, 'dat ten be co chu goi y');
+ok(tenBe2.luan.includes('Tứ trụ'), 'dat ten be co luan');
+const ptNha2 = C.phongThuyNha(C.menhQuai(1990, 'nam'), 2026);
+ok(ptNha2.cuaChinh.huong && ptNha2.bep.luan && ptNha2.giuongNgu.luan && ptNha2.banTho.luan, 'phong thuy nha du cua/bep/giuong/ban tho');
+eq(ptNha2.nam.canChi, 'Bính Ngọ', 'phong thuy nam 2026 = Binh Ngo');
+ok(ptNha2.nam.luan.includes('Thái Tuế'), 'phong thuy nam co thai tue');
+const ctNgay = C.chiTietNgay(new Date(2026, 11, 4));
+ok(ctNgay.truc && ctNgay.saoTot.length === 2 && ctNgay.saoXau.length === 2, 'chi tiet ngay du truc + sao');
+eq(ctNgay.gioTot.length, 6, 'chi tiet ngay 6 gio tot');
+ok(typeof ctNgay.diem === 'number' && ctNgay.luan.length > 50, 'chi tiet ngay co diem + luan');
+
+// 21. Nhat ky van menh: tao/them/ghi chu/loc/xoa + luu-doc (serialize/parse)
+const NK = await import(path.join(root, 'src/lib/nhatky.js'));
+let nkList = [];
+const muc1 = NK.taoMucNhatKy({ loai: 'Bói Tarot', tieuDe: 'Trải 3 lá', chiTiet: 'La A, B, C' });
+nkList = NK.themMucNhatKy(nkList, muc1);
+eq(nkList.length, 1, 'nhat ky them muc');
+nkList = NK.capNhatGhiChu(nkList, muc1.id, 'Ket qua dung nhu luan');
+eq(nkList[0].ghiChuKetQua, 'Ket qua dung nhu luan', 'nhat ky ghi chu ket qua');
+const nkStr = NK.serializeNhatKy(nkList);
+const nkDoc = NK.parseNhatKy(nkStr);
+eq(nkDoc.length, 1, 'nhat ky luu/doc roundtrip');
+eq(nkDoc[0].tieuDe, 'Trải 3 lá', 'nhat ky doc dung tieu de');
+eq(NK.parseNhatKy('khong phai json').length, 0, 'nhat ky parse loi -> rong');
+eq(NK.locNhatKy(nkList, 'Gieo quẻ').length, 0, 'nhat ky loc loai');
+eq(NK.locNhatKy(nkList, 'Tất cả').length, 1, 'nhat ky loc tat ca');
+eq(NK.xoaMucNhatKy(nkList, muc1.id).length, 0, 'nhat ky xoa muc');
+
+// 22. Xem chi tay: du dac diem (duong chinh/phu/go/hinh dang), lua chon + luan day du,
+// tong hop chay voi du/thieu/khong lua chon, ma am thanh dung quy uoc.
+const CT = await import(path.join(root, 'src/data/chitay.js'));
+ok(CT.CHI_TAY.length >= 15, 'chi tay du dac diem (>=15)');
+eq(new Set(CT.CHI_TAY.map(d => d.ma)).size, CT.CHI_TAY.length, 'chi tay ma duy nhat');
+ok(CT.CHI_TAY.every(d => CT.CHI_TAY_NHOM.includes(d.nhom)), 'chi tay nhom hop le');
+ok(['sinh-dao', 'tri-dao', 'tam-dao', 'van-menh'].every(ma => CT.chitayByMa(ma)), 'chi tay du 4 duong chinh');
+ok(['hon-nhan', 'con-cai', 'tai-loc', 'suc-khoe'].every(ma => CT.chitayByMa(ma)), 'chi tay du duong phu');
+ok(['go-kim-tinh', 'go-moc-tinh', 'go-tho-tinh', 'go-thai-duong', 'go-thuy-tinh', 'go-hoa-tinh', 'go-nguyet'].every(ma => CT.chitayByMa(ma)), 'chi tay du 7 go');
+ok(['hinh-ban-tay', 'ngon-tay', 'mong-tay'].every(ma => CT.chitayByMa(ma)), 'chi tay du hinh dang tay');
+ok(CT.CHI_TAY.every(d => d.ten && d.viTri.length > 30 && d.luaChon.length >= 2), 'chi tay du ten + cach nhan biet + lua chon');
+ok(CT.CHI_TAY.every(d => new Set(d.luaChon.map(o => o.ma)).size === d.luaChon.length), 'chi tay ma lua chon duy nhat tung dac diem');
+ok(CT.CHI_TAY.every(d => d.luaChon.every(o => o.ten && o.luan.length > 60 && o.tuKhoa && o.diem >= -2 && o.diem <= 2)), 'chi tay luan day du + diem hop le');
+eq(CT.chitayAudioId('sinh-dao'), 'chitay-sinh-dao', 'audio id chitay dac diem');
+eq(CT.chitayAudioId('sinh-dao', 'dai-ro'), 'chitay-sinh-dao-dai-ro', 'audio id chitay lua chon');
+ok(CT.DUONG_DANH_DAU.length >= 4 && CT.DUONG_DANH_DAU.every(d => CT.chitayByMa(d.ma)), 'duong danh dau tren anh khop dac diem');
+const chonCTday = {};
+for (const d of CT.CHI_TAY) chonCTday[d.ma] = d.luaChon[0].ma;
+const thCTday = CT.luanTongHopChiTay(chonCTday);
+eq(thCTday.soChon, CT.CHI_TAY.length, 'tong hop chi tay: chon du');
+ok(thCTday.tongHop.length > 100 && thCTday.theoNhom.length === CT.CHI_TAY_NHOM.length, 'tong hop chi tay co noi dung + theo nhom');
+const thCT1 = CT.luanTongHopChiTay({ 'sinh-dao': 'dai-ro' });
+eq(thCT1.soChon, 1, 'tong hop chi tay: chon 1');
+ok(thCT1.tongHop.includes('Đường sinh đạo'), 'tong hop chi tay nhac dac diem da chon');
+const thCT0 = CT.luanTongHopChiTay({});
+eq(thCT0.soChon, 0, 'tong hop chi tay: chua chon');
+ok(thCT0.tongHop.includes('không tự nhận diện'), 'tong hop chi tay khai ro gioi han nhan dien');
+eq(CT.luanTongHopChiTay({ 'sinh-dao': 'ma-khong-co' }).soChon, 0, 'tong hop chi tay: ma sai bi bo qua');
+
+// 23. Xem tuong: du dac diem (khuon mat/tam dinh/ngu quan/not ruoi), tong hop theo
+// tam dinh chay, logic tinh ti le tam dinh tu diem moc dung.
+const NT = await import(path.join(root, 'src/data/nhantuong.js'));
+ok(NT.NHAN_TUONG.length >= 10, 'nhan tuong du dac diem (>=10)');
+eq(new Set(NT.NHAN_TUONG.map(d => d.ma)).size, NT.NHAN_TUONG.length, 'nhan tuong ma duy nhat');
+ok(['khuon-mat', 'tam-dinh', 'tran', 'may', 'mat', 'mui', 'luong-quyen', 'mieng', 'nhan-trung', 'tai', 'cam', 'not-ruoi'].every(ma => NT.nhantuongByMa(ma)), 'nhan tuong du khuon mat + ngu quan + not ruoi');
+ok(NT.NHAN_TUONG.every(d => NT.NHAN_TUONG_NHOM.includes(d.nhom)), 'nhan tuong nhom hop le');
+ok(NT.NHAN_TUONG.every(d => [null, 'thuong', 'trung', 'ha'].includes(d.dinh)), 'nhan tuong dinh hop le');
+ok(NT.NHAN_TUONG.every(d => d.ten && d.viTri.length > 30 && d.luaChon.length >= 3), 'nhan tuong du ten + cach nhan biet + lua chon');
+ok(NT.NHAN_TUONG.every(d => d.luaChon.every(o => o.ten && o.luan.length > 60 && o.tuKhoa && o.diem >= -2 && o.diem <= 2)), 'nhan tuong luan day du + diem hop le');
+eq(NT.tuongAudioId('mui'), 'tuong-mui', 'audio id tuong dac diem');
+eq(NT.tuongAudioId('mui', 'cao-thang'), 'tuong-mui-cao-thang', 'audio id tuong lua chon');
+ok(NT.nhantuongByMa('not-ruoi').luaChon.length >= 8, 'not ruoi du vi tri pho bien');
+const chonNTday = {};
+for (const d of NT.NHAN_TUONG) chonNTday[d.ma] = d.luaChon[0].ma;
+const thNTday = NT.luanTongHopNhanTuong(chonNTday);
+eq(thNTday.soChon, NT.NHAN_TUONG.length, 'tong hop nhan tuong: chon du');
+eq(thNTday.theoDinh.length, 3, 'tong hop nhan tuong du 3 dinh');
+ok(thNTday.tongHop.includes('tam đình') || thNTday.tongHop.includes('Tam đình'), 'tong hop nhan tuong co tam dinh');
+const thNT0 = NT.luanTongHopNhanTuong({});
+eq(thNT0.soChon, 0, 'tong hop nhan tuong: chua chon');
+ok(thNT0.tongHop.includes('không tự nhận diện'), 'tong hop nhan tuong khai ro gioi han nhan dien');
+// Logic tam dinh: chuan hoa diem cham + tinh ti le tu 4 diem moc
+const TD = await import(path.join(root, 'src/lib/tamdinh.js'));
+eq(TD.DIEM_MOC_TAM_DINH.length, 4, 'tam dinh du 4 diem moc');
+eq(TD.DIEM_MOC_TAM_DINH.map(d => d.ma).join(','), 'chan-toc,duong-may,chan-mui,cam', 'tam dinh dung thu tu diem moc');
+const diemChuan = TD.chuanHoaDiem(50, 25, 100, 200);
+eq(`${diemChuan.x},${diemChuan.y}`, '0.5,0.125', 'chuan hoa diem cham ve 0..1');
+eq(TD.chuanHoaDiem(10, 10, 0, 100), null, 'chuan hoa diem: kich thuoc 0 -> null');
+eq(TD.chuanHoaDiem(150, -5, 100, 100).x, 1, 'chuan hoa diem: kep trong 0..1');
+const tdCan = TD.tinhTamDinh({ 'chan-toc': { x: 0.5, y: 0.1 }, 'duong-may': { x: 0.5, y: 0.4 }, 'chan-mui': { x: 0.5, y: 0.7 }, 'cam': { x: 0.5, y: 1.0 } });
+ok(tdCan.hopLe, 'tam dinh can doi: hop le');
+eq(tdCan.ma, 'can-doi', 'tam dinh 30/30/30 -> can-doi');
+eq(`${tdCan.phanTram.thuong}/${tdCan.phanTram.trung}/${tdCan.phanTram.ha}`, '33/33/33', 'tam dinh phan tram 33/33/33');
+const tdThuong = TD.tinhTamDinh({ 'chan-toc': { x: 0.5, y: 0 }, 'duong-may': { x: 0.5, y: 0.5 }, 'chan-mui': { x: 0.5, y: 0.75 }, 'cam': { x: 0.5, y: 1 } });
+eq(tdThuong.ma, 'thuong-noi', 'tam dinh 50/25/25 -> thuong-noi');
+eq(tdThuong.phanDaiNhat, 'thuong', 'tam dinh phan dai nhat = thuong');
+const tdHa = TD.tinhTamDinh({ 'chan-toc': { x: 0.5, y: 0 }, 'duong-may': { x: 0.5, y: 0.2 }, 'chan-mui': { x: 0.5, y: 0.45 }, 'cam': { x: 0.5, y: 1 } });
+eq(tdHa.ma, 'ha-noi', 'tam dinh 20/25/55 -> ha-noi');
+const tdTrung = TD.tinhTamDinh({ 'chan-toc': { x: 0.5, y: 0 }, 'duong-may': { x: 0.5, y: 0.2 }, 'chan-mui': { x: 0.5, y: 0.75 }, 'cam': { x: 0.5, y: 1 } });
+eq(tdTrung.ma, 'trung-noi', 'tam dinh 20/55/25 -> trung-noi');
+ok(Math.abs(tdTrung.tiLe.thuong + tdTrung.tiLe.trung + tdTrung.tiLe.ha - 1) < 1e-9, 'tam dinh tong ti le = 1');
+eq(TD.tinhTamDinh({ 'chan-toc': { x: 0.5, y: 0.1 } }).hopLe, false, 'tam dinh thieu diem -> khong hop le');
+eq(TD.tinhTamDinh({ 'chan-toc': { x: 0.5, y: 0.5 }, 'duong-may': { x: 0.5, y: 0.4 }, 'chan-mui': { x: 0.5, y: 0.7 }, 'cam': { x: 0.5, y: 1 } }).hopLe, false, 'tam dinh sai thu tu -> khong hop le');
+// Ma phan loai tam dinh phai khop lua chon cua dac diem tam-dinh trong du lieu
+ok(['can-doi', 'thuong-noi', 'trung-noi', 'ha-noi'].every(ma => NT.nhantuongLuaChon('tam-dinh', ma)), 'ma tam dinh khop lua chon trong du lieu');
+
+// 24. texts-extra2: khop dung cac id sinh tu code (chitay-*/tuong-*), du id + text
+const texts2 = JSON.parse(fs.readFileSync(path.join(root, 'tools/texts-extra2.json'), 'utf8'));
+const idMongDoi = [];
+for (const d of CT.CHI_TAY) {
+  idMongDoi.push(CT.chitayAudioId(d.ma));
+  for (const o of d.luaChon) idMongDoi.push(CT.chitayAudioId(d.ma, o.ma));
+}
+for (const d of NT.NHAN_TUONG) {
+  idMongDoi.push(NT.tuongAudioId(d.ma));
+  for (const o of d.luaChon) idMongDoi.push(NT.tuongAudioId(d.ma, o.ma));
+}
+eq(texts2.length, idMongDoi.length, 'texts-extra2 du so doan nhu id trong code');
+eq(new Set(texts2.map(t => t.id)).size, texts2.length, 'texts-extra2 id duy nhat');
+ok(idMongDoi.every(id => texts2.some(t => t.id === id)), 'texts-extra2 khop moi id chitay/tuong trong code');
+ok(texts2.every(t => t.id && t.text && t.text.length > 30), 'texts-extra2 du id + text');
+ok(texts2.every(t => t.id.startsWith('chitay-') || t.id.startsWith('tuong-')), 'texts-extra2 chi chua id chitay/tuong');
+// Tab moi da noi vao App.js + khai ro gioi han khong tu nhan dien anh
+const appSrc = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+ok(appSrc.includes("'Xem tướng'") && appSrc.includes('XemTuongScreen'), 'App.js co tab Xem tuong');
+ok(appSrc.includes('không tự nhận diện đường chỉ tay'), 'App.js khai ro khong tu nhan dien chi tay tu anh');
+ok(appSrc.includes('expo-image-picker'), 'App.js dung expo-image-picker cho anh');
+ok(appSrc.includes('chitayAudioId') && appSrc.includes('tuongAudioId'), 'App.js dung audio id chitay/tuong');
+ok(appSrc.includes('Nhân Tướng Học') && appSrc.includes('Cách Xem Chỉ Tay'), 'App.js ghi nguon tham khao sach');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

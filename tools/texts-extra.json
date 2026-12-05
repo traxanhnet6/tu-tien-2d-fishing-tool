@@ -1,0 +1,666 @@
+[
+ {
+  "id": "tarot-0",
+  "text": "Lá Kẻ Khờ. Từ khóa: khởi đầu, tự do, liều lĩnh. Ý nghĩa xuôi: Một khởi đầu mới đang mở ra, hãy bước đi với tâm thế nhẹ nhàng và tin vào trực giác. Ý nghĩa ngược: Đừng vội vàng nhảy vào việc chưa hiểu rõ, dễ vấp vì thiếu chuẩn bị."
+ },
+ {
+  "id": "tarot-1",
+  "text": "Lá Nhà Ảo Thuật. Từ khóa: kỹ năng, chủ động, biến ý tưởng thành thật. Ý nghĩa xuôi: Bạn đang có đủ công cụ trong tay, hãy chủ động bắt đầu và dùng hết khả năng của mình. Ý nghĩa ngược: Cẩn thận bị phân tán hoặc dùng tài năng sai chỗ, nói nhiều làm ít."
+ },
+ {
+  "id": "tarot-2",
+  "text": "Lá Nữ Tư Tế. Từ khóa: trực giác, bí ẩn, lắng nghe bên trong. Ý nghĩa xuôi: Hãy lắng nghe trực giác và quan sát lặng lẽ, câu trả lời nằm ở điều chưa nói ra. Ý nghĩa ngược: Đừng phớt lờ linh cảm của mình, cũng đừng để bí mật che mất sự thật."
+ },
+ {
+  "id": "tarot-3",
+  "text": "Lá Nữ Hoàng. Từ khóa: nuôi dưỡng, sung túc, sáng tạo. Ý nghĩa xuôi: Việc đang được nuôi dưỡng tốt, hợp chăm sóc, sáng tạo và tận hưởng thành quả. Ý nghĩa ngược: Tránh nuông chiều quá mức hoặc phụ thuộc vào người khác."
+ },
+ {
+  "id": "tarot-4",
+  "text": "Lá Hoàng Đế. Từ khóa: kỷ luật, quyền lực, ổn định. Ý nghĩa xuôi: Cần kỷ luật và trật tự, hãy đứng vững vai trò người dẫn dắt, làm việc có nguyên tắc. Ý nghĩa ngược: Tránh cứng nhắc, kiểm soát quá mức khiến người khác ngột ngạt."
+ },
+ {
+  "id": "tarot-5",
+  "text": "Lá Giáo Hoàng. Từ khóa: truyền thống, học hỏi, người thầy. Ý nghĩa xuôi: Hợp học theo khuôn phép, tìm người thầy hoặc làm theo cách đã được kiểm chứng. Ý nghĩa ngược: Đừng mù quáng theo lối mòn, hãy tự hỏi điều gì thật sự hợp với mình."
+ },
+ {
+  "id": "tarot-6",
+  "text": "Lá Người Yêu. Từ khóa: lựa chọn, tình cảm, hòa hợp. Ý nghĩa xuôi: Một lựa chọn quan trọng về tình cảm hoặc giá trị sống, hãy chọn bằng cả tim lẫn đầu. Ý nghĩa ngược: Cẩn thận lưỡng lự hoặc chọn theo cảm xúc nhất thời rồi hối tiếc."
+ },
+ {
+  "id": "tarot-7",
+  "text": "Lá Cỗ Xe. Từ khóa: tiến lên, ý chí, thắng lợi. Ý nghĩa xuôi: Hãy nắm chắc dây cương và tiến lên, ý chí mạnh sẽ đưa bạn tới đích. Ý nghĩa ngược: Tránh hấp tấp, mất kiểm soát hoặc chỉ thắng bằng sức mà không có hướng."
+ },
+ {
+  "id": "tarot-8",
+  "text": "Lá Sức Mạnh. Từ khóa: kiên nhẫn, dịu dàng, nội lực. Ý nghĩa xuôi: Sức mạnh thật nằm ở sự kiên nhẫn và dịu dàng, hãy chế ngự bằng lòng tốt thay vì ép buộc. Ý nghĩa ngược: Đừng để nóng giận hoặc sợ hãi lấn át, cần lấy lại bình tĩnh."
+ },
+ {
+  "id": "tarot-9",
+  "text": "Lá Ẩn Sĩ. Từ khóa: tĩnh lặng, chiêm nghiệm, tìm đường. Ý nghĩa xuôi: Hãy tạm lùi lại, suy ngẫm một mình để tìm ánh sáng cho bước tiếp theo. Ý nghĩa ngược: Đừng tự cô lập quá lâu, cũng đừng né tránh câu hỏi cần đối diện."
+ },
+ {
+  "id": "tarot-10",
+  "text": "Lá Bánh Xe Số Phận. Từ khóa: thay đổi, vận may, chu kỳ. Ý nghĩa xuôi: Vận đang xoay chuyển, cơ hội bất ngờ có thể đến, hãy sẵn sàng nắm lấy. Ý nghĩa ngược: Đừng chống lại thay đổi, vận xấu rồi cũng qua, giữ bình tĩnh chờ chu kỳ mới."
+ },
+ {
+  "id": "tarot-11",
+  "text": "Lá Công Lý. Từ khóa: công bằng, sự thật, nhân quả. Ý nghĩa xuôi: Việc cần sự công bằng và rõ ràng, làm đúng thì kết quả sẽ đúng. Ý nghĩa ngược: Cẩn thận thiên vị hoặc né tránh trách nhiệm, sự thật rồi sẽ lộ."
+ },
+ {
+  "id": "tarot-12",
+  "text": "Lá Người Treo. Từ khóa: hy sinh, góc nhìn mới, chờ đợi. Ý nghĩa xuôi: Hãy tạm dừng và nhìn việc từ góc khác, sự chờ đợi lúc này là cần thiết. Ý nghĩa ngược: Đừng cố chấp giữ cách cũ, cũng đừng hy sinh vô ích mà không học được gì."
+ },
+ {
+  "id": "tarot-13",
+  "text": "Lá Cái Chết. Từ khóa: kết thúc, chuyển hóa, buông bỏ. Ý nghĩa xuôi: Một giai đoạn đang khép lại để nhường chỗ cho cái mới, hãy buông bỏ nhẹ nhàng. Ý nghĩa ngược: Đừng níu kéo điều đã hết duyên, càng giữ càng mệt."
+ },
+ {
+  "id": "tarot-14",
+  "text": "Lá Điều Độ. Từ khóa: cân bằng, điều hòa, kiên nhẫn. Ý nghĩa xuôi: Hãy giữ cân bằng và điều độ, pha trộn khéo léo các yếu tố sẽ cho kết quả tốt. Ý nghĩa ngược: Tránh cực đoan, vội vàng hoặc quá đà ở một phía."
+ },
+ {
+  "id": "tarot-15",
+  "text": "Lá Ác Quỷ. Từ khóa: ràng buộc, cám dỗ, thói quen xấu. Ý nghĩa xuôi: Cẩn thận với cám dỗ và những ràng buộc không lành mạnh, hãy nhìn thẳng vào điều đang trói mình. Ý nghĩa ngược: Bạn đang dần thoát khỏi ràng buộc, hãy kiên quyết cắt bỏ thói quen xấu."
+ },
+ {
+  "id": "tarot-16",
+  "text": "Lá Tòa Tháp. Từ khóa: biến cố, sụp đổ, thức tỉnh. Ý nghĩa xuôi: Một biến cố bất ngờ có thể làm đổ vỡ nền cũ, nhưng đó là lúc xây lại vững hơn. Ý nghĩa ngược: Đừng cố giữ nền đã mục, biến động nhỏ là lời cảnh báo nên sửa sớm."
+ },
+ {
+  "id": "tarot-17",
+  "text": "Lá Ngôi Sao. Từ khóa: hy vọng, chữa lành, cảm hứng. Ý nghĩa xuôi: Hy vọng và sự chữa lành đang đến, hãy tin vào tương lai và mở lòng. Ý nghĩa ngược: Đừng đánh mất niềm tin vì mệt mỏi tạm thời, ánh sáng vẫn ở phía trước."
+ },
+ {
+  "id": "tarot-18",
+  "text": "Lá Mặt Trăng. Từ khóa: mơ hồ, lo âu, tiềm thức. Ý nghĩa xuôi: Mọi việc còn mơ hồ, hãy tin trực giác nhưng đừng vội kết luận khi chưa rõ. Ý nghĩa ngược: Nỗi lo đang phóng đại sự việc, hãy chờ sự thật sáng tỏ rồi mới quyết."
+ },
+ {
+  "id": "tarot-19",
+  "text": "Lá Mặt Trời. Từ khóa: vui vẻ, thành công, rõ ràng. Ý nghĩa xuôi: Niềm vui và thành công đang đến, mọi việc sáng tỏ, hợp tận hưởng và chia sẻ. Ý nghĩa ngược: Đừng chủ quan vì đang thuận lợi, giữ khiêm tốn để niềm vui bền lâu."
+ },
+ {
+  "id": "tarot-20",
+  "text": "Lá Phán Xét. Từ khóa: thức tỉnh, tổng kết, cơ hội thứ hai. Ý nghĩa xuôi: Đã đến lúc tổng kết và thức tỉnh, một cơ hội làm lại đang gọi bạn. Ý nghĩa ngược: Đừng tự trách quá mức vì lỗi cũ, hãy rút bài học rồi bước tiếp."
+ },
+ {
+  "id": "tarot-21",
+  "text": "Lá Thế Giới. Từ khóa: hoàn thành, trọn vẹn, thành tựu. Ý nghĩa xuôi: Một chu kỳ sắp hoàn thành trọn vẹn, hãy ghi nhận thành tựu và chuẩn bị vòng mới. Ý nghĩa ngược: Việc còn thiếu một bước cuối, đừng bỏ dở khi đã gần tới đích."
+ },
+ {
+  "id": "tarot-22",
+  "text": "Lá Át Gậy. Từ khóa: một cơ hội mới tinh vừa xuất hiện trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Át Gậy nói về một cơ hội mới tinh vừa xuất hiện trong công việc, hành động và đam mê. Cơ hội mới đang mở ra, hãy nắm lấy ngay khi nó còn nóng. Ý nghĩa ngược: Lá Át Gậy ngược nói về một cơ hội mới tinh vừa xuất hiện trong công việc, hành động và đam mê đang gặp trục trặc. Cơ hội dễ bị bỏ lỡ vì chần chừ, cần quyết đoán hơn."
+ },
+ {
+  "id": "tarot-23",
+  "text": "Lá Hai Gậy. Từ khóa: sự lựa chọn giữa hai hướng trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Hai Gậy nói về sự lựa chọn giữa hai hướng trong công việc, hành động và đam mê. Đang đứng trước hai lựa chọn, hãy cân nhắc kỹ rồi chọn một hướng rõ ràng. Ý nghĩa ngược: Lá Hai Gậy ngược nói về sự lựa chọn giữa hai hướng trong công việc, hành động và đam mê đang gặp trục trặc. Lưỡng lự kéo dài làm việc đứng yên, cần dứt khoát."
+ },
+ {
+  "id": "tarot-24",
+  "text": "Lá Ba Gậy. Từ khóa: kết quả bước đầu và sự hợp tác trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Ba Gậy nói về kết quả bước đầu và sự hợp tác trong công việc, hành động và đam mê. Bước đầu đã có kết quả, hợp tác với người khác sẽ giúp việc tiến xa hơn. Ý nghĩa ngược: Lá Ba Gậy ngược nói về kết quả bước đầu và sự hợp tác trong công việc, hành động và đam mê đang gặp trục trặc. Hợp tác trục trặc hoặc kết quả chậm, cần xem lại cách phối hợp."
+ },
+ {
+  "id": "tarot-25",
+  "text": "Lá Bốn Gậy. Từ khóa: sự ổn định và giữ gìn nền tảng trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Bốn Gậy nói về sự ổn định và giữ gìn nền tảng trong công việc, hành động và đam mê. Nền tảng đang ổn định, hãy giữ vững và nghỉ ngơi lấy sức. Ý nghĩa ngược: Lá Bốn Gậy ngược nói về sự ổn định và giữ gìn nền tảng trong công việc, hành động và đam mê đang gặp trục trặc. Quá bám vào sự ổn định khiến việc trì trệ, cần mở lòng thay đổi."
+ },
+ {
+  "id": "tarot-26",
+  "text": "Lá Năm Gậy. Từ khóa: thử thách và va chạm trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Năm Gậy nói về thử thách và va chạm trong công việc, hành động và đam mê. Có va chạm hoặc thiếu thốn tạm thời, hãy bình tĩnh xử lý từng việc một. Ý nghĩa ngược: Lá Năm Gậy ngược nói về thử thách và va chạm trong công việc, hành động và đam mê đang gặp trục trặc. Mâu thuẫn đang dịu xuống, hợp hòa giải và bỏ qua chuyện cũ."
+ },
+ {
+  "id": "tarot-27",
+  "text": "Lá Sáu Gậy. Từ khóa: sự cân bằng và cho đi nhận lại trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Sáu Gậy nói về sự cân bằng và cho đi nhận lại trong công việc, hành động và đam mê. Mọi việc dần cân bằng, cho đi đúng lúc sẽ nhận lại điều tốt. Ý nghĩa ngược: Lá Sáu Gậy ngược nói về sự cân bằng và cho đi nhận lại trong công việc, hành động và đam mê đang gặp trục trặc. Cho nhận lệch nhau, cần xem lại sự công bằng trong quan hệ."
+ },
+ {
+  "id": "tarot-28",
+  "text": "Lá Bảy Gậy. Từ khóa: đánh giá lại và kiên trì trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Bảy Gậy nói về đánh giá lại và kiên trì trong công việc, hành động và đam mê. Hãy đánh giá lại đường đã đi và kiên trì với lựa chọn đúng. Ý nghĩa ngược: Lá Bảy Gậy ngược nói về đánh giá lại và kiên trì trong công việc, hành động và đam mê đang gặp trục trặc. Dễ nản lòng hoặc chọn sai hướng, cần nhìn lại mục tiêu ban đầu."
+ },
+ {
+  "id": "tarot-29",
+  "text": "Lá Tám Gậy. Từ khóa: tiến triển nhanh và tập trung trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Tám Gậy nói về tiến triển nhanh và tập trung trong công việc, hành động và đam mê. Việc đang tiến triển nhanh, hãy tập trung làm cho tới nơi. Ý nghĩa ngược: Lá Tám Gậy ngược nói về tiến triển nhanh và tập trung trong công việc, hành động và đam mê đang gặp trục trặc. Tiến độ bị chậm hoặc rối, cần sắp xếp lại thứ tự ưu tiên."
+ },
+ {
+  "id": "tarot-30",
+  "text": "Lá Chín Gậy. Từ khóa: gần tới đích và tự lực trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Chín Gậy nói về gần tới đích và tự lực trong công việc, hành động và đam mê. Đã gần tới đích, hãy tự tin dựa vào sức mình để hoàn thành. Ý nghĩa ngược: Lá Chín Gậy ngược nói về gần tới đích và tự lực trong công việc, hành động và đam mê đang gặp trục trặc. Mệt mỏi ở chặng cuối, đừng bỏ cuộc khi sắp xong."
+ },
+ {
+  "id": "tarot-31",
+  "text": "Lá Mười Gậy. Từ khóa: hoàn thành một chu kỳ trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Mười Gậy nói về hoàn thành một chu kỳ trong công việc, hành động và đam mê. Một chu kỳ sắp trọn vẹn, thành quả đang đến gần. Ý nghĩa ngược: Lá Mười Gậy ngược nói về hoàn thành một chu kỳ trong công việc, hành động và đam mê đang gặp trục trặc. Gánh nặng dồn dập ở cuối chu kỳ, hãy san sẻ bớt việc."
+ },
+ {
+  "id": "tarot-32",
+  "text": "Lá Tiểu Đồng Gậy. Từ khóa: tin tức mới và sự học hỏi trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Tiểu Đồng Gậy nói về tin tức mới và sự học hỏi trong công việc, hành động và đam mê. Có tin tức hoặc cơ hội học hỏi mới, hãy tò mò và bắt đầu tìm hiểu. Ý nghĩa ngược: Lá Tiểu Đồng Gậy ngược nói về tin tức mới và sự học hỏi trong công việc, hành động và đam mê đang gặp trục trặc. Tin tức chưa chắc chắn, đừng vội tin hay quyết định."
+ },
+ {
+  "id": "tarot-33",
+  "text": "Lá Kỵ Sĩ Gậy. Từ khóa: hành động mạnh mẽ và di chuyển trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Kỵ Sĩ Gậy nói về hành động mạnh mẽ và di chuyển trong công việc, hành động và đam mê. Hãy hành động quyết liệt và tiến lên, năng lượng đang ở mức cao. Ý nghĩa ngược: Lá Kỵ Sĩ Gậy ngược nói về hành động mạnh mẽ và di chuyển trong công việc, hành động và đam mê đang gặp trục trặc. Hấp tấp dễ hỏng việc, cần chậm lại và kiểm soát tốc độ."
+ },
+ {
+  "id": "tarot-34",
+  "text": "Lá Hoàng Hậu Gậy. Từ khóa: sự chín chắn và thấu hiểu trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Hoàng Hậu Gậy nói về sự chín chắn và thấu hiểu trong công việc, hành động và đam mê. Hãy xử lý việc bằng sự chín chắn và thấu hiểu, như người từng trải. Ý nghĩa ngược: Lá Hoàng Hậu Gậy ngược nói về sự chín chắn và thấu hiểu trong công việc, hành động và đam mê đang gặp trục trặc. Cảm xúc chi phối quá nhiều, cần lấy lại sự điềm tĩnh."
+ },
+ {
+  "id": "tarot-35",
+  "text": "Lá Vua Gậy. Từ khóa: quyền làm chủ và trách nhiệm trong công việc, hành động và đam mê. Ý nghĩa xuôi: Lá Vua Gậy nói về quyền làm chủ và trách nhiệm trong công việc, hành động và đam mê. Hãy đứng ở vị thế làm chủ, quyết định dứt khoát và chịu trách nhiệm. Ý nghĩa ngược: Lá Vua Gậy ngược nói về quyền làm chủ và trách nhiệm trong công việc, hành động và đam mê đang gặp trục trặc. Tránh độc đoán hoặc lạm quyền, lắng nghe người khác nhiều hơn."
+ },
+ {
+  "id": "tarot-36",
+  "text": "Lá Át Cốc. Từ khóa: một cơ hội mới tinh vừa xuất hiện trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Át Cốc nói về một cơ hội mới tinh vừa xuất hiện trong tình cảm, cảm xúc và quan hệ. Cơ hội mới đang mở ra, hãy nắm lấy ngay khi nó còn nóng. Ý nghĩa ngược: Lá Át Cốc ngược nói về một cơ hội mới tinh vừa xuất hiện trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Cơ hội dễ bị bỏ lỡ vì chần chừ, cần quyết đoán hơn."
+ },
+ {
+  "id": "tarot-37",
+  "text": "Lá Hai Cốc. Từ khóa: sự lựa chọn giữa hai hướng trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Hai Cốc nói về sự lựa chọn giữa hai hướng trong tình cảm, cảm xúc và quan hệ. Đang đứng trước hai lựa chọn, hãy cân nhắc kỹ rồi chọn một hướng rõ ràng. Ý nghĩa ngược: Lá Hai Cốc ngược nói về sự lựa chọn giữa hai hướng trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Lưỡng lự kéo dài làm việc đứng yên, cần dứt khoát."
+ },
+ {
+  "id": "tarot-38",
+  "text": "Lá Ba Cốc. Từ khóa: kết quả bước đầu và sự hợp tác trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Ba Cốc nói về kết quả bước đầu và sự hợp tác trong tình cảm, cảm xúc và quan hệ. Bước đầu đã có kết quả, hợp tác với người khác sẽ giúp việc tiến xa hơn. Ý nghĩa ngược: Lá Ba Cốc ngược nói về kết quả bước đầu và sự hợp tác trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Hợp tác trục trặc hoặc kết quả chậm, cần xem lại cách phối hợp."
+ },
+ {
+  "id": "tarot-39",
+  "text": "Lá Bốn Cốc. Từ khóa: sự ổn định và giữ gìn nền tảng trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Bốn Cốc nói về sự ổn định và giữ gìn nền tảng trong tình cảm, cảm xúc và quan hệ. Nền tảng đang ổn định, hãy giữ vững và nghỉ ngơi lấy sức. Ý nghĩa ngược: Lá Bốn Cốc ngược nói về sự ổn định và giữ gìn nền tảng trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Quá bám vào sự ổn định khiến việc trì trệ, cần mở lòng thay đổi."
+ },
+ {
+  "id": "tarot-40",
+  "text": "Lá Năm Cốc. Từ khóa: thử thách và va chạm trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Năm Cốc nói về thử thách và va chạm trong tình cảm, cảm xúc và quan hệ. Có va chạm hoặc thiếu thốn tạm thời, hãy bình tĩnh xử lý từng việc một. Ý nghĩa ngược: Lá Năm Cốc ngược nói về thử thách và va chạm trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Mâu thuẫn đang dịu xuống, hợp hòa giải và bỏ qua chuyện cũ."
+ },
+ {
+  "id": "tarot-41",
+  "text": "Lá Sáu Cốc. Từ khóa: sự cân bằng và cho đi nhận lại trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Sáu Cốc nói về sự cân bằng và cho đi nhận lại trong tình cảm, cảm xúc và quan hệ. Mọi việc dần cân bằng, cho đi đúng lúc sẽ nhận lại điều tốt. Ý nghĩa ngược: Lá Sáu Cốc ngược nói về sự cân bằng và cho đi nhận lại trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Cho nhận lệch nhau, cần xem lại sự công bằng trong quan hệ."
+ },
+ {
+  "id": "tarot-42",
+  "text": "Lá Bảy Cốc. Từ khóa: đánh giá lại và kiên trì trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Bảy Cốc nói về đánh giá lại và kiên trì trong tình cảm, cảm xúc và quan hệ. Hãy đánh giá lại đường đã đi và kiên trì với lựa chọn đúng. Ý nghĩa ngược: Lá Bảy Cốc ngược nói về đánh giá lại và kiên trì trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Dễ nản lòng hoặc chọn sai hướng, cần nhìn lại mục tiêu ban đầu."
+ },
+ {
+  "id": "tarot-43",
+  "text": "Lá Tám Cốc. Từ khóa: tiến triển nhanh và tập trung trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Tám Cốc nói về tiến triển nhanh và tập trung trong tình cảm, cảm xúc và quan hệ. Việc đang tiến triển nhanh, hãy tập trung làm cho tới nơi. Ý nghĩa ngược: Lá Tám Cốc ngược nói về tiến triển nhanh và tập trung trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Tiến độ bị chậm hoặc rối, cần sắp xếp lại thứ tự ưu tiên."
+ },
+ {
+  "id": "tarot-44",
+  "text": "Lá Chín Cốc. Từ khóa: gần tới đích và tự lực trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Chín Cốc nói về gần tới đích và tự lực trong tình cảm, cảm xúc và quan hệ. Đã gần tới đích, hãy tự tin dựa vào sức mình để hoàn thành. Ý nghĩa ngược: Lá Chín Cốc ngược nói về gần tới đích và tự lực trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Mệt mỏi ở chặng cuối, đừng bỏ cuộc khi sắp xong."
+ },
+ {
+  "id": "tarot-45",
+  "text": "Lá Mười Cốc. Từ khóa: hoàn thành một chu kỳ trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Mười Cốc nói về hoàn thành một chu kỳ trong tình cảm, cảm xúc và quan hệ. Một chu kỳ sắp trọn vẹn, thành quả đang đến gần. Ý nghĩa ngược: Lá Mười Cốc ngược nói về hoàn thành một chu kỳ trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Gánh nặng dồn dập ở cuối chu kỳ, hãy san sẻ bớt việc."
+ },
+ {
+  "id": "tarot-46",
+  "text": "Lá Tiểu Đồng Cốc. Từ khóa: tin tức mới và sự học hỏi trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Tiểu Đồng Cốc nói về tin tức mới và sự học hỏi trong tình cảm, cảm xúc và quan hệ. Có tin tức hoặc cơ hội học hỏi mới, hãy tò mò và bắt đầu tìm hiểu. Ý nghĩa ngược: Lá Tiểu Đồng Cốc ngược nói về tin tức mới và sự học hỏi trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Tin tức chưa chắc chắn, đừng vội tin hay quyết định."
+ },
+ {
+  "id": "tarot-47",
+  "text": "Lá Kỵ Sĩ Cốc. Từ khóa: hành động mạnh mẽ và di chuyển trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Kỵ Sĩ Cốc nói về hành động mạnh mẽ và di chuyển trong tình cảm, cảm xúc và quan hệ. Hãy hành động quyết liệt và tiến lên, năng lượng đang ở mức cao. Ý nghĩa ngược: Lá Kỵ Sĩ Cốc ngược nói về hành động mạnh mẽ và di chuyển trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Hấp tấp dễ hỏng việc, cần chậm lại và kiểm soát tốc độ."
+ },
+ {
+  "id": "tarot-48",
+  "text": "Lá Hoàng Hậu Cốc. Từ khóa: sự chín chắn và thấu hiểu trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Hoàng Hậu Cốc nói về sự chín chắn và thấu hiểu trong tình cảm, cảm xúc và quan hệ. Hãy xử lý việc bằng sự chín chắn và thấu hiểu, như người từng trải. Ý nghĩa ngược: Lá Hoàng Hậu Cốc ngược nói về sự chín chắn và thấu hiểu trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Cảm xúc chi phối quá nhiều, cần lấy lại sự điềm tĩnh."
+ },
+ {
+  "id": "tarot-49",
+  "text": "Lá Vua Cốc. Từ khóa: quyền làm chủ và trách nhiệm trong tình cảm, cảm xúc và quan hệ. Ý nghĩa xuôi: Lá Vua Cốc nói về quyền làm chủ và trách nhiệm trong tình cảm, cảm xúc và quan hệ. Hãy đứng ở vị thế làm chủ, quyết định dứt khoát và chịu trách nhiệm. Ý nghĩa ngược: Lá Vua Cốc ngược nói về quyền làm chủ và trách nhiệm trong tình cảm, cảm xúc và quan hệ đang gặp trục trặc. Tránh độc đoán hoặc lạm quyền, lắng nghe người khác nhiều hơn."
+ },
+ {
+  "id": "tarot-50",
+  "text": "Lá Át Kiếm. Từ khóa: một cơ hội mới tinh vừa xuất hiện trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Át Kiếm nói về một cơ hội mới tinh vừa xuất hiện trong suy nghĩ, lời nói và quyết định. Cơ hội mới đang mở ra, hãy nắm lấy ngay khi nó còn nóng. Ý nghĩa ngược: Lá Át Kiếm ngược nói về một cơ hội mới tinh vừa xuất hiện trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Cơ hội dễ bị bỏ lỡ vì chần chừ, cần quyết đoán hơn."
+ },
+ {
+  "id": "tarot-51",
+  "text": "Lá Hai Kiếm. Từ khóa: sự lựa chọn giữa hai hướng trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Hai Kiếm nói về sự lựa chọn giữa hai hướng trong suy nghĩ, lời nói và quyết định. Đang đứng trước hai lựa chọn, hãy cân nhắc kỹ rồi chọn một hướng rõ ràng. Ý nghĩa ngược: Lá Hai Kiếm ngược nói về sự lựa chọn giữa hai hướng trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Lưỡng lự kéo dài làm việc đứng yên, cần dứt khoát."
+ },
+ {
+  "id": "tarot-52",
+  "text": "Lá Ba Kiếm. Từ khóa: kết quả bước đầu và sự hợp tác trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Ba Kiếm nói về kết quả bước đầu và sự hợp tác trong suy nghĩ, lời nói và quyết định. Bước đầu đã có kết quả, hợp tác với người khác sẽ giúp việc tiến xa hơn. Ý nghĩa ngược: Lá Ba Kiếm ngược nói về kết quả bước đầu và sự hợp tác trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Hợp tác trục trặc hoặc kết quả chậm, cần xem lại cách phối hợp."
+ },
+ {
+  "id": "tarot-53",
+  "text": "Lá Bốn Kiếm. Từ khóa: sự ổn định và giữ gìn nền tảng trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Bốn Kiếm nói về sự ổn định và giữ gìn nền tảng trong suy nghĩ, lời nói và quyết định. Nền tảng đang ổn định, hãy giữ vững và nghỉ ngơi lấy sức. Ý nghĩa ngược: Lá Bốn Kiếm ngược nói về sự ổn định và giữ gìn nền tảng trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Quá bám vào sự ổn định khiến việc trì trệ, cần mở lòng thay đổi."
+ },
+ {
+  "id": "tarot-54",
+  "text": "Lá Năm Kiếm. Từ khóa: thử thách và va chạm trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Năm Kiếm nói về thử thách và va chạm trong suy nghĩ, lời nói và quyết định. Có va chạm hoặc thiếu thốn tạm thời, hãy bình tĩnh xử lý từng việc một. Ý nghĩa ngược: Lá Năm Kiếm ngược nói về thử thách và va chạm trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Mâu thuẫn đang dịu xuống, hợp hòa giải và bỏ qua chuyện cũ."
+ },
+ {
+  "id": "tarot-55",
+  "text": "Lá Sáu Kiếm. Từ khóa: sự cân bằng và cho đi nhận lại trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Sáu Kiếm nói về sự cân bằng và cho đi nhận lại trong suy nghĩ, lời nói và quyết định. Mọi việc dần cân bằng, cho đi đúng lúc sẽ nhận lại điều tốt. Ý nghĩa ngược: Lá Sáu Kiếm ngược nói về sự cân bằng và cho đi nhận lại trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Cho nhận lệch nhau, cần xem lại sự công bằng trong quan hệ."
+ },
+ {
+  "id": "tarot-56",
+  "text": "Lá Bảy Kiếm. Từ khóa: đánh giá lại và kiên trì trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Bảy Kiếm nói về đánh giá lại và kiên trì trong suy nghĩ, lời nói và quyết định. Hãy đánh giá lại đường đã đi và kiên trì với lựa chọn đúng. Ý nghĩa ngược: Lá Bảy Kiếm ngược nói về đánh giá lại và kiên trì trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Dễ nản lòng hoặc chọn sai hướng, cần nhìn lại mục tiêu ban đầu."
+ },
+ {
+  "id": "tarot-57",
+  "text": "Lá Tám Kiếm. Từ khóa: tiến triển nhanh và tập trung trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Tám Kiếm nói về tiến triển nhanh và tập trung trong suy nghĩ, lời nói và quyết định. Việc đang tiến triển nhanh, hãy tập trung làm cho tới nơi. Ý nghĩa ngược: Lá Tám Kiếm ngược nói về tiến triển nhanh và tập trung trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Tiến độ bị chậm hoặc rối, cần sắp xếp lại thứ tự ưu tiên."
+ },
+ {
+  "id": "tarot-58",
+  "text": "Lá Chín Kiếm. Từ khóa: gần tới đích và tự lực trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Chín Kiếm nói về gần tới đích và tự lực trong suy nghĩ, lời nói và quyết định. Đã gần tới đích, hãy tự tin dựa vào sức mình để hoàn thành. Ý nghĩa ngược: Lá Chín Kiếm ngược nói về gần tới đích và tự lực trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Mệt mỏi ở chặng cuối, đừng bỏ cuộc khi sắp xong."
+ },
+ {
+  "id": "tarot-59",
+  "text": "Lá Mười Kiếm. Từ khóa: hoàn thành một chu kỳ trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Mười Kiếm nói về hoàn thành một chu kỳ trong suy nghĩ, lời nói và quyết định. Một chu kỳ sắp trọn vẹn, thành quả đang đến gần. Ý nghĩa ngược: Lá Mười Kiếm ngược nói về hoàn thành một chu kỳ trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Gánh nặng dồn dập ở cuối chu kỳ, hãy san sẻ bớt việc."
+ },
+ {
+  "id": "tarot-60",
+  "text": "Lá Tiểu Đồng Kiếm. Từ khóa: tin tức mới và sự học hỏi trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Tiểu Đồng Kiếm nói về tin tức mới và sự học hỏi trong suy nghĩ, lời nói và quyết định. Có tin tức hoặc cơ hội học hỏi mới, hãy tò mò và bắt đầu tìm hiểu. Ý nghĩa ngược: Lá Tiểu Đồng Kiếm ngược nói về tin tức mới và sự học hỏi trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Tin tức chưa chắc chắn, đừng vội tin hay quyết định."
+ },
+ {
+  "id": "tarot-61",
+  "text": "Lá Kỵ Sĩ Kiếm. Từ khóa: hành động mạnh mẽ và di chuyển trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Kỵ Sĩ Kiếm nói về hành động mạnh mẽ và di chuyển trong suy nghĩ, lời nói và quyết định. Hãy hành động quyết liệt và tiến lên, năng lượng đang ở mức cao. Ý nghĩa ngược: Lá Kỵ Sĩ Kiếm ngược nói về hành động mạnh mẽ và di chuyển trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Hấp tấp dễ hỏng việc, cần chậm lại và kiểm soát tốc độ."
+ },
+ {
+  "id": "tarot-62",
+  "text": "Lá Hoàng Hậu Kiếm. Từ khóa: sự chín chắn và thấu hiểu trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Hoàng Hậu Kiếm nói về sự chín chắn và thấu hiểu trong suy nghĩ, lời nói và quyết định. Hãy xử lý việc bằng sự chín chắn và thấu hiểu, như người từng trải. Ý nghĩa ngược: Lá Hoàng Hậu Kiếm ngược nói về sự chín chắn và thấu hiểu trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Cảm xúc chi phối quá nhiều, cần lấy lại sự điềm tĩnh."
+ },
+ {
+  "id": "tarot-63",
+  "text": "Lá Vua Kiếm. Từ khóa: quyền làm chủ và trách nhiệm trong suy nghĩ, lời nói và quyết định. Ý nghĩa xuôi: Lá Vua Kiếm nói về quyền làm chủ và trách nhiệm trong suy nghĩ, lời nói và quyết định. Hãy đứng ở vị thế làm chủ, quyết định dứt khoát và chịu trách nhiệm. Ý nghĩa ngược: Lá Vua Kiếm ngược nói về quyền làm chủ và trách nhiệm trong suy nghĩ, lời nói và quyết định đang gặp trục trặc. Tránh độc đoán hoặc lạm quyền, lắng nghe người khác nhiều hơn."
+ },
+ {
+  "id": "tarot-64",
+  "text": "Lá Át Tiền. Từ khóa: một cơ hội mới tinh vừa xuất hiện trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Át Tiền nói về một cơ hội mới tinh vừa xuất hiện trong tiền bạc, sức khỏe và việc làm ăn. Cơ hội mới đang mở ra, hãy nắm lấy ngay khi nó còn nóng. Ý nghĩa ngược: Lá Át Tiền ngược nói về một cơ hội mới tinh vừa xuất hiện trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Cơ hội dễ bị bỏ lỡ vì chần chừ, cần quyết đoán hơn."
+ },
+ {
+  "id": "tarot-65",
+  "text": "Lá Hai Tiền. Từ khóa: sự lựa chọn giữa hai hướng trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Hai Tiền nói về sự lựa chọn giữa hai hướng trong tiền bạc, sức khỏe và việc làm ăn. Đang đứng trước hai lựa chọn, hãy cân nhắc kỹ rồi chọn một hướng rõ ràng. Ý nghĩa ngược: Lá Hai Tiền ngược nói về sự lựa chọn giữa hai hướng trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Lưỡng lự kéo dài làm việc đứng yên, cần dứt khoát."
+ },
+ {
+  "id": "tarot-66",
+  "text": "Lá Ba Tiền. Từ khóa: kết quả bước đầu và sự hợp tác trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Ba Tiền nói về kết quả bước đầu và sự hợp tác trong tiền bạc, sức khỏe và việc làm ăn. Bước đầu đã có kết quả, hợp tác với người khác sẽ giúp việc tiến xa hơn. Ý nghĩa ngược: Lá Ba Tiền ngược nói về kết quả bước đầu và sự hợp tác trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Hợp tác trục trặc hoặc kết quả chậm, cần xem lại cách phối hợp."
+ },
+ {
+  "id": "tarot-67",
+  "text": "Lá Bốn Tiền. Từ khóa: sự ổn định và giữ gìn nền tảng trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Bốn Tiền nói về sự ổn định và giữ gìn nền tảng trong tiền bạc, sức khỏe và việc làm ăn. Nền tảng đang ổn định, hãy giữ vững và nghỉ ngơi lấy sức. Ý nghĩa ngược: Lá Bốn Tiền ngược nói về sự ổn định và giữ gìn nền tảng trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Quá bám vào sự ổn định khiến việc trì trệ, cần mở lòng thay đổi."
+ },
+ {
+  "id": "tarot-68",
+  "text": "Lá Năm Tiền. Từ khóa: thử thách và va chạm trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Năm Tiền nói về thử thách và va chạm trong tiền bạc, sức khỏe và việc làm ăn. Có va chạm hoặc thiếu thốn tạm thời, hãy bình tĩnh xử lý từng việc một. Ý nghĩa ngược: Lá Năm Tiền ngược nói về thử thách và va chạm trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Mâu thuẫn đang dịu xuống, hợp hòa giải và bỏ qua chuyện cũ."
+ },
+ {
+  "id": "tarot-69",
+  "text": "Lá Sáu Tiền. Từ khóa: sự cân bằng và cho đi nhận lại trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Sáu Tiền nói về sự cân bằng và cho đi nhận lại trong tiền bạc, sức khỏe và việc làm ăn. Mọi việc dần cân bằng, cho đi đúng lúc sẽ nhận lại điều tốt. Ý nghĩa ngược: Lá Sáu Tiền ngược nói về sự cân bằng và cho đi nhận lại trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Cho nhận lệch nhau, cần xem lại sự công bằng trong quan hệ."
+ },
+ {
+  "id": "tarot-70",
+  "text": "Lá Bảy Tiền. Từ khóa: đánh giá lại và kiên trì trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Bảy Tiền nói về đánh giá lại và kiên trì trong tiền bạc, sức khỏe và việc làm ăn. Hãy đánh giá lại đường đã đi và kiên trì với lựa chọn đúng. Ý nghĩa ngược: Lá Bảy Tiền ngược nói về đánh giá lại và kiên trì trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Dễ nản lòng hoặc chọn sai hướng, cần nhìn lại mục tiêu ban đầu."
+ },
+ {
+  "id": "tarot-71",
+  "text": "Lá Tám Tiền. Từ khóa: tiến triển nhanh và tập trung trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Tám Tiền nói về tiến triển nhanh và tập trung trong tiền bạc, sức khỏe và việc làm ăn. Việc đang tiến triển nhanh, hãy tập trung làm cho tới nơi. Ý nghĩa ngược: Lá Tám Tiền ngược nói về tiến triển nhanh và tập trung trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Tiến độ bị chậm hoặc rối, cần sắp xếp lại thứ tự ưu tiên."
+ },
+ {
+  "id": "tarot-72",
+  "text": "Lá Chín Tiền. Từ khóa: gần tới đích và tự lực trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Chín Tiền nói về gần tới đích và tự lực trong tiền bạc, sức khỏe và việc làm ăn. Đã gần tới đích, hãy tự tin dựa vào sức mình để hoàn thành. Ý nghĩa ngược: Lá Chín Tiền ngược nói về gần tới đích và tự lực trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Mệt mỏi ở chặng cuối, đừng bỏ cuộc khi sắp xong."
+ },
+ {
+  "id": "tarot-73",
+  "text": "Lá Mười Tiền. Từ khóa: hoàn thành một chu kỳ trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Mười Tiền nói về hoàn thành một chu kỳ trong tiền bạc, sức khỏe và việc làm ăn. Một chu kỳ sắp trọn vẹn, thành quả đang đến gần. Ý nghĩa ngược: Lá Mười Tiền ngược nói về hoàn thành một chu kỳ trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Gánh nặng dồn dập ở cuối chu kỳ, hãy san sẻ bớt việc."
+ },
+ {
+  "id": "tarot-74",
+  "text": "Lá Tiểu Đồng Tiền. Từ khóa: tin tức mới và sự học hỏi trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Tiểu Đồng Tiền nói về tin tức mới và sự học hỏi trong tiền bạc, sức khỏe và việc làm ăn. Có tin tức hoặc cơ hội học hỏi mới, hãy tò mò và bắt đầu tìm hiểu. Ý nghĩa ngược: Lá Tiểu Đồng Tiền ngược nói về tin tức mới và sự học hỏi trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Tin tức chưa chắc chắn, đừng vội tin hay quyết định."
+ },
+ {
+  "id": "tarot-75",
+  "text": "Lá Kỵ Sĩ Tiền. Từ khóa: hành động mạnh mẽ và di chuyển trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Kỵ Sĩ Tiền nói về hành động mạnh mẽ và di chuyển trong tiền bạc, sức khỏe và việc làm ăn. Hãy hành động quyết liệt và tiến lên, năng lượng đang ở mức cao. Ý nghĩa ngược: Lá Kỵ Sĩ Tiền ngược nói về hành động mạnh mẽ và di chuyển trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Hấp tấp dễ hỏng việc, cần chậm lại và kiểm soát tốc độ."
+ },
+ {
+  "id": "tarot-76",
+  "text": "Lá Hoàng Hậu Tiền. Từ khóa: sự chín chắn và thấu hiểu trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Hoàng Hậu Tiền nói về sự chín chắn và thấu hiểu trong tiền bạc, sức khỏe và việc làm ăn. Hãy xử lý việc bằng sự chín chắn và thấu hiểu, như người từng trải. Ý nghĩa ngược: Lá Hoàng Hậu Tiền ngược nói về sự chín chắn và thấu hiểu trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Cảm xúc chi phối quá nhiều, cần lấy lại sự điềm tĩnh."
+ },
+ {
+  "id": "tarot-77",
+  "text": "Lá Vua Tiền. Từ khóa: quyền làm chủ và trách nhiệm trong tiền bạc, sức khỏe và việc làm ăn. Ý nghĩa xuôi: Lá Vua Tiền nói về quyền làm chủ và trách nhiệm trong tiền bạc, sức khỏe và việc làm ăn. Hãy đứng ở vị thế làm chủ, quyết định dứt khoát và chịu trách nhiệm. Ý nghĩa ngược: Lá Vua Tiền ngược nói về quyền làm chủ và trách nhiệm trong tiền bạc, sức khỏe và việc làm ăn đang gặp trục trặc. Tránh độc đoán hoặc lạm quyền, lắng nghe người khác nhiều hơn."
+ },
+ {
+  "id": "baitay-co-1",
+  "text": "Lá Át Cơ nói về một khởi đầu quan trọng, tin lớn hoặc cơ hội đáng kể trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-2",
+  "text": "Lá 2 Cơ nói về sự lựa chọn, cân nhắc giữa hai phía trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-3",
+  "text": "Lá 3 Cơ nói về kết quả bước đầu, có người thứ ba liên quan trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-4",
+  "text": "Lá 4 Cơ nói về sự ổn định, giữ nguyên hiện trạng trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-5",
+  "text": "Lá 5 Cơ nói về thay đổi, xáo trộn hoặc tranh cãi nhỏ trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-6",
+  "text": "Lá 6 Cơ nói về sự giúp đỡ, tiến triển đều và cân bằng trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-7",
+  "text": "Lá 7 Cơ nói về sự chờ đợi, suy nghĩ kỹ hoặc điều chưa rõ trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-8",
+  "text": "Lá 8 Cơ nói về tiến triển nhanh, tin tức dồn dập trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-9",
+  "text": "Lá 9 Cơ nói về gần hoàn thành, mong ước sắp thành trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-10",
+  "text": "Lá 10 Cơ nói về kết thúc một giai đoạn, thành quả hoặc gánh nặng cuối trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-11",
+  "text": "Lá Bồi Cơ nói về một người trẻ tuổi hoặc tin nhắn, lời mời trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-12",
+  "text": "Lá Đầm Cơ nói về một người phụ nữ hoặc sự quan tâm, chăm sóc trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-co-13",
+  "text": "Lá Già Cơ nói về một người đàn ông có vị thế hoặc người có kinh nghiệm trong tình cảm, gia đình và niềm vui. Nhóm Cơ thường báo chuyện vui về tình cảm và gia đình, hãy mở lòng đón nhận."
+ },
+ {
+  "id": "baitay-ro-1",
+  "text": "Lá Át Rô nói về một khởi đầu quan trọng, tin lớn hoặc cơ hội đáng kể trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-2",
+  "text": "Lá 2 Rô nói về sự lựa chọn, cân nhắc giữa hai phía trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-3",
+  "text": "Lá 3 Rô nói về kết quả bước đầu, có người thứ ba liên quan trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-4",
+  "text": "Lá 4 Rô nói về sự ổn định, giữ nguyên hiện trạng trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-5",
+  "text": "Lá 5 Rô nói về thay đổi, xáo trộn hoặc tranh cãi nhỏ trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-6",
+  "text": "Lá 6 Rô nói về sự giúp đỡ, tiến triển đều và cân bằng trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-7",
+  "text": "Lá 7 Rô nói về sự chờ đợi, suy nghĩ kỹ hoặc điều chưa rõ trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-8",
+  "text": "Lá 8 Rô nói về tiến triển nhanh, tin tức dồn dập trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-9",
+  "text": "Lá 9 Rô nói về gần hoàn thành, mong ước sắp thành trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-10",
+  "text": "Lá 10 Rô nói về kết thúc một giai đoạn, thành quả hoặc gánh nặng cuối trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-11",
+  "text": "Lá Bồi Rô nói về một người trẻ tuổi hoặc tin nhắn, lời mời trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-12",
+  "text": "Lá Đầm Rô nói về một người phụ nữ hoặc sự quan tâm, chăm sóc trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-ro-13",
+  "text": "Lá Già Rô nói về một người đàn ông có vị thế hoặc người có kinh nghiệm trong tiền bạc, tin tức và cơ hội làm ăn. Nhóm Rô thường báo chuyện tiền bạc và tin tức tốt, hãy chú ý cơ hội làm ăn."
+ },
+ {
+  "id": "baitay-chuon-1",
+  "text": "Lá Át Chuồn nói về một khởi đầu quan trọng, tin lớn hoặc cơ hội đáng kể trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-2",
+  "text": "Lá 2 Chuồn nói về sự lựa chọn, cân nhắc giữa hai phía trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-3",
+  "text": "Lá 3 Chuồn nói về kết quả bước đầu, có người thứ ba liên quan trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-4",
+  "text": "Lá 4 Chuồn nói về sự ổn định, giữ nguyên hiện trạng trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-5",
+  "text": "Lá 5 Chuồn nói về thay đổi, xáo trộn hoặc tranh cãi nhỏ trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-6",
+  "text": "Lá 6 Chuồn nói về sự giúp đỡ, tiến triển đều và cân bằng trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-7",
+  "text": "Lá 7 Chuồn nói về sự chờ đợi, suy nghĩ kỹ hoặc điều chưa rõ trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-8",
+  "text": "Lá 8 Chuồn nói về tiến triển nhanh, tin tức dồn dập trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-9",
+  "text": "Lá 9 Chuồn nói về gần hoàn thành, mong ước sắp thành trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-10",
+  "text": "Lá 10 Chuồn nói về kết thúc một giai đoạn, thành quả hoặc gánh nặng cuối trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-11",
+  "text": "Lá Bồi Chuồn nói về một người trẻ tuổi hoặc tin nhắn, lời mời trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-12",
+  "text": "Lá Đầm Chuồn nói về một người phụ nữ hoặc sự quan tâm, chăm sóc trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-chuon-13",
+  "text": "Lá Già Chuồn nói về một người đàn ông có vị thế hoặc người có kinh nghiệm trong công việc, học hành và sự cố gắng. Nhóm Chuồn thường báo chuyện công việc và học hành, cần cố gắng đều đặn."
+ },
+ {
+  "id": "baitay-bich-1",
+  "text": "Lá Át Bích nói về một khởi đầu quan trọng, tin lớn hoặc cơ hội đáng kể trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-2",
+  "text": "Lá 2 Bích nói về sự lựa chọn, cân nhắc giữa hai phía trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-3",
+  "text": "Lá 3 Bích nói về kết quả bước đầu, có người thứ ba liên quan trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-4",
+  "text": "Lá 4 Bích nói về sự ổn định, giữ nguyên hiện trạng trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-5",
+  "text": "Lá 5 Bích nói về thay đổi, xáo trộn hoặc tranh cãi nhỏ trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-6",
+  "text": "Lá 6 Bích nói về sự giúp đỡ, tiến triển đều và cân bằng trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-7",
+  "text": "Lá 7 Bích nói về sự chờ đợi, suy nghĩ kỹ hoặc điều chưa rõ trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-8",
+  "text": "Lá 8 Bích nói về tiến triển nhanh, tin tức dồn dập trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-9",
+  "text": "Lá 9 Bích nói về gần hoàn thành, mong ước sắp thành trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-10",
+  "text": "Lá 10 Bích nói về kết thúc một giai đoạn, thành quả hoặc gánh nặng cuối trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-11",
+  "text": "Lá Bồi Bích nói về một người trẻ tuổi hoặc tin nhắn, lời mời trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-12",
+  "text": "Lá Đầm Bích nói về một người phụ nữ hoặc sự quan tâm, chăm sóc trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "baitay-bich-13",
+  "text": "Lá Già Bích nói về một người đàn ông có vị thế hoặc người có kinh nghiệm trong thử thách, lo âu và việc cần cẩn thận. Nhóm Bích thường báo việc cần cẩn thận, hãy bình tĩnh và chuẩn bị kỹ."
+ },
+ {
+  "id": "lenormand-1",
+  "text": "Lá Kỵ Sĩ. Ý nghĩa: tin tức đến nhanh, người mang tin, sự di chuyển."
+ },
+ {
+  "id": "lenormand-2",
+  "text": "Lá Cỏ Ba Lá. Ý nghĩa: may mắn nhỏ, cơ hội thoáng qua, niềm vui ngắn."
+ },
+ {
+  "id": "lenormand-3",
+  "text": "Lá Con Tàu. Ý nghĩa: đi xa, hành trình, việc buôn bán với nơi xa."
+ },
+ {
+  "id": "lenormand-4",
+  "text": "Lá Ngôi Nhà. Ý nghĩa: gia đình, nhà cửa, sự ổn định và riêng tư."
+ },
+ {
+  "id": "lenormand-5",
+  "text": "Lá Cái Cây. Ý nghĩa: sức khỏe, sự phát triển chậm mà chắc, cội nguồn."
+ },
+ {
+  "id": "lenormand-6",
+  "text": "Lá Đám Mây. Ý nghĩa: mơ hồ, lo âu, việc chưa rõ ràng."
+ },
+ {
+  "id": "lenormand-7",
+  "text": "Lá Con Rắn. Ý nghĩa: sự phức tạp, vòng vèo, cần đề phòng người không thật lòng."
+ },
+ {
+  "id": "lenormand-8",
+  "text": "Lá Quan Tài. Ý nghĩa: kết thúc, dừng lại, việc cần khép lại để nhẹ lòng."
+ },
+ {
+  "id": "lenormand-9",
+  "text": "Lá Bó Hoa. Ý nghĩa: niềm vui, lời mời, món quà và sự hài lòng."
+ },
+ {
+  "id": "lenormand-10",
+  "text": "Lá Lưỡi Hái. Ý nghĩa: quyết định dứt khoát, cắt bỏ, việc xảy ra bất ngờ."
+ },
+ {
+  "id": "lenormand-11",
+  "text": "Lá Cây Roi. Ý nghĩa: tranh cãi, lặp lại, việc gây mệt mỏi."
+ },
+ {
+  "id": "lenormand-12",
+  "text": "Lá Chim. Ý nghĩa: trò chuyện, lo lắng nhỏ, cặp đôi hoặc hai người."
+ },
+ {
+  "id": "lenormand-13",
+  "text": "Lá Đứa Trẻ. Ý nghĩa: khởi đầu nhỏ, sự ngây thơ, việc mới còn non."
+ },
+ {
+  "id": "lenormand-14",
+  "text": "Lá Cáo. Ý nghĩa: sự khôn khéo, công việc, cần tỉnh táo trước mưu mẹo."
+ },
+ {
+  "id": "lenormand-15",
+  "text": "Lá Gấu. Ý nghĩa: sức mạnh, người có quyền, tiền bạc và sự bảo vệ."
+ },
+ {
+  "id": "lenormand-16",
+  "text": "Lá Ngôi Sao. Ý nghĩa: hy vọng, ước mơ, hướng đi sáng rõ."
+ },
+ {
+  "id": "lenormand-17",
+  "text": "Lá Cò. Ý nghĩa: thay đổi, chuyển nhà, việc sắp chuyển biến."
+ },
+ {
+  "id": "lenormand-18",
+  "text": "Lá Con Chó. Ý nghĩa: bạn bè trung thành, người tin cậy, sự đồng hành."
+ },
+ {
+  "id": "lenormand-19",
+  "text": "Lá Tháp. Ý nghĩa: cơ quan, sự cô lập, việc liên quan giấy tờ chính thức."
+ },
+ {
+  "id": "lenormand-20",
+  "text": "Lá Khu Vườn. Ý nghĩa: gặp gỡ đông người, xã hội, việc công khai."
+ },
+ {
+  "id": "lenormand-21",
+  "text": "Lá Núi. Ý nghĩa: trở ngại lớn, việc bị chặn, cần kiên nhẫn."
+ },
+ {
+  "id": "lenormand-22",
+  "text": "Lá Ngã Ba Đường. Ý nghĩa: lựa chọn, nhiều hướng đi, quyết định quan trọng."
+ },
+ {
+  "id": "lenormand-23",
+  "text": "Lá Chuột. Ý nghĩa: hao hụt dần, lo âu gặm nhấm, mất mát nhỏ."
+ },
+ {
+  "id": "lenormand-24",
+  "text": "Lá Trái Tim. Ý nghĩa: tình yêu, tình cảm chân thành, niềm vui trong lòng."
+ },
+ {
+  "id": "lenormand-25",
+  "text": "Lá Nhẫn. Ý nghĩa: cam kết, hôn nhân, hợp đồng và vòng lặp."
+ },
+ {
+  "id": "lenormand-26",
+  "text": "Lá Cuốn Sách. Ý nghĩa: bí mật, kiến thức, việc chưa được mở ra."
+ },
+ {
+  "id": "lenormand-27",
+  "text": "Lá Lá Thư. Ý nghĩa: tin nhắn, giấy tờ, văn bản quan trọng."
+ },
+ {
+  "id": "lenormand-28",
+  "text": "Lá Người Đàn Ông. Ý nghĩa: một người đàn ông liên quan trực tiếp tới việc hỏi."
+ },
+ {
+  "id": "lenormand-29",
+  "text": "Lá Người Phụ Nữ. Ý nghĩa: một người phụ nữ liên quan trực tiếp tới việc hỏi."
+ },
+ {
+  "id": "lenormand-30",
+  "text": "Lá Hoa Huệ. Ý nghĩa: sự yên bình, kinh nghiệm, người lớn tuổi đáng kính."
+ },
+ {
+  "id": "lenormand-31",
+  "text": "Lá Mặt Trời. Ý nghĩa: thành công, năng lượng tốt, việc sáng tỏ."
+ },
+ {
+  "id": "lenormand-32",
+  "text": "Lá Mặt Trăng. Ý nghĩa: cảm xúc, danh tiếng, việc thay đổi theo tâm trạng."
+ },
+ {
+  "id": "lenormand-33",
+  "text": "Lá Chìa Khóa. Ý nghĩa: giải pháp, điều chắc chắn, việc mở ra được."
+ },
+ {
+  "id": "lenormand-34",
+  "text": "Lá Cá. Ý nghĩa: tiền bạc, sự dồi dào, việc làm ăn."
+ },
+ {
+  "id": "lenormand-35",
+  "text": "Lá Mỏ Neo. Ý nghĩa: sự ổn định, công việc bền vững, điều giữ mình lại."
+ },
+ {
+  "id": "lenormand-36",
+  "text": "Lá Thập Tự Giá. Ý nghĩa: gánh nặng, thử thách, việc mang tính số phận."
+ }
+]

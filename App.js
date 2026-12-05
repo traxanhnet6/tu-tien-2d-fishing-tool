@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, FlatList, Linking, Platform } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, FlatList, Linking, Platform, Image } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HEXAGRAMS, TRIGRAMS, hexagramByNumber } from './src/data/hexagrams';
@@ -7,8 +7,18 @@ import { LESSONS } from './src/data/lessons';
 import { checkForUpdate } from './src/lib/update';
 import { APP_VERSION } from './src/lib/version';
 import { synthesizeAndGetAudioUrl, joinStepsText, normalizeServerUrl } from './src/lib/tts';
+import { bundledSources, hasBundledAudio, hexAudioId, lessonAudioId, topicAudioId, TOPICS } from './src/lib/audioAssets';
 import { Audio } from 'expo-av';
 import * as C from './src/lib/core';
+import * as B from './src/lib/boibai';
+import { lapLaSoTuVi, CHI_TUVI } from './src/lib/tuvi';
+import { NHAT_KY_KEY, taoMucNhatKy, themMucNhatKy, capNhatGhiChu, xoaMucNhatKy, locNhatKy, serializeNhatKy, parseNhatKy } from './src/lib/nhatky';
+import { tarotAudioId } from './src/data/tarot';
+import { baitayAudioId } from './src/data/baitay';
+import { lenormandAudioId } from './src/data/lenormand';
+import { CHI_TAY, CHI_TAY_NHOM, DUONG_DANH_DAU, chitayAudioId, chitayLuaChon, luanTongHopChiTay } from './src/data/chitay';
+import { NHAN_TUONG, NHAN_TUONG_NHOM, tuongAudioId, nhantuongLuaChon, luanTongHopNhanTuong } from './src/data/nhantuong';
+import { DIEM_MOC_TAM_DINH, chuanHoaDiem, tinhTamDinh } from './src/lib/tamdinh';
 
 const HISTORY_KEY = 'kinhdich.history.v1';
 const BIRTH_KEY = 'kinhdich.birth.v1';
@@ -98,23 +108,59 @@ function LucHaoView({ hex }) {
     </View>
   );
 }
-function ListenButton({ text, ttsServer, label = 'Nghe đọc bằng giọng Đạt Phi' }) {
+// Nút nghe đọc giọng Đạt Phi. Ưu tiên audio sinh sẵn đóng gói trong app (audioIds —
+// nghe offline, không cần mạng/backend). Không có audio đóng gói mới dùng backend
+// TTS qua mạng với văn bản động (text) như bản trước.
+function ListenButton({ text, ttsServer, audioIds, label = 'Nghe đọc bằng giọng Đạt Phi' }) {
   const [state, setState] = useState('idle'); // idle | loading | playing | error
   const [msg, setMsg] = useState('');
   const soundRef = React.useRef(null);
+  const queueRef = React.useRef([]);
   useEffect(() => () => {
     if (soundRef.current) { soundRef.current.unloadAsync().catch(() => {}); soundRef.current = null; }
   }, []);
   async function stop() {
+    queueRef.current = [];
     if (soundRef.current) {
       try { await soundRef.current.stopAsync(); await soundRef.current.unloadAsync(); } catch (e) {}
       soundRef.current = null;
     }
     setState('idle');
   }
+  async function playSource(source) {
+    await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+    const { sound } = await Audio.Sound.createAsync(source, { shouldPlay: true });
+    soundRef.current = sound;
+    setState('playing');
+    setMsg('Đang đọc...');
+    sound.setOnPlaybackStatusUpdate(st => {
+      if (st && st.didJustFinish) {
+        soundRef.current = null;
+        const next = queueRef.current.shift();
+        if (next) {
+          playSource(next).catch(() => { setState('error'); setMsg('Không phát được âm thanh trên máy này.'); });
+        } else {
+          setState('idle'); setMsg('');
+        }
+      }
+    });
+  }
   async function play() {
     if (state === 'playing') { await stop(); return; }
     if (state === 'loading') return;
+    // Đường offline: audio đóng gói sẵn trong app.
+    if (audioIds && hasBundledAudio(audioIds)) {
+      const sources = bundledSources(audioIds);
+      queueRef.current = sources.slice(1);
+      try {
+        await playSource(sources[0]);
+      } catch (e) {
+        setState('error');
+        setMsg('Không phát được âm thanh trên máy này.');
+      }
+      return;
+    }
+    // Đường dự phòng: sinh giọng qua backend TTS (cần mạng + máy chủ giọng đọc).
     setState('loading');
     setMsg('Đang gửi lên máy chủ giọng đọc...');
     const r = await synthesizeAndGetAudioUrl({
@@ -169,13 +215,18 @@ function HexDetail({ hex, ttsServer }) {
       ))}
       {hex.dung ? <Text style={styles.body}>Hào dùng (hào đặc biệt khi cả 6 hào cùng động): {hex.dung.am} — “{hex.dung.nghia}”.</Text> : null}
       <Text style={styles.h3}>Luận theo chủ đề (lời tự soạn, dễ hiểu)</Text>
-      {['Tổng quan', 'Công việc', 'Tài lộc', 'Tình duyên', 'Sức khỏe'].map(cd => (
-        <Text key={cd} style={styles.body}><Text style={styles.bold}>{cd}:</Text> {C.luanTheoChuDe(hex, cd)}</Text>
+      {TOPICS.map(cd => (
+        <View key={cd}>
+          <Text style={styles.body}><Text style={styles.bold}>{cd}:</Text> {C.luanTheoChuDe(hex, cd)}</Text>
+          <ListenButton
+            audioIds={[topicAudioId(hex.n, cd)]}
+            label={`Nghe đọc chủ đề ${cd} (giọng Đạt Phi, sẵn trong app)`}
+          />
+        </View>
       ))}
       <ListenButton
-        ttsServer={ttsServer}
-        label="Nghe đọc ý nghĩa quẻ (giọng Đạt Phi)"
-        text={`Quẻ ${hex.name}. Ý nghĩa dễ hiểu: ${hex.yNghia}. Nên làm: ${hex.nenLam}. Nên tránh: ${hex.nenTranh}. Luận tổng quan: ${C.luanTheoChuDe(hex, 'Tổng quan')}`}
+        audioIds={[hexAudioId(hex.n)]}
+        label="Nghe đọc ý nghĩa quẻ (giọng Đạt Phi, sẵn trong app)"
       />
       <TouchableOpacity style={styles.btn2} onPress={() => setShowLucHao(!showLucHao)}>
         <Text style={styles.btn2Text}>{showLucHao ? 'Ẩn' : 'Xem'} Lục Hào nạp giáp (gắn can chi + lục thân vào từng hào)</Text>
@@ -185,7 +236,7 @@ function HexDetail({ hex, ttsServer }) {
   );
 }
 
-function LapQueScreen({ birth, saveHistory, ttsServer }) {
+function LapQueScreen({ birth, saveHistory, ttsServer, saveNhatKy }) {
   const [topic, setTopic] = useState('Tổng quan');
   const [question, setQuestion] = useState('');
   const [method, setMethod] = useState('Gieo 3 đồng xu');
@@ -229,6 +280,16 @@ function LapQueScreen({ birth, saveHistory, ttsServer }) {
       hexN: result.hex.n, bienN: result.bien ? result.bien.n : null, dong: result.dong, lines: result.lines,
     });
     Alert.alert('Đã lưu', 'Quẻ đã được lưu vào Lịch sử.');
+  }
+  async function saveToJournal() {
+    if (!result || !saveNhatKy) return;
+    await saveNhatKy(taoMucNhatKy({
+      loai: 'Gieo quẻ',
+      tieuDe: `Quẻ ${result.hex.name}${result.bien ? ' → ' + result.bien.name : ''} (${result.topic})`,
+      chiTiet: `${result.question ? `Câu hỏi: “${result.question}”. ` : ''}${result.sd.ketLuan}`,
+      time: result.time,
+    }));
+    Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử). Sau này bạn có thể ghi thêm kết quả thực tế để đối chiếu.');
   }
   return (
     <ScrollView style={styles.screen}>
@@ -298,17 +359,175 @@ function LapQueScreen({ birth, saveHistory, ttsServer }) {
             </View>
           ))}
           <ListenButton
-            ttsServer={ttsServer}
-            label="Nghe đọc luận giải (giọng Đạt Phi)"
-            text={`Kết quả: quẻ ${result.hex.name}${result.bien ? `, biến thành quẻ ${result.bien.name}` : ''}. ${joinStepsText(result.sd.buoc)}`}
+            audioIds={[hexAudioId(result.hex.n), ...(result.bien ? [hexAudioId(result.bien.n)] : [])]}
+            label={result.bien ? 'Nghe đọc quẻ chính và quẻ biến (giọng Đạt Phi, sẵn trong app)' : 'Nghe đọc quẻ (giọng Đạt Phi, sẵn trong app)'}
           />
+          {ttsServer ? (
+            <ListenButton
+              ttsServer={ttsServer}
+              label="Nghe toàn bộ suy diễn (qua máy chủ giọng đọc)"
+              text={`Kết quả: quẻ ${result.hex.name}${result.bien ? `, biến thành quẻ ${result.bien.name}` : ''}. ${joinStepsText(result.sd.buoc)}`}
+            />
+          ) : null}
           <TouchableOpacity style={styles.btn2} onPress={() => setShowLucHao(!showLucHao)}>
             <Text style={styles.btn2Text}>{showLucHao ? 'Ẩn' : 'Xem'} Lục Hào nạp giáp của quẻ này</Text>
           </TouchableOpacity>
           {showLucHao ? <LucHaoView hex={result.hex} /> : null}
           <TouchableOpacity style={styles.btn} onPress={save}><Text style={styles.btnText}>Lưu quẻ vào lịch sử</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.btn2} onPress={saveToJournal}><Text style={styles.btn2Text}>Lưu vào Nhật ký vận mệnh (để đối chiếu kết quả sau này)</Text></TouchableOpacity>
         </Section>
       ) : null}
+    </ScrollView>
+  );
+}
+
+function BoiBaiScreen({ saveNhatKy }) {
+  const [boBai, setBoBai] = useState('Tarot');
+  const [traiTarotLoai, setTraiTarotLoai] = useState('3 lá');
+  const [traiBaiTayLoai, setTraiBaiTayLoai] = useState('3 lá');
+  const [traiLenormandLoai, setTraiLenormandLoai] = useState('3 lá');
+  const [cauHoi, setCauHoi] = useState('');
+  const [kq, setKq] = useState(null);
+
+  function rut() {
+    if (boBai === 'Tarot') setKq({ bo: 'Tarot', ...B.traiTarot(traiTarotLoai), cauHoi, time: new Date() });
+    else if (boBai === 'Bài Tây') setKq({ bo: 'Bài Tây', ...B.traiBaiTay(traiBaiTayLoai), cauHoi, time: new Date() });
+    else setKq({ bo: 'Lenormand', ...B.traiLenormand(traiLenormandLoai), cauHoi, time: new Date() });
+  }
+  async function saveToJournal() {
+    if (!kq || !saveNhatKy) return;
+    const tenLa = kq.la.map(c => `${c.viTri}: ${c.ten}${c.nguoc ? ' (ngược)' : ''}`).join('; ');
+    await saveNhatKy(taoMucNhatKy({
+      loai: `Bói ${kq.bo}`,
+      tieuDe: `Trải ${kq.loai} ${kq.bo}${kq.cauHoi ? ` — “${kq.cauHoi}”` : ''}`,
+      chiTiet: `${tenLa}. Tổng hợp: ${kq.tongHop}`,
+      time: kq.time,
+    }));
+    Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử).');
+  }
+  return (
+    <ScrollView style={styles.screen}>
+      <Section title="Bói bài (Tarot 78 lá, bài Tây 52 lá, Lenormand 36 lá)">
+        <Text style={styles.note}>Lời luận do app tự soạn bằng tiếng Việt đời thường, tham khảo sách trong thư mục TÀI LIỆU TAROT. Hãy nghĩ về một câu hỏi cụ thể rồi rút bài.</Text>
+        <Chips options={['Tarot', 'Bài Tây', 'Lenormand']} value={boBai} onChange={v => { setBoBai(v); setKq(null); }} />
+        <Text style={styles.label}>Câu hỏi của bạn (không bắt buộc)</Text>
+        <TextInput style={styles.input} value={cauHoi} onChangeText={setCauHoi} placeholder="Ví dụ: Công việc sắp tới thế nào?" />
+        {boBai === 'Tarot' ? (
+          <View>
+            <Text style={styles.label}>Kiểu trải Tarot</Text>
+            <Chips options={Object.keys(B.TAROT_TRAI)} value={traiTarotLoai} onChange={setTraiTarotLoai} />
+            <Text style={styles.note}>Trải 3 lá: quá khứ - hiện tại - tương lai. Trải 10 lá Celtic Cross ghi rõ ý nghĩa từng vị trí.</Text>
+          </View>
+        ) : null}
+        {boBai === 'Bài Tây' ? (
+          <View>
+            <Text style={styles.label}>Kiểu trải bài Tây</Text>
+            <Chips options={Object.keys(B.BAITAY_TRAI)} value={traiBaiTayLoai} onChange={setTraiBaiTayLoai} />
+            <Text style={styles.note}>Cơ: tình cảm. Rô: tiền bạc, tin tức. Chuồn: công việc, học hành. Bích: thử thách, cần cẩn thận.</Text>
+          </View>
+        ) : null}
+        {boBai === 'Lenormand' ? (
+          <View>
+            <Text style={styles.label}>Kiểu trải Lenormand</Text>
+            <Chips options={Object.keys(B.LENORMAND_TRAI)} value={traiLenormandLoai} onChange={setTraiLenormandLoai} />
+            <Text style={styles.note}>Lenormand đọc theo cặp lá kề nhau: lá trước bổ nghĩa cho lá sau, nối thành câu chuyện.</Text>
+          </View>
+        ) : null}
+        <TouchableOpacity style={styles.btn} onPress={rut}><Text style={styles.btnText}>Xào bài và rút</Text></TouchableOpacity>
+      </Section>
+      {kq ? (
+        <Section title={`Kết quả trải ${kq.loai} (${kq.bo})`}>
+          {kq.cauHoi ? <Text style={styles.body}>Câu hỏi: “{kq.cauHoi}”</Text> : null}
+          {kq.la.map((c, i) => (
+            <View key={i} style={{ marginVertical: 5 }}>
+              <Text style={styles.bold}>{c.viTri}: {c.ten}{c.tenAnh ? ` (${c.tenAnh})` : ''}{c.nguoc ? ' — NGƯỢC' : ''}</Text>
+              {kq.bo === 'Tarot' ? (
+                <View>
+                  <Text style={styles.body}>Từ khóa: {c.tuKhoa}.</Text>
+                  <Text style={styles.body}>{c.nguoc ? c.nguoc : c.xuoi}</Text>
+                  <ListenButton audioIds={[tarotAudioId(c.n)]} label={`Nghe đọc lá ${c.ten} (giọng Đạt Phi)`} />
+                </View>
+              ) : null}
+              {kq.bo === 'Bài Tây' ? (
+                <View>
+                  <Text style={styles.body}>{c.yNghia}</Text>
+                  <ListenButton audioIds={[baitayAudioId(c.chat, c.so)]} label={`Nghe đọc lá ${c.ten} (giọng Đạt Phi)`} />
+                </View>
+              ) : null}
+              {kq.bo === 'Lenormand' ? (
+                <View>
+                  <Text style={styles.body}>Ý nghĩa: {c.yNghia}.</Text>
+                  <ListenButton audioIds={[lenormandAudioId(c.n)]} label={`Nghe đọc lá ${c.ten} (giọng Đạt Phi)`} />
+                </View>
+              ) : null}
+            </View>
+          ))}
+          {kq.cap ? (
+            <View>
+              <Text style={styles.h3}>Luận cặp lá kề nhau (lá trước bổ nghĩa lá sau)</Text>
+              {kq.cap.map((cp, i) => <Text key={i} style={styles.body}>• {cp.luan}</Text>)}
+            </View>
+          ) : null}
+          <Text style={styles.h3}>Tổng hợp cả trải bài</Text>
+          <Text style={styles.body}>{kq.tongHop}</Text>
+          <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
+        </Section>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function TuViScreen({ birth, setBirth }) {
+  const bd = birthDate(birth);
+  const ls = bd ? lapLaSoTuVi(bd, Number(birth.gio) || 12) : null;
+  // Luoi 4x4 kinh dien: hang tren Ty Ngo Mui Than, hang duoi Dan Suu Ty Hoi
+  const hang = [[5, 6, 7, 8], [4, null, null, 9], [3, null, null, 10], [2, 1, 0, 11]];
+  return (
+    <ScrollView style={styles.screen}>
+      <Section title="Tử vi đẩu số cơ bản (an sao 12 cung)">
+        <BirthInputs birth={birth} setBirth={setBirth} />
+        <Text style={styles.note}>App tự đổi dương lịch sang âm lịch Việt Nam trong máy (không cần mạng), an Mệnh cung, Thân cung, Cục và 14 chính tinh theo quy tắc rút gọn. Đây là bản cơ bản để tham khảo, chưa an phụ tinh, Tuần/Triệt và đại hạn.</Text>
+      </Section>
+      {ls ? (
+        <View>
+          <Section title="Thông tin lá số">
+            <Text style={styles.body}>Ngày sinh âm lịch: {ls.amLich.ngay}/{ls.amLich.thang}{ls.amLich.nhuan ? ' (nhuận)' : ''}/{ls.amLich.nam}, giờ {ls.gioChi}.</Text>
+            <Text style={styles.body}>Mệnh cung: {ls.menhCungTen}. Thân cung đóng tại {CHI_TUVI[ls.thanChi]}. Cục: {ls.cucTen}.</Text>
+            <Text style={styles.body}>{ls.luanMenh}</Text>
+          </Section>
+          <Section title="Lá số 12 cung (lưới 4x4)">
+            {hang.map((row, ri) => (
+              <View key={ri} style={{ flexDirection: 'row' }}>
+                {row.map((chi, ci) => {
+                  if (chi === null) {
+                    return ri === 1 && ci === 1 ? (
+                      <View key={ci} style={[styles.tuviCell, { flex: 2, alignItems: 'center', justifyContent: 'center' }]}>
+                        <Text style={styles.bold}>Lá số cơ bản</Text>
+                        <Text style={styles.note}>Mệnh {ls.menhCungTen}</Text>
+                        <Text style={styles.note}>{ls.cucTen}</Text>
+                      </View>
+                    ) : <View key={ci} style={{ flex: 0 }} />;
+                  }
+                  const c = ls.cungList[chi];
+                  return (
+                    <View key={ci} style={[styles.tuviCell, c.laMenh && styles.tuviMenh]}>
+                      <Text style={styles.tuviCung}>{c.cung}{c.laThan ? ' (Thân)' : ''}</Text>
+                      <Text style={styles.note}>{c.chiTen}</Text>
+                      <Text style={styles.tuviSao}>{c.sao.length ? c.sao.join(', ') : '—'}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </Section>
+          <Section title="Luận ngắn từng cung">
+            {ls.cungList.map(c => (
+              <Text key={c.chi} style={styles.body}><Text style={styles.bold}>{c.cung} ({c.chiTen}){c.laMenh ? ' [Mệnh]' : ''}{c.laThan ? ' [Thân]' : ''}:</Text> {c.luan}</Text>
+            ))}
+            <Text style={styles.note}>{ls.ghiChu}</Text>
+          </Section>
+        </View>
+      ) : <Section title="Chưa có ngày sinh"><Text style={styles.body}>Hãy nhập ngày sinh ở trên để lập lá số.</Text></Section>}
     </ScrollView>
   );
 }
@@ -351,6 +570,7 @@ function TraCuuScreen({ ttsServer }) {
 function XemSaoScreen({ birth, setBirth }) {
   const [namHan, setNamHan] = useState(String(new Date().getFullYear()));
   const [tenThanSo, setTenThanSo] = useState('');
+  const [ngayXem, setNgayXem] = useState(fmtDate(new Date()));
   const bd = birthDate(birth);
   const tp = C.THANH_PHO.find(t => t.ten === birth.noi) || C.THANH_PHO[0];
   const chart = bd ? C.banDoSao(bd, tp.lat, tp.lon) : null;
@@ -370,6 +590,23 @@ function XemSaoScreen({ birth, setBirth }) {
         {gioTot.map(g => (
           <Text key={g.chi} style={styles.body}>Giờ {g.chi}: {g.than} {g.hoangDao ? '— GIỜ TỐT' : ''}</Text>
         ))}
+      </Section>
+      <Section title="Xem ngày giờ tốt chi tiết (trực ngày, sao tốt/xấu, điểm ngày)">
+        <Text style={styles.label}>Ngày muốn xem (ngày/tháng/năm)</Text>
+        <TextInput style={styles.input} value={ngayXem} onChangeText={setNgayXem} placeholder="15/08/2026" keyboardType="numeric" />
+        {(() => {
+          const d = parseDateStr(ngayXem);
+          if (!d) return <Text style={styles.note}>Nhập đúng định dạng ngày/tháng/năm để xem chi tiết ngày.</Text>;
+          const ct = C.chiTietNgay(d);
+          return (
+            <View>
+              <Text style={styles.body}>Ngày {fmtDate(d)} là ngày {ct.canChi}, trực {ct.truc}. Điểm tổng hợp: {ct.diem} — {ct.muc}.</Text>
+              <Text style={styles.body}>Sao tốt trong ngày: {ct.saoTot.join(', ')}. Sao xấu trong ngày: {ct.saoXau.join(', ')}.</Text>
+              <Text style={styles.body}>Giờ hoàng đạo (giờ tốt): {ct.gioTot.join(', ')}.</Text>
+              <Text style={styles.body}>{ct.luan}</Text>
+            </View>
+          );
+        })()}
       </Section>
       {!bd ? <Section title="Chưa có ngày sinh"><Text style={styles.body}>Hãy nhập ngày sinh ở trên để xem bản đồ sao, vận hôm nay, vận hạn năm và thần số học.</Text></Section> : (
         <View>
@@ -408,12 +645,18 @@ function XemSaoScreen({ birth, setBirth }) {
 }
 
 function BatTuScreen({ birth, setBirth }) {
+  const [gioiTinh, setGioiTinh] = useState('nam');
   const bd = birthDate(birth);
   const bt = bd ? C.batTu(bd, Number(birth.gio) || 12) : null;
+  const dv = bt ? C.daiVan(bt, gioiTinh, bd) : null;
+  const ln = bt ? C.luuNien(bt, new Date().getFullYear(), 10) : null;
+  const dt = bt ? C.dungThan(bt) : null;
   return (
     <ScrollView style={styles.screen}>
       <Section title="Bát tự — Tứ trụ (4 cột năm, tháng, ngày, giờ sinh)">
         <BirthInputs birth={birth} setBirth={setBirth} />
+        <Text style={styles.label}>Giới tính (để tính hướng đại vận)</Text>
+        <Chips options={['nam', 'nu']} value={gioiTinh} onChange={setGioiTinh} />
         <Text style={styles.note}>Bát tự là 8 chữ gồm 4 cột (năm, tháng, ngày, giờ), mỗi cột có 1 Thiên Can (10 can: Giáp Ất Bính Đinh Mậu Kỷ Canh Tân Nhâm Quý) và 1 Địa Chi (12 chi: Tý Sửu Dần Mão Thìn Tỵ Ngọ Mùi Thân Dậu Tuất Hợi). Nhật chủ là can của ngày sinh, đại diện cho chính bạn.</Text>
       </Section>
       {bt ? (
@@ -433,12 +676,48 @@ function BatTuScreen({ birth, setBirth }) {
           </Text>
         </Section>
       ) : <Section title="Chưa có ngày sinh"><Text style={styles.body}>Hãy nhập ngày sinh ở trên.</Text></Section>}
+      {dt ? (
+        <Section title="Dụng thần (hành nên bổ sung cho nhật chủ)">
+          <Text style={styles.body}>Nhật chủ hành {bt.nhatChu} ở mức <Text style={styles.bold}>{dt.muc}</Text>. Hành dụng thần gợi ý: {dt.dungThan.join(', ')}.</Text>
+          <Text style={styles.body}>{dt.luan}</Text>
+        </Section>
+      ) : null}
+      {dv ? (
+        <Section title="Đại vận 10 năm (vận lớn theo từng thập niên)">
+          <Text style={styles.body}>Hướng đại vận: {dv.huong}. Tuổi khởi vận: khoảng {dv.tuoiKhoiVan} tuổi.</Text>
+          <Text style={styles.note}>{dv.ghiChu}</Text>
+          {dv.danhSach.map((d, i) => (
+            <Text key={i} style={styles.body}>{d.tuoiTu}-{d.tuoiDen} tuổi: vận {d.ten} (can hành {d.hanhCan}, chi hành {d.hanhChi}) — so với nhật chủ: {d.quanHe}.</Text>
+          ))}
+        </Section>
+      ) : null}
+      {ln ? (
+        <Section title="Lưu niên (vận từng năm sắp tới)">
+          {ln.map(l => (
+            <Text key={l.nam} style={styles.body}><Text style={styles.bold}>Năm {l.nam} ({l.canChi}) — {l.muc}:</Text> {l.luan} {l.quanHe}</Text>
+          ))}
+        </Section>
+      ) : null}
     </ScrollView>
   );
 }
 
-function LichSuScreen({ history, setHistory, ttsServer }) {
+function LichSuScreen({ history, setHistory, ttsServer, nhatKy, setNhatKy }) {
   const [sel, setSel] = useState(null);
+  const [locLoai, setLocLoai] = useState('Tất cả');
+  const [ghiChuTam, setGhiChuTam] = useState({});
+  async function saveNhatKyList(next) {
+    setNhatKy(next);
+    try { await AsyncStorage.setItem(NHAT_KY_KEY, serializeNhatKy(next)); } catch (e) {}
+  }
+  async function saveNote(muc) {
+    const next = capNhatGhiChu(nhatKy, muc.id, ghiChuTam[muc.id] !== undefined ? ghiChuTam[muc.id] : muc.ghiChuKetQua);
+    await saveNhatKyList(next);
+    Alert.alert('Đã lưu', 'Đã lưu ghi chú kết quả cho mục này.');
+  }
+  async function delNhatKy(muc) {
+    await saveNhatKyList(xoaMucNhatKy(nhatKy, muc.id));
+  }
   async function del(idx) {
     const next = history.filter((_, i) => i !== idx);
     setHistory(next);
@@ -459,8 +738,30 @@ function LichSuScreen({ history, setHistory, ttsServer }) {
       </ScrollView>
     );
   }
+  const nhatKyLoc = locNhatKy(nhatKy || [], locLoai);
   return (
     <ScrollView style={styles.screen}>
+      <Section title={`Nhật ký vận mệnh (${(nhatKy || []).length})`}>
+        <Text style={styles.note}>Mọi lần gieo quẻ và bói bài đều lưu được vào đây. Sau này khi việc đã xảy ra, hãy ghi lại kết quả thực tế để đối chiếu với lời luận.</Text>
+        <Chips options={['Tất cả', 'Gieo quẻ', 'Bói Tarot', 'Bói Bài Tây', 'Bói Lenormand', 'Xem chỉ tay', 'Xem tướng']} value={locLoai} onChange={setLocLoai} />
+        {nhatKyLoc.length === 0 ? <Text style={styles.body}>Chưa có mục nào. Hãy gieo quẻ ở tab Lập quẻ hoặc rút bài ở tab Bói bài rồi bấm Lưu vào Nhật ký.</Text> : null}
+        {nhatKyLoc.map(m => (
+          <View key={m.id} style={styles.row}>
+            <Text style={styles.rowTitle}>{new Date(m.time).toLocaleString('vi-VN')} — {m.loai}: {m.tieuDe}</Text>
+            <Text style={styles.body}>{m.chiTiet}</Text>
+            <Text style={styles.label}>Kết quả sau này (ghi lại khi việc đã xảy ra để đối chiếu)</Text>
+            <TextInput
+              style={styles.input}
+              value={ghiChuTam[m.id] !== undefined ? ghiChuTam[m.id] : m.ghiChuKetQua}
+              onChangeText={v => setGhiChuTam({ ...ghiChuTam, [m.id]: v })}
+              placeholder="Ví dụ: Việc đúng như quẻ nói, đã đổi việc tháng 3..."
+              multiline
+            />
+            <TouchableOpacity style={styles.btn2} onPress={() => saveNote(m)}><Text style={styles.btn2Text}>Lưu ghi chú kết quả</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => delNhatKy(m)}><Text style={{ color: '#c0392b', marginTop: 6 }}>Xóa mục này</Text></TouchableOpacity>
+          </View>
+        ))}
+      </Section>
       <Section title={`Lịch sử quẻ đã gieo (${history.length})`}>
         {history.length === 0 ? <Text style={styles.body}>Chưa có quẻ nào được lưu. Hãy gieo quẻ ở tab Lập quẻ rồi bấm Lưu.</Text> : null}
         {history.map((h, i) => {
@@ -526,10 +827,16 @@ function PracticeDocQue({ ttsServer }) {
             </View>
           ))}
           <ListenButton
-            ttsServer={ttsServer}
-            label="Nghe đọc luận giải (giọng Đạt Phi)"
-            text={`Quẻ ${res.hex.name}${res.bien ? `, biến thành quẻ ${res.bien.name}` : ''}. ${joinStepsText(res.sd.buoc)}`}
+            audioIds={[hexAudioId(res.hex.n), ...(res.bien ? [hexAudioId(res.bien.n)] : [])]}
+            label={res.bien ? 'Nghe đọc quẻ chính và quẻ biến (giọng Đạt Phi, sẵn trong app)' : 'Nghe đọc quẻ (giọng Đạt Phi, sẵn trong app)'}
           />
+          {ttsServer ? (
+            <ListenButton
+              ttsServer={ttsServer}
+              label="Nghe toàn bộ suy diễn (qua máy chủ giọng đọc)"
+              text={`Quẻ ${res.hex.name}${res.bien ? `, biến thành quẻ ${res.bien.name}` : ''}. ${joinStepsText(res.sd.buoc)}`}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -617,12 +924,17 @@ function HocScreen({ lessonProgress, setLessonProgress, ttsServer }) {
   }
   const doneCount = LESSONS.filter(l => (lessonProgress[l.id] || {}).done).length;
   if (sel) {
-    const lesson = LESSONS.find(l => l.id === sel);
+    const lessonIdx = LESSONS.findIndex(l => l.id === sel);
+    const lesson = LESSONS[lessonIdx];
     const prog = lessonProgress[lesson.id] || {};
     return (
       <ScrollView style={styles.screen}>
         <TouchableOpacity style={styles.btn2} onPress={() => setSel(null)}><Text style={styles.btn2Text}>← Quay lại danh sách bài học</Text></TouchableOpacity>
         <Section title={lesson.tieuDe}>
+          <ListenButton
+            audioIds={[lessonAudioId(lessonIdx)]}
+            label="Nghe bài học (giọng Đạt Phi, sẵn trong app)"
+          />
           <Text style={styles.body}>{lesson.gioiThieu}</Text>
           {lesson.muc.map((m, i) => (
             <View key={i} style={{ marginVertical: 4 }}>
@@ -667,6 +979,9 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
   const [namA, setNamA] = useState(''); const [namB, setNamB] = useState('');
   const [ten, setTen] = useState(''); const [net, setNet] = useState('');
   const [namPhongThuy, setNamPhongThuy] = useState(''); const [gioiTinh, setGioiTinh] = useState('nam');
+  const [nguoi1, setNguoi1] = useState({ ngay: '', gio: '12', noi: 'Hà Nội' });
+  const [nguoi2, setNguoi2] = useState({ ngay: '', gio: '12', noi: 'Hà Nội' });
+  const [be, setBe] = useState({ ngay: '', gio: '12', noi: 'Hà Nội' });
   const qn = C.queNgay(new Date());
   const trach = useMemo(() => C.trachCat(mucDich, new Date(), 30).slice(0, 10), [mucDich]);
   const hop = (parseInt(namA, 10) && parseInt(namB, 10)) ? C.hopTuoi(parseInt(namA, 10), parseInt(namB, 10)) : null;
@@ -675,6 +990,11 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
   const hanhCanBo = bd ? C.batTu(bd, Number(birth.gio) || 12).nhatChu : null;
   const goiY = hanhCanBo ? C.goiYChu(hanhCanBo) : null;
   const mq = parseInt(namPhongThuy, 10) ? C.menhQuai(parseInt(namPhongThuy, 10), gioiTinh) : null;
+  const ptNha = mq ? C.phongThuyNha(mq, new Date().getFullYear()) : null;
+  const bd1 = birthDate(nguoi1), bd2 = birthDate(nguoi2);
+  const hopBT = (bd1 && bd2) ? C.hopBatTu(C.batTu(bd1, Number(nguoi1.gio) || 12), C.batTu(bd2, Number(nguoi2.gio) || 12)) : null;
+  const bdBe = birthDate(be);
+  const tenBe = bdBe ? C.datTenBe(C.batTu(bdBe, Number(be.gio) || 12)) : null;
   return (
     <ScrollView style={styles.screen}>
       <Section title={`Quẻ ngày hôm nay (${fmtDate(new Date())}, ngày ${qn.canChi}, trực ${qn.truc})`}>
@@ -699,6 +1019,36 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
             <Text style={styles.body}>Người 1: {hop.a.ten}, nạp âm {hop.a.napAm} (hành {hop.a.hanh}). Người 2: {hop.b.ten}, nạp âm {hop.b.napAm} (hành {hop.b.hanh}).</Text>
             {hop.ghi.map((g, i) => <Text key={i} style={styles.body}>• {g}</Text>)}
             <Text style={styles.body}><Text style={styles.bold}>Kết luận:</Text> {hop.ket}.</Text>
+          </View>
+        ) : null}
+      </Section>
+      <Section title="Xem tuổi vợ chồng / đối tác nâng cao (so bát tự hai người)">
+        <Text style={styles.note}>Nhập ngày giờ sinh của hai người, app so bát tự: ngũ hành hai bên sinh hay khắc, chi hợp hay xung, quan hệ hai nhật chủ, rồi kết luận dễ hiểu.</Text>
+        <Text style={styles.h3}>Người thứ nhất</Text>
+        <BirthInputs birth={nguoi1} setBirth={setNguoi1} />
+        <Text style={styles.h3}>Người thứ hai</Text>
+        <BirthInputs birth={nguoi2} setBirth={setNguoi2} />
+        {hopBT ? (
+          <View>
+            {hopBT.ghi.map((g, i) => <Text key={i} style={styles.body}>• {g}</Text>)}
+            <Text style={styles.body}><Text style={styles.bold}>Kết luận (điểm {hopBT.diem}):</Text> {hopBT.ket}</Text>
+          </View>
+        ) : <Text style={styles.note}>Nhập đủ ngày sinh của cả hai người để xem kết quả.</Text>}
+      </Section>
+      <Section title="Đặt tên con theo bát tự (chữ bù hành còn thiếu)">
+        <Text style={styles.note}>Nhập ngày giờ sinh của bé, app tìm hành còn thiếu hoặc yếu trong tứ trụ rồi gợi ý chữ tên bù hành kèm nghĩa ngắn.</Text>
+        <BirthInputs birth={be} setBirth={setBe} />
+        {tenBe ? (
+          <View>
+            <Text style={styles.body}>{tenBe.luan}</Text>
+            {tenBe.goiY.map(g => (
+              <View key={g.hanh}>
+                <Text style={styles.h3}>Chữ hành {g.hanh} (bù trực tiếp)</Text>
+                {g.chuCungHanh.map(c => <Text key={c.chu} style={styles.body}>{c.chu} — {c.nghia}</Text>)}
+                <Text style={styles.h3}>Chữ hành {g.hanhSinh} (sinh cho hành {g.hanh})</Text>
+                {g.chuSinh.map(c => <Text key={c.chu} style={styles.body}>{c.chu} — {c.nghia}</Text>)}
+              </View>
+            ))}
           </View>
         ) : null}
       </Section>
@@ -730,17 +1080,29 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
             <Text style={styles.body}>Hướng Phục Vị (hợp bàn thờ, bàn học): {mq.phucVi}.</Text>
           </View>
         ) : null}
+        {ptNha ? (
+          <View>
+            <Text style={styles.h3}>Phong thủy nhà ở chi tiết</Text>
+            <Text style={styles.body}><Text style={styles.bold}>Cửa chính:</Text> {ptNha.cuaChinh.luan}</Text>
+            <Text style={styles.body}><Text style={styles.bold}>Bếp:</Text> {ptNha.bep.luan}</Text>
+            <Text style={styles.body}><Text style={styles.bold}>Giường ngủ:</Text> {ptNha.giuongNgu.luan}</Text>
+            <Text style={styles.body}><Text style={styles.bold}>Bàn thờ:</Text> {ptNha.banTho.luan}</Text>
+            <Text style={styles.body}><Text style={styles.bold}>Bàn làm việc:</Text> {ptNha.banLamViec.luan}</Text>
+            <Text style={styles.body}><Text style={styles.bold}>Theo năm nay:</Text> {ptNha.nam.luan}</Text>
+          </View>
+        ) : null}
       </Section>
       <Section title="Giọng đọc Đạt Phi">
-        <Text style={styles.body}>App có thể đọc lời luận giải bằng giọng Đạt Phi (giọng nhân bản trong hệ TTS của bạn). Giọng được sinh bởi backend TTS chạy trên máy tính của bạn (app TTS PC, cổng mặc định 8765) — điện thoại phải cùng mạng Wi-Fi hoặc Tailscale với máy đó. Nếu không kết nối được, app báo rõ và vẫn giữ nguyên phần chữ.</Text>
-        <Text style={styles.label}>Địa chỉ máy chủ giọng đọc (ví dụ http://192.168.1.10:8765)</Text>
+        <Text style={styles.body}>Giọng Đạt Phi đã tích hợp sẵn trong app: lời luận 64 quẻ, luận theo 8 chủ đề và 9 bài học đều có audio sinh sẵn đóng gói trong app — nghe đọc hoàn toàn offline, không cần mạng, không cần máy chủ. Chỉ phần suy diễn động theo từng lần gieo quẻ (kết hợp quẻ + hào động + sao) là đọc bằng chữ; muốn nghe toàn bộ suy diễn đó thì nhập địa chỉ backend TTS chạy trên máy tính của bạn (app TTS PC, cổng mặc định 8765) làm dự phòng tùy chọn bên dưới.</Text>
+        <ListenButton audioIds={[hexAudioId(1)]} label="Nghe thử giọng Đạt Phi (sẵn trong app)" />
+        <Text style={styles.label}>Địa chỉ máy chủ giọng đọc dự phòng (không bắt buộc, ví dụ http://192.168.1.10:8765)</Text>
         <TextInput style={styles.input} value={ttsInput} onChangeText={setTtsInput} placeholder="http://192.168.1.10:8765" autoCapitalize="none" autoCorrect={false} />
         <TouchableOpacity style={styles.btn} onPress={() => onSaveTtsServer(normalizeServerUrl(ttsInput))}>
-          <Text style={styles.btnText}>Lưu địa chỉ máy chủ</Text>
+          <Text style={styles.btnText}>Lưu địa chỉ máy chủ dự phòng</Text>
         </TouchableOpacity>
         {ttsServer ? (
-          <ListenButton ttsServer={ttsServer} label="Nghe thử giọng Đạt Phi" text="Xin chào, đây là giọng Đạt Phi. Kinh Dịch giúp bạn hiểu việc đang thay đổi thế nào, để ứng xử cho hợp thời." />
-        ) : <Text style={styles.note}>Chưa lưu địa chỉ máy chủ nào.</Text>}
+          <ListenButton ttsServer={ttsServer} label="Nghe thử qua máy chủ dự phòng" text="Xin chào, đây là giọng Đạt Phi. Kinh Dịch giúp bạn hiểu việc đang thay đổi thế nào, để ứng xử cho hợp thời." />
+        ) : <Text style={styles.note}>Chưa lưu địa chỉ máy chủ dự phòng nào — không sao, giọng trong app vẫn nghe offline bình thường.</Text>}
       </Section>
       <Section title="Cập nhật app">
         <Text style={styles.body}>Phiên bản đang dùng: {APP_VERSION}. App tự kiểm tra bản mới mỗi lần mở; bạn cũng có thể kiểm tra thủ công tại đây.</Text>
@@ -758,8 +1120,282 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
         </TouchableOpacity>
       </Section>
       <Section title="Nguồn tham khảo">
-        <Text style={styles.body}>Kinh văn cổ (64 quẻ, quẻ từ, hào từ) trích từ sách Kinh Dịch Trọn Bộ (Ngô Tất Tố dịch) — văn bản cổ thuộc phạm vi công cộng. Toàn bộ lời luận trong app do app tự soạn bằng tiếng Việt đời thường, tham khảo thêm: Kinh Dịch Đoán 384 Quẻ, Mai Hoa Dịch Số, Tăng Sang Bốc Dịch, Bát Tự Nhập Môn, Chiêm Tinh Học Cơ Bản, Sơ Lược Cơ Bản Về Thần Số Học (thư mục TÀI LIỆU TAROT trên Drive). Nội dung chỉ để tham khảo, không thay thế tư vấn chuyên môn về sức khỏe, pháp lý hay tài chính.</Text>
+        <Text style={styles.body}>Kinh văn cổ (64 quẻ, quẻ từ, hào từ) trích từ sách Kinh Dịch Trọn Bộ (Ngô Tất Tố dịch) — văn bản cổ thuộc phạm vi công cộng. Toàn bộ lời luận trong app do app tự soạn bằng tiếng Việt đời thường, tham khảo thêm: Kinh Dịch Đoán 384 Quẻ, Mai Hoa Dịch Số, Tăng Sang Bốc Dịch, Bát Tự Nhập Môn, Chiêm Tinh Học Cơ Bản, Sơ Lược Cơ Bản Về Thần Số Học (thư mục TÀI LIỆU TAROT trên Drive). Phần Xem chỉ tay tham khảo: Cách Xem Chỉ Tay P1 (Đặng Hoàng Hải), Palmistry for All (Cheiro — sách cổ phạm vi công cộng), Indian Palmistry (Dale — Project Gutenberg). Phần Xem tướng tham khảo: Nhân Tướng Học (Hy Trương), Ma Y Thần Tướng (astrology.vn). Lời luận chỉ tay/xem tướng cũng do app tự soạn, không chép nguyên văn của sách. Nội dung chỉ để tham khảo, không thay thế tư vấn chuyên môn về sức khỏe, pháp lý hay tài chính.</Text>
       </Section>
+    </ScrollView>
+  );
+}
+
+// ===== Xem chỉ tay + Xem tướng (tab "Xem tướng") =====
+// Ảnh chỉ hiển thị và xử lý ngay trên máy người dùng, không tải lên đâu.
+// App KHÔNG tự nhận diện đường chỉ tay hay khuôn mặt từ ảnh: người dùng tự
+// nhìn ảnh, chạm đánh dấu điểm và chọn mô tả đúng với mình; app chỉ tính
+// tỉ lệ tam đình từ 4 điểm mốc người dùng chạm và luận theo lựa chọn đó.
+
+async function chonAnhTuMay(loai, onChon) {
+  // Nạp expo-image-picker theo kiểu lười (lazy require) để bản app cũ chưa có
+  // thư viện native này vẫn mở được; chỉ tính năng ảnh mới báo cần cập nhật app.
+  let ImagePicker;
+  try {
+    ImagePicker = require('expo-image-picker');
+  } catch (e) {
+    Alert.alert('Cần cập nhật app', 'Bản app này chưa có tính năng chụp/chọn ảnh. Hãy cập nhật lên bản mới nhất rồi thử lại. Bạn vẫn xem được chỉ tay/xem tướng bằng cách chọn đặc điểm ở dưới mà không cần ảnh.');
+    return;
+  }
+  try {
+    if (loai === 'camera') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) { Alert.alert('Chưa có quyền máy ảnh', 'Hãy cấp quyền máy ảnh cho app trong phần Cài đặt của máy để chụp ảnh.'); return; }
+      const r = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 });
+      if (!r.canceled && r.assets && r.assets[0]) onChon(r.assets[0]);
+    } else {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { Alert.alert('Chưa có quyền thư viện ảnh', 'Hãy cấp quyền truy cập ảnh cho app trong phần Cài đặt của máy để chọn ảnh.'); return; }
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 });
+      if (!r.canceled && r.assets && r.assets[0]) onChon(r.assets[0]);
+    }
+  } catch (e) {
+    Alert.alert('Không mở được ảnh', 'Máy chưa mở được máy ảnh/thư viện ảnh. Hãy thử lại, hoặc xem bằng cách chọn đặc điểm ở dưới mà không cần ảnh.');
+  }
+}
+
+function NutChonAnh({ onChon }) {
+  return (
+    <View>
+      <TouchableOpacity style={styles.btn} onPress={() => chonAnhTuMay('camera', onChon)}>
+        <Text style={styles.btnText}>Chụp ảnh</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.btn2} onPress={() => chonAnhTuMay('library', onChon)}>
+        <Text style={styles.btn2Text}>Chọn ảnh từ thư viện</Text>
+      </TouchableOpacity>
+      <Text style={styles.note}>Ảnh chỉ hiển thị ngay trên máy của bạn để bạn đối chiếu và chạm đánh dấu, app không tải ảnh lên bất cứ đâu. Ảnh không được lưu lại sau khi bạn thoát tab này.</Text>
+    </View>
+  );
+}
+
+// Ảnh có thể chạm: chạm vào ảnh sẽ gọi onCham({x, y}) với tọa độ chuẩn hóa 0..1.
+// diemList: [{x, y, mau, nhan}] — các điểm đã đánh dấu, vẽ thành chấm màu trên ảnh.
+function AnhChamDiem({ anh, diemList, onCham }) {
+  const [kichThuoc, setKichThuoc] = useState(null);
+  if (!anh || !anh.uri) return null;
+  const tiLe = anh.width && anh.height ? anh.width / anh.height : 1;
+  return (
+    <TouchableOpacity
+      activeOpacity={0.9}
+      style={[styles.anhWrap, { aspectRatio: tiLe }]}
+      onLayout={e => setKichThuoc({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      onPress={e => {
+        if (!kichThuoc || !onCham) return;
+        const d = chuanHoaDiem(e.nativeEvent.locationX, e.nativeEvent.locationY, kichThuoc.w, kichThuoc.h);
+        if (d) onCham(d);
+      }}
+    >
+      <Image source={{ uri: anh.uri }} style={styles.anh} resizeMode="contain" />
+      {(diemList || []).map((d, i) => (
+        <View key={i} style={[styles.diemCham, { left: `${d.x * 100}%`, top: `${d.y * 100}%`, backgroundColor: d.mau || '#c0392b' }]}>
+          <Text style={styles.diemChamText}>{d.nhan || ''}</Text>
+        </View>
+      ))}
+    </TouchableOpacity>
+  );
+}
+
+// Danh sách đặc điểm để người dùng chọn mô tả đúng với mình (dùng chung cho
+// chỉ tay và xem tướng). audioIdFn(ma) = đoạn giới thiệu, audioIdFn(ma, maLuaChon) = đoạn luận.
+function DacDiemChon({ danhSach, nhomList, chon, setChon, audioIdFn, ttsServer }) {
+  return (
+    <View>
+      {nhomList.map(nhom => (
+        <Section key={nhom} title={nhom}>
+          {danhSach.filter(d => d.nhom === nhom).map(d => {
+            const daChon = d.luaChon.find(o => o.ma === chon[d.ma]) || null;
+            return (
+              <View key={d.ma} style={{ marginVertical: 6 }}>
+                <Text style={styles.bold}>{d.ten}</Text>
+                <Text style={styles.note}>Cách nhận biết: {d.viTri}</Text>
+                <ListenButton audioIds={[audioIdFn(d.ma)]} text={`${d.ten}. Cách nhận biết: ${d.viTri}`} ttsServer={ttsServer} label="Nghe cách nhận biết (giọng Đạt Phi)" />
+                <Chips
+                  options={d.luaChon.map(o => o.ten)}
+                  value={daChon ? daChon.ten : ''}
+                  onChange={ten => {
+                    const o = d.luaChon.find(x => x.ten === ten);
+                    if (o) setChon({ ...chon, [d.ma]: o.ma });
+                  }}
+                />
+                {daChon ? (
+                  <View>
+                    <Text style={styles.body}>{daChon.luan}</Text>
+                    <ListenButton audioIds={[audioIdFn(d.ma, daChon.ma)]} text={`${d.ten} — ${daChon.ten}. ${daChon.luan}`} ttsServer={ttsServer} label="Nghe đọc đoạn luận này (giọng Đạt Phi)" />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </Section>
+      ))}
+    </View>
+  );
+}
+
+function XemChiTayPhan({ ttsServer, saveNhatKy }) {
+  const [anh, setAnh] = useState(null);
+  const [duongDangDanhDau, setDuongDangDanhDau] = useState(DUONG_DANH_DAU[0].ten);
+  const [diemDanhDau, setDiemDanhDau] = useState({}); // { <ma duong>: [{x,y}...] }
+  const [chon, setChon] = useState({});
+  const tongHop = useMemo(() => luanTongHopChiTay(chon), [chon]);
+  const duongHienTai = DUONG_DANH_DAU.find(d => d.ten === duongDangDanhDau) || DUONG_DANH_DAU[0];
+  const diemList = DUONG_DANH_DAU.flatMap(d => (diemDanhDau[d.ma] || []).map(p => ({ ...p, mau: d.mau, nhan: '' })));
+
+  function chamDiem(d) {
+    setDiemDanhDau(prev => ({ ...prev, [duongHienTai.ma]: [...(prev[duongHienTai.ma] || []), d] }));
+  }
+  async function saveToJournal() {
+    if (!saveNhatKy || tongHop.soChon === 0) return;
+    const chiTiet = tongHop.cacMuc.map(m => `${m.dacDiem.ten}: ${m.luaChon.ten}`).join('; ');
+    await saveNhatKy(taoMucNhatKy({
+      loai: 'Xem chỉ tay',
+      tieuDe: `Xem chỉ tay (${tongHop.soChon} đặc điểm — ${tongHop.muc})`,
+      chiTiet: `${chiTiet}. Tổng hợp: ${tongHop.tongHop}`,
+      time: new Date(),
+    }));
+    Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử).');
+  }
+  return (
+    <View>
+      <Section title="Xem chỉ tay">
+        <Text style={styles.note}>Cách xem: nhìn lòng bàn tay của bạn (tay thuận — tay bạn hay dùng — thường được xem trước), đối chiếu từng đường và từng gò rồi chọn mô tả gần đúng nhất. Bạn có thể chụp ảnh bàn tay để nhìn rõ hơn và chạm đánh dấu vị trí các đường ngay trên ảnh. App không tự nhận diện đường chỉ tay từ ảnh — phần đối chiếu là do chính bạn nhìn và chọn, app chỉ luận theo lựa chọn của bạn. Nội dung chỉ để tham khảo theo quan niệm truyền thống.</Text>
+        <Text style={styles.note}>Nguồn tham khảo: “Cách Xem Chỉ Tay P1” (Đặng Hoàng Hải), “Palmistry for All” (Cheiro — sách cổ phạm vi công cộng), “Indian Palmistry” (Dale — Project Gutenberg). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
+      </Section>
+      <Section title="1. Ảnh bàn tay (không bắt buộc)">
+        <NutChonAnh onChon={a => { setAnh(a); setDiemDanhDau({}); }} />
+        {anh ? (
+          <View>
+            <Text style={styles.label}>Đường đang đánh dấu (chạm lên ảnh để đặt điểm dọc theo đường đó)</Text>
+            <Chips options={DUONG_DANH_DAU.map(d => d.ten)} value={duongDangDanhDau} onChange={setDuongDangDanhDau} />
+            <AnhChamDiem anh={anh} diemList={diemList} onCham={chamDiem} />
+            <Text style={styles.note}>Đang đánh dấu: {duongHienTai.ten} ({(diemDanhDau[duongHienTai.ma] || []).length} điểm). Chạm nhiều điểm dọc theo đường để tự đối chiếu độ dài, độ rõ và chỗ đứt đoạn, rồi chọn mô tả ở phần 2.</Text>
+            <TouchableOpacity style={styles.btn2} onPress={() => setDiemDanhDau({})}>
+              <Text style={styles.btn2Text}>Xóa hết điểm đánh dấu</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+      </Section>
+      <Section title="2. Chọn đặc điểm đúng với tay bạn">
+        <Text style={styles.note}>Mỗi đặc điểm chọn 1 mô tả gần đúng nhất. Không chắc về đặc điểm nào thì bỏ qua, đoạn tổng hợp vẫn chạy với các đặc điểm đã chọn.</Text>
+      </Section>
+      <DacDiemChon danhSach={CHI_TAY} nhomList={CHI_TAY_NHOM} chon={chon} setChon={setChon} audioIdFn={chitayAudioId} ttsServer={ttsServer} />
+      <Section title="3. Tổng hợp">
+        <Text style={styles.body}>{tongHop.tongHop}</Text>
+        {tongHop.theoNhom.map(n => (
+          <Text key={n.nhom} style={styles.body}>• {n.nhom}: {n.muc} ({n.soChon} đặc điểm đã chọn)</Text>
+        ))}
+        {tongHop.soChon > 0 ? (
+          <View>
+            {ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.tongHop} label="Nghe đoạn tổng hợp (qua máy chủ giọng đọc)" /> : null}
+            <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
+          </View>
+        ) : null}
+      </Section>
+    </View>
+  );
+}
+
+function XemTuongMatPhan({ ttsServer, saveNhatKy }) {
+  const [anh, setAnh] = useState(null);
+  const [diemMoc, setDiemMoc] = useState({}); // { <ma diem moc>: {x,y} }
+  const [chon, setChon] = useState({});
+  const tongHop = useMemo(() => luanTongHopNhanTuong(chon), [chon]);
+  const tamDinhKq = useMemo(() => tinhTamDinh(diemMoc), [diemMoc]);
+  const diemTiepTheo = DIEM_MOC_TAM_DINH.find(d => !diemMoc[d.ma]) || null;
+  const diemList = DIEM_MOC_TAM_DINH.filter(d => diemMoc[d.ma]).map((d, i) => ({ ...diemMoc[d.ma], mau: d.mau, nhan: String(i + 1) }));
+  const luaChonTamDinh = tamDinhKq.hopLe ? nhantuongLuaChon('tam-dinh', tamDinhKq.ma) : null;
+
+  function chamDiem(d) {
+    if (!diemTiepTheo) return;
+    setDiemMoc(prev => ({ ...prev, [diemTiepTheo.ma]: d }));
+  }
+  function apDungTamDinh() {
+    if (tamDinhKq.hopLe) setChon(prev => ({ ...prev, 'tam-dinh': tamDinhKq.ma }));
+  }
+  async function saveToJournal() {
+    if (!saveNhatKy || tongHop.soChon === 0) return;
+    const chiTiet = tongHop.cacMuc.map(m => `${m.dacDiem.ten}: ${m.luaChon.ten}`).join('; ');
+    await saveNhatKy(taoMucNhatKy({
+      loai: 'Xem tướng',
+      tieuDe: `Xem tướng mặt (${tongHop.soChon} đặc điểm — ${tongHop.muc})`,
+      chiTiet: `${chiTiet}. Tổng hợp: ${tongHop.tongHop}`,
+      time: new Date(),
+    }));
+    Alert.alert('Đã lưu', 'Đã lưu vào Nhật ký vận mệnh (tab Lịch sử).');
+  }
+  return (
+    <View>
+      <Section title="Xem tướng (nhân tướng học)">
+        <Text style={styles.note}>Cách xem: nhìn khuôn mặt trong gương (hoặc ảnh mặt trong app), đối chiếu từng bộ phận rồi chọn mô tả gần đúng nhất. Với tam đình, bạn có thể chụp ảnh mặt rồi chạm 4 điểm mốc để app tính tỉ lệ 3 phần giúp. App không tự nhận diện khuôn mặt hay điểm mốc từ ảnh — bạn tự chạm điểm và tự chọn đặc điểm, app chỉ tính tỉ lệ và luận theo lựa chọn của bạn. Nội dung chỉ để tham khảo theo quan niệm truyền thống.</Text>
+        <Text style={styles.note}>Nguồn tham khảo: “Nhân Tướng Học” (Hy Trương), “Ma Y Thần Tướng” (astrology.vn). Lời luận do app tự soạn bằng tiếng Việt đời thường, không chép nguyên văn của sách.</Text>
+      </Section>
+      <Section title="1. Ảnh mặt + đo tam đình bằng điểm mốc (không bắt buộc)">
+        <NutChonAnh onChon={a => { setAnh(a); setDiemMoc({}); }} />
+        {anh ? (
+          <View>
+            {diemTiepTheo ? (
+              <Text style={styles.body}>Hãy chạm điểm: <Text style={styles.bold}>{diemTiepTheo.ten}</Text>. {diemTiepTheo.huongDan} (điểm {diemList.length + 1}/4)</Text>
+            ) : (
+              <Text style={styles.body}>Đã đủ 4 điểm mốc.</Text>
+            )}
+            <AnhChamDiem anh={anh} diemList={diemList} onCham={chamDiem} />
+            <TouchableOpacity style={styles.btn2} onPress={() => setDiemMoc({})}>
+              <Text style={styles.btn2Text}>Chạm lại từ đầu</Text>
+            </TouchableOpacity>
+            {diemList.length === 4 && !tamDinhKq.hopLe ? <Text style={[styles.body, { color: '#c0392b' }]}>{tamDinhKq.lyDo}</Text> : null}
+            {tamDinhKq.hopLe ? (
+              <View>
+                <Text style={styles.h3}>Kết quả đo tam đình</Text>
+                <Text style={styles.body}>Thượng đình (chân tóc → đường mày): {tamDinhKq.phanTram.thuong}% · Trung đình (đường mày → chân mũi): {tamDinhKq.phanTram.trung}% · Hạ đình (chân mũi → cằm): {tamDinhKq.phanTram.ha}%.</Text>
+                {luaChonTamDinh ? (
+                  <View>
+                    <Text style={styles.body}><Text style={styles.bold}>{luaChonTamDinh.ten}:</Text> {luaChonTamDinh.luan}</Text>
+                    <ListenButton audioIds={[tuongAudioId('tam-dinh', luaChonTamDinh.ma)]} text={`Tam đình — ${luaChonTamDinh.ten}. ${luaChonTamDinh.luan}`} ttsServer={ttsServer} label="Nghe đọc đoạn luận tam đình (giọng Đạt Phi)" />
+                  </View>
+                ) : null}
+                <TouchableOpacity style={styles.btn2} onPress={apDungTamDinh}>
+                  <Text style={styles.btn2Text}>Áp kết quả này vào mục Tam đình ở phần 2</Text>
+                </TouchableOpacity>
+                <Text style={styles.note}>Tỉ lệ đo phụ thuộc vào độ chính xác của điểm bạn chạm và góc chụp (nên chụp thẳng mặt, ngang tầm mắt). Nếu thấy chưa đúng, hãy chạm lại từ đầu.</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </Section>
+      <Section title="2. Chọn đặc điểm đúng với mặt bạn">
+        <Text style={styles.note}>Mỗi đặc điểm chọn 1 mô tả gần đúng nhất. Không chắc về đặc điểm nào thì bỏ qua, đoạn tổng hợp vẫn chạy với các đặc điểm đã chọn.</Text>
+      </Section>
+      <DacDiemChon danhSach={NHAN_TUONG} nhomList={NHAN_TUONG_NHOM} chon={chon} setChon={setChon} audioIdFn={tuongAudioId} ttsServer={ttsServer} />
+      <Section title="3. Tổng hợp theo tam đình / ngũ quan">
+        <Text style={styles.body}>{tongHop.tongHop}</Text>
+        {tongHop.theoDinh.map(n => (
+          <Text key={n.dinh} style={styles.body}>• {n.ten}: {n.muc} ({n.soChon} đặc điểm đã chọn)</Text>
+        ))}
+        {tongHop.soChon > 0 ? (
+          <View>
+            {ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.tongHop} label="Nghe đoạn tổng hợp (qua máy chủ giọng đọc)" /> : null}
+            <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
+          </View>
+        ) : null}
+      </Section>
+    </View>
+  );
+}
+
+function XemTuongScreen({ ttsServer, saveNhatKy }) {
+  const [phan, setPhan] = useState('Xem chỉ tay');
+  return (
+    <ScrollView style={styles.screen}>
+      <Section title="Xem tướng — chỉ tay và khuôn mặt">
+        <Chips options={['Xem chỉ tay', 'Xem tướng mặt']} value={phan} onChange={setPhan} />
+        <Text style={styles.note}>Giới hạn của app: app không tự nhận diện đường chỉ tay hay khuôn mặt từ ảnh. Bạn tự quan sát, chạm đánh dấu điểm trên ảnh và chọn mô tả đúng với mình; app chỉ tính tỉ lệ tam đình từ điểm bạn chạm và luận theo lựa chọn của bạn. Ảnh chỉ xử lý trên máy của bạn, không tải lên đâu.</Text>
+      </Section>
+      {phan === 'Xem chỉ tay' ? <XemChiTayPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : <XemTuongMatPhan ttsServer={ttsServer} saveNhatKy={saveNhatKy} />}
     </ScrollView>
   );
 }
@@ -768,17 +1404,20 @@ export default function App() {
   const [tab, setTab] = useState('Lập quẻ');
   const [birth, setBirth] = useState({ ngay: '', gio: '12', noi: 'Hà Nội' });
   const [history, setHistory] = useState([]);
+  const [nhatKy, setNhatKy] = useState([]);
   const [lessonProgress, setLessonProgress] = useState({});
   const [ttsServer, setTtsServer] = useState('');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  async function runUpdateCheck() {
+  // silent=true (tự kiểm tra lúc mở app): không có mạng thì bỏ qua lặng lẽ,
+  // không hiện thông báo lỗi. Kiểm tra thủ công thì hiện kết quả đầy đủ.
+  async function runUpdateCheck(silent = false) {
     setCheckingUpdate(true);
     try {
       const r = await checkForUpdate({ platform: Platform.OS === 'ios' ? 'ios' : 'android' });
-      setUpdateInfo(r);
+      if (!(silent && r.status === 'error')) setUpdateInfo(r);
     } catch (e) {
-      setUpdateInfo({ status: 'error', current: APP_VERSION, message: 'Không kiểm tra được bản mới. Hãy kiểm tra mạng rồi thử lại.' });
+      if (!silent) setUpdateInfo({ status: 'error', current: APP_VERSION, message: 'Không kiểm tra được bản mới. Hãy kiểm tra mạng rồi thử lại.' });
     } finally {
       setCheckingUpdate(false);
     }
@@ -799,8 +1438,10 @@ export default function App() {
         if (lp) setLessonProgress(JSON.parse(lp));
         const ts = await AsyncStorage.getItem(TTS_SERVER_KEY);
         if (ts) setTtsServer(ts);
+        const nk = await AsyncStorage.getItem(NHAT_KY_KEY);
+        if (nk) setNhatKy(parseNhatKy(nk));
       } catch (e) {}
-      runUpdateCheck();
+      runUpdateCheck(true);
     })();
   }, []);
   async function updateBirth(b) {
@@ -812,12 +1453,17 @@ export default function App() {
     setHistory(next);
     try { await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch (e) {}
   }
+  async function saveNhatKy(muc) {
+    const next = themMucNhatKy(nhatKy, muc);
+    setNhatKy(next);
+    try { await AsyncStorage.setItem(NHAT_KY_KEY, serializeNhatKy(next)); } catch (e) {}
+  }
   async function saveTtsServer(url) {
     setTtsServer(url);
     try { await AsyncStorage.setItem(TTS_SERVER_KEY, url); } catch (e) {}
     Alert.alert('Đã lưu', url ? `Máy chủ giọng đọc: ${url}` : 'Đã xóa địa chỉ máy chủ giọng đọc.');
   }
-  const tabs = ['Lập quẻ', 'Tra cứu', 'Học', 'Xem sao', 'Bát tự', 'Lịch sử', 'Thêm'];
+  const tabs = ['Lập quẻ', 'Bói bài', 'Xem tướng', 'Tra cứu', 'Học', 'Xem sao', 'Bát tự', 'Tử vi', 'Lịch sử', 'Thêm'];
   return (
     <View style={{ flex: 1, backgroundColor: '#f7f3ea' }}>
       <StatusBar style="dark" />
@@ -831,21 +1477,24 @@ export default function App() {
         </TouchableOpacity>
       ) : null}
       <View style={{ flex: 1 }}>
-        {tab === 'Lập quẻ' ? <LapQueScreen birth={birth} saveHistory={saveHistory} ttsServer={ttsServer} /> : null}
+        {tab === 'Lập quẻ' ? <LapQueScreen birth={birth} saveHistory={saveHistory} ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : null}
+        {tab === 'Bói bài' ? <BoiBaiScreen saveNhatKy={saveNhatKy} /> : null}
+        {tab === 'Xem tướng' ? <XemTuongScreen ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : null}
         {tab === 'Tra cứu' ? <TraCuuScreen ttsServer={ttsServer} /> : null}
         {tab === 'Học' ? <HocScreen lessonProgress={lessonProgress} setLessonProgress={setLessonProgress} ttsServer={ttsServer} /> : null}
         {tab === 'Xem sao' ? <XemSaoScreen birth={birth} setBirth={updateBirth} /> : null}
         {tab === 'Bát tự' ? <BatTuScreen birth={birth} setBirth={updateBirth} /> : null}
-        {tab === 'Lịch sử' ? <LichSuScreen history={history} setHistory={setHistory} ttsServer={ttsServer} /> : null}
+        {tab === 'Tử vi' ? <TuViScreen birth={birth} setBirth={updateBirth} /> : null}
+        {tab === 'Lịch sử' ? <LichSuScreen history={history} setHistory={setHistory} ttsServer={ttsServer} nhatKy={nhatKy} setNhatKy={setNhatKy} /> : null}
         {tab === 'Thêm' ? <ThemScreen birth={birth} updateInfo={updateInfo} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} onOpenUpdate={openUpdate} ttsServer={ttsServer} onSaveTtsServer={saveTtsServer} /> : null}
       </View>
-      <View style={styles.tabBar}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBarScroll} contentContainerStyle={styles.tabBar}>
         {tabs.map(t => (
           <TouchableOpacity key={t} style={styles.tabBtn} onPress={() => setTab(t)}>
             <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>{t}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -874,13 +1523,22 @@ const styles = StyleSheet.create({
   chipTextOn: { color: '#fff' },
   row: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginHorizontal: 12, marginBottom: 8 },
   rowTitle: { fontSize: 14, fontWeight: 'bold' },
-  tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#ddd', paddingBottom: 18, paddingTop: 8 },
-  tabBtn: { flex: 1, alignItems: 'center' },
-  tabText: { fontSize: 12, color: '#888' },
+  tabBarScroll: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#ddd', maxHeight: 64 },
+  tabBar: { flexDirection: 'row', paddingBottom: 18, paddingTop: 8, paddingHorizontal: 4 },
+  tabBtn: { alignItems: 'center', paddingHorizontal: 12 },
+  tabText: { fontSize: 13, color: '#888' },
+  tuviCell: { flex: 1, borderWidth: 1, borderColor: '#d8cbb8', backgroundColor: '#fffdf7', padding: 5, minHeight: 64 },
+  tuviMenh: { backgroundColor: '#f7e3e3', borderColor: '#8b1a1a' },
+  tuviCung: { fontSize: 11, fontWeight: 'bold', color: '#8b1a1a' },
+  tuviSao: { fontSize: 11, color: '#222', lineHeight: 15 },
   tabTextOn: { color: '#8b1a1a', fontWeight: 'bold' },
   updateBanner: { backgroundColor: '#1e7d32', paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center' },
   updateBannerText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   quizOpt: { borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 10, marginVertical: 3, backgroundColor: '#fff' },
   quizRight: { borderColor: '#1e7d32', backgroundColor: '#e8f5e9' },
   quizWrong: { borderColor: '#c0392b', backgroundColor: '#fdecea' },
+  anhWrap: { width: '100%', backgroundColor: '#eee', borderRadius: 8, overflow: 'hidden', marginVertical: 8, position: 'relative' },
+  anh: { width: '100%', height: '100%' },
+  diemCham: { position: 'absolute', width: 18, height: 18, borderRadius: 9, marginLeft: -9, marginTop: -9, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  diemChamText: { color: '#fff', fontSize: 10, fontWeight: 'bold' },
 });

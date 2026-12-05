@@ -1,1 +1,42 @@
-{"expo":{"android":{"adaptiveIcon":{"backgroundColor":"#8b1a1a","foregroundImage":"./assets/adaptive-icon.png"},"package":"com.kinhdich.xemmenh"},"extra":{"note":"Kinh van co Kinh Dich (pham vi cong cong) trich tu sach Kinh Dich Tron Bo (Ngo Tat To) trong thu muc Drive cua Bui. Loi luan do app tu soan bang tieng Viet doi thuong, khong chep loi giai sach hien dai."},"icon":"./assets/icon.png","ios":{"bundleIdentifier":"com.kinhdich.xemmenh","supportsTablet":false},"name":"Kinh Dịch Xem Mệnh","orientation":"portrait","scheme":"kinhdichxemmenh","slug":"kinh-dich-xem-menh","splash":{"backgroundColor":"#f7f3ea","image":"./assets/splash.png","resizeMode":"contain"},"userInterfaceStyle":"light","version":"1.1.0","web":{"favicon":"./assets/favicon.png"}}}
+{
+ "expo": {
+  "android": {
+   "adaptiveIcon": {
+    "backgroundColor": "#8b1a1a",
+    "foregroundImage": "./assets/adaptive-icon.png"
+   },
+   "package": "com.kinhdich.xemmenh"
+  },
+  "extra": {
+   "note": "Kinh van co Kinh Dich (pham vi cong cong) trich tu sach Kinh Dich Tron Bo (Ngo Tat To) trong thu muc Drive cua Bui. Loi luan do app tu soan bang tieng Viet doi thuong, khong chep loi giai sach hien dai."
+  },
+  "icon": "./assets/icon.png",
+  "ios": {
+   "bundleIdentifier": "com.kinhdich.xemmenh",
+   "supportsTablet": false
+  },
+  "name": "Kinh Dịch Xem Mệnh",
+  "orientation": "portrait",
+  "scheme": "kinhdichxemmenh",
+  "slug": "kinh-dich-xem-menh",
+  "splash": {
+   "backgroundColor": "#f7f3ea",
+   "image": "./assets/splash.png",
+   "resizeMode": "contain"
+  },
+  "userInterfaceStyle": "light",
+  "version": "1.2.0",
+  "web": {
+   "favicon": "./assets/favicon.png"
+  },
+  "plugins": [
+   [
+    "expo-image-picker",
+    {
+     "photosPermission": "Kinh Dịch Xem Mệnh cần quyền truy cập ảnh để bạn chọn ảnh bàn tay/khuôn mặt xem tướng ngay trên máy. Ảnh không được tải lên đâu.",
+     "cameraPermission": "Kinh Dịch Xem Mệnh cần quyền máy ảnh để bạn chụp ảnh bàn tay/khuôn mặt xem tướng ngay trên máy. Ảnh không được tải lên đâu."
+    }
+   ]
+  ]
+ }
+}

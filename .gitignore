@@ -7,3 +7,4 @@ books/
 *.ipa
 *.apk
 test/.core-test.mjs
+tools/gen-audio.log
