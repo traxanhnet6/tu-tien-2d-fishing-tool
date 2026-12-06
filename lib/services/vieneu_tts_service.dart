@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/intonation.dart';
@@ -20,10 +21,12 @@ import 'wav_writer.dart';
 /// file G2P — de test va de doi G2P sau nay.
 ///
 /// Luu y:
-/// - Model (~139 MB) KHONG nhung vao APK: tai 1 lan sau khi cai, luu vao
-///   thu muc documents/models/vieneu-nano. Neu chua tai, [isModelReady]
-///   tra false — caller hien man hinh tai model truoc khi doc.
-/// - Giong: [VieNeuVoiceStore] — 10 giong ship san, con lai tai theo yeu cau.
+/// - Model (~139 MB) DONG GOI SAN trong APK (assets/model/): lan dau mo
+///   app, [installBundledModel] giai nen ra documents/models/vieneu-nano
+///   roi doc offline hoan toan, khong can mang. Neu model chua san sang,
+///   [isModelReady] tra false.
+/// - Giong: [VieNeuVoiceStore] — toan bo 2.011 giong dong goi san trong
+///   assets/voices/.
 /// - Toc do doc: `tone.rate` (0.5–1.5) → `speed` cua engine.
 ///   `tone.pitch`/`tone.volume`: ap dung hau xu ly (pitch-shift don gian
 ///   chua ho tro — hien chi ap volume).
@@ -60,11 +63,40 @@ class VieNeuTtsService {
     return true;
   }
 
+  /// File model dong goi san trong APK (assets/model/).
+  static const _bundledModelFiles = [
+    'text_encoder.fp16.onnx',
+    'duration_predictor.int8.onnx',
+    'vector_estimator.fp16.onnx',
+    'codec_decoder.fp16.onnx',
+    'config.json',
+    'constants.npz',
+  ];
+
+  /// Giai nen model dong goi san trong APK ra [modelDir] lan dau mo app.
+  /// File nao da co va du dung luong thi bo qua (khong ghi lai).
+  Future<void> installBundledModel() async {
+    if (await isModelReady) return;
+    final dir = await modelDir;
+    await dir.create(recursive: true);
+    for (final name in _bundledModelFiles) {
+      final data = await rootBundle.load('assets/model/$name');
+      final out = File('${dir.path}/$name');
+      if (await out.exists() && await out.length() == data.lengthInBytes) {
+        continue;
+      }
+      await out.writeAsBytes(data.buffer.asUint8List(), flush: true);
+    }
+  }
+
   /// Nap model (goi 1 lan khi mo app / truoc khi doc).
-  /// Tra false neu model chua tai — caller can tai truoc.
+  /// Tu giai nen model dong goi san neu chua co. Tra false neu van thieu.
   Future<bool> init() async {
     if (_ready && _engine.isLoaded) return true;
     final dir = await modelDir;
+    if (!await isModelReady) {
+      await installBundledModel();
+    }
     if (!await isModelReady) return false;
     await _engine.load(modelDir: dir.path);
     _ready = _engine.isLoaded;
@@ -75,11 +107,11 @@ class VieNeuTtsService {
   Future<void> speak(
       String text, String voiceName, Intonation tone) async {
     if (!await init()) {
-      throw StateError('Model VieNeu chưa tải — cần tải model trước.');
+      throw StateError('Model VieNeu chưa sẵn sàng.');
     }
     final voice = await _voices.load(voiceName);
     if (voice == null) {
-      throw StateError('Giọng "$voiceName" chưa tải — cần tải giọng trước.');
+      throw StateError('Giọng "$voiceName" chưa sẵn sàng.');
     }
     _stopped = false;
     final wav = await synthesize(text, voice, tone);
@@ -96,7 +128,7 @@ class VieNeuTtsService {
   Future<Float32List> synthesize(
       String text, VieNeuVoiceData voice, Intonation tone) async {
     if (!await init()) {
-      throw StateError('Model VieNeu chưa tải.');
+      throw StateError('Model VieNeu chưa sẵn sàng.');
     }
     final chunks = _splitSentences(text);
     final out = <double>[];
@@ -121,11 +153,11 @@ class VieNeuTtsService {
   Future<String> synthesizeToFile(
       String text, String voiceName, Intonation tone, String outPath) async {
     if (!await init()) {
-      throw StateError('Model VieNeu chưa tải.');
+      throw StateError('Model VieNeu chưa sẵn sàng.');
     }
     final voice = await _voices.load(voiceName);
     if (voice == null) {
-      throw StateError('Giọng "$voiceName" chưa tải.');
+      throw StateError('Giọng "$voiceName" chưa sẵn sàng.');
     }
     _stopped = false;
     final wav = await synthesize(text, voice, tone);

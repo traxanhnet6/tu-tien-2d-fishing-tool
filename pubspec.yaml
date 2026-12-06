@@ -1,7 +1,7 @@
 name: doc_van_ban
 description: "traxanhnet — Phần mềm đọc văn bản offline đa giọng. Tài liệu nhiều nhân vật + podcast. Chuyển file phụ đề / văn bản thành âm thanh, chạy ẩn."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -50,7 +50,9 @@ flutter:
     - assets/vieneu-nano-config.json
     - assets/null_spk.f32
     - assets/null_style.f32
-    # 10 giong VieNeu ship san (FP16, 254 KiB) + manifest rut gon.
-    # 2.001 giong con lai tai theo yeu cau (xem VieNeuVoiceStore).
+    # Model VieNeu Nano dong goi san trong APK (135 MB) — app tu giai nen
+    # ra documents/models/vieneu-nano lan dau mo (xem VieNeuTtsService).
+    - assets/model/
+    # Toan bo 2.011 giong VieNeu (FP16 .vbin, ~55 MB) + manifest day du.
     - assets/voices-manifest.json
     - assets/voices/
