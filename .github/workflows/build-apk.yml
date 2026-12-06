@@ -24,10 +24,18 @@ jobs:
       - name: Lấy dependencies
         run: flutter pub get
       - name: Kiểm tra code
-        run: flutter analyze
+        run: |
+          flutter analyze > analyze.log 2>&1 || echo "::error::ANALYZE: $(tail -c 2500 analyze.log | tr '\n' ' ')"
         continue-on-error: true
       - name: Dựng APK release
-        run: flutter build apk --release
+        run: |
+          set +e
+          flutter build apk --release > build.log 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            echo "::error::BUILD: $(tail -c 3000 build.log | tr '\n' ' ')"
+            exit $CODE
+          fi
       - name: Tải APK lên Artifacts
         uses: actions/upload-artifact@v4
         with:
