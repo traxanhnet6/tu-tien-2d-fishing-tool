@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   # TTS he thong (Android TextToSpeech / iOS AVSpeechSynthesizer) — doc offline
-  flutter_tts: ^4.0.2
+  flutter_tts: 4.0.2
   # Chon file (SRT/VTT/ASS/TXT/DOCX/PDF)
   file_picker: ^8.1.2
   # Luu file am thanh xuat ra
