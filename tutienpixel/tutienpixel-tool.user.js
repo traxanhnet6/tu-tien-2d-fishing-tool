@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.38
+// @version      2.1.39
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.38';
+    return '2.1.39';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -9954,6 +9954,11 @@ var ITEM_SLOT = {};
     // du_ca/đóng cửa (caption chỉ sống 2,8s — observer/poll bắt tại đây, vòng
     // câu đọc cờ S.vcCapAt mỗi vòng để dừng câu chuyển việc khác ngay).
     if (cap && vcCapCaptionHit(cap) && !S.vcCapAt) { S.vcCapAt = Date.now(); S.vcCapText = cap; log('Câu Hồ Tây: game báo "' + cap + '" — đã kịch trần cá/ngày (du_ca), dừng câu chuyển việc khác ngay'); }
+    // v2.1.39: cảnh báo sóng Côn nhắm vào mình ("Côn Bằng phun Bắc Minh Thủy
+    // Chưởng về phía bạn!" — server gửi conDon, sóng tới sau ~1,2s) — chỉ ghi
+    // nhật ký để thấy rõ HP tụt vì sóng Côn (không né bằng di chuyển ở bản
+    // này, xem chú thích ở vcRecoverHpForFish).
+    if (cap && vcDonWarnCaption(cap) && Date.now() - (S.vcDonWarnAt || 0) > 5000) { S.vcDonWarnAt = Date.now(); log('Côn Bằng phun Bắc Minh Thủy Chưởng về phía bạn — sóng tới sau ~1,2s (báo trước 0,5s + bay 0,7s theo mã client); đang câu thì cứ câu tiếp, ăn giữ buff no để hồi máu'); }
     var logEl = $('#thu-log');
     if (logEl) { var lt = logEl.innerText || logEl.textContent || ''; if (lt) srcs.push({ name: 'chat #thu-log', text: lt.slice(-3000) }); }
     var wl = $('#world-chat-line');
@@ -12476,7 +12481,15 @@ var ITEM_SLOT = {};
       var peakTen = vcTension(), lastDist = vcDistance();
       while (alive(runId)) {
         var pha = vcPhase();
-        if (pha !== 'keo' && pha !== 'conKeo') { vcRelease(); return { r: 'done', peakTen: peakTen, lastDist: lastDist }; }
+        if (pha !== 'keo' && pha !== 'conKeo') {
+          vcRelease();
+          if (conMode && !S.vcKySeen && !S.vcKyNoSkillLogged) {
+            S.vcKyNoSkillLogged = true;
+            log('Côn Bằng: kéo Côn xong mà không thấy ô Ngư Quyết nào — chưa gắn Ngư Quyết (ô 1/2) trong giao diện câu; gắn quyết để gây thêm sát thương (đòn Bạo) khi kéo Côn');
+          }
+          return { r: 'done', peakTen: peakTen, lastDist: lastDist };
+        }
+        if (conMode && !S.vcKySeen && $('.vc-ky:not(.hidden)')) S.vcKySeen = true; // đã thấy ô quyết trong lúc kéo Côn
         if (Date.now() - t0 > 240000) { vcRelease(); return { r: 'timeout', peakTen: peakTen, lastDist: lastDist }; }
         var now = Date.now();
         // Quét poll luồng dự phòng mỗi ~2s trong lúc kéo (MutationObserver là chính)
@@ -12503,6 +12516,7 @@ var ITEM_SLOT = {};
             if (!vcV3.pressHeld) vcPress();
           }
         }
+        if (conMode) vcUseKySkill(runId); // v2.1.39: đang kéo Côn thì dùng Ngư Quyết hết hồi để gây thêm sát thương (vc.ky)
         await sleep(50);
       }
       vcRelease();
@@ -13038,6 +13052,126 @@ var ITEM_SLOT = {};
     }
     return o;
   }
+  // ============ v2.1.39 (Bui báo 16:44 ngày 2026-12-07: "HIỆN TẠI TOOL KHÔNG
+  // TỰ ĐỘNG CÂU NỮA" + đính chính: TRONG GIỜ CÔN BẰNG PHẢI CÂU — Côn Bằng
+  // giờ gây sát thương, nhân vật bị đánh chết/gián đoạn khiến câu tự động
+  // chết) — cơ chế sóng Côn trong mã client (bundle 06/12
+  // game.928f58946224.js, md5 cfbf2b19d4059b1b32db181fc8fb108d, module
+  // VanCan/VanCanUI):
+  // - Sóng "Bắc Minh Thủy Chưởng" (CON_DON_TEN): server gửi sự kiện conDon
+  //   {tu, bay, x, y, n, muc:[{id,x,y}]} — mục tiêu là VỊ TRÍ người chơi lúc
+  //   gửi; báo trước CON_DON_TU_MS=500ms + bay CON_DON_BAY_MS=700ms (tới lúc
+  //   trúng ~1,2s); client hiện caption "Côn Bằng phun Bắc Minh Thủy Chưởng
+  //   về phía bạn!" khi chính mình trong muc, không thì "Côn Bằng phun Bắc
+  //   Minh Thủy Chưởng!"; bách khoa: "Côn phun Bắc Minh Thủy Chưởng lên bờ
+  //   — đứng xem cũng trúng". Sát thương bao nhiêu do MÁY CHỦ quyết —
+  //   client không có số, tool KHÔNG bịa số.
+  // - Hồi máu khi câu: thức ăn (Food.tick trong client) mỗi giây hồi hpPct%
+  //   Khí Huyết tối đa (Bát Cơm Linh Mễ 1%/s, Linh Kê Can 1,2%/s, Đan Ngũ
+  //   Hành 1,5%/s), hiệu lực 36–72 giờ thật, kể cả đang chạy/đánh nhau;
+  //   đứng yên ở bờ KHÔNG tự hồi máu nếu không có buff no.
+  // - Gốc chết của bản cũ: (1) vòng câu KHÔNG BAO GIỜ gọi maybeAutoEat nên
+  //   buff no hết hạn giữa phiên là hết hồi máu; (2) HP<35% thì cả hai vòng
+  //   câu trả 'Khí Huyết thấp' rồi DỪNG PHIÊN — runHoTay trả về Lịch trình
+  //   là Lịch trình stopToolRun DỪNG HẲN cả tool (đúng triệu chứng Bui báo:
+  //   không tự động câu nữa, phải bấm chạy lại tay); (3) hồi sinh tại chỗ
+  //   chỉ 35% HP, sóng kế đánh xuống lại <35% là dừng tiếp.
+  // Sửa v2.1.39: (a) mỗi vòng câu gọi vcEatForFish giữ buff no; (b)
+  // HP<35% thì DỪNG QUĂNG, ăn + chờ hồi tới ≥50% rồi CÂU TIẾP (không dừng
+  // phiên); (c) hồi 2 lần không kịp mới kết thúc khung bằng lý do mềm để
+  // Lịch trình chuyển việc khác, tool vẫn chạy (không trả 'Khí Huyết thấp'
+  // làm Lịch trình dừng hẳn); (d) ghi nhận cảnh báo sóng nhắm vào mình để
+  // nhật ký thấy rõ HP tụt vì sóng Côn. Không né bằng di chuyển ở bản này:
+  // sóng tới sau 1,2s mà goToPath cần bật Phi Hành + đợt giữ phím tới
+  // 1200ms (quá chậm, lại đổi trạng thái bay lúc đang câu), và máy chủ có
+  // hủy lượt câu khi di chuyển hay không thì client không cho biết (chỉ có
+  // sự kiện huy do server gửi) — né mù có thể mất lượt câu mà chưa chắc
+  // tránh được đòn.
+  function vcDonWarnCaption(text) { return /phun Bắc Minh Thủy Chưởng về phía bạn|Thủy Chưởng về phía bạn/.test(String(text || '')); }
+  // Cửa Côn đang diễn ra? (hàm thuần, dùng conBangWindows)
+  function vcConWindowNow(nowMs) { nowMs = nowMs || Date.now(); var ws = conBangWindows(nowMs); for (var i = 0; i < ws.length; i++) if (nowMs >= ws[i].start && nowMs <= ws[i].end) return true; return false; }
+  // Quyết định ăn khi câu (hàm thuần): trong cửa Côn chỉ ăn đồ trong túi
+  // (không rời hồ đi mua cơm giữa lúc Côn trồi); ngoài cửa thì ăn hoặc đi
+  // mua như maybeAutoEat. Trả 'eat-bag' | 'eat-or-buy' | 'skip'.
+  function vcEatForFishDecision(o) {
+    o = o || {};
+    if (o.inCon) return o.hasFood ? 'eat-bag' : 'skip';
+    return 'eat-or-buy';
+  }
+  // Ăn giữ buff no khi câu (buff no hồi ~1%/s Khí Huyết theo Food.tick).
+  // Trong cửa Côn chỉ ăn đồ trong túi, không rời hồ đi mua cơm.
+  async function vcEatForFish(runId) {
+    try {
+      var inCon = vcConWindowNow(Date.now());
+      var hasFood = false;
+      FOOD_ITEMS.forEach(function (f) { if ((countItem(f.id) || 0) > 0) hasFood = true; });
+      var dec = vcEatForFishDecision({ inCon: inCon, hasFood: hasFood });
+      if (dec === 'skip') return false; // trong cửa Côn mà túi không còn đồ ăn — ở lại hồ, không đi mua giữa lúc Côn trồi
+      return await maybeAutoEat(runId);
+    } catch (e) { return false; }
+  }
+  // Hồi máu khi câu: HP<35% thì dừng quăng, ăn + chờ hồi tới ≥50% rồi câu
+  // tiếp (không dừng phiên như bản cũ). Trả true = hồi đủ, câu tiếp;
+  // false = chờ 120s vẫn chưa hồi được (hết đồ ăn/Linh Thạch hoặc sóng Côn
+  // đánh liên tục) — vòng gọi đếm lần thất bại rồi kết thúc khung mềm.
+  async function vcRecoverHpForFish(runId, where) {
+    var hp0 = readHpPct();
+    log('Câu ' + where + ': Khí Huyết ' + (hp0 != null ? Math.round(hp0 * 100) + '%' : '?') + ' (<35%) — dừng quăng, ăn + chờ hồi máu rồi câu tiếp (không dừng phiên)');
+    vcRelease();
+    var t0 = Date.now();
+    while (alive(runId)) {
+      if (isDowned()) return false; // gục giữa lúc chờ hồi — vòng ngoài xử lý hồi sinh
+      await vcEatForFish(runId); // ăn từ túi (trong cửa Côn không rời hồ đi mua)
+      var hp = readHpPct();
+      if (hp != null && hp >= 0.5) { log('Câu ' + where + ': Khí Huyết đã hồi ' + Math.round(hp * 100) + '% — câu tiếp'); return true; }
+      if (Date.now() - t0 > 120000) {
+        log('Câu ' + where + ': chờ 120s mà Khí Huyết vẫn ' + (hp != null ? Math.round(hp * 100) + '%' : '?') + ' — không hồi được (hết đồ ăn hoặc sóng Côn đánh liên tục), chuyển việc khác, Lịch trình vẫn chạy');
+        return false;
+      }
+      await sleep(2000);
+    }
+    return false;
+  }
+  // v2.1.39 (tiếp — Bui giải thích cơ chế: "MÌNH CÂU LÀ GÂY SÁT THƯƠNG LÊN
+  // CÔN BẰNG"): xác minh trong mã client (bundle 06/12, module VanCan) —
+  // Côn có bộ đếm sát thương tích lũy con.st (server gửi trong sự kiện
+  // con); client hiện số nổi soDon cho người đang móc (a.gan) = tăng st
+  // trừ sát thương skill (soTru). Nguồn sát thương THẤY ĐƯỢC trong client:
+  // (1) móc Côn (vc.con ở pha conRanh — tool đã làm trong vcFishOnce) rồi
+  // kéo theo nhịp NHIP_CON (0 Thở / 1 Quẫy "Thả!" / 2 Lặn "Nhả nhịp" /
+  // 3 Kiệt "Kéo!", gợi ý .vc-goi; nhịp Kiệt cho hạng sát thương cao hơn,
+  // a.bo cho đòn Bạo) — vcReel đã theo gợi ý; (2) Ngư Quyết (phím 1/2,
+  // ô .vc-ky, cooldown 12–45s theo NGU_QUYET.hoiMs) gửi vc.ky — server
+  // trả conKy {st, nhat} (st chia nhat đòn hiện số nổi). Câu cá thường
+  // (sự kiện ket) KHÔNG chạm vào con.st trong client — công thức máy chủ
+  // không thấy được từ bundle; tool tối đa hoá cả 3 nguồn thấy được: câu
+  // liên tục + móc Côn ngay khi trồi + dùng quyết khi kéo Côn. Phần
+  // thưởng bốc thăm theo người góp sức ("góp nhiều dễ trúng", conKet).
+  // Ô .vc-ky chỉ hiện khi đã gắn quyết và đang móc Côn (hàm nn() của
+  // client); client gắn class vc-ky-san + .vc-ky-so rỗng khi hết hồi
+  // (h.hoi<=0), hàm Z() chỉ gửi vc.ky khi hết hồi, đang hồi thì deny,
+  // chống spam 1500ms — bấm thừa cũng vô hại, tool chỉ bấm khi thấy sẵn.
+  function vcKyReadyCells() {
+    var out = [];
+    try {
+      var cells = document.querySelectorAll('.vc-ky.vc-ky-san:not(.hidden)');
+      for (var i = 0; i < cells.length; i++) out.push(cells[i]);
+    } catch (e) {}
+    return out;
+  }
+  function vcUseKySkill(runId) {
+    if (!alive(runId)) return false;
+    if (vcPhase() !== 'conKeo') return false;
+    if (Date.now() - (S.vcKyLastAt || 0) < 2000) return false;
+    var cells = vcKyReadyCells();
+    if (!cells.length) return false;
+    var cell = cells[0];
+    try { cell.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); }
+    catch (e) { try { cell.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })); } catch (e2) { return false; } }
+    S.vcKyLastAt = Date.now();
+    log('Côn Bằng: dùng Ngư Quyết ô ' + (cell.dataset ? (cell.dataset.o || '?') : '?') + ' (hết hồi) — gây sát thương lên Côn');
+    return true;
+  }
   function runConBang(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -13147,7 +13281,7 @@ var ITEM_SLOT = {};
       vcLuongWatchStart(); // v1.29: ghi luồng ngay khi thông báo hiện (caption chỉ sống 2,8s)
       setStatus('Đang câu ở Hồ Tây — chờ Côn Bằng ' + fmtTime(win.start));
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu, chờ Côn lúc ' + fmtTime(win.start));
-      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
+      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}, recFails = 0; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên); v2.1.39: recFails = số lần hồi máu thất bại liên tiếp (≥2 thì kết thúc khung mềm)
       var keepSpotLuong = null; // v2.0.89: dấu luồng vừa quăng vào còn tươi → lượt kế giữ nguyên ô bờ, quăng tiếp vào luồng đó
       S.vcStats = { t0: t0, casts: 0, caught: 0, miss: 0, conDone: 0, heaviest: null, shore: {} };
       log('Câu Côn Bằng: mục tiêu câu ' + VC_TARGETS[vcTargetGet()].ten + ' — tỷ lệ cắn đã lưu: ' + vcRatesText() + ' — vòng câu v3.0.0 (luồng Giao/Yêu → vùng Sâu vào luồng, không thì giữ nút 680ms vùng Sâu như v3; móc Côn tap 60ms)');
@@ -13166,7 +13300,17 @@ var ITEM_SLOT = {};
           continue;
         }
         var hp = readHpPct();
-        if (hp != null && hp < 0.35) { log('Khí Huyết dưới 35% khi câu — dừng'); vcRelease(); return schedStop('Khí Huyết thấp'); }
+        if (hp != null && hp < 0.35) {
+          // v2.1.39: sóng Côn đánh tụt HP — DỪNG QUĂNG, hồi máu rồi CÂU TIẾP,
+          // không dừng phiên như bản cũ (dừng phiên là Lịch trình dừng hẳn).
+          var recOkCb = await vcRecoverHpForFish(runId, 'Côn Bằng');
+          if (!alive(runId)) return;
+          if (!recOkCb) {
+            recFails++;
+            if (recFails >= 2) { vcRelease(); return schedStop('hồi máu không kịp — chuyển việc khác'); }
+          } else recFails = 0;
+          continue;
+        }
         var mm = readMapId();
         if (mm && mm !== CONBANG.map) {
           await ensureAuto(runId, false);
@@ -13176,6 +13320,11 @@ var ITEM_SLOT = {};
           await gotoShore(shoreIdx);
           continue;
         }
+        // v2.1.39: giữ buff no khi câu (buff no hồi ~1%/s Khí Huyết — client
+        // Food.tick); ăn xong mà rời hồ đi mua cơm thì vòng sau quay lại hồ.
+        await vcEatForFish(runId);
+        if (!alive(runId)) return;
+        if (readMapId() !== CONBANG.map) continue;
         if (Date.now() > targetWin.end + 60000) break; // đã qua khung Côn đích + 1 phút đệm — kết thúc phiên
         // v2.0.77 (nghiên cứu mục 4 thiếu sót 1): HUD .vc-nl báo kịch trần
         // (nl ≥ tran) thì chốt cờ như caption latch bên dưới — dừng quăng cá
@@ -13351,7 +13500,9 @@ var ITEM_SLOT = {};
   // Hồ mở cả ngày (MO_CA_NGAY) — câu liên tục vòng lặp tới khi Bui bấm Dừng (trần phiên
   // 4 giờ ghi rõ). Dùng chung vòng câu vcFishOnce (vòng câu v3.0.0 từ v1.38);
   // Côn Bằng trồi giữa phiên (12:30/19:30) thì vẫn móc Côn như chế độ Câu Côn Bằng.
-  // Dừng khi: Khí Huyết <35%, game báo đủ cá ngày (du_ca), kẹt 3 lượt timeout, đủ trần 4 giờ.
+  // Dừng khi: game báo đủ cá ngày (du_ca), kẹt 3 lượt timeout, đủ trần 4 giờ.
+  // v2.1.39: Khí Huyết <35% thì hồi máu rồi câu tiếp (không dừng phiên); hồi 2 lần
+  // không kịp mới chuyển việc khác bằng lý do mềm, Lịch trình vẫn chạy.
   function runHoTay(runId, opts) {
     opts = opts || {};
     var htEnd = function (r) { if (opts.schedule) { log('Câu cá Hồ Tây (lịch trình): kết thúc khung — ' + r); return r; } stopToolRun(runId, r); return r; };
@@ -13484,7 +13635,7 @@ var ITEM_SLOT = {};
       vcLuongWatchStart(); // v1.29: ghi luồng ngay khi thông báo hiện (caption chỉ sống 2,8s)
       setStatus('Đang câu cá ở Hồ Tây…');
       log('Đã ở bờ hồ (' + spot[0] + ',' + spot[1] + ') — bắt đầu câu liên tục');
-      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên)
+      var t0 = Date.now(), timeouts = 0, lastBeat = 0, noBiteStreak = 0, deniedStreak = 0, deniedTried = {}, recFails = 0; // v2.0.23: deniedStreak = số lượt quăng bị từ chối liên tiếp (nhận biết kịch trần du_ca); v2.0.26: deniedTried = các ô đã thử trong chuỗi denied (lệch ô kề bên); v2.1.39: recFails = số lần hồi máu thất bại liên tiếp (≥2 thì kết thúc khung mềm)
       var lastCastAt = Date.now(), lastWatchdogLog = 0; // v2.1.35: watchdog — quá 5 phút không quăng được lượt nào thì ghi chẩn đoán (pha/HUD/khu/chế độ) thay vì đứng yên lặng
       var keepSpotLuong = null; // v2.0.89: dấu luồng vừa quăng vào còn tươi → lượt kế giữ nguyên ô bờ, quăng tiếp vào luồng đó
       var waitLuongSince = 0; // v2.0.47: mốc bắt đầu đợi luồng cá của lượt hiện tại (0 = không đang đợi)
@@ -13512,7 +13663,19 @@ var ITEM_SLOT = {};
           continue;
         }
         var hp = readHpPct();
-        if (hp != null && hp < 0.35) { log('Khí Huyết dưới 35% khi câu — dừng'); vcRelease(); return htEnd('Khí Huyết thấp'); }
+        if (hp != null && hp < 0.35) {
+          // v2.1.39: sóng Côn đánh tụt HP — DỪNG QUĂNG, hồi máu rồi CÂU TIẾP,
+          // không dừng phiên như bản cũ (bản cũ trả 'Khí Huyết thấp' là Lịch
+          // trình stopToolRun DỪNG HẲN cả tool — đúng lỗi Bui báo "không tự
+          // động câu nữa").
+          var recOkHt = await vcRecoverHpForFish(runId, 'Hồ Tây');
+          if (!alive(runId)) return;
+          if (!recOkHt) {
+            recFails++;
+            if (recFails >= 2) { vcRelease(); return htEnd('hồi máu không kịp — chuyển việc khác'); }
+          } else recFails = 0;
+          continue;
+        }
         var mm = readMapId();
         if (mm && mm !== CONBANG.map) {
           await ensureAuto(runId, false);
@@ -13522,6 +13685,11 @@ var ITEM_SLOT = {};
           await gotoShore(shoreIdx);
           continue;
         }
+        // v2.1.39: giữ buff no khi câu (buff no hồi ~1%/s Khí Huyết — client
+        // Food.tick); ăn xong mà rời hồ đi mua cơm thì vòng sau quay lại hồ.
+        await vcEatForFish(runId);
+        if (!alive(runId)) return;
+        if (readMapId() !== CONBANG.map) continue;
         var cap = readCaption();
         if ((cap && /đủ cá/.test(cap)) || S.vcCapAt) { vcCapMarkDay(); log('Câu cá Hồ Tây: game báo "' + (S.vcCapText || cap) + '" — kịch trần cá/ngày (du_ca), dừng câu chuyển việc khác ngay'); vcRelease(); return htEnd('hôm nay câu đủ cá'); }
         // v2.0.77 (nghiên cứu mục 4 thiếu sót 1): trần Ngư Lân đọc thẳng từ
