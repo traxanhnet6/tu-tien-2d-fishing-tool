@@ -288,7 +288,15 @@ class VietnameseG2p {
         final nxt = i + 1 < rawTokens.length
             ? rawTokens[i + 1].toLowerCase()
             : '';
-        var exp = _expandToken(core, prevLower, prevOrig);
+        var exp;
+        try {
+          exp = _expandToken(core, prevLower, prevOrig);
+        } catch (_) {
+          // Luoi an toan cuoi: 1 token lac khong duoc phep lam chet ca
+          // cau doc — roi ve token goc (vd token so dang la "1.0.2"
+          // tung nem FormatException, Bui gap 2026-12-07).
+          exp = core.toLowerCase();
+        }
         // So tran dai (7+ chu so) + tu don vi dung sau -> doc gop nhom.
         if (_bareIntRe.hasMatch(core) &&
             core.length >= 7 &&
@@ -474,13 +482,21 @@ class VietnameseG2p {
     return n == null ? _readDigits(s) : _readIntegerBig(n);
   }
 
-  String _readDigits(String s) =>
-      s.split('').map((c) => _digits[int.parse(c)]).join(' ');
+  /// Doc tung chu so. Bo qua ky tu khong phai chu so (vd dau '.' lac
+  /// trong "1.0") thay vi nem FormatException — 1 token lac khong
+  /// duoc phep lam chet ca cau doc (loi Bui gap 2026-12-07: token
+  /// phien ban "1.0.2" roi xuong day voi dau '.').
+  String _readDigits(String s) {
+    final ds = s.split('').where(_isDigit).toList();
+    if (ds.isEmpty) return '';
+    return ds.map((c) => _digits[int.parse(c)]).join(' ');
+  }
 
   /// Doc chuoi chu so phan thap phan: cat so 0 cuoi; '5' -> 'lăm' neu
   /// la chu so cuoi va chu so truoc no khac 0. Tra null neu rong.
   String? _readFracDigits(String s) {
-    s = s.replaceAll(RegExp(r'0+$'), '');
+    // Chi giu chu so — phong token lac chua ky tu khac.
+    s = s.split('').where(_isDigit).join('').replaceAll(RegExp(r'0+$'), '');
     if (s.isEmpty) return null;
     final out = <String>[];
     for (var i = 0; i < s.length; i++) {
@@ -495,7 +511,17 @@ class VietnameseG2p {
   }
 
   /// Phan nguyen cua so thap phan: cat so 0 dau; toan 0 -> 'không' lap.
+  /// Neu phan nguyen con chua dau phan cach (vd "1.0" trong token
+  /// phien ban "1.0.2") thi doc tung nhom noi bang "cham"/"phay" thay
+  /// vi parse ca chuoi thanh int (tung gay FormatException).
   String _parseIntPart(String s) {
+    if (s.contains('.') || s.contains(',')) {
+      final groups =
+          s.split(RegExp(r'[.,]')).where((g) => g.isNotEmpty).toList();
+      if (groups.isEmpty) return 'không';
+      final sep = s.contains('.') ? 'chấm' : 'phẩy';
+      return groups.map(_readIntegerToken).join(' $sep ');
+    }
     final t = s.replaceAll(RegExp(r'^0+'), '');
     if (t.isEmpty) return List.filled(s.length, 'không').join(' ');
     return _readIntegerToken(t);
@@ -531,6 +557,16 @@ class VietnameseG2p {
         parts.add(sc.isEmpty ? g : '$g $sc');
       }
       return parts.join(' ');
+    }
+    // So phien ban / so nhieu dau phan cach (1.0.2, 2.1.38): doc tung
+    // nhom noi bang "cham" (dau .) hoac "phay" (dau ,). Truoc day
+    // token dang nay roi xuong _parseIntPart("1.0") -> FormatException
+    // "Invalid radix-10 number (at character 1)" lam chet ca cau doc
+    // (Bui gap 2026-12-07 khi doc bao cao chua "1.0.2").
+    if (RegExp(r'^\d+([.,]\d+){2,}$').hasMatch(tok)) {
+      final groups = tok.split(RegExp(r'[.,]'));
+      final sepWord = tok.contains('.') ? 'chấm' : 'phẩy';
+      return groups.map(_readIntegerToken).join(' $sepWord ');
     }
     // Tim dau phan cach cuoi cung.
     final lastDot = tok.lastIndexOf('.');

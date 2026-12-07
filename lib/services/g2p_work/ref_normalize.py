@@ -131,13 +131,15 @@ def read_integer(n):
 
 
 def read_digits(s):
-    return ' '.join(DIGITS[int(c)] for c in s)
+    # Bo qua ky tu khong phai chu so (vd dau '.' lac trong "1.0"):
+    # 1 token lac khong duoc phep lam chet ca cau doc.
+    return ' '.join(DIGITS[int(c)] for c in s if c.isdigit())
 
 
 def read_frac_digits(s):
     """Fractional digit string: strip trailing zeros; 5 -> 'lăm' iff last
     digit and previous digit is non-zero."""
-    s = s.rstrip('0')
+    s = ''.join(c for c in s if c.isdigit()).rstrip('0')
     if not s:
         return None
     out = []
@@ -150,7 +152,16 @@ def read_frac_digits(s):
 
 
 def _parse_int_part(s):
-    """Integer part of a decimal: strip leading zeros; all-zero -> 'không' * len."""
+    """Integer part of a decimal: strip leading zeros; all-zero -> 'không' * len.
+    Neu phan nguyen con chua dau phan cach (vd "1.0" trong "1.0.2") thi
+    doc tung nhom noi bang "cham"/"phay" thay vi int() ca chuoi (tung
+    gay ValueError — goc loi Bui gap 2026-12-07)."""
+    if '.' in s or ',' in s:
+        groups = [g for g in re.split(r'[.,]', s) if g]
+        if not groups:
+            return 'không'
+        sep = 'chấm' if '.' in s else 'phẩy'
+        return (' ' + sep + ' ').join(read_integer(int(g)) for g in groups)
     t = s.lstrip('0')
     if t == '':
         return ' '.join(['không'] * len(s))
@@ -185,6 +196,14 @@ def read_number_token(tok):
             sc = _scale(ng - 1 - i)
             parts.append(g + (' ' + sc if sc else ''))
         return ' '.join(parts)
+    # So phien ban / so nhieu dau phan cach (1.0.2, 2.1.38): doc tung
+    # nhom noi bang "cham"/"phay". Truoc day roi xuong _parse_int_part
+    # ("1.0") -> ValueError lam chet ca cau doc (Bui gap 2026-12-07).
+    if re.fullmatch(r'\d+([.,]\d+){2,}', tok):
+        groups = re.split(r'[.,]', tok)
+        sep_word = 'chấm' if '.' in tok else 'phẩy'
+        return (' ' + sep_word + ' ').join(
+            read_integer(int(g)) for g in groups)
     # find last separator
     last_dot = tok.rfind('.')
     last_comma = tok.rfind(',')
