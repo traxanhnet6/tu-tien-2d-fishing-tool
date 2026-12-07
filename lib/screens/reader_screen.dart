@@ -140,6 +140,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         _voiceFor(seg),
         seg.intonation,
         rateMultiplier: _settings.speechRate,
+        contextEmphasis: _settings.contextEmphasis,
       );
       return true;
     } else {
@@ -281,6 +282,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             seg.intonation,
             partPath,
             rateMultiplier: _settings.speechRate,
+            contextEmphasis: _settings.contextEmphasis,
           );
         } else {
           made = await _tts.synthesizeToFile(
@@ -389,6 +391,20 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  // Nhan nha theo ngu canh (1.0.4, chi ap cho giong VieNeu):
+                  // cau hoi cham + nghi dai, cam than nhanh nhe, doi thoai
+                  // cham, dau luoc nghi dai. Mac dinh bat.
+                  SwitchListTile(
+                    title: const Text('Nhấn nhá theo ngữ cảnh'),
+                    subtitle: const Text(
+                        'Câu hỏi, cảm thán, đối thoại, dấu "..." được đọc khác nhau'),
+                    value: _settings.contextEmphasis,
+                    contentPadding: EdgeInsets.zero,
+                    onChanged: (v) async {
+                      setState(() => _settings.contextEmphasis = v);
+                      await _saveSettings();
+                    },
                   ),
                 ],
               ),

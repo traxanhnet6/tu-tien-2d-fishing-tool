@@ -16,9 +16,11 @@ class Voice {
 
   factory Voice.fromJson(Map<String, dynamic> j) {
     final desc = (j['desc'] as String? ?? '');
-    // desc co dang '... (voice1.pro, nhom tram-sau)' — trich nhom
+    // desc co dang '... (nhóm tram-sau)' — trich nhom
+    // (tu 1.0.4 mo ta tieng Viet, duoi '(voice1.pro, nhom ...)' doi thanh
+    // '(nhóm ...)' nen regex chap nhan ca 'nhom' cu va 'nhóm' moi).
     var group = 'khac';
-    final m = RegExp(r'nhom\s+([a-z\-]+)').firstMatch(desc);
+    final m = RegExp(r'nh[oó]m\s+([a-z\-]+)').firstMatch(desc);
     if (m != null) group = m.group(1)!;
     return Voice(
       name: j['name'] as String? ?? '',

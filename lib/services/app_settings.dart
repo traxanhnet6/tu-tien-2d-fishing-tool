@@ -1,5 +1,4 @@
 import 'package:shared_preferences/shared_preferences.dart';
-
 /// Cai dat doc van ban — luu ben tren may (SharedPreferences).
 ///
 /// - [speechRate]: he so toc do doc chung, nhan voi rate cua preset ngu
@@ -13,6 +12,7 @@ class AppSettings {
   static const String _kRate = 'docvanban_speech_rate';
   static const String _kEngine = 'docvanban_engine';
   static const String _kVoice = 'docvanban_default_voice';
+  static const String _kEmphasis = 'docvanban_context_emphasis';
 
   static const double defaultRate = 0.85;
   static const double minRate = 0.5;
@@ -23,10 +23,16 @@ class AppSettings {
   String engine; // 'vieneu' | 'system'
   String defaultVoiceName;
 
+  /// Nhan nha theo ngu canh khi doc bang VieNeu (1.0.4): cau hoi cham +
+  /// nghi dai, cam than nhanh nhe, doi thoai cham, dau luoc nghi dai.
+  /// Mac dinh bat. Tat thi doc nhu cu (toc do deu, nghi 500ms).
+  bool contextEmphasis;
+
   AppSettings({
     this.speechRate = defaultRate,
     this.engine = 'vieneu',
     this.defaultVoiceName = defaultVoice,
+    this.contextEmphasis = true,
   });
 
   bool get useVieNeu => engine == 'vieneu';
@@ -50,6 +56,7 @@ class AppSettings {
       speechRate: clampRate(rate),
       engine: prefs.getString(_kEngine) ?? 'vieneu',
       defaultVoiceName: prefs.getString(_kVoice) ?? defaultVoice,
+      contextEmphasis: prefs.getBool(_kEmphasis) ?? true,
     );
   }
 
@@ -58,5 +65,6 @@ class AppSettings {
     await prefs.setDouble(_kRate, speechRate);
     await prefs.setString(_kEngine, engine);
     await prefs.setString(_kVoice, defaultVoiceName);
+    await prefs.setBool(_kEmphasis, contextEmphasis);
   }
 }

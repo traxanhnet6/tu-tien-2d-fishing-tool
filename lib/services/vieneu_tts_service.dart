@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/intonation.dart';
+import 'context_emphasis.dart';
 import 'vieneu_engine.dart';
 import 'vieneu_voice_store.dart';
 import 'wav_writer.dart';
@@ -143,11 +144,14 @@ class VieNeuTtsService {
   /// Doc 1 doan bang giong [voiceName] + ngu dieu [tone]. Tra ve khi doc xong.
   /// [rateMultiplier] la he so toc do chung (mac dinh 1.0; app truyen
   /// AppSettings.speechRate ~0,85 de doc cham hon).
+  /// [contextEmphasis]: bat nhan nha theo ngu canh (mac dinh true) —
+  /// tat thi doc deu nhu cac ban truoc 1.0.4.
   Future<void> speak(
     String text,
     String voiceName,
     Intonation tone, {
     double rateMultiplier = 1.0,
+    bool contextEmphasis = true,
   }) async {
     if (!await init()) {
       throw StateError('Model VieNeu chưa sẵn sàng.');
@@ -158,7 +162,7 @@ class VieNeuTtsService {
     }
     _stopped = false;
     final wav = await synthesize(text, voice, tone,
-        rateMultiplier: rateMultiplier);
+        rateMultiplier: rateMultiplier, contextEmphasis: contextEmphasis);
     if (_stopped || wav.isEmpty) return;
     // Ghi file tam roi phat (audioplayers phat file de hon phat bytes).
     final tmp = await _tempWav();
@@ -169,11 +173,16 @@ class VieNeuTtsService {
 
   /// Tong hop 1 doan thanh waveform (khong phat). Dung chung cho
   /// speak() va synthesizeToFile().
+  /// Neu [contextEmphasis] bat: tach text thanh khoi kem nhan nha
+  /// (cau hoi cham + nghi dai, cam than nhanh nhe, ...) — moi khoi doc
+  /// voi toc do rieng roi nghi theo khoi. Tat: tach cau nhu cu, toc do
+  /// deu, nghi 500ms giua cac cau.
   Future<Float32List> synthesize(
     String text,
     VieNeuVoiceData voice,
     Intonation tone, {
     double rateMultiplier = 1.0,
+    bool contextEmphasis = true,
   }) async {
     final ph = phonemize;
     if (ph == null) {
@@ -182,13 +191,17 @@ class VieNeuTtsService {
     if (!await init()) {
       throw StateError('Model VieNeu chưa sẵn sàng.');
     }
-    final speed = (tone.rate * rateMultiplier).clamp(0.5, 1.5).toDouble();
-    final chunks = _splitSentences(text);
+    final baseSpeed = (tone.rate * rateMultiplier).clamp(0.5, 1.5).toDouble();
+    // 24 kHz: 1ms = 24 mau am im lang.
+    const samplesPerMs = 24;
+    final chunks = ContextEmphasis.analyze(text, enabled: contextEmphasis);
     final out = <double>[];
     for (final chunk in chunks) {
       if (_stopped) break;
-      final phones = ph(chunk);
+      final phones = ph(chunk.text);
       if (phones.trim().isEmpty) continue;
+      final speed =
+          (baseSpeed * chunk.rateFactor).clamp(0.5, 1.5).toDouble();
       final wav = await _engine.synthesizeChunk(
         phones,
         voice.speakerEmb,
@@ -196,8 +209,9 @@ class VieNeuTtsService {
         speed: speed,
       );
       out.addAll(wav.map((e) => e * tone.volume));
-      // Nghi giua cac cau: 0,5s (giong hang V3_GAP_SILENCE sentence).
-      out.addAll(List<double>.filled(12000, 0.0));
+      // Nghi sau khoi (mac dinh 500ms nhu hanh vi cu).
+      out.addAll(
+          List<double>.filled(chunk.pauseMs * samplesPerMs, 0.0));
     }
     return Float32List.fromList(out);
   }
@@ -209,6 +223,7 @@ class VieNeuTtsService {
     Intonation tone,
     String outPath, {
     double rateMultiplier = 1.0,
+    bool contextEmphasis = true,
   }) async {
     if (!await init()) {
       throw StateError('Model VieNeu chưa sẵn sàng.');
@@ -219,7 +234,7 @@ class VieNeuTtsService {
     }
     _stopped = false;
     final wav = await synthesize(text, voice, tone,
-        rateMultiplier: rateMultiplier);
+        rateMultiplier: rateMultiplier, contextEmphasis: contextEmphasis);
     final file = File(outPath);
     await WavWriter.writeFloat32(file.path, wav);
     return file.path;
@@ -233,16 +248,6 @@ class VieNeuTtsService {
   Future<void> dispose() async {
     await _player.dispose();
     _engine.dispose();
-  }
-
-  /// Tach text thanh cau (moi cau ≤ ~15s doc — gioi han cua model).
-  List<String> _splitSentences(String text) {
-    final parts = text
-        .split(RegExp(r'(?<=[.!?…])\s+|\n+'))
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    return parts.isEmpty ? [text] : parts;
   }
 
   Future<File> _tempWav() async {
