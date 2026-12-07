@@ -148,9 +148,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Giọng đọc trực tiếp trên máy là giọng HỆ THỐNG. '
-              'Để dùng 2.011 giọng VieNeu của bạn, hãy xuất render-job '
-              'ở màn hình Đọc rồi render trên PC.',
+              'Giọng đọc mặc định là giọng VieNeu trên máy (2.011 giọng, '
+              'offline). Lần đầu đọc cần giải nén model (~135 MB, hiện '
+              'tiến độ rõ ràng). Có thể chuyển sang giọng hệ thống ở '
+              'màn hình Đọc hoặc Cài đặt.',
               style: TextStyle(fontSize: 13, color: Colors.grey),
             ),
             const SizedBox(height: 16),

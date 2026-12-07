@@ -4,13 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/intonation.dart';
 import '../models/segment.dart';
+import '../services/app_settings.dart';
 import '../services/background_service.dart';
 import '../services/catalog_service.dart';
 import '../services/tts_service.dart';
+import '../services/vieneu_tts_service.dart';
+import '../services/vietnamese_g2p.dart';
+import 'model_setup_screen.dart';
 import 'voice_picker_screen.dart';
 
 /// Man hinh Doc: hien cac doan, cho gan giong cho tung vai, chon ngu dieu
-/// tung doan, doc truc tiep (TTS he thong), xuat render-job / tao file am thanh.
+/// tung doan, doc truc tiep, xuat render-job / tao file am thanh.
+///
+/// Giong doc mac dinh la VieNeu Nano chay truc tiep tren may
+/// (2.011 giong, offline). Lan dau doc can giai nen model (~135 MB) —
+/// [ModelSetupScreen] hien tien do thay vi treo im. Co the chuyen sang
+/// TTS he thong o Cài đặt hoac ngay tai day.
 class ReaderScreen extends StatefulWidget {
   final ReadingProject project;
   const ReaderScreen({super.key, required this.project});
@@ -20,17 +29,23 @@ class ReaderScreen extends StatefulWidget {
 
 class _ReaderScreenState extends State<ReaderScreen> {
   final _tts = TtsService();
+  VieNeuTtsService? _vieneu;
+  VietnameseG2p? _g2p;
+  AppSettings _settings = AppSettings();
   List<Intonation> _tones = [];
   int _playingIndex = -1;
   bool _isPlaying = false;
   bool _rendering = false;
   double _renderProgress = 0;
   String? _renderStatus;
+  String? _playStatus;
+  bool _preparing = false;
 
   @override
   void initState() {
     super.initState();
     _loadTones();
+    _loadSettings();
   }
 
   Future<void> _loadTones() async {
@@ -38,36 +53,137 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (mounted) setState(() => _tones = tones);
   }
 
+  Future<void> _loadSettings() async {
+    final s = await AppSettings.load();
+    if (mounted) setState(() => _settings = s);
+  }
+
+  Future<void> _saveSettings() async => _settings.save();
+
   @override
   void dispose() {
     _tts.stop();
+    _vieneu?.stop();
     super.dispose();
+  }
+
+  String _voiceFor(Segment seg) {
+    final roleVoice = widget.project.roles
+        .where((r) => r.name == seg.role)
+        .map((r) => r.voiceName)
+        .firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    if (roleVoice.isNotEmpty) return roleVoice;
+    if (seg.voiceName.isNotEmpty) return seg.voiceName;
+    return _settings.defaultVoiceName;
+  }
+
+  /// Dam bao VieNeu san sang doc: model da giai nen + engine da nap +
+  /// bo chuyen am (G2P) da nap. Mo man hinh chuan bi model neu can.
+  /// Tra false neu nguoi dung huy / chon dung he thong.
+  Future<bool> _ensureVieNeu() async {
+    if (_vieneu != null) return true;
+    setState(() => _preparing = true);
+    try {
+      final probe = VieNeuTtsService();
+      if (!await probe.isModelReady) {
+        if (!mounted) return false;
+        final res = await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ModelSetupScreen()),
+        );
+        if (res == 'system') {
+          setState(() {
+            _settings.engine = 'system';
+            _playStatus = 'Đang dùng giọng hệ thống.';
+          });
+          await _saveSettings();
+          return false;
+        }
+        if (res != true) return false;
+      }
+      if (!mounted) return false;
+      setState(() => _playStatus = 'Đang nạp bộ chuyển âm tiếng Việt...');
+      final g2p = await VietnameseG2p.load();
+      if (!mounted) return false;
+      final svc = VieNeuTtsService(phonemize: g2p.phonemize);
+      await svc.init();
+      _g2p = g2p;
+      _vieneu = svc;
+      setState(() => _playStatus = null);
+      return true;
+    } catch (e) {
+      if (mounted) {
+        setState(() => _playStatus =
+            'Không dùng được giọng VieNeu: $e — hãy thử lại hoặc chuyển sang giọng hệ thống ở Cài đặt.');
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _preparing = false);
+    }
+  }
+
+  /// Doc 1 doan theo engine da chon. Tra false neu nguoi dung huy
+  /// (vd dong man hinh chuan bi model) de _playAll dung lai thay vi
+  /// hien lai man hinh chuan bi o moi doan.
+  Future<bool> _speakSegment(Segment seg) async {
+    if (_settings.useVieNeu) {
+      if (!await _ensureVieNeu()) {
+        // Nguoi dung chon he thong o man hinh chuan bi -> doc bang he thong.
+        if (_settings.engine == 'system') {
+          await _tts.speak(seg.text, seg.intonation,
+              rateMultiplier: _settings.speechRate);
+          return true;
+        }
+        return false;
+      }
+      await _vieneu!.speak(
+        seg.text,
+        _voiceFor(seg),
+        seg.intonation,
+        rateMultiplier: _settings.speechRate,
+      );
+      return true;
+    } else {
+      await _tts.speak(seg.text, seg.intonation,
+          rateMultiplier: _settings.speechRate);
+      return true;
+    }
   }
 
   Future<void> _playAll() async {
     if (_isPlaying) {
       await _tts.stop();
+      await _vieneu?.stop();
       setState(() {
         _isPlaying = false;
         _playingIndex = -1;
       });
       return;
     }
-    setState(() => _isPlaying = true);
-    for (var i = 0; i < widget.project.segments.length; i++) {
-      if (!_isPlaying) break;
-      setState(() => _playingIndex = i);
-      final seg = widget.project.segments[i];
-      await _tts.speak(seg.text, seg.intonation);
-      // Nghi ngan giua cac doan.
-      await Future.delayed(const Duration(milliseconds: 300));
-      if (!_isPlaying) break;
-    }
-    if (mounted) {
-      setState(() {
-        _isPlaying = false;
-        _playingIndex = -1;
-      });
+    setState(() {
+      _isPlaying = true;
+      _playStatus = null;
+    });
+    try {
+      for (var i = 0; i < widget.project.segments.length; i++) {
+        if (!_isPlaying) break;
+        setState(() => _playingIndex = i);
+        final seg = widget.project.segments[i];
+        if (!await _speakSegment(seg)) break;
+        // Nghi ngan giua cac doan.
+        await Future.delayed(const Duration(milliseconds: 300));
+        if (!_isPlaying) break;
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _playStatus = 'Lỗi khi đọc: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isPlaying = false;
+          _playingIndex = -1;
+        });
+      }
     }
   }
 
@@ -130,10 +246,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
-  /// Tao file am thanh chay an (TTS he thong, tung doan -> ghep file).
+  /// Tao file am thanh chay an (VieNeu tren may neu chon VieNeu,
+  /// TTS he thong neu chon he thong; tung doan -> ghep file).
   /// Android: dang ky WorkManager + thong bao tien do. iOS: chi chay khi app mo.
   Future<void> _renderInBackground() async {
     if (_rendering) return;
+    if (_settings.useVieNeu && !await _ensureVieNeu()) return;
     setState(() {
       _rendering = true;
       _renderProgress = 0;
@@ -155,7 +273,23 @@ class _ReaderScreenState extends State<ReaderScreen> {
       for (var i = 0; i < total; i++) {
         final seg = widget.project.segments[i];
         final partPath = '${outDir.path}/part_$i.wav';
-        final made = await _tts.synthesizeToFile(seg.text, seg.intonation, partPath);
+        String? made;
+        if (_settings.useVieNeu) {
+          made = await _vieneu!.synthesizeToFile(
+            seg.text,
+            _voiceFor(seg),
+            seg.intonation,
+            partPath,
+            rateMultiplier: _settings.speechRate,
+          );
+        } else {
+          made = await _tts.synthesizeToFile(
+            seg.text,
+            seg.intonation,
+            partPath,
+            rateMultiplier: _settings.speechRate,
+          );
+        }
         done++;
         if (mounted) {
           setState(() {
@@ -164,12 +298,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
           });
         }
         await showProgressNotification(done, total);
-        if (made == null && Platform.isIOS) {
-          // iOS khong xuat file truc tiep duoc — bao ro.
+        if (made == null && !_settings.useVieNeu && Platform.isIOS) {
+          // iOS + TTS he thong khong xuat file truc tiep duoc — bao ro.
           if (mounted) {
             setState(() {
               _renderStatus =
-                  'iOS không xuất file trực tiếp được. Hãy dùng render-job trên PC.';
+                  'iOS không xuất file trực tiếp được bằng giọng hệ thống. '
+                  'Hãy chọn giọng VieNeu hoặc dùng render-job trên PC.';
             });
           }
           return;
@@ -191,6 +326,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final project = widget.project;
+    final rate = _settings.speechRate;
     return Scaffold(
       appBar: AppBar(
         title: Text(project.title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -204,6 +340,80 @@ class _ReaderScreenState extends State<ReaderScreen> {
       ),
       body: Column(
         children: [
+          // Giong doc + toc do
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                          value: 'vieneu', label: Text('Giọng VieNeu')),
+                      ButtonSegment(
+                          value: 'system', label: Text('Giọng hệ thống')),
+                    ],
+                    selected: {_settings.engine},
+                    onSelectionChanged: (s) async {
+                      setState(() => _settings.engine = s.first);
+                      await _saveSettings();
+                    },
+                  ),
+                  Row(
+                    children: [
+                      const Text('Tốc độ đọc'),
+                      Expanded(
+                        child: Slider(
+                          value: rate,
+                          min: AppSettings.minRate,
+                          max: AppSettings.maxRate,
+                          divisions: 20,
+                          label:
+                              '${rate.toStringAsFixed(2)}× — ${AppSettings.rateLabel(rate)}',
+                          onChanged: (v) {
+                            setState(() => _settings.speechRate = v);
+                          },
+                          onChangeEnd: (v) async {
+                            setState(() => _settings.speechRate = v);
+                            await _saveSettings();
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: 86,
+                        child: Text(
+                          '${rate.toStringAsFixed(2)}× · ${AppSettings.rateLabel(rate)}',
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_preparing) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: LinearProgressIndicator(),
+            ),
+          ],
+          if (_playStatus != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Text(
+                _playStatus!,
+                style: TextStyle(
+                  color: _playStatus!.startsWith('Không') ||
+                          _playStatus!.startsWith('Lỗi')
+                      ? Colors.red
+                      : Colors.teal,
+                ),
+              ),
+            ),
+          ],
           // Vai + giong
           SizedBox(
             height: 64,
@@ -289,8 +499,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           ? Icons.volume_up
                           : Icons.play_arrow),
                       onPressed: () async {
+                        if (_isPlaying) return;
                         setState(() => _playingIndex = i);
-                        await _tts.speak(seg.text, seg.intonation);
+                        try {
+                          await _speakSegment(seg);
+                        } catch (e) {
+                          if (mounted) {
+                            setState(
+                                () => _playStatus = 'Lỗi khi đọc: $e');
+                          }
+                        }
                         if (mounted) setState(() => _playingIndex = -1);
                       },
                     ),
@@ -307,7 +525,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           children: [
             Expanded(
               child: FilledButton.icon(
-                onPressed: _playAll,
+                onPressed: _preparing ? null : _playAll,
                 icon: Icon(_isPlaying ? Icons.stop : Icons.play_arrow),
                 label: Text(_isPlaying ? 'Dừng' : 'Đọc tất cả'),
               ),

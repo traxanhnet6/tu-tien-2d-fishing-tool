@@ -7,7 +7,14 @@ import 'services/background_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initBackground();
+  // Khoi tao chay an khong duoc phep lam chet app: neu WorkManager /
+  // thong bao loi tren may nay, app van mo binh thuong (chi mat tinh
+  // nang chay an) thay vi dung o man hinh trang.
+  try {
+    await initBackground();
+  } catch (e) {
+    debugPrint('initBackground that bai (bo qua): $e');
+  }
   runApp(const DocVanBanApp());
 }
 

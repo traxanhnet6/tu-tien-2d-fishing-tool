@@ -69,7 +69,7 @@ class _VoicesScreenState extends State<VoicesScreen> {
               const SizedBox(height: 12),
               const Text(
                 'Để nghe giọng này đọc, hãy gán nó cho 1 vai ở màn hình Đọc '
-                'rồi xuất render-job để PC render bằng VieNeu Nano.',
+                'rồi bấm phát — app đọc bằng VieNeu trực tiếp trên máy.',
                 style: TextStyle(color: Colors.grey),
               ),
             ],

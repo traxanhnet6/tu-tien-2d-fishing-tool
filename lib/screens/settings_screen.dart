@@ -2,7 +2,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/app_settings.dart';
 import '../services/update_service.dart';
+import '../services/vieneu_tts_service.dart';
+import 'model_setup_screen.dart';
+import 'voice_picker_screen.dart';
 
 /// Cai dat + muc "Cap nhat phan mem".
 class SettingsScreen extends StatefulWidget {
@@ -18,11 +22,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _checking = false;
   double _dlProgress = 0;
   bool _downloading = false;
+  AppSettings _settings = AppSettings();
+  bool _modelReady = false;
+  bool _modelChecking = true;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final s = await AppSettings.load();
+    final ready = await VieNeuTtsService().isModelReady;
+    if (!mounted) return;
+    setState(() {
+      _settings = s;
+      _modelReady = ready;
+      _modelChecking = false;
+    });
+  }
+
+  Future<void> _saveSettings() async => _settings.save();
+
+  Future<void> _pickDefaultVoice() async {
+    final picked = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const VoicePickerScreen()),
+    );
+    if (picked == null) return;
+    setState(() => _settings.defaultVoiceName = picked);
+    await _saveSettings();
+  }
+
+  Future<void> _openModelSetup() async {
+    final res = await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ModelSetupScreen()),
+    );
+    if (!mounted) return;
+    if (res == true) {
+      setState(() => _modelReady = true);
+    } else if (res == 'system') {
+      setState(() => _settings.engine = 'system');
+      await _saveSettings();
+    }
   }
 
   Future<void> _loadVersion() async {
@@ -115,6 +158,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text(_version.isEmpty ? '...' : _version),
           ),
           const Divider(),
+          const Text('Giọng đọc',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'vieneu', label: Text('Giọng VieNeu')),
+              ButtonSegment(value: 'system', label: Text('Giọng hệ thống')),
+            ],
+            selected: {_settings.engine},
+            onSelectionChanged: (s) async {
+              setState(() => _settings.engine = s.first);
+              await _saveSettings();
+            },
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Giọng VieNeu: 2.011 giọng, đọc trực tiếp trên máy, offline. '
+            'Giọng hệ thống: giọng TTS có sẵn của điện thoại.',
+            style: TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Text('Tốc độ đọc'),
+              Expanded(
+                child: Slider(
+                  value: _settings.speechRate,
+                  min: AppSettings.minRate,
+                  max: AppSettings.maxRate,
+                  divisions: 20,
+                  label:
+                      '${_settings.speechRate.toStringAsFixed(2)}× — ${AppSettings.rateLabel(_settings.speechRate)}',
+                  onChanged: (v) {
+                    setState(() => _settings.speechRate = v);
+                  },
+                  onChangeEnd: (v) async {
+                    setState(() => _settings.speechRate = v);
+                    await _saveSettings();
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 86,
+                child: Text(
+                  '${_settings.speechRate.toStringAsFixed(2)}× · ${AppSettings.rateLabel(_settings.speechRate)}',
+                  textAlign: TextAlign.end,
+                ),
+              ),
+            ],
+          ),
+          ListTile(
+            leading: const Icon(Icons.person),
+            title: const Text('Giọng mặc định'),
+            subtitle: Text(_settings.defaultVoiceName),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickDefaultVoice,
+          ),
+          ListTile(
+            leading: Icon(
+              _modelReady ? Icons.check_circle : Icons.downloading,
+              color: _modelReady ? Colors.teal : null,
+            ),
+            title: const Text('Model giọng VieNeu'),
+            subtitle: Text(_modelChecking
+                ? 'Đang kiểm tra...'
+                : _modelReady
+                    ? 'Đã sẵn sàng trên máy (~135 MB)'
+                    : 'Chưa giải nén — bấm để chuẩn bị (lần đầu, ~135 MB)'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openModelSetup,
+          ),
+          const Divider(),
           const Text('Cập nhật phần mềm',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
@@ -176,9 +291,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           const Text(
-            '• Giọng đọc trực tiếp trên máy là giọng HỆ THỐNG, không phải giọng VieNeu.\n'
-            '• Giọng VieNeu (2.011 giọng) render trên PC bằng VieNeu Nano — '
-            'xuất render-job ở màn hình Đọc rồi render trên PC.\n'
+            '• Giọng VieNeu (2.011 giọng) đọc trực tiếp trên máy, offline. '
+            'Lần đầu cần giải nén model ~135 MB (màn hình chuẩn bị hiện '
+            'tiến độ từng file; lỗi hiện rõ + thử lại được).\n'
+            '• Tốc độ đọc mặc định 0,85× (chậm hơn trước); chỉnh ở mục '
+            'Giọng đọc trên đây hoặc ngay màn hình Đọc.\n'
             '• iOS: tạo file âm thanh chỉ chạy khi app mở (chạy nền rất hạn chế).\n'
             '• PDF scan/ảnh (không có lớp chữ) chưa đọc được — cần OCR.',
             style: TextStyle(color: Colors.grey),
