@@ -67,6 +67,10 @@ final class ViewController: UIViewController {
     // khác (danh sách riêng trước) + dựng lại ô đó.
     private var proxyWatchTimer: Timer?
     private var proxyWatchBusy = false
+    // v29: hàng đợi đổi proxy khi ô báo lỗi tải trang do proxy — xử lý
+    // tuần tự từng ô để 4 ô lỗi cùng lúc không giành nhau một proxy.
+    private var proxyRotationQueue: [Int] = []
+    private var proxyRotationBusy = false
     private var dragStartCenter: CGPoint = .zero
     // v10: nút tròn nổi + menu tròn chọn nhanh chế độ tool.
     private let toolMenu = ToolModeRadialMenu()
@@ -269,6 +273,9 @@ final class ViewController: UIViewController {
             cell.setNameNote(name: savedName, note: savedNote)
             if frozenSlots.contains(i) { cell.setFrozen(true) }
             cell.onStatusChanged = { [weak self] in self?.updateStatus() }
+            cell.onProxyLoadFailure = { [weak self] slot in
+                self?.handleProxyLoadFailure(slot: slot)
+            }
             gridContainer.addSubview(cell)
             return cell
         }
@@ -465,13 +472,67 @@ final class ViewController: UIViewController {
                     let alive = await ProxyPool.testConfig(cfg, password: ProxyStore.password(slot: slot))
                     needNew = alive == nil
                 }
-                guard needNew, let found = await ProxyPool.findForSlot(slot) else { continue }
-                ProxyStore.save(slot: slot, config: found.config, password: found.password)
+                guard needNew else { continue }
+                if let found = await ProxyPool.findForSlot(slot) {
+                    ProxyStore.save(slot: slot, config: found.config, password: found.password)
+                } else if cfg.isUsable {
+                    // v29: proxy tự động đã chết mà chưa tìm được proxy
+                    // thay — tạm tắt proxy về mạng thường cho ô tải được
+                    // trang, watchdog vòng sau (cờ Tự động vẫn bật) tìm
+                    // proxy mới gán lại. Không để ô kẹt lớp phủ lỗi.
+                    var off = cfg
+                    off.enabled = false
+                    ProxyStore.save(slot: slot, config: off, password: ProxyStore.password(slot: slot))
+                } else {
+                    continue
+                }
                 for cell in self.cells where cell.slotIndex == slot {
                     cell.rebuildWithCurrentTool()
                 }
             }
             self.updateStatus()
+        }
+    }
+
+    // v29 (Bui báo 06:02 ngày 2026-12-09: 4 ô lỗi chứng nhận/URL/timeout
+    // do proxy): ô báo lỗi tải trang nghi do proxy thì loại proxy đó
+    // (danh sách đen 24 giờ) rồi: chế độ Tự động tìm proxy sống khác
+    // (đã kiểm TLS tới tutien2d.com + game.tutien2d.online), không tìm
+    // được thì tạm về mạng thường; proxy nhập tay thì tắt proxy (giữ
+    // host/cổng đã nhập) về mạng thường. Mọi đường đều dựng lại ô để
+    // nạp trang ngay, không kẹt lớp phủ lỗi. Xử lý tuần tự từng ô.
+    private func handleProxyLoadFailure(slot: Int) {
+        if !proxyRotationQueue.contains(slot) {
+            proxyRotationQueue.append(slot)
+        }
+        guard !proxyRotationBusy else { return }
+        proxyRotationBusy = true
+        Task { @MainActor in
+            defer { self.proxyRotationBusy = false }
+            while !self.proxyRotationQueue.isEmpty {
+                let slot = self.proxyRotationQueue.removeFirst()
+                let cfg = ProxyStore.load(slot: slot)
+                guard cfg.isUsable else { continue }
+                ProxyPool.markBad(kind: cfg.kind, host: cfg.host, port: cfg.port)
+                let auto = UserDefaults.standard.bool(forKey: "ttpx.slot.\(slot).proxyAuto")
+                var note = ""
+                if auto, let found = await ProxyPool.findForSlot(slot) {
+                    ProxyStore.save(slot: slot, config: found.config, password: found.password)
+                    note = "ô\(slot + 1): proxy lỗi, đã đổi proxy khác"
+                } else {
+                    var off = cfg
+                    off.enabled = false
+                    ProxyStore.save(slot: slot, config: off, password: ProxyStore.password(slot: slot))
+                    note = auto
+                        ? "ô\(slot + 1): proxy lỗi, chưa có proxy thay — tạm về mạng thường"
+                        : "ô\(slot + 1): proxy nhập tay lỗi, đã tắt proxy về mạng thường"
+                }
+                for cell in self.cells where cell.slotIndex == slot {
+                    cell.rebuildWithCurrentTool()
+                }
+                self.updateStatus()
+                self.statusLabel.text = note
+            }
         }
     }
 

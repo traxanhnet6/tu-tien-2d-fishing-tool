@@ -41,6 +41,12 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private(set) var isFrozen = false
     private(set) var statusText = "đang tải"
     var onStatusChanged: (() -> Void)?
+    // v29 (Bui báo 06:02 ngày 2026-12-09: 4 ô lỗi chứng nhận/URL/timeout
+    // do proxy): lỗi tải trang nghi do proxy của ô thì báo lên
+    // ViewController đổi proxy khác / về mạng thường ngay, không retry
+    // vô ích với cùng proxy hỏng tới lần 5 như ảnh chụp.
+    var onProxyLoadFailure: ((Int) -> Void)?
+    private var proxyFailureReported = false
     private var pageLoaded = false
     private var lastFrameCount = -1
     private var stuckChecks = 0
@@ -120,6 +126,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     }
 
     private func buildWebView() {
+        proxyFailureReported = false
         let config = WKWebViewConfiguration()
         let store = WKWebsiteDataStore(forIdentifier: storeID)
         // v6: proxy riêng của ô — đặt TRƯỚC khi webview tải trang (đổi proxy
@@ -245,6 +252,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         // v27: chua co trang nao (tai loi tu dau) thi reload() khong lam
         // gi — nap thang trang game; da co trang thi tai lai nhu cu.
         loadFailRetries = 0
+        proxyFailureReported = false
         errorOverlay.isHidden = true
         if webView.url == nil {
             loadGame()
@@ -257,6 +265,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     /// v27: nut Tai lai tren lop phu loi — nap ngay, dat lai bo dem thu.
     @objc private func retryLoadTapped() {
         loadFailRetries = 0
+        proxyFailureReported = false
         errorOverlay.isHidden = true
         statusText = "đang tải lại…"
         onStatusChanged?()
@@ -369,6 +378,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loadFailRetries = 0
+        proxyFailureReported = false
         loadStartedAt = nil
         errorOverlay.isHidden = true
         pageLoaded = true
@@ -447,9 +457,55 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         scheduleLoadRetry(webView, error: error)
     }
+    /// v29: phân loại lỗi tải trang nghi do proxy của ô. Chứng nhận
+    /// không hợp lệ / URL không hợp lệ / không tìm thấy host qua proxy
+    /// là dấu proxy chặn giữa đường hoặc hỏng hẳn — đổi ngay lần đầu.
+    /// Timeout/không kết nối được/mất kết nối: 2 lần liên tiếp mới đổi
+    /// (tránh đổi oan vì mạng chập chờn một nhịp). Không có mạng hẳn
+    /// (NSURLErrorNotConnectedToInternet) thì không đổ cho proxy.
+    private func isProxySuspectError(_ nsError: NSError) -> Bool {
+        guard ProxyStore.load(slot: slotIndex).isUsable else { return false }
+        guard nsError.domain == NSURLErrorDomain else { return false }
+        switch nsError.code {
+        case NSURLErrorSecureConnectionFailed,          // -1200
+             NSURLErrorServerCertificateHasBadDate,     // -1201
+             NSURLErrorServerCertificateUntrusted,      // -1202
+             NSURLErrorServerCertificateHasUnknownRoot, // -1203
+             NSURLErrorServerCertificateNotYetValid,    // -1204
+             NSURLErrorClientCertificateRejected,       // -1205
+             NSURLErrorClientCertificateRequired,       // -1206
+             NSURLErrorBadURL,                          // -1000
+             NSURLErrorCannotFindHost:                  // -1003
+            return true
+        case NSURLErrorTimedOut,                        // -1001
+             NSURLErrorCannotConnectToHost,             // -1004
+             NSURLErrorNetworkConnectionLost,           // -1005
+             NSURLErrorDNSLookupFailed:                 // -1006
+            return loadFailRetries >= 1
+        default:
+            return false
+        }
+    }
+
+    /// v29: báo lỗi proxy lên ViewController đúng 1 lần cho lượt tải này
+    /// và hiện lớp phủ cho Bui biết ô đang đổi proxy, không kẹt im lặng.
+    private func reportProxyFailure(reason: String) {
+        guard !proxyFailureReported else { return }
+        proxyFailureReported = true
+        errorLabel.text = "Proxy của ô đang lỗi (\(reason)).\nĐang đổi proxy khác / về mạng thường…"
+        errorOverlay.isHidden = false
+        statusText = "proxy lỗi, đang đổi proxy…"
+        onStatusChanged?()
+        onProxyLoadFailure?(slotIndex)
+    }
+
     private func scheduleLoadRetry(_ webView: WKWebView, error: Error) {
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
+        if isProxySuspectError(nsError) {
+            reportProxyFailure(reason: nsError.localizedDescription)
+            return
+        }
         loadFailRetries += 1
         let delays: [TimeInterval] = [2, 4, 8, 15, 30]
         let delay = delays[min(loadFailRetries - 1, delays.count - 1)]
@@ -651,10 +707,17 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
             if let started = loadStartedAt {
                 let elapsed = Date().timeIntervalSince(started)
                 if (elapsed > 60 && !webView.isLoading) || elapsed > 120 {
-                    statusText = "trang tải quá lâu, đang tải lại…"
-                    onStatusChanged?()
-                    webView.stopLoading()
-                    loadGame()
+                    if ProxyStore.load(slot: slotIndex).isUsable {
+                        // v29: tải treo qua proxy thì đổi proxy, không nạp
+                        // lại cùng proxy treo.
+                        webView.stopLoading()
+                        reportProxyFailure(reason: "tải trang quá lâu qua proxy")
+                    } else {
+                        statusText = "trang tải quá lâu, đang tải lại…"
+                        onStatusChanged?()
+                        webView.stopLoading()
+                        loadGame()
+                    }
                 }
             }
             return

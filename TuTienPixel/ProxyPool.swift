@@ -1,20 +1,29 @@
 import Foundation
-import Network
 
 /// Hồ proxy miễn phí cho chế độ "Tự động" (v10 — lệnh Bui 00:01 ngày
 /// 2026-11-30), port từ ProxyPool.kt của APK:
 /// - Tải danh sách proxy công khai từ 6 nguồn GitHub mở (proxifly,
 ///   TheSpeedX, monosans) — không đóng cứng danh sách vào app.
-/// - Kiểm sống từng proxy: kết nối tới proxy rồi CONNECT tới CẢ trang game
-///   (tutien2d.com:443, v27 game doi domain) lẫn máy chủ WebSocket (game.tutien2d.online:443)
-///   — thiếu một trong hai là game đứng ở màn tải map.
-/// - Mỗi ô một proxy khác nhau (loại proxy các ô khác đang dùng).
+/// - Kiểm sống từng proxy bằng HTTPS thật qua chính proxy đó tới trang
+///   game (tutien2d.com, v27 game đổi domain) + máy chủ WebSocket
+///   game.tutien2d.online (runtime-config client live 2026-12-09 còn
+///   ws.tutien2d.online trong nước, nhưng host đó không trả HTTP thường,
+///   chỉ nhận nâng cấp WSS, nên không đưa vào cổng kiểm bắt buộc —
+///   đòi phản hồi HTTP ở đó sẽ loại hết proxy).
+///   v29 (Bui báo 06:02 ngày 2026-12-09: 4 ô lỗi chứng nhận/URL/timeout):
+///   bản cũ chỉ CONNECT thô, proxy chặn giữa đường (MITM) vẫn qua cổng
+///   rồi WKWebView mới báo chứng nhận không hợp lệ. Kiểm bằng URLSession
+///   ép bắt tay TLS + kiểm chứng nhận đúng host như WebView, proxy giả
+///   chứng nhận bị loại ngay từ vòng kiểm, không được gán cho ô.
+/// - Mỗi ô một proxy khác nhau (loại proxy các ô khác đang dùng) và loại
+///   proxy đã gây lỗi tải trang (danh sách đen 24 giờ, markBad).
 /// Giới hạn: proxy miễn phí không ổn định (hay chết, chậm). Game đi
 /// HTTPS/WSS nên nội dung được mã hóa — proxy chỉ thấy đích đến.
 enum ProxyPool {
 
     static let gameHost = "tutien2d.com" // v27: game doi domain
     static let gameWsHost = "game.tutien2d.online"
+    static let gameWsHostVN = "ws.tutien2d.online" // serverUrlTrongNuoc
     static let gamePort: UInt16 = 443
 
     /// Nguồn danh sách proxy công khai (URL -> scheme mặc định khi dòng
@@ -126,6 +135,31 @@ enum ProxyPool {
         parseCustomList(customListText())
     }
 
+    // MARK: - Danh sách đen proxy đã gây lỗi (v29)
+
+    private static let badListKey = "ttpx.proxy.badList"
+    private static let badTTL: TimeInterval = 24 * 3600
+
+    /// Đánh dấu proxy vừa gây lỗi tải trang (chứng nhận/URL/timeout) để
+    /// không gán lại cho bất kỳ ô nào trong 24 giờ.
+    static func markBad(kind: SlotProxyConfig.Kind, host: String, port: Int) {
+        let key = "\(kind.rawValue)|\(host.trimmingCharacters(in: .whitespaces))|\(port)"
+        var bad = (UserDefaults.standard.dictionary(forKey: badListKey) as? [String: Double]) ?? [:]
+        bad[key] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(bad, forKey: badListKey)
+    }
+
+    static func badKeys() -> Set<String> {
+        var bad = (UserDefaults.standard.dictionary(forKey: badListKey) as? [String: Double]) ?? [:]
+        let cutoff = Date().timeIntervalSince1970 - badTTL
+        let before = bad.count
+        bad = bad.filter { $0.value > cutoff }
+        if bad.count != before {
+            UserDefaults.standard.set(bad, forKey: badListKey)
+        }
+        return Set(bad.keys)
+    }
+
     /// Tải + gộp + khử trùng ứng viên từ mọi nguồn (nền).
     static func fetchCandidates(maxPerSource: Int = 4000) async -> [Candidate] {
         var found: [String: Candidate] = [:]
@@ -177,7 +211,7 @@ enum ProxyPool {
         cfg.host = c.host
         cfg.port = c.port
         cfg.username = c.user
-        let ip = await exitIp(config: cfg)
+        let ip = await exitIp(config: cfg, password: c.pass)
         return Found(config: cfg, password: c.pass, latencyMs: latencyMs, exitIp: ip)
     }
 
@@ -191,11 +225,12 @@ enum ProxyPool {
             .map { ProxyStore.load(slot: $0) }
             .filter { $0.isUsable }
             .map { "\($0.kind.rawValue)|\($0.host)|\($0.port)" })
-        let custom = customCandidates().filter { !usedByOthers.contains($0.key) }
+        let bad = badKeys()
+        let custom = customCandidates().filter { !usedByOthers.contains($0.key) && !bad.contains($0.key) }
         var alive = await testBatch(custom, want: 5)
         if alive.isEmpty {
             let candidates = Array(await fetchCandidates()
-                .filter { !usedByOthers.contains($0.key) }
+                .filter { !usedByOthers.contains($0.key) && !bad.contains($0.key) }
                 .prefix(60))
             alive = await testBatch(candidates, want: 5)
         }
@@ -208,9 +243,9 @@ enum ProxyPool {
     /// công khai. Trả map slot -> Found (ô nào không có là chưa tìm được).
     static func findForAllSlots() async -> [Int: Found] {
         let slots = Array(0..<ProxyStore.slotCount)
-        var excluded = Set<String>()
+        var excluded = badKeys()
         var alive: [(Candidate, Int)] = []
-        let custom = customCandidates()
+        let custom = customCandidates().filter { !excluded.contains($0.key) }
         for r in await testBatch(custom, want: slots.count + 4) {
             if alive.count >= slots.count { break }
             if excluded.contains(r.0.key) { continue }
@@ -236,8 +271,9 @@ enum ProxyPool {
         return result
     }
 
-    /// Kiểm sống một cấu hình proxy đã lưu (watchdog 5 phút): CONNECT tới cả
-    /// 2 đích game. Trả độ trễ (ms) hoặc nil nếu chết.
+    /// Kiểm sống một cấu hình proxy đã lưu (watchdog 5 phút): HTTPS kiểm
+    /// chứng nhận tới trang game + máy chủ WebSocket. Trả độ trễ (ms)
+    /// hoặc nil nếu chết.
     static func testConfig(_ config: SlotProxyConfig, password: String) async -> Int? {
         guard config.isUsable else { return nil }
         let c = Candidate(kind: config.kind,
@@ -245,20 +281,59 @@ enum ProxyPool {
                           port: config.port,
                           user: config.username,
                           pass: password)
-        return await testProxy(c, timeoutSec: 4)
+        return await testProxy(c, timeoutSec: 6)
     }
 
-    /// Kiểm sống: CONNECT qua proxy tới cả 2 đích game. Trả độ trễ tổng (ms).
-    static func testProxy(_ c: Candidate, timeoutSec: TimeInterval = 6) async -> Int? {
+    /// Kiểm sống v29: HTTPS thật qua chính proxy tới trang game + máy chủ
+    /// WebSocket game.tutien2d.online. URLSession
+    /// dùng cùng ProxyConfiguration với WKWebView nên bắt tay TLS + kiểm
+    /// chứng nhận đúng host như lúc tải trang thật: proxy MITM/chứng nhận
+    /// giả, proxy trả URL lạ, proxy treo đều bị loại ở vòng này. Chỉ cần
+    /// có phản hồi HTTP (kể cả 4xx ở host WebSocket) là TLS + đường đi
+    /// thông; lỗi mạng/TLS/timeout là chết. Trả độ trễ tổng (ms).
+    static func testProxy(_ c: Candidate, timeoutSec: TimeInterval = 8) async -> Int? {
+        var cfg = SlotProxyConfig()
+        cfg.enabled = true
+        cfg.kind = c.kind
+        cfg.host = c.host
+        cfg.port = c.port
+        cfg.username = c.username
+        let session = ProxyStore.makeSession(config: cfg, password: c.pass)
+        defer { session.invalidateAndCancel() }
+        let urls = [
+            "https://\(gameHost)/?choi",
+            "https://\(gameWsHost)/"
+        ]
         let started = Date()
-        guard await connectVia(c, host: gameHost, port: gamePort, timeoutSec: timeoutSec) else { return nil }
-        guard await connectVia(c, host: gameWsHost, port: gamePort, timeoutSec: timeoutSec) else { return nil }
+        let ok = await withTaskGroup(of: Bool.self) { group in
+            for urlStr in urls {
+                group.addTask {
+                    guard let url = URL(string: urlStr) else { return false }
+                    var req = URLRequest(url: url)
+                    req.httpMethod = "GET"
+                    req.timeoutInterval = timeoutSec
+                    req.cachePolicy = .reloadIgnoringLocalCacheData
+                    req.setValue("ToolTuTienPixel-iOS", forHTTPHeaderField: "User-Agent")
+                    do {
+                        let (_, resp) = try await session.data(for: req)
+                        return resp is HTTPURLResponse
+                    } catch {
+                        return false
+                    }
+                }
+            }
+            for await r in group {
+                if !r { group.cancelAll(); return false }
+            }
+            return true
+        }
+        guard ok else { return nil }
         return Int(Date().timeIntervalSince(started) * 1000)
     }
 
     /// IP ra qua proxy (HTTPS GET api.ipify.org qua chính proxy đó).
-    static func exitIp(config: SlotProxyConfig) async -> String? {
-        let session = ProxyStore.makeSession(config: config, password: "")
+    static func exitIp(config: SlotProxyConfig, password: String) async -> String? {
+        let session = ProxyStore.makeSession(config: config, password: password)
         defer { session.invalidateAndCancel() }
         var req = URLRequest(url: URL(string: "https://api.ipify.org?format=json")!)
         req.timeoutInterval = 10
@@ -269,119 +344,4 @@ enum ProxyPool {
         return ip
     }
 
-    // MARK: - Kết nối thô qua proxy (NWConnection)
-
-    private static func connectVia(_ c: Candidate, host: String, port: UInt16,
-                                   timeoutSec: TimeInterval) async -> Bool {
-        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(c.port)) else { return false }
-        let conn = NWConnection(host: NWEndpoint.Host(c.host), port: nwPort, using: .tcp)
-        let queue = DispatchQueue(label: "ttpx.proxytest")
-        return await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-            var finished = false
-            func finish(_ ok: Bool) {
-                if finished { return }
-                finished = true
-                conn.cancel()
-                cont.resume(returning: ok)
-            }
-            queue.asyncAfter(deadline: .now() + timeoutSec) { finish(false) }
-            conn.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    if c.kind == .socks5 {
-                        socks5Handshake(conn, queue: queue, host: host, port: port, user: c.user, pass: c.pass, done: finish)
-                    } else {
-                        httpConnect(conn, queue: queue, host: host, port: port, user: c.user, pass: c.pass, done: finish)
-                    }
-                case .failed, .cancelled:
-                    finish(false)
-                default:
-                    break
-                }
-            }
-            conn.start(queue: queue)
-        }
-    }
-
-    private static func httpConnect(_ conn: NWConnection, queue: DispatchQueue,
-                                    host: String, port: UInt16, user: String, pass: String,
-                                    done: @escaping (Bool) -> Void) {
-        var auth = ""
-        if !user.isEmpty {
-            let raw = Data("\(user):\(pass)".utf8).base64EncodedString()
-            auth = "Proxy-Authorization: Basic \(raw)\r\n"
-        }
-        let req = "CONNECT \(host):\(port) HTTP/1.1\r\nHost: \(host):\(port)\r\nProxy-Connection: keep-alive\r\n\(auth)\r\n"
-        conn.send(content: Data(req.utf8), completion: .contentProcessed { err in
-            if err != nil { done(false); return }
-            readUntil(conn, queue: queue, marker: "\r\n\r\n", done: { text in
-                done(text?.contains(" 200") ?? false)
-            })
-        })
-    }
-
-    private static func socks5Handshake(_ conn: NWConnection, queue: DispatchQueue,
-                                        host: String, port: UInt16, user: String, pass: String,
-                                        done: @escaping (Bool) -> Void) {
-        // Greeting: VER=5; có tài khoản thì chào cả 2 method (0=no-auth, 2=user/pass).
-        let greeting: [UInt8] = user.isEmpty ? [0x05, 0x01, 0x00] : [0x05, 0x02, 0x00, 0x02]
-        conn.send(content: Data(greeting), completion: .contentProcessed { err in
-            if err != nil { done(false); return }
-            conn.receive(minimumIncompleteLength: 2, maximumLength: 2) { data, _, _, err in
-                guard err == nil, let data = data, data.count == 2, data[0] == 0x05, data[1] != 0xFF else {
-                    done(false); return
-                }
-                if data[1] == 0x02 {
-                    // Xác thực user/pass (RFC 1929).
-                    let u = Array(user.utf8), p = Array(pass.utf8)
-                    guard u.count <= 255, p.count <= 255 else { done(false); return }
-                    var auth: [UInt8] = [0x01, UInt8(u.count)]
-                    auth.append(contentsOf: u)
-                    auth.append(UInt8(p.count))
-                    auth.append(contentsOf: p)
-                    conn.send(content: Data(auth), completion: .contentProcessed { err in
-                        if err != nil { done(false); return }
-                        conn.receive(minimumIncompleteLength: 2, maximumLength: 2) { data, _, _, err in
-                            guard err == nil, let data = data, data.count == 2,
-                                  data[0] == 0x01, data[1] == 0x00 else { done(false); return }
-                            sendConnect()
-                        }
-                    })
-                } else {
-                    sendConnect()
-                }
-            }
-        })
-        func sendConnect() {
-            // CONNECT theo tên miền (ATYP=3) để proxy tự phân giải DNS.
-            let hostBytes = Array(host.utf8)
-            var req: [UInt8] = [0x05, 0x01, 0x00, 0x03, UInt8(hostBytes.count)]
-            req.append(contentsOf: hostBytes)
-            req.append(UInt8(port >> 8)); req.append(UInt8(port & 0xff))
-            conn.send(content: Data(req), completion: .contentProcessed { err in
-                if err != nil { done(false); return }
-                conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { data, _, _, err in
-                    guard err == nil, let data = data, data.count == 4,
-                          data[0] == 0x05, data[1] == 0x00 else { done(false); return }
-                    done(true)
-                }
-            })
-        }
-    }
-
-    /// Đọc dữ liệu tới khi gặp marker (header HTTP) hoặc lỗi/hết dữ liệu.
-    private static func readUntil(_ conn: NWConnection, queue: DispatchQueue,
-                                  marker: String, done: @escaping (String?) -> Void) {
-        var buffer = Data()
-        func step() {
-            conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, isComplete, err in
-                if let data = data { buffer.append(data) }
-                let text = String(data: buffer, encoding: .utf8) ?? ""
-                if text.contains(marker) { done(text); return }
-                if err != nil || isComplete || buffer.count > 16384 { done(text.isEmpty ? nil : text); return }
-                step()
-            }
-        }
-        step()
-    }
 }

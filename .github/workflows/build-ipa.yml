@@ -59,6 +59,6 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ios-v28-${{ github.run_number }}
+          tag_name: ios-v29-${{ github.run_number }}
           name: TuTienPixel iOS unsigned IPA (run ${{ github.run_number }})
           files: TuTienPixel-unsigned.ipa
