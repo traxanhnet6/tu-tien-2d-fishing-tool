@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.40
+// @version      2.1.41
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.40';
+    return '2.1.41';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -1047,7 +1047,6 @@ var ITEM_SLOT = {};
     knOpen: false, knWait: false, knWatchTimer: null, knNotified: false, knNotifAsked: false, knLastLogAt: 0, // v2.0.53: canh Khảo Nghiệm (xác minh chống bot #khao-nghiem) — bảng mở thì dừng việc + báo Bui gõ tay, đóng thì tự chạy lại
     moveNoFlyRun: false, moveGuardFailAt: 0, lastInteractWrong: '', // v1.67: cấm bay+chạy khi áp tải Vận Tiêu / chống thử bật bay liên tục / tên NPC nút Tương Tác đang nhắm nhầm
     dailyChecked: null, // kết quả kiểm Điểm Danh phiên này (v1.19): null=chưa kiểm, 'claimed'|'not-ready'|'no-button'|'timeout'
-    giftChecked: null, giftLastTier: -1, // v1.63: đã kiểm Gift Code phiên này chưa + tầng cảnh giới lúc kiểm gần nhất (lên tầng là kiểm lại)
     vcStats: null, // thống kê phiên câu Hồ Tây (v1.21): {t0,casts,caught,miss,conDone,heaviest} — stopTool tổng kết
     status: 'Chưa chạy'
   };
@@ -13082,7 +13081,7 @@ var ITEM_SLOT = {};
   // muốn đi câu cá hồ tây không được" — lần hỏng thứ 3): khóa cờ kịch trần cũ
   // 'ttpx_vc_cap_day_v1' dùng CHUNG cho mọi tài khoản trên cùng origin (đổi
   // tài khoản trong cùng trình duyệt/WebView thì cờ của tài khoản trước khóa
-  // luôn tài khoản sau) — đổi sang khóa theo TÊN NHÂN VẬT như giftStateKey.
+  // luôn tài khoản sau) — đổi sang khóa theo TÊN NHÂN VẬT.
   // Khóa cũ bỏ hẳn (cờ reset về chưa kịch trần; vòng câu vẫn tự phát hiện
   // kịch trần thật qua caption/quăng bị từ chối nên không câu lố trần).
   function vcCapDayKey() { var n = ownCharName(); return 'ttpx_vc_cap_day_v2_' + (n || 'khong-ten'); }
@@ -20757,7 +20756,7 @@ var ITEM_SLOT = {};
   //    phiên, canh Auto, giữ trang sống, Map sáng, theo dõi Thiên Đạo (đã có sẵn);
   //    THÊM ở v2.0.9: (a) việc nhà nền — đeo trang bị mạnh hơn + mở rương/túi quà ở
   //    các chế độ chưa có việc nhà inline (nhiệm vụ chính/thu thập/cày cấp/Dược
-  //    Công/rút bí tịch/giftcode), chỉ chạy trong cửa sổ an toàn; (b) canh giờ boss
+  //    Công/rút bí tịch), chỉ chạy trong cửa sổ an toàn; (b) canh giờ boss
   //    nền — đọc Hoạt Động định kỳ tính giờ xuất phát, các vòng chính chen ngang
   //    săn boss một lượt rồi quay lại việc đang làm (trước đây chỉ Lịch trình +
   //    chế độ Căn giờ Boss mới chen ngang được).
@@ -20829,7 +20828,7 @@ var ITEM_SLOT = {};
   }
   // Chế độ được chạy việc nhà nền (farm/lịch trình đã có việc nhà inline nên không cần;
   // bí cảnh/đài/trận/câu cá không mở túi giữa chừng để tránh phá nhịp việc chính).
-  var BG_HK_MODES = { quest: 1, gather: 1, caycap: 1, duoccong: 1, gachafree: 1, giftcode: 1 };
+  var BG_HK_MODES = { quest: 1, gather: 1, caycap: 1, duoccong: 1, gachafree: 1 };
   function bgSafeWindow() {
     if (!S.running || S.bgBusy || S.bagBusy) return false;
     if (isDowned()) return false;
@@ -21046,7 +21045,7 @@ var ITEM_SLOT = {};
   }
   // Hàng đợi chế độ chính (nhóm loại trừ nhau): tên hiển thị + dòng trạng thái trên bảng.
   function modeLabel(mode) {
-    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', covat: 'Cổ Vật Đáy Hồ', gachafree: 'Rút bí tịch miễn phí', giftcode: 'Nhập Gift Code', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
+    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', covat: 'Cổ Vật Đáy Hồ', gachafree: 'Rút bí tịch miễn phí', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
     return names[mode] || mode;
   }
   function renderQueueLine() {
@@ -22470,7 +22469,7 @@ var ITEM_SLOT = {};
     return Math.max(0, Number(f.vanTieuVan) || 0);
   }
   // Bấm 1 mục thoại Vận Tiêu có qua chốt chống bấm nhầm 500ms của game + kiểm chứng
-  // cú bấm ăn thật (bài học giftcode v1.78): bản cũ clickDialogChoice bấm ngay khi
+  // cú bấm ăn thật (bài học v1.78): bản cũ clickDialogChoice bấm ngay khi
   // thoại vừa mở → game nuốt cú bấm (mã client: Date.now()-_dialogOpenedAt<500 thì
   // stopImmediatePropagation) → Nhận Tiêu/Giao Hàng không ăn mà tool tưởng đã bấm,
   // chờ HUD hết giờ rồi dừng chuyến. Nay: chờ 750ms → bấm đúng button.btn-choice
@@ -26351,248 +26350,8 @@ function runSchedule(runId) {
   // Chuẩn bị đầu mỗi chế độ (v1.14): mặc đồ tốt hơn trong túi.
   // v1.21 (lệnh Bui 19:38 "Tắt cái mục sự kiện đi"): KHÔNG còn mở Sự Kiện kiểm Điểm Danh
   // ở đầu chế độ nữa — Điểm Danh chỉ chạy sau Đại Hội có trận thắng (xem daiHoiFightAndFarm).
-  // ============ v1.63 (Bui lệnh 18:47 ngày 2026-11-27): tự nhập Gift Code ============
-  // Cơ chế game (mã client openGiftCode trong js/game.531628916167.js): Hành Trang
-  // (openBagPanel, v2.1.14) → nút #bag-giftcode → game tự đóng túi + mở thoại "Gift Code": ô nhập
-  // .giftcode-o (tối đa 40 ký tự; game tự viết hoa + bỏ khoảng trắng, tối thiểu 3 ký tự),
-  // nút .giftcode-nhan "Nhận", dòng lỗi .gopy-loi; gửi Gateway.cmd("giftcode",{ma}) —
-  // máy chủ kiểm tra hoàn toàn, nút Nhận disabled + chữ "Đang kiểm…" trong lúc chờ.
-  //  - Thành công (t.ok): game mở lại thoại "Gift Code" với chữ (t.toast) + "Quà đã vào
-  //    Hành Trang." — ô nhập biến mất (thoại thay nội dung).
-  //  - Mã chọn hệ (t.chonHe): game mở thoại "Chọn hệ tu" — tool KHÔNG tự chọn hệ, dừng
-  //    nhập mã đó + ghi rõ chờ Bui chốt hệ.
-  //  - Thất bại: nút Nhận bật lại, .gopy-loi hiện lý do máy chủ trả (t.why).
-  // Luật Bui chốt 18:47: "Tự động nhập đòi cấp nào sau đến cấp đó tự nhập" — code đòi
-  // cấp/cảnh giới nào thì chờ nhân vật đạt đúng cấp đó mới nhập; chưa đạt KHÔNG thử
-  // (tránh phí lượt); đạt cấp là nhập ngay ở lần kiểm kế (đầu phiên + sau phá quan
-  // thành công + bấm tay ô Gift Code). Yêu cầu cấp biết trước từ tên mã (v1.63 từng gắn
-  // TRUCCOHAUKY → Trúc Cơ Hậu Kỳ; v1.64 Bui chốt 18:54 ngày 2026-11-27 "Truccohauky nhap
-  // được luôn" nên bỏ yêu cầu này, nhập luôn như 7 mã còn lại) hoặc học từ lý do máy chủ
-  // trả lần thử đầu (ghi nhớ, chờ lên đúng tầng đó mới thử lại). Đã nhập/đã dùng/mã chết
-  // nhớ trong localStorage theo tên nhân vật, không nhập lại. Nhật ký ghi rõ từng code +
-  // code nào đang chờ cấp nào.
-  var GIFT_CODES = [
-    { code: 'YTBTUTIEN', gift: '2.000 Linh Thạch, 1 × Phá Cảnh Đan', reqRealmId: null },
-    { code: 'PHACANHDAN', gift: '1 × Phá Cảnh Đan', reqRealmId: null },
-    { code: 'NGOAITRANG', gift: '1 × Hộp Ngoại Trang', reqRealmId: null },
-    { code: 'CHUYENDAO', gift: '1 × Chuyển Đạo Đan', reqRealmId: null },
-    { code: 'CHPLAY', gift: '1.500 Linh Thạch', reqRealmId: null },
-    { code: 'TRUCCOHAUKY', gift: '1.690 Linh Thạch', reqRealmId: null }, // v1.64: Bui chốt 18:54 ngày 2026-11-27 "Truccohauky nhap được luôn" — không đòi Trúc Cơ Hậu Kỳ như v1.63 suy từ tên mã
-    { code: 'YEUTHUCAP1', gift: '1 × Ngưu Sừng, 1 × Nanh Hổ', reqRealmId: null },
-    { code: 'TUTIEN2D', gift: '300 Linh Thạch', reqRealmId: null }
-  ];
-  var GIFT_STATE_PREFIX = 'ttpx_giftcode_v1_';
-  function giftStateKey() { var n = ownCharName(); return GIFT_STATE_PREFIX + (n || 'khong-ten'); }
-  function giftStateLoad() {
-    try {
-      var raw = localStorage.getItem(giftStateKey());
-      var o = raw ? JSON.parse(raw) : null;
-      o = (o && typeof o === 'object') ? o : {};
-      // v1.64: Bui chốt TRUCCOHAUKY nhập được luôn — xóa 1 lần trạng thái "đang chờ cấp"
-      // đã nhớ cho mã này (nếu có từ bản cũ) để lần kiểm kế nhập ngay; cờ v164cleared
-      // đảm bảo chỉ xóa 1 lần, cơ chế học yêu cầu cấp từ lý do máy chủ vẫn giữ nguyên.
-      var tc = o['TRUCCOHAUKY'];
-      if (tc && !tc.v164cleared) {
-        if (tc.status === 'waiting' || typeof tc.reqTier === 'number') {
-          delete tc.status; delete tc.reqTier; delete tc.reqName; delete tc.why;
-        }
-        tc.v164cleared = true;
-        o['TRUCCOHAUKY'] = tc;
-        giftStateSave(o);
-      }
-      return o;
-    } catch (e) { return {}; }
-  }
-  function giftStateSave(st) { try { localStorage.setItem(giftStateKey(), JSON.stringify(st)); } catch (e) {} }
-  // Suy cảnh giới yêu cầu từ chữ lý do máy chủ trả (vd "Cần đạt Trúc Cơ Hậu Kỳ").
-  function parseRealmReqFromText(text) {
-    var t = String(text || '');
-    var ids = REALM_ORDER.slice().sort(function (a, b) { return (REALM_NAMES[b] || '').length - (REALM_NAMES[a] || '').length; });
-    for (var i = 0; i < ids.length; i++) {
-      var nm = REALM_NAMES[ids[i]];
-      if (nm && t.indexOf(nm) >= 0) return { realmId: ids[i], name: nm, tier: realmTierOf(ids[i]) };
-    }
-    var m = t.match(/Luyện Khí\s*(?:Tầng\s*)?(\d+)/);
-    if (m) { var id = 'luyen_khi_' + m[1]; return { realmId: id, name: REALM_NAMES[id] || ('Luyện Khí Tầng ' + m[1]), tier: +m[1] }; }
-    if (/Kết Đan/.test(t)) return { realmId: 'ket_dan_1', name: 'Kết Đan Sơ Kỳ', tier: realmTierOf('ket_dan_1') };
-    if (/Giả Đan/.test(t)) return { realmId: 'gia_dan', name: 'Giả Đan', tier: realmTierOf('gia_dan') };
-    if (/Trúc Cơ/.test(t)) return { realmId: 'truc_co_1', name: 'Trúc Cơ Sơ Kỳ', tier: realmTierOf('truc_co_1') };
-    return null;
-  }
-  // Phân loại lý do máy chủ trả khi nhập mã thất bại.
-  function classifyGiftWhy(why) {
-    var t = String(why || '');
-    if (/đã (nhận|dùng|sử dụng)|đã được (nhận|dùng)/.test(t)) return { kind: 'used', why: t };
-    if (/cảnh giới|tầng|đạt|yêu cầu|chưa đủ|Trúc Cơ|Luyện Khí|Kết Đan|Giả Đan|cấp/.test(t)) return { kind: 'level', why: t };
-    if (/không (tồn tại|hợp lệ|đúng|còn)|sai mã|hết hạn|không còn hiệu lực/.test(t)) return { kind: 'invalid', why: t };
-    return { kind: 'error', why: t };
-  }
-  // v1.78 (Bui lệnh 22:44 ngày 2026-11-27 "Sửa lại chức năng tự động mở hành trang nhập
-  // gifcode"): NGUYÊN NHÂN GỐC giftcode không chạy được — game có chốt chống bấm nhầm
-  // 500ms trên #dialog (mã client: a.dialog.addEventListener("click", function(e){
-  // Date.now()-(n._dialogOpenedAt||0)<500 && (e.stopImmediatePropagation(),
-  // e.preventDefault()) }, !0); openDialog đặt n._dialogOpenedAt=Date.now()). Bản cũ
-  // bấm Nhận ở ~300–450ms sau khi thoại mở (waitFor poll 150ms + sleep 300) → cú bấm bị
-  // chốt nuốt → máy chủ không nhận mã → treo đủ 20s timeout. Sửa: chờ ≥650ms sau khi
-  // thoại mở mới bấm Nhận, kiểm chứng nút đã disabled/"Đang kiểm…" (chưa ăn thì bấm lại,
-  // kèm phím Enter trên ô nhập — đường Enter gọi thẳng hàm gửi, không qua chốt click),
-  // đóng thoại có kiểm chứng + bấm lại sau 650ms nếu còn mở.
-  // Đóng thoại có kiểm chứng: bấm đóng → chờ thoại tắt thật, còn mở thì chờ qua chốt
-  // 500ms rồi bấm lại 1 lần. Trả true khi thoại đã tắt (hoặc vốn không mở).
-  function giftCloseDialog(runId) {
-    return (async function () {
-      if (!dialogOpen()) return true;
-      closeDialogIfOpen();
-      var closed = await waitFor(function () { return !dialogOpen() ? true : null; }, 1200, 'đóng thoại (Gift Code)', 150);
-      if (closed) return true;
-      if (!alive(runId)) return false;
-      await sleep(650); // qua chốt chống bấm nhầm 500ms của game rồi mới bấm lại
-      closeDialogIfOpen();
-      closed = await waitFor(function () { return !dialogOpen() ? true : null; }, 1500, 'đóng thoại lần 2 (Gift Code)', 150);
-      return !!closed;
-    })();
-  }
-  // Nhập 1 mã qua đúng giao diện game: mở Hành Trang → nút Gift Code → điền ô → Nhận → chờ kết quả.
-  // Trả {kind:'ok'|'chonhe'|'used'|'level'|'invalid'|'error'|'timeout', why?, text?}.
-  function giftCodeEnterOne(runId, g) {
-    return (async function () {
-      if (dialogOpen()) { await giftCloseDialog(runId); await sleep(300); }
-      if (!bagIsOpen()) {
-        var opened = await openBagPanel(runId); // v2.1.14: openBagPanel thay #btn-bag
-        if (!opened) return { kind: 'error', why: 'không mở được Hành Trang' };
-      }
-      if (!alive(runId)) return { kind: 'error', why: 'phiên đã dừng' };
-      var gcBtn = $('#bag-giftcode');
-      if (!gcBtn) { closeHoatDong(); return { kind: 'error', why: 'không thấy nút Gift Code (#bag-giftcode) trong Hành Trang' }; }
-      var tPress = Date.now();
-      pressDom(gcBtn); // game tự đóng túi + mở thoại Gift Code
-      var input = await waitFor(function () { return $('.giftcode-o'); }, 5000, 'ô nhập Gift Code', 150);
-      if (!input) return { kind: 'error', why: 'thoại Gift Code không mở (không thấy ô .giftcode-o)' };
-      try {
-        var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-        setter.call(input, g.code);
-      } catch (e) { input.value = g.code; }
-      try { input.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-      if ((input.value || '') !== g.code) input.value = g.code; // ô bị game xóa/ghi đè thì điền lại
-      var nhan = $('.giftcode-nhan');
-      if (!nhan) return { kind: 'error', why: 'không thấy nút Nhận (.giftcode-nhan)' };
-      // v1.78: chờ qua chốt chống bấm nhầm 500ms của game (tính từ lúc bấm nút Gift Code
-      // mở thoại) rồi mới bấm Nhận — bấm sớm hơn là bị chốt nuốt mất.
-      var waitLock = 650 - (Date.now() - tPress);
-      if (waitLock > 0) await sleep(waitLock);
-      if (!alive(runId)) return { kind: 'error', why: 'phiên đã dừng' };
-      // Bấm Nhận + kiểm chứng đã ăn: nút disabled/"Đang kiểm…" hoặc kết quả đã hiện.
-      // Chưa ăn → phím Enter trên ô nhập (không qua chốt click) → bấm lại Nhận.
-      function gcPressRegistered() {
-        var b = $('.giftcode-nhan');
-        if (b && (b.disabled || /Đang kiểm/.test(b.textContent || ''))) return true;
-        var err = $('.gopy-loi');
-        if (err && !err.classList.contains('hidden') && (err.textContent || '').trim()) return true;
-        if (dialogOpen() && !$('.giftcode-o')) return true; // đã sang thoại kết quả/chọn hệ
-        if (!dialogOpen()) return true; // thoại đã đóng (kết quả xử lý ở vòng dưới)
-        return false;
-      }
-      pressDom(nhan);
-      var reg = await waitFor(gcPressRegistered, 1200, 'nút Nhận Gift Code đã ăn', 150);
-      if (!reg && alive(runId)) {
-        try { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); } catch (e) {}
-        reg = await waitFor(gcPressRegistered, 1200, 'phím Enter Gift Code đã ăn', 150);
-      }
-      if (!reg && alive(runId)) {
-        var nhan2 = $('.giftcode-nhan');
-        if (nhan2) pressDom(nhan2);
-        reg = await waitFor(gcPressRegistered, 1200, 'bấm lại nút Nhận Gift Code', 150);
-      }
-      if (!reg) { await giftCloseDialog(runId); return { kind: 'error', why: 'bấm Nhận mà game không phản hồi (nút không chuyển "Đang kiểm…")' }; }
-      var t0 = Date.now();
-      while (alive(runId) && Date.now() - t0 < 20000) {
-        await sleep(300);
-        var title = (($('#dialog-title') || {}).textContent || '').trim();
-        if (title === 'Chọn hệ tu') { await giftCloseDialog(runId); await sleep(300); return { kind: 'chonhe' }; }
-        var err = $('.gopy-loi');
-        var errTxt = (err && !err.classList.contains('hidden')) ? (err.textContent || '').trim() : '';
-        if (errTxt) { await giftCloseDialog(runId); await sleep(300); return classifyGiftWhy(errTxt); }
-        if (dialogOpen() && !$('.giftcode-o')) {
-          var txt = (($('#dialog-text') || {}).textContent || '').replace(/\s+/g, ' ').trim();
-          await giftCloseDialog(runId); await sleep(300);
-          return { kind: 'ok', text: txt.slice(0, 200) };
-        }
-        if (!dialogOpen()) return { kind: 'error', why: 'thoại đóng bất thường khi đang chờ kết quả máy chủ' };
-      }
-      return { kind: 'timeout', why: 'quá 20s chưa thấy kết quả từ máy chủ' };
-    })();
-  }
-  // Kiểm + nhập Gift Code theo luật cấp: mã chưa đạt cấp yêu cầu thì KHÔNG thử, chỉ ghi
-  // nhật ký đang chờ cấp nào; mã đã đạt (hoặc không đòi cấp) thì nhập ngay.
-  // force=true: kiểm bất kể cờ phiên (sau phá quan / bấm tay ô Gift Code).
-  function giftCodeCheck(runId, where, force) {
-    return (async function () {
-      var realm = readRealmInfo();
-      if (!realm) { log('Gift Code: không đọc được cảnh giới — bỏ qua lần kiểm này'); return 'norealm'; }
-      var st = giftStateLoad();
-      var todo = [], waiting = [], doneCount = 0;
-      GIFT_CODES.forEach(function (g) {
-        var s = st[g.code] || {};
-        if (s.status === 'done' || s.status === 'used' || s.status === 'invalid') { doneCount++; return; }
-        if (s.status === 'chonhe') { waiting.push({ g: g, why: 'mã chọn hệ — chờ Bui chốt hệ' }); return; }
-        var reqTier = g.reqRealmId ? realmTierOf(g.reqRealmId) : (typeof s.reqTier === 'number' ? s.reqTier : null);
-        var reqName = g.reqRealmId ? (REALM_NAMES[g.reqRealmId] || g.reqRealmId) : (s.reqName || null);
-        if (reqTier != null && realm.tier < reqTier) { waiting.push({ g: g, why: 'đang chờ cấp ' + (reqName || ('tầng ' + reqTier)) }); return; }
-        todo.push(g);
-      });
-      if (waiting.length && (force || S.giftChecked !== 'logged')) {
-        waiting.forEach(function (w) { log('Gift Code ' + w.g.code + ': ' + w.why + ' (nhân vật đang ' + realm.name + ') — chưa nhập'); });
-      }
-      if (!todo.length) {
-        if (force || !S.giftChecked) log('Gift Code: không có mã nào nhập được lúc này (' + doneCount + ' mã đã nhập/đã dùng, ' + waiting.length + ' mã đang chờ cấp/chờ chốt hệ)');
-        S.giftChecked = 'logged'; S.giftLastTier = realm.tier;
-        return 'nothing';
-      }
-      log('Gift Code: kiểm ' + todo.length + ' mã nhập được ở cảnh giới ' + realm.name + (where ? ' (' + where + ')' : ''));
-      var entered = 0;
-      for (var i = 0; i < todo.length && alive(runId); i++) {
-        var g = todo[i];
-        var res = await giftCodeEnterOne(runId, g);
-        if (!alive(runId)) return 'stopped';
-        var s2 = st[g.code] || {};
-        if (res.kind === 'ok') {
-          s2.status = 'done'; s2.at = Date.now(); entered++;
-          log('Gift Code ' + g.code + ': đã nhập — nhận ' + g.gift + (res.text ? ' (game báo: ' + res.text + ')' : ''));
-        } else if (res.kind === 'chonhe') {
-          s2.status = 'chonhe'; s2.at = Date.now();
-          log('Gift Code ' + g.code + ': mã CHỌN HỆ — tool KHÔNG tự chọn hệ, dừng nhập mã này, chờ Bui chốt hệ rồi nhập tay (Hành Trang → Gift Code)');
-        } else if (res.kind === 'used') {
-          s2.status = 'used'; s2.at = Date.now();
-          log('Gift Code ' + g.code + ': máy chủ báo đã nhận/đã dùng trước đó ("' + res.why + '") — không nhập lại');
-        } else if (res.kind === 'level') {
-          var req = parseRealmReqFromText(res.why);
-          if (req) { s2.reqTier = req.tier; s2.reqName = req.name; }
-          else { s2.reqTier = realm.tier + 1; s2.reqName = 'cảnh giới cao hơn ' + realm.name; }
-          s2.status = 'waiting'; s2.why = res.why; s2.at = Date.now();
-          log('Gift Code ' + g.code + ': chưa đủ cấp — máy chủ báo "' + res.why + '" — chờ đạt ' + s2.reqName + ' rồi tự nhập (nhân vật đang ' + realm.name + ')');
-        } else if (res.kind === 'invalid') {
-          s2.status = 'invalid'; s2.why = res.why; s2.at = Date.now();
-          log('Gift Code ' + g.code + ': máy chủ báo mã không dùng được ("' + res.why + '") — không nhập lại');
-        } else {
-          log('Gift Code ' + g.code + ': chưa nhập được lần này (' + (res.why || res.kind) + ') — lần kiểm sau thử lại');
-        }
-        st[g.code] = s2; giftStateSave(st);
-        if (res.kind === 'chonhe') break;
-      }
-      if (bagIsOpen()) closeHoatDong(); // v1.78: nhập xong đóng Hành Trang, không để túi mở treo sang việc kế
-      S.giftChecked = 'done'; S.giftLastTier = realm.tier;
-      return 'checked';
-    })();
-  }
-  // Chế độ bấm tay ô Gift Code: kiểm + nhập ngay rồi dừng (không chạy việc khác).
-  function runGiftCodeMode(runId) {
-    return (async function () {
-      setDoing('Nhập Gift Code', null);
-      var r = await giftCodeCheck(runId, 'bấm tay ô Gift Code', true);
-      if (!alive(runId)) return;
-      stopToolRun(runId, 'đã kiểm Gift Code xong (' + r + ')');
-    })();
-  }
+  // v2.1.41 (Bui lệnh 18:43 ngày 2026-12-08): đã xóa hẳn phần nhập mã quà tặng
+  // (danh sách mã, hàm nhập/kiểm mã, trạng thái đã dùng lưu bền, chế độ bấm tay).
 
   function preflight(runId, mode) {
     return (async function () {
@@ -26600,13 +26359,6 @@ function runSchedule(runId) {
       // bỏ qua giới thiệu) — promise dùng chung với runMainQuest/runCayCap nên
       // không chạy trùng. Chưa vào được thì vẫn để chế độ chính tự quyết dừng.
       try { await ensureInGame(runId); } catch (e) { if (!alive(runId)) throw e; }
-      if (!alive(runId)) return;
-      // v1.63 (Bui 18:47): kiểm Gift Code đầu phiên — chỉ khi chưa kiểm phiên này hoặc
-      // cảnh giới đã tăng từ lần kiểm trước (đạt cấp là nhập ngay ở lần kiểm kế).
-      try {
-        var riG = readRealmInfo();
-        if (!S.giftChecked || (riG && riG.tier > S.giftLastTier)) await giftCodeCheck(runId, 'đầu phiên ' + mode, false);
-      } catch (e) { if (!alive(runId)) throw e; log('Gift Code: lỗi (' + e.message + ') — bỏ qua'); }
       if (!alive(runId)) return;
       // v1.42 (Bui 04:22): chuỗi cày cấp bỏ mặc đồ ở preflight — nhiệm vụ chính phải là
       // việc đầu tiên (mặc đồ vẫn chạy sau trận nhiệm vụ + sau farm gỡ chặn trong chuỗi).
@@ -33106,9 +32858,6 @@ function runSchedule(runId) {
           log('Phá quan: kiểm mặc trang bị đủ cảnh giới mới (từ Luyện Khí tầng 3)');
           try { await autoEquipBetterGated(runId, true, 'phá quan lên cảnh giới'); } catch (e) { if (!alive(runId)) throw e; log('Mặc đồ: lỗi (' + e.message + ') — bỏ qua'); } // v2.1.20: qua cổng quét bền (force — cảnh giới vừa tăng)
         }
-        // v1.63 (Bui 18:47): vừa lên cảnh giới mới — kiểm Gift Code ngay, mã nào vừa
-        // đạt cấp yêu cầu thì nhập luôn ở lần kiểm này.
-        try { await giftCodeCheck(runId, 'sau phá quan lên ' + changed.name, true); } catch (e) { if (!alive(runId)) throw e; log('Gift Code: lỗi (' + e.message + ') — bỏ qua'); }
         if (!alive(runId)) return 'ascended';
         // v1.50 (Bui lệnh 07:16 ngày 2026-11-27): phá quan ở đài vườn xong thì kiểm tra
         // thu hoạch hết thảo dược đã chín trước khi rời vườn.
@@ -35637,7 +35386,7 @@ function runSchedule(runId) {
     S.steerMethod = null; camAnchor = null; // mỗi phiên chạy dò lại cách lái + neo camera từ đầu
     S.flySpeedChecked = false; S.flyRetryDone = false; // kiểm chứng bay lại từ đầu mỗi phiên
     var p = readPos(), m = readMapId();
-    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'covat' ? 'Cổ Vật Đáy Hồ' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : mode === 'giftcode' ? 'Nhập Gift Code' : 'Dược Công';
+    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'covat' ? 'Cổ Vật Đáy Hồ' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : 'Dược Công';
     if (mode === 'manualidle') modeName = 'Chờ thao tác tay (Lịch trình tắt)';
     log('Bắt đầu ' + modeName + ' (tool v' + TOOL_VERSION + ') — map: ' + (m || '?') + ', vị trí: ' + (p ? '(' + p.x + ',' + p.y + ')' : '?'));
     // v2.0.59: hẹn giờ theo chức năng — ngoài khung thì vào phiên chờ khung
@@ -35761,8 +35510,6 @@ function runSchedule(runId) {
       job = runCoVat(runId); // v2.0.0 mục 14
     } else if (mode === 'gachafree') {
       job = runGachaFree(runId, {});
-    } else if (mode === 'giftcode') {
-      job = runGiftCodeMode(runId);
     } else {
       job = runDuocCong(runId);
     }
@@ -36326,7 +36073,7 @@ function runSchedule(runId) {
           '<button id="ttpx-hsg" data-mode="hacsat" style="flex:1;background:#4a1f3a;color:#fff;border:0;border-radius:6px;padding:4px">Hắc Sát Giáo</button>' +
           '<button id="ttpx-tl" data-mode="tamlo" style="flex:1;background:#6f2a4a;color:#fff;border:0;border-radius:6px;padding:4px">Tam Lộ</button>' +
           '<button id="ttpx-cv" data-mode="covat" style="flex:1;background:#1f5a6f;color:#fff;border:0;border-radius:6px;padding:4px">Cổ Vật Đáy Hồ</button>' +
-          '<button id="ttpx-gc" data-mode="giftcode" style="flex:1;background:#2a6f6f;color:#fff;border:0;border-radius:6px;padding:4px">Nhập Gift Code</button></div>' +
+          '</div>' +
         // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): công tắc Lịch trình
         // — người chơi tự bật/tắt, lưu bền; người thao tác tay (ấn chức năng
         // khác/tự lái) thì công tắc tự tắt, tool làm theo người ấn.
@@ -36540,7 +36287,7 @@ function runSchedule(runId) {
       ['huyet', 'Huyết Xích'], ['boss', 'Căn giờ Boss'], ['vetnut', 'Khe Nứt'], ['gather', 'Thu thập'],
       ['rua', 'Tổ đội farm rùa'], ['daihoi', 'Đại Hội'], ['chientruong', 'Chiến Trường'], ['sysach', 'Sỹ Sách Điện'],
       ['vantieu', 'Vận Tiêu'], ['chienbang', 'Chiến Bảng'], ['tamma', 'Tam Ma'],
-      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ'], ['covat', 'Cổ Vật Đáy Hồ'], ['giftcode', 'Gift Code']
+      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ'], ['covat', 'Cổ Vật Đáy Hồ']
     ];
     var fab = $('#ttpx-fab'); // v1.96: nút Tool có thể đã được ensureFab() hiện từ lúc khởi tạo — dùng lại, không tạo trùng
     if (!fab) {
@@ -36913,12 +36660,11 @@ function runSchedule(runId) {
     $('#ttpx-ll').addEventListener('click', function () { startTool('lamlang', { manual: true }); });
     $('#ttpx-tl').addEventListener('click', function () { startTool('tamlo', { manual: true }); }); // v2.0.0 mục 4
     $('#ttpx-cv').addEventListener('click', function () { startTool('covat', { manual: true }); }); // v2.0.0 mục 14
-    $('#ttpx-gc').addEventListener('click', function () { startTool('giftcode', { manual: true }); });
     $('#ttpx-run').addEventListener('click', function () { manualRunToggle(); });
     $('#ttpx-fly').addEventListener('click', function () { manualFlyToggle(); });
     $('#ttpx-bright').addEventListener('click', function () { manualBrightToggle(); });
     $('#ttpx-stop').addEventListener('click', function () { stopTool('người chơi bấm Dừng'); });
-    log('Tool sẵn sàng. Bấm "Auto Farm" (farm theo cảnh giới: Luyện Khí ở Thảo Dược Cốc, Trúc Cơ trở lên ở Phong Địa; ô "Farm theo khu" tích = chọn khu theo luật, không tích = farm khu hiện tại như mặc định), hoặc "Làm việc Dược Công", hoặc "Câu cá", hoặc "Câu cá Hồ Tây" (câu liên tục ở Hồ Tây, tự quét luồng cá + tính ô bờ/lực quăng, mồi theo thời tiết), hoặc "Câu Côn Bằng" (canh 12:30/19:30), hoặc "Huyết Xích", hoặc chọn boss rồi "Căn giờ Boss", hoặc "Nhiệm vụ chính", hoặc "Khe Nứt" (Vết Nứt Không Gian 22:00), hoặc "Lịch trình" (lịch tuần Thứ 2→Chủ Nhật: Dược Công → farm → boss → Đại Hội/Côn Bằng/Chiến Trường/Sỹ Sách Điện/Khe Nứt theo nút Sự kiện bên dưới; farm theo cảnh giới: dưới Trúc Cơ khu dược vắng người, Trúc Cơ trở lên Phong Địa — đổi tay trên bảng thì dùng lựa chọn tay; qua 00:00 làm Dược Công trước), hoặc "Thu thập" (khoáng/linh thảo), hoặc "Đại Hội" (tự ghi danh + tự đánh giải Đại Hội Tu Tiên, thua/hết giải tự quay lại farm; thắng ít nhất 1 trận thì tự mở Sự Kiện điểm danh), hoặc "Chiến Trường" (Vạn Hoang Chiến Trường Thứ Hai/Thứ Sáu 21:16), hoặc "Sỹ Sách Điện" (phó bản tông môn Thứ Năm 20:16, cần thuộc tông môn), hoặc "Vận Tiêu" (Trúc Cơ trở lên, nhận tiêu 11:00–22:00 ở Huấn Sư Huynh Rừng Trúc, 6 chuyến/ngày — chuyến đầu tự kéo, xong game mở tự chạy), hoặc "Chiến Bảng" (Tán Tu Chiến Bảng ở Chấp Sự Đại Hội, thắng +50 Linh Thạch, lượt hồi 22:00, không mua thêm lượt), hoặc "Tông Môn Chiến" (21:00 Thứ Ba + Thứ Bảy, tông tự vào khi đủ ≥3 người online đủ tư cách, tới lượt tự bấm Vào Sân + tự đánh), hoặc "Tam Ma" (Huyền Không Cổ Viện, ghép 22:30–23:30 đủ 10 người). Dòng "Đang làm:" trên bảng hiện rõ việc hiện tại + việc kế kèm giờ. hoặc "Gift Code" (tự nhập 8 mã quà Bui gửi, mã đòi cấp thì chờ đạt cấp mới nhập). Mỗi chế độ đều tự mặc đồ tốt hơn trước khi vào việc, tự hồi sinh đi lại khi chết.');
+    log('Tool sẵn sàng. Bấm "Auto Farm" (farm theo cảnh giới: Luyện Khí ở Thảo Dược Cốc, Trúc Cơ trở lên ở Phong Địa; ô "Farm theo khu" tích = chọn khu theo luật, không tích = farm khu hiện tại như mặc định), hoặc "Làm việc Dược Công", hoặc "Câu cá", hoặc "Câu cá Hồ Tây" (câu liên tục ở Hồ Tây, tự quét luồng cá + tính ô bờ/lực quăng, mồi theo thời tiết), hoặc "Câu Côn Bằng" (canh 12:30/19:30), hoặc "Huyết Xích", hoặc chọn boss rồi "Căn giờ Boss", hoặc "Nhiệm vụ chính", hoặc "Khe Nứt" (Vết Nứt Không Gian 22:00), hoặc "Lịch trình" (lịch tuần Thứ 2→Chủ Nhật: Dược Công → farm → boss → Đại Hội/Côn Bằng/Chiến Trường/Sỹ Sách Điện/Khe Nứt theo nút Sự kiện bên dưới; farm theo cảnh giới: dưới Trúc Cơ khu dược vắng người, Trúc Cơ trở lên Phong Địa — đổi tay trên bảng thì dùng lựa chọn tay; qua 00:00 làm Dược Công trước), hoặc "Thu thập" (khoáng/linh thảo), hoặc "Đại Hội" (tự ghi danh + tự đánh giải Đại Hội Tu Tiên, thua/hết giải tự quay lại farm; thắng ít nhất 1 trận thì tự mở Sự Kiện điểm danh), hoặc "Chiến Trường" (Vạn Hoang Chiến Trường Thứ Hai/Thứ Sáu 21:16), hoặc "Sỹ Sách Điện" (phó bản tông môn Thứ Năm 20:16, cần thuộc tông môn), hoặc "Vận Tiêu" (Trúc Cơ trở lên, nhận tiêu 11:00–22:00 ở Huấn Sư Huynh Rừng Trúc, 6 chuyến/ngày — chuyến đầu tự kéo, xong game mở tự chạy), hoặc "Chiến Bảng" (Tán Tu Chiến Bảng ở Chấp Sự Đại Hội, thắng +50 Linh Thạch, lượt hồi 22:00, không mua thêm lượt), hoặc "Tông Môn Chiến" (21:00 Thứ Ba + Thứ Bảy, tông tự vào khi đủ ≥3 người online đủ tư cách, tới lượt tự bấm Vào Sân + tự đánh), hoặc "Tam Ma" (Huyền Không Cổ Viện, ghép 22:30–23:30 đủ 10 người). Dòng "Đang làm:" trên bảng hiện rõ việc hiện tại + việc kế kèm giờ. Mỗi chế độ đều tự mặc đồ tốt hơn trước khi vào việc, tự hồi sinh đi lại khi chết.');
   }
 
   // ============ Khởi tạo giao diện (v1.96, Bui báo 21:50 ngày 2026-11-28: trên
