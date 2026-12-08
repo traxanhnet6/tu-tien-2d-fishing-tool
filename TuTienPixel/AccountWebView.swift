@@ -7,7 +7,12 @@ import UserNotifications
 /// giao diện máy tính (viewport 1280 thu vừa ô).
 final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler {
 
-    static let gameURL = URL(string: "https://tutienpixel.online/?choi")!
+    // v27 (Bui bao 18:43 ngay 2026-12-08 man hinh client khong load trang):
+    // game doi domain — tutienpixel.online gio chuyen huong thang sang
+    // tutien2d.com/?choi. Nap thang domain moi, bo nhip chuyen huong JS
+    // (phien dang nhap/localStorage origin cu khong mang sang origin moi
+    // nen co the phai dang nhap lai trong app).
+    static let gameURL = URL(string: "https://tutien2d.com/?choi")!
     static let desktopWidth: CGFloat = 1280
 
     private(set) var webView: WKWebView!
@@ -49,6 +54,15 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     private var autoLoginStatus = ""
     private var autoLoginUser = ""
     private var watchdogTimer: Timer?
+    // v27: lop phu loi tai trang trong o (nguyen nhan + nut Tai lai) thay
+    // canh den cam vinh vien khi het 3 lan thu lai nhu v26 tro ve truoc.
+    private let errorOverlay = UIView()
+    private let errorLabel = UILabel()
+    private let retryButton = UIButton(type: .system)
+    // v27: moc bat dau luot tai trang hien tai — watchdog dung de cuu ca
+    // truong hop trang chua tai xong qua lau (truoc day watchdog chi chay
+    // khi pageLoaded nen trang khong tai duoc thi khong ai cuu).
+    private var loadStartedAt: Date?
 
     init(slotIndex: Int, initialRafMs: Int = 0, loadDelay: TimeInterval = 0) {
         self.slotIndex = slotIndex
@@ -75,6 +89,21 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         frozenLabel.text = "ĐÃ ĐÓNG BĂNG"
         frozenLabel.textAlignment = .center
         frozenLabel.isHidden = true
+        // v27: lop phu loi (an mac dinh, hien khi tai trang loi).
+        errorOverlay.backgroundColor = UIColor.black.withAlphaComponent(0.85)
+        errorOverlay.isHidden = true
+        errorLabel.font = .systemFont(ofSize: 13)
+        errorLabel.textColor = .white
+        errorLabel.textAlignment = .center
+        errorLabel.numberOfLines = 0
+        retryButton.setTitle("Tải lại", for: .normal)
+        retryButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        retryButton.setTitleColor(.white, for: .normal)
+        retryButton.backgroundColor = UIColor.systemBlue
+        retryButton.layer.cornerRadius = 8
+        retryButton.addTarget(self, action: #selector(retryLoadTapped), for: .touchUpInside)
+        errorOverlay.addSubview(errorLabel)
+        errorOverlay.addSubview(retryButton)
         buildWebView()
         // v9: watchdog 30s — đứng hình tự tải lại + cảnh báo đăng xuất +
         // cập nhật trạng thái ô cho thanh trên.
@@ -181,17 +210,19 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         // v9: nhãn luôn nằm trên webview (kể cả sau khi dựng lại webview).
         addSubview(nameLabel)
         addSubview(frozenLabel)
+        addSubview(errorOverlay)
         // v4: tải lệch nhau từng ô (ô sau chậm hơn 400ms) để 4–6 webview
         // không cùng tải game một lúc gây nóng máy ngay khi mở app.
         let delay = pendingLoadDelay
         pendingLoadDelay = 0
         if delay > 0 {
             let wv = webView!
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak wv] in
-                wv?.load(URLRequest(url: Self.gameURL))
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak wv] in
+                guard let self = self, let wv = wv, wv === self.webView else { return }
+                self.loadGame()
             }
         } else {
-            webView.load(URLRequest(url: Self.gameURL))
+            loadGame()
         }
     }
 
@@ -203,7 +234,34 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         setNeedsLayout()
     }
 
-    func reload() { webView.reload() }
+    /// v27: nap trang game + ghi moc thoi gian cho watchdog cuu trang
+    /// chua tai xong. Moi duong tai trang deu qua day.
+    private func loadGame() {
+        loadStartedAt = Date()
+        webView.load(URLRequest(url: Self.gameURL))
+    }
+
+    func reload() {
+        // v27: chua co trang nao (tai loi tu dau) thi reload() khong lam
+        // gi — nap thang trang game; da co trang thi tai lai nhu cu.
+        loadFailRetries = 0
+        errorOverlay.isHidden = true
+        if webView.url == nil {
+            loadGame()
+        } else {
+            loadStartedAt = Date()
+            webView.reload()
+        }
+    }
+
+    /// v27: nut Tai lai tren lop phu loi — nap ngay, dat lai bo dem thu.
+    @objc private func retryLoadTapped() {
+        loadFailRetries = 0
+        errorOverlay.isHidden = true
+        statusText = "đang tải lại…"
+        onStatusChanged?()
+        loadGame()
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -212,6 +270,11 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         let nameW = min(bounds.width - 8, 160)
         nameLabel.frame = CGRect(x: 4, y: 4, width: nameW, height: 16)
         frozenLabel.frame = CGRect(x: (bounds.width - 150) / 2, y: (bounds.height - 24) / 2, width: 150, height: 24)
+        // v27: lop phu loi phu kin o, chu + nut can giua.
+        errorOverlay.frame = bounds
+        let ew = min(bounds.width - 32, 420)
+        errorLabel.frame = CGRect(x: (bounds.width - ew) / 2, y: bounds.height / 2 - 70, width: ew, height: 80)
+        retryButton.frame = CGRect(x: (bounds.width - 140) / 2, y: bounds.height / 2 + 20, width: 140, height: 44)
     }
 
     /// Giao diện máy tính (v10 — sửa theo cơ chế, ảnh Bui 00:00 ngày
@@ -284,6 +347,11 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     // v7: tài liệu mới (tải lại/chuyển trang) → quên scale đã áp của tài
     // liệu cũ. v10: khung nội bộ 1280 do native giữ (transform) nên tài
     // liệu mới vẫn innerWidth=1280; chỉ cần khẳng định lại meta dự phòng.
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        // v27: luot tai moi bat dau — watchdog tinh thoi gian tu moc nay.
+        if loadStartedAt == nil { loadStartedAt = Date() }
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         lastAppliedWidth = 0
         lastAppliedScale = 0
@@ -301,6 +369,8 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loadFailRetries = 0
+        loadStartedAt = nil
+        errorOverlay.isHidden = true
         pageLoaded = true
         // v15: tự đăng nhập (nếu ô có lưu tài khoản/mật khẩu Keychain) —
         // form đăng nhập của game hiện sau khi game khởi tạo xong (không
@@ -363,20 +433,36 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
         setPowerMode(rafMs: desiredRafMs)
     }
 
-    // v8: tải trang lỗi (mạng chập chờn/proxy) → tự tải lại sau 2s, tối đa
-    // 3 lần liên tiếp, thay vì để ô trắng/đen trống không hồi phục.
+    // v8: tai trang loi (mang chap chon/proxy) -> tu tai lai.
+    // v27 (Bui bao 18:43 ngay 2026-12-08): bo tran 3 lan roi den cam —
+    // thu lai gian cach tang dan 2/4/8/15/30s roi lap 30s khong dung,
+    // dong thoi hien lop phu loi (nguyen nhan + nut Tai lai) de Bui biet
+    // o dang loi gi va bam tai lai ngay duoc. Loi huy dieu huong
+    // (NSURLErrorCancelled, vd stopLoading/chuyen trang) khong tinh la
+    // loi tai trang.
     private var loadFailRetries = 0
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        scheduleLoadRetry(webView)
+        scheduleLoadRetry(webView, error: error)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        scheduleLoadRetry(webView)
+        scheduleLoadRetry(webView, error: error)
     }
-    private func scheduleLoadRetry(_ webView: WKWebView) {
-        guard loadFailRetries < 3 else { return }
+    private func scheduleLoadRetry(_ webView: WKWebView, error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
         loadFailRetries += 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak webView] in
-            webView?.load(URLRequest(url: Self.gameURL))
+        let delays: [TimeInterval] = [2, 4, 8, 15, 30]
+        let delay = delays[min(loadFailRetries - 1, delays.count - 1)]
+        errorLabel.text = "Không tải được trang game (lần \(loadFailRetries)).\n\(nsError.localizedDescription)\nTự thử lại sau \(Int(delay)) giây…"
+        errorOverlay.isHidden = false
+        statusText = "lỗi tải trang, thử lại lần \(loadFailRetries)"
+        onStatusChanged?()
+        let attempt = loadFailRetries
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            // Chi thu lai neu van la luot loi do (chua tai xong/chua bam
+            // Tai lai tay dat lai bo dem).
+            guard let self = self, self.loadFailRetries == attempt, !self.pageLoaded else { return }
+            self.loadGame()
         }
     }
 
@@ -556,7 +642,23 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
     /// trang. Đứng hình 2 nhịp liên tiếp (60s không khung mới) → tự tải
     /// lại. Đang trong game mà rơi về form đăng nhập → thông báo cục bộ.
     private func watchdogTick() {
-        guard pageLoaded, !isFrozen else { return }
+        guard !isFrozen else { return }
+        // v27: cuu ca truong hop trang chua tai xong qua lau (truoc day
+        // watchdog chi chay khi pageLoaded nen trang khong tai duoc thi
+        // den cam khong ai cuu): chua tai xong qua 60s ma webview khong
+        // con tai, hoac tai treo qua 120s, thi nap lai trang game.
+        if !pageLoaded {
+            if let started = loadStartedAt {
+                let elapsed = Date().timeIntervalSince(started)
+                if (elapsed > 60 && !webView.isLoading) || elapsed > 120 {
+                    statusText = "trang tải quá lâu, đang tải lại…"
+                    onStatusChanged?()
+                    webView.stopLoading()
+                    loadGame()
+                }
+            }
+            return
+        }
         let js = """
         (function(){
           function vis(el){ if(!el) return false; var r=el.getBoundingClientRect(); return r.width>0 && r.height>0; }
@@ -606,7 +708,7 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
                 if self.stuckChecks >= 2 {
                     self.stuckChecks = 0
                     self.pageLoaded = false
-                    self.webView.load(URLRequest(url: Self.gameURL))
+                    self.loadGame()
                 }
             }
             self.onStatusChanged?()

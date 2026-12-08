@@ -6,14 +6,14 @@ import Network
 /// - Tải danh sách proxy công khai từ 6 nguồn GitHub mở (proxifly,
 ///   TheSpeedX, monosans) — không đóng cứng danh sách vào app.
 /// - Kiểm sống từng proxy: kết nối tới proxy rồi CONNECT tới CẢ trang game
-///   (tutienpixel.online:443) lẫn máy chủ WebSocket (game.tutien2d.online:443)
+///   (tutien2d.com:443, v27 game doi domain) lẫn máy chủ WebSocket (game.tutien2d.online:443)
 ///   — thiếu một trong hai là game đứng ở màn tải map.
 /// - Mỗi ô một proxy khác nhau (loại proxy các ô khác đang dùng).
 /// Giới hạn: proxy miễn phí không ổn định (hay chết, chậm). Game đi
 /// HTTPS/WSS nên nội dung được mã hóa — proxy chỉ thấy đích đến.
 enum ProxyPool {
 
-    static let gameHost = "tutienpixel.online"
+    static let gameHost = "tutien2d.com" // v27: game doi domain
     static let gameWsHost = "game.tutien2d.online"
     static let gamePort: UInt16 = 443
 
