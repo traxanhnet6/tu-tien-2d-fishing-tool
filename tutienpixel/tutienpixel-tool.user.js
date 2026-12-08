@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.41
+// @version      2.1.42
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.41';
+    return '2.1.42';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -11088,7 +11088,7 @@ var ITEM_SLOT = {};
           // v2.1.22: hàng fillRect h=1 của Pixel.ellipse (nhánh transform
           // không nguyên) màu vòng chiêu boss — gom theo ctx, chốt vòng khi
           // đứt nhịp >60ms hoặc đổi màu (bossFrRow).
-          if (S.bossTeleOn && h === 1 && typeof this.fillStyle === 'string') bossFrRow(this, x, y, w);
+          if ((S.bossTeleOn || S.hsgScreenOn) && h === 1 && typeof this.fillStyle === 'string') bossFrRow(this, x, y, w); // v2.1.42: HSG ải 2/3 cũng vẽ vòng bằng Pixel.ellipse
         } catch (e) {}
         return origFillRect.apply(this, arguments);
       };
@@ -11100,12 +11100,12 @@ var ITEM_SLOT = {};
       // Enemy.draw mã client). Chỉ gom khi đang đánh boss (bossTeleOn),
       // trần 500 hàng/ctx, beginPath xóa hàng cũ để không trộn 2 path.
       if (typeof origBeginPath === 'function' && _bossRectRows) Ctx.prototype.beginPath = function () {
-        try { if (S.bossTeleOn) _bossRectRows.delete(this); } catch (e) {}
+        try { if (S.bossTeleOn || S.hsgScreenOn) _bossRectRows.delete(this); } catch (e) {}
         return origBeginPath.apply(this, arguments);
       };
       if (typeof origRect === 'function' && _bossRectRows) Ctx.prototype.rect = function (x, y, w, h) {
         try {
-          if (S.bossTeleOn && h === 1) {
+          if ((S.bossTeleOn || S.hsgScreenOn) && h === 1) {
             var rowsB = _bossRectRows.get(this);
             if (!rowsB) { rowsB = []; _bossRectRows.set(this, rowsB); }
             if (rowsB.length < 500) rowsB.push({ x: x, y: y, w: w });
@@ -11141,19 +11141,25 @@ var ITEM_SLOT = {};
           // Pixel.ellipse dựng lại tâm+bán kính (bossTeleFromRows), nhận diện
           // màu+bán kính (bossTeleKindOf); (b) vòng ctx.ellipse của
           // BossTactics (màu rgba(240,65,65) qua cùng _hsgEllipseByCtx.
-          if (S.bossTeleOn) {
+          if (S.bossTeleOn || S.hsgScreenOn) {
             if (_bossRectRows) {
               var rowsF = _bossRectRows.get(this);
               if (rowsF && rowsF.length) {
                 _bossRectRows.delete(this);
                 var elB = bossTeleFromRows(rowsF);
                 if (elB) {
-                  var tkB = bossTeleKindOf(this.fillStyle, elB.rx);
-                  if (tkB) bossTeleRecord(this, tkB, elB.x, elB.y, elB.rx);
+                  if (S.bossTeleOn) {
+                    var tkB = bossTeleKindOf(this.fillStyle, elB.rx);
+                    if (tkB) bossTeleRecord(this, tkB, elB.x, elB.y, elB.rx);
+                  }
+                  if (S.hsgScreenOn) {
+                    var tkH = hsgTeleKindOf(this.fillStyle, elB.rx);
+                    if (tkH) hsgTeleRecord(this, tkH, elB.x, elB.y, elB.rx);
+                  }
                 }
               }
             }
-            if (_hsgEllipseByCtx) {
+            if (S.bossTeleOn && _hsgEllipseByCtx) {
               var el3 = _hsgEllipseByCtx.get(this);
               if (el3) {
                 var tk3 = bossTeleKindOf(this.fillStyle, el3.rx);
@@ -11161,6 +11167,7 @@ var ITEM_SLOT = {};
               }
             }
           }
+          if (_hsgEllipseByCtx) _hsgEllipseByCtx.delete(this); // v2.1.42: ellipse đã dùng cho fill này, không để fill khác ghi lại vòng cũ
         } catch (e) {}
         return origFill.apply(this, arguments);
       };
@@ -28522,7 +28529,17 @@ function runSchedule(runId) {
     dodgeMarginPx: 28,        // né vòng: đứng ngoài bán kính + biên này (số tạm)
     bossOrbitR: 2,            // vòng quanh Giáo Chủ bán kính 2 ô — trong tầm chiêu (tầm chiêu 112–124px mã client)
     bossDodgeR: 3,            // né tối đa trong vòng 3 ô quanh Giáo Chủ — không chạy xa mất sát thương (số tạm)
-    bossSliceMs: 900          // ngân sách mỗi lát di chuyển trong trận Giáo Chủ — lát ngắn để kịp phản ứng chiêu mới (số tạm)
+    bossSliceMs: 700,         // v2.1.42: lát ngắn hơn để kịp phản ứng Thiết Quyền báo 1,6s (số tạm)
+    // v2.1.42 (Bui lệnh 19:42–19:43 ngày 2026-12-08: sửa né Hắc Sát Giáo
+    // theo tổ đội tất cả acc Trúc Cơ + né bẫy làm nhiệm vụ). Báo trước lấy
+    // từ hằng số client bundle game.e27dbbce0500.js; số vận hành là SỐ TẠM:
+    bangBaoMs: 1500, traoBaoMs: 900, chanBaoMs: 1300, xaBaoMs: 1000,
+    doanBaoMs: 1100, nhaBaoMs: 700, tronMs: 6000, docMs: 4000, phuBaoMs: 8000,
+    fightSliceMs: 700,        // lát di chuyển khi đánh Băng Thị/Huyết Thị/lính (số tạm)
+    trapMarginPx: 16,         // biên ngoài vòng bẫy/chiêu ải 2/3 (số tạm)
+    phuSafePx: 96,            // lùi Phượng Hoàng Phù: cách Tam Huyết Thị tối thiểu (số tạm, client không cho bán kính thật)
+    partyRallyWaitMs: 10 * 60000, // chờ đủ đội Trúc Cơ ở điểm hẹn trước khi đăng ký (số tạm)
+    gateMemberWaitMs: 20000   // thành viên chờ đội trưởng mở cửa ải trước khi tự bấm Đi qua (số tạm)
   };
   var HSG_MAPS = ['hac_sat_giao', 'hac_sat_giao_ngoai', 'hac_sat_giao_lao', 'hac_sat_giao_dia', 'hac_sat_giao_tran'];
   // v2.1.17 gợi ý 1: thứ tự nhãn dễ trước — Thổ/Hỏa/Mộc 0% bị đèn quét
@@ -28661,6 +28678,110 @@ function runSchedule(runId) {
   }
   // Thời gian ải 1 đã hiệu chỉnh pha (ms từ lúc ải bắt đầu theo gốc máy chủ).
   function hsgAiT() { return Date.now() - (S.hsgAi1StartAt || Date.now()) + (S.hsgDenOffset || 0); }
+  // ===== v2.1.42: né theo tổ đội + né bẫy nhiệm vụ =====
+  // Mỗi acc có một "slot" ổn định theo thứ tự HUD đội. Mọi máy cùng đọc
+  // thứ tự đội nên tự chia sector/ô riêng mà không cần chát phối hợp; chưa
+  // đọc được HUD đội thì băm tên nhân vật làm dự phòng.
+  function hsgNameHash(name) {
+    var h = 0, str = String(name || '');
+    for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  function hsgPartySlotInfo(members, myName, fallbackSize) {
+    var ms = members || [], size = Math.max(1, Math.min(6, ms.length || fallbackSize || 1));
+    for (var i = 0; i < ms.length; i++) if (ms[i] && ms[i].self) return { slot: i, size: size };
+    var nn = String(myName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (nn) for (var j = 0; j < ms.length; j++) {
+      if (String(ms[j] && ms[j].name || '').replace(/\s+/g, ' ').trim().toLowerCase() === nn) return { slot: j, size: size };
+    }
+    return { slot: size > 1 ? (hsgNameHash(myName) % size) : 0, size: size };
+  }
+  function hsgPartySlot() {
+    var ps = partyStatus();
+    var fallback = ps.inParty && ps.count > 1 ? ps.count : Math.max(1, ruaNamesGet().length + 1);
+    return hsgPartySlotInfo(partyMembersDetail(), ownCharName(), fallback);
+  }
+  // Phạt góc (px tương đương) nếu ô nằm lệch sector của slot quanh tâm.
+  // Cộng vào điểm chọn ô để các acc tản quanh boss/mục tiêu, không cắt ngang
+  // dồn vào cùng một ô né. Hàm thuần.
+  function hsgSectorPenalty(tile, center, slot, size) {
+    if (!tile || !center || !(size > 1)) return 0;
+    var dx = tile.x - center.x, dy = tile.y - center.y;
+    if (!dx && !dy) return 0;
+    var want = -Math.PI + ((slot % size) + 0.5) * 2 * Math.PI / size;
+    var diff = Math.abs(Math.atan2(dy, dx) - want) % (2 * Math.PI);
+    if (diff > Math.PI) diff = 2 * Math.PI - diff;
+    return diff * 24;
+  }
+  function hsgOrbitTile(ring, slot, size, step) {
+    if (!ring || !ring.length) return null;
+    var off = size > 1 ? Math.floor((slot % size) * ring.length / size) : 0;
+    return ring[(off + (step || 0)) % ring.length];
+  }
+  // Ô đứng vùng tối riêng cho thành viên Ải 1: chia 3 vùng tối theo slot,
+  // acc cùng vùng đứng ô lệch khác nhau nhưng tâm ô vẫn trong vùng tối.
+  function hsgDarkStandTile(slot, size) {
+    var z = HSG_TOI[Math.abs(slot || 0) % HSG_TOI.length];
+    var offs = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    var cx = Math.floor(z[0] / 32), cy = Math.floor(z[1] / 32);
+    var start = Math.floor(Math.abs(slot || 0) / HSG_TOI.length) % offs.length;
+    for (var i = 0; i < offs.length; i++) {
+      var o = offs[(start + i) % offs.length], tx = cx + o[0], ty = cy + o[1];
+      var px = tx * 32 + 16, py = ty * 32 + 16;
+      if (Math.sqrt((px - z[0]) * (px - z[0]) + (py - z[1]) * (py - z[1])) <= z[2] - 4) return { x: tx, y: ty };
+    }
+    return { x: cx, y: cy };
+  }
+  // Kế hoạch đi Ải 1: lấy mẫu đường thẳng tới đích trong cửa sổ đèn sắp
+  // quét; có điểm nguy hiểm thì ghé ô vùng tối riêng của slot trước.
+  function hsgDenPathPlan(pos, dest, tMs, slot, size) {
+    if (!pos || !dest) return { via: null, danger: false };
+    var danger = false;
+    for (var i = 0; i <= 12; i++) {
+      var tx = Math.round(pos.x + (dest.x - pos.x) * i / 12);
+      var ty = Math.round(pos.y + (dest.y - pos.y) * i / 12);
+      if (hsgDenDangerSoon(tx, ty, tMs, HSG86.denLookaheadMs)) { danger = true; break; }
+    }
+    return danger ? { via: hsgDarkStandTile(slot || 0, size || 1), danger: true } : { via: null, danger: false };
+  }
+  // Ô lùi Phượng Hoàng Phù riêng theo slot: cách cả Tam Huyết Thị ít nhất
+  // phuSafePx, ưu tiên phía tây nam bệ đá và sector của acc.
+  function hsgPhuRetreatTile(slot, size, pos) {
+    var cands = [];
+    for (var ty = 0; ty < 12; ty++) for (var tx = 0; tx < 22; tx++) {
+      var px = tx * 32 + 16, py = ty * 32 + 16, okT = true;
+      for (var i = 0; i < HSG_HT.length; i++) {
+        var hx = HSG_HT[i].tx * 32 + 16, hy = HSG_HT[i].ty * 32 + 16;
+        if (Math.sqrt((px - hx) * (px - hx) + (py - hy) * (py - hy)) < HSG86.phuSafePx) { okT = false; break; }
+      }
+      if (!okT) continue;
+      if ((size || 1) > 1 && !(tx === 10 && ty === 6)) {
+        var sec = Math.floor((Math.atan2(ty - 6, tx - 10) + Math.PI) / (2 * Math.PI / size)) % size;
+        if (sec !== Math.abs(slot || 0) % size) continue;
+      }
+      var score = Math.sqrt((tx - 4) * (tx - 4) + (ty - 10) * (ty - 10)) * 32 +
+        (pos ? Math.sqrt((tx - pos.x) * (tx - pos.x) + (ty - pos.y) * (ty - pos.y)) * 8 : 0);
+      cands.push({ x: tx, y: ty, score: score });
+    }
+    cands.sort(function (a, b) { return a.score - b.score || a.y - b.y || a.x - b.x; });
+    if (!cands.length) return { x: 4, y: 10 };
+    var pick = cands[0];
+    return { x: pick.x, y: pick.y };
+  }
+  // Ô chờ riêng quanh cửa ải cho thành viên trong lúc đội trưởng mở cửa.
+  function hsgGateWaitTile(gate, slot, size) {
+    var offs = [[2, 0], [2, 2], [0, 2], [-2, 2], [-2, 0], [-2, -2], [0, -2], [2, -2]];
+    var o = offs[Math.abs(slot || 0) % offs.length];
+    return { x: Math.max(0, Math.min(21, gate.tx + o[0])), y: Math.max(0, Math.min(11, gate.ty + o[1])) };
+  }
+  function hsgTeleBaoMs(kind) {
+    var m = { quyen: HSG86.quyenBaoMs, chuong: HSG86.chuongBaoMs, an: HSG86.anBaoMs,
+      bang: HSG86.bangBaoMs, trao: HSG86.traoBaoMs, chan: HSG86.chanBaoMs,
+      xa: HSG86.xaBaoMs, doan: HSG86.doanBaoMs, nha: HSG86.nhaBaoMs,
+      tron: HSG86.tronMs, doc: HSG86.docMs, phu: HSG86.phuBaoMs };
+    return m[kind] || 1200;
+  }
+
   // Ô Cửu Cung an toàn gần nhất: ưu tiên Sinh Môn (nếu có và không đỏ), rồi ô
   // không đỏ gần vị trí nhất — hàm thuần.
   function hsgSafeCell(redCells, sinhMonCell, pos) {
@@ -28870,16 +28991,21 @@ function runSchedule(runId) {
   }
   // Hàng fillRect h=1 (nhánh Pixel.ellipse dùng fillRect): gom theo ctx+màu,
   // chốt vòng khi đứt nhịp >60ms hoặc đổi màu.
+  var HSG_TELE_COLORS = ['rgba(77,31,115', 'rgba(50,20,80', 'rgba(107,15,33', 'rgba(90,0,10',
+    'rgba(40,0,30', 'rgba(150,210,255', 'rgba(158,220,250', 'rgba(238,251,255',
+    'rgba(95,158,52', 'rgba(90,200,70', 'rgba(200,90,20', 'rgba(184,58,20',
+    'rgba(255,177,92', 'rgba(30,6,40', 'rgba(11,6,18', 'rgba(255,110,30'];
   function bossFrRow(ctx, x, y, w) {
     if (!_bossFrPend) return;
     var s = String(ctx.fillStyle || '').replace(/\s+/g, '');
-    var col = null;
-    for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (s.indexOf(BOSS_TELE_COLORS[i].pre) === 0) { col = BOSS_TELE_COLORS[i].pre; break; }
+    var col = null, hsgCol = false;
+    if (S.bossTeleOn) for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (s.indexOf(BOSS_TELE_COLORS[i].pre) === 0) { col = BOSS_TELE_COLORS[i].pre; break; }
+    if (!col && S.hsgScreenOn) for (var j = 0; j < HSG_TELE_COLORS.length; j++) if (s.indexOf(HSG_TELE_COLORS[j]) === 0) { col = HSG_TELE_COLORS[j]; hsgCol = true; break; }
     if (!col) return;
     var now = Date.now();
     var pend = _bossFrPend.get(ctx);
     if (pend && (pend.col !== col || now - pend.lastAt > 60)) { bossFrFlush(ctx, pend); pend = null; }
-    if (!pend) { pend = { col: col, rows: [], lastAt: now }; _bossFrPend.set(ctx, pend); }
+    if (!pend) { pend = { col: col, hsg: hsgCol, rows: [], lastAt: now }; _bossFrPend.set(ctx, pend); }
     if (pend.rows.length < 500) pend.rows.push({ x: x, y: y, w: w });
     pend.lastAt = now;
   }
@@ -28887,6 +29013,11 @@ function runSchedule(runId) {
     _bossFrPend.delete(ctx);
     var el = bossTeleFromRows(pend.rows);
     if (!el) return;
+    if (pend.hsg) {
+      var hk = hsgTeleKindOf(pend.col, el.rx);
+      if (hk) hsgTeleRecord(ctx, hk, el.x, el.y, el.rx);
+      return;
+    }
     var kind = bossTeleKindOf(pend.col, el.rx);
     if (kind) bossTeleRecord(ctx, kind, el.x, el.y, el.rx);
   }
@@ -28983,43 +29114,70 @@ function runSchedule(runId) {
   // Màu: Thiết Quyền #4d1f73, Chuông #6b0f21, Ấn #28001e (đường dự phòng
   // HsgHud.B: rgba(50,20,80 / rgba(90,0,10 / rgba(40,0,30). Hàm thuần.
   function hsgTeleKindOf(fs, rx) {
-    fs = String(fs || '');
-    if (fs.indexOf('rgba(77,31,115') === 0 || fs.indexOf('rgba(50,20,80') === 0) return Math.abs(rx - 56) <= 8 ? 'quyen' : null;
-    if (fs.indexOf('rgba(107,15,33') === 0 || fs.indexOf('rgba(90,0,10') === 0) return Math.abs(rx - 60) <= 8 ? 'chuong' : null;
-    if (fs.indexOf('rgba(40,0,30') === 0) return Math.abs(rx - 72) <= 8 ? 'an' : null;
+    fs = String(fs || '').replace(/\s+/g, '');
+    if (!(rx > 0)) return null;
+    function near(r, tol) { return Math.abs(rx - r) <= (tol || 10); }
+    if (fs.indexOf('rgba(77,31,115') === 0 || fs.indexOf('rgba(50,20,80') === 0) return near(56) ? 'quyen' : null;
+    if (fs.indexOf('rgba(107,15,33') === 0 || fs.indexOf('rgba(90,0,10') === 0) return near(60) ? 'chuong' : null;
+    if (fs.indexOf('rgba(40,0,30') === 0) return near(72) ? 'an' : null;
+    // Ải 2/3 (bundle game.e27dbbce0500.js): đường vẽ đẹp HsgChieu + đường
+    // dự phòng Pixel.ellipse dùng các màu/bán kính dưới đây.
+    if (fs.indexOf('rgba(150,210,255') === 0 || fs.indexOf('rgba(158,220,250') === 0) return (near(64, 14) || near(104, 14) || rx <= 112) ? 'bang' : null;
+    if (fs.indexOf('rgba(238,251,255') === 0) return near(50, 14) ? 'trao' : 'tron';
+    if (fs.indexOf('rgba(95,158,52') === 0) return near(40, 14) ? 'doan' : null;
+    if (fs.indexOf('rgba(90,200,70') === 0) return 'doc';
+    if (fs.indexOf('rgba(200,90,20') === 0 || fs.indexOf('rgba(184,58,20') === 0 || fs.indexOf('rgba(255,177,92') === 0) return (near(70, 14) || near(100, 14)) ? 'chan' : null;
+    if (fs.indexOf('rgba(30,6,40') === 0 || fs.indexOf('rgba(11,6,18') === 0) return near(34, 8) ? 'nha' : (near(44, 10) ? 'xa' : null);
+    if (fs.indexOf('rgba(255,110,30') === 0) return rx <= 56 ? 'phu' : null;
     return null;
   }
-  // v2.1.18: ghi vòng chiêu bắt qua canvas — thấy đủ teleConfirmFrames
-  // khung liên tiếp cùng tâm mới tin; firstAt = lúc vòng xuất hiện,
-  // detonateAt = firstAt + thời gian báo trước của chiêu. Vòng Ấn đi theo
-  // người bị dán nên tâm di chuyển — khớp theo loại trong cửa sổ chiêu.
+  // Ghi vòng chiêu/bẫy bắt qua canvas. Nhiều vòng cùng loại (độc/trơn/phù)
+  // được giữ riêng theo tâm; vòng Ấn đi theo người bị dán nên khớp theo loại.
   function hsgTeleRecord(ctx, kind, x, y, rx) {
     if (!S.hsgScreenOn) return;
     var w = hsgScreenToWorld(ctx, x, y);
     if (!w) return;
     var now = Date.now();
+    var key = kind === 'an' ? 'an' : kind + '@' + Math.round(w.x / 16) + ',' + Math.round(w.y / 16);
     var pend = S.hsgTelePending || (S.hsgTelePending = {});
-    var p = pend[kind];
-    if (!p || Math.abs(p.x - w.x) > 8 || Math.abs(p.y - w.y) > 8 || now - p.lastAt > 300) {
-      pend[kind] = { x: w.x, y: w.y, r: rx, frames: 1, firstAt: now, lastAt: now };
+    var p = pend[key];
+    if (!p || Math.abs(p.x - w.x) > 12 || Math.abs(p.y - w.y) > 12 || now - p.lastAt > 300) {
+      pend[key] = { x: w.x, y: w.y, r: rx, frames: 1, firstAt: now, lastAt: now };
       return;
     }
     p.frames++; p.lastAt = now; p.x = w.x; p.y = w.y; p.r = rx;
     if (p.frames < HSG86.teleConfirmFrames) return;
-    var bao = kind === 'quyen' ? HSG86.quyenBaoMs : kind === 'chuong' ? HSG86.chuongBaoMs : HSG86.anBaoMs;
-    var store = S.hsgTele || (S.hsgTele = {});
-    var cur = store[kind];
-    if (cur && now - cur.firstAt < bao + 2000 && (kind === 'an' || (Math.abs(cur.x - w.x) <= 8 && Math.abs(cur.y - w.y) <= 8))) {
-      cur.lastAt = now; cur.x = w.x; cur.y = w.y; cur.r = rx;
-      return;
+    var bao = hsgTeleBaoMs(kind);
+    var list = S.hsgTeleList || (S.hsgTeleList = []);
+    var cur = null;
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.key === key && now - c.firstAt < bao + 2000) { cur = c; break; }
     }
-    store[kind] = { kind: kind, x: w.x, y: w.y, r: rx, firstAt: p.firstAt, lastAt: now, detonateAt: p.firstAt + bao };
+    if (cur) { cur.lastAt = now; cur.x = w.x; cur.y = w.y; cur.r = rx; }
+    else {
+      cur = { key: key, kind: kind, x: w.x, y: w.y, r: rx, firstAt: p.firstAt, lastAt: now, detonateAt: p.firstAt + bao };
+      list.push(cur);
+    }
+    var store = S.hsgTele || (S.hsgTele = {});
+    store[kind] = cur;
+    S.hsgTeleList = list.filter(function (c) { return now - c.lastAt <= 10000; });
   }
   function hsgTeleFresh(kind) {
     var t = S.hsgTele && S.hsgTele[kind];
     if (!t) return null;
     if (Date.now() - t.lastAt > HSG86.teleFreshMs) return null;
     return t;
+  }
+  function hsgTeleFreshList() {
+    var now = Date.now();
+    return (S.hsgTeleList || []).filter(function (t) {
+      return now - t.lastAt <= HSG86.teleFreshMs && now < t.detonateAt + 150;
+    });
+  }
+  function hsgTeleClear() {
+    S.hsgTele = {}; S.hsgTelePending = {}; S.hsgTeleList = [];
+    S.hsgRedCells = {}; S.hsgSinhMon = null; S.hsgTileAt = null;
   }
   // Tâm ô bản đồ theo px thế giới — hàm thuần.
   function hsgTilePx(tx, ty) { return { x: tx * 32 + 16, y: ty * 32 + 16 }; }
@@ -29039,33 +29197,74 @@ function runSchedule(runId) {
     opts = opts || {};
     var red = {};
     (opts.redCells || []).forEach(function (c) { red[c] = true; });
-    var best = null, bs = null;
+    var danger = (opts.dangerCircles || []).filter(Boolean);
+    if (opts.circle && !opts.wantInside) danger.push(opts.circle);
+    var inside = opts.insideCircle || (opts.circle && opts.wantInside ? opts.circle : null);
+    var eligible = [], seenTile = {};
     (cands || []).forEach(function (t) {
+      var tileKey = t.x + ',' + t.y;
+      if (seenTile[tileKey]) return;
+      seenTile[tileKey] = true;
       var cell = hsgCellOfTile(t.x, t.y);
       if (cell >= 0 && red[cell]) return;
       var px = hsgTilePx(t.x, t.y);
-      if (opts.circle) {
-        var d = hsgDistPx(px.x, px.y, opts.circle.x, opts.circle.y);
-        if (opts.wantInside) { if (d > opts.circle.r - (opts.margin || 0)) return; }
-        else if (d < opts.circle.r + (opts.margin || 0)) return;
+      for (var i = 0; i < danger.length; i++) {
+        if (hsgDistPx(px.x, px.y, danger[i].x, danger[i].y) < danger[i].r + (opts.margin || 0)) return;
       }
+      if (inside && hsgDistPx(px.x, px.y, inside.x, inside.y) > inside.r - (opts.insideMargin != null ? opts.insideMargin : (opts.margin || 0))) return;
       var dp = pos ? hsgDistPx(px.x, px.y, pos.x * 32 + 16, pos.y * 32 + 16) : 0;
       var db = opts.boss ? hsgDistPx(px.x, px.y, opts.boss.x * 32 + 16, opts.boss.y * 32 + 16) : 0;
       var sm = (opts.sinhMonCell != null && opts.sinhMonCell >= 0 && cell === opts.sinhMonCell) ? 0 : 1;
-      if (!best || sm < bs[0] || (sm === bs[0] && (dp < bs[1] || (dp === bs[1] && db < bs[2])))) { best = t; bs = [sm, dp, db]; }
+      var sector = hsgSectorPenalty(t, opts.sectorCenter || opts.boss, opts.slot || 0, opts.size || 1);
+      eligible.push({ t: t, sm: sm, score: dp + sector, db: db });
     });
-    return best;
+    if (!eligible.length) return null;
+    var center = opts.sectorCenter || opts.boss || pos;
+    if ((opts.size || 1) > 1 && eligible.length >= opts.size && center) {
+      var smPool = eligible.filter(function (e) { return e.sm === 0; });
+      var spread = smPool.length >= opts.size ? smPool : eligible;
+      spread.sort(function (a, b) {
+        var aa = Math.atan2(a.t.y - center.y, a.t.x - center.x);
+        var ab = Math.atan2(b.t.y - center.y, b.t.x - center.x);
+        return aa - ab || a.score - b.score || a.t.y - b.t.y || a.t.x - b.t.x;
+      });
+      return spread[Math.floor(Math.abs(opts.slot || 0) % opts.size * spread.length / opts.size)].t;
+    }
+    eligible.sort(function (a, b) {
+      return a.sm - b.sm || a.score - b.score || a.db - b.db || a.t.y - b.t.y || a.t.x - b.t.x;
+    });
+    return eligible[0].t;
   }
+
   // Ô trong ô Cửu Cung gần Giáo Chủ nhất — đứng Sinh Môn vẫn trong tầm
   // chiêu thay vì chạy về tâm ô xa Giáo Chủ. Hàm thuần.
-  function hsgCellTileNearBoss(cell, bossTx, bossTy, mapW, mapH) {
-    var best = null, bd = 1e18;
+  function hsgCellTileNearBoss(cell, bossTx, bossTy, mapW, mapH, slot, size, pos) {
+    var cands = [];
     for (var ty = 0; ty < mapH; ty++) for (var tx = 0; tx < mapW; tx++) {
       if (hsgCellOfTile(tx, ty) !== cell) continue;
-      var d = (tx - bossTx) * (tx - bossTx) + (ty - bossTy) * (ty - bossTy);
-      if (d < bd) { bd = d; best = { x: tx, y: ty }; }
+      var d = Math.sqrt((tx - bossTx) * (tx - bossTx) + (ty - bossTy) * (ty - bossTy)) * 32;
+      var score = d + (pos ? Math.sqrt((tx - pos.x) * (tx - pos.x) + (ty - pos.y) * (ty - pos.y)) * 8 : 0);
+      cands.push({ x: tx, y: ty, score: score, ang: Math.atan2(ty - bossTy, tx - bossTx) });
     }
-    return best;
+    if (!cands.length) return null;
+    if ((size || 1) > 1 && cands.length >= size) {
+      cands.sort(function (a, b) { return a.ang - b.ang || a.score - b.score; });
+      var pick = cands[Math.floor(Math.abs(slot || 0) % size * cands.length / size)];
+      return { x: pick.x, y: pick.y };
+    }
+    cands.sort(function (a, b) { return a.score - b.score; });
+    return { x: cands[0].x, y: cands[0].y };
+  }
+
+  function hsgCandidatesAround(center, radius, mapId) {
+    var gf = mapId ? gridFor(mapId, true) : null, out = [];
+    for (var dy = -radius; dy <= radius; dy++) for (var dx = -radius; dx <= radius; dx++) {
+      var x = center.x + dx, y = center.y + dy;
+      if (x < 0 || y < 0 || x >= 22 || y >= 12) continue;
+      if (gf && gridBlocked(gf, x, y)) continue;
+      out.push({ x: x, y: y });
+    }
+    return out;
   }
   // Các ô ứng viên quanh Giáo Chủ (Chebyshev 1..bossDodgeR, không bị chặn).
   function hsgBossCandidates(mapId) {
@@ -29086,17 +29285,23 @@ function runSchedule(runId) {
   // điểm giữa nhất, chờ đèn qua mới băng tiếp. Tránh cộng nghi lúc đi đường.
   function hsgGoViaToi(runId, tx, ty, label) {
     return (async function () {
-      var pos = readPos();
-      if (pos) {
-        var mx = Math.floor((pos.x + tx) / 2), my = Math.floor((pos.y + ty) / 2);
-        if (hsgDenDangerSoon(mx, my, hsgAiT(), HSG86.denLookaheadMs)) {
-          var toi = HSG_TOI[0], bd = 1e18;
-          HSG_TOI.forEach(function (z) { var d = (z[0] - mx * 32) * (z[0] - mx * 32) + (z[1] - my * 32) * (z[1] - my * 32); if (d < bd) { bd = d; toi = z; } });
-          log('Hắc Sát Giáo: đường tới ' + label + ' qua vệt đèn — ghé vùng tối (' + Math.floor(toi[0] / 32) + ',' + Math.floor(toi[1] / 32) + ') chờ đèn qua');
-          try { await goToPath(runId, Math.floor(toi[0] / 32), Math.floor(toi[1] / 32), 1, 20000, 'vùng tối né đèn'); } catch (e) { if (!alive(runId)) throw e; }
+      var slotInfo = hsgPartySlot();
+      for (var leg = 0; leg < 3; leg++) {
+        var pos = readPos();
+        if (!pos) break;
+        var plan = hsgDenPathPlan(pos, { x: tx, y: ty }, hsgAiT(), slotInfo.slot, slotInfo.size);
+        if (!plan.danger || !plan.via) break;
+        if (pos.x === plan.via.x && pos.y === plan.via.y) {
           var w0 = Date.now();
-          while (alive(runId) && Date.now() - w0 < 9000 && hsgDenDangerSoon(tx, ty, hsgAiT(), HSG86.denLookaheadMs)) await sleep(300);
+          while (alive(runId) && Date.now() - w0 < 9000 &&
+                 hsgDenPathPlan(readPos() || pos, { x: tx, y: ty }, hsgAiT(), slotInfo.slot, slotInfo.size).danger) await sleep(300);
+          break;
         }
+        log('Hắc Sát Giáo: đường tới ' + label + ' qua vệt đèn — ghé ô vùng tối riêng của acc (' + plan.via.x + ',' + plan.via.y + ') chờ đèn qua');
+        try { await goToPath(runId, plan.via.x, plan.via.y, 0, 20000, 'ô vùng tối né đèn'); } catch (e) { if (!alive(runId)) throw e; break; }
+        var w1 = Date.now();
+        while (alive(runId) && Date.now() - w1 < 9000 &&
+               hsgDenPathPlan(readPos() || plan.via, { x: tx, y: ty }, hsgAiT(), slotInfo.slot, slotInfo.size).danger) await sleep(300);
       }
       await goToPath(runId, tx, ty, 1, 45000, label);
     })();
@@ -29160,35 +29365,63 @@ function runSchedule(runId) {
     opts = opts || {};
     return (async function () {
       var t0 = Date.now();
-      try { await goToPath(runId, pt.tx, pt.ty, 1, 60000, pt.name); } catch (e) { if (!alive(runId)) throw e; }
+      var slotInfo = hsgPartySlot();
+      var orbitR = opts.orbitR || 3;
+      var startRing = hxOrbitTiles(mapId, { tx: pt.tx, ty: pt.ty }, orbitR);
+      var startTile = hsgOrbitTile(startRing, slotInfo.slot, slotInfo.size, 0) || { x: pt.tx, y: pt.ty };
+      try { await goToPath(runId, startTile.x, startTile.y, 0, 60000, pt.name + ' (ô đánh riêng của acc)'); }
+      catch (e) { if (!alive(runId)) throw e; }
       if (!alive(runId)) return 'none';
       if (readMapId() !== mapId) return 'map';
       await ensureCombatTrio(runId, 'Hắc Sát Giáo: đánh ' + pt.name);
-      var hpStart = readHpPct(), fought = false, rot = null, orbitIdx = 0;
+      var rot = skillRotation(runId, function () { return readMapId() === mapId; }, { requireTarget: true });
+      var orbitIdx = 0, lastDodgeLogAt = 0;
       function finish(r) { if (rot) rot.stop(); return r; }
+      log('Hắc Sát Giáo: đánh ' + pt.name + ' theo tổ đội — acc slot ' + (slotInfo.slot + 1) + '/' + slotInfo.size +
+          ', vòng riêng bán kính ' + orbitR + ' ô, lát ' + HSG86.fightSliceMs + 'ms để né bẫy/chiêu ải');
       while (alive(runId)) {
         if (Date.now() - t0 > budgetMs) return finish('budget');
         if (isDowned()) return finish('downed');
         if (readMapId() !== mapId) return finish('map');
         var hp = readHpPct();
         if (hp != null && hp < 0.35) return finish('hp');
-        if (hp != null && hpStart != null && hpStart - hp >= 0.03) {
-          if (!fought) { fought = true; rot = skillRotation(runId, function () { return true; }); log('Hắc Sát Giáo: đang giao chiến với ' + pt.name + ' (Khí Huyết tụt) — bật bấm kỹ năng theo nhịp song song Auto'); }
-          hpStart = hp;
-        }
         if (opts.onTick) {
           var tickRes = null;
           try { tickRes = opts.onTick(); } catch (e) {}
           if (tickRes === 'stop') return finish('stop');
         }
-        if (fought) {
-          var ring = hxOrbitTiles(mapId, { tx: pt.tx, ty: pt.ty }, opts.orbitR || 2);
-          if (ring.length) {
-            var ot = ring[orbitIdx++ % ring.length];
-            try { await goToTile(runId, ot.x, ot.y, 1, 6000); } catch (e) { if (!alive(runId)) throw e; }
-            if (!alive(runId)) return finish('none');
-          } else await sleep(800);
-        } else await sleep(800);
+        slotInfo = hsgPartySlot();
+        var pos = readPos();
+        var danger = hsgTeleFreshList().filter(function (t) {
+          return ['bang', 'trao', 'tron', 'doc', 'chan', 'xa', 'doan', 'nha', 'phu'].indexOf(t.kind) >= 0;
+        });
+        var pp = pos ? hsgTilePx(pos.x, pos.y) : null;
+        var inDanger = pp && danger.some(function (t) { return hsgInsideCircle(pp.x, pp.y, t, HSG86.trapMarginPx); });
+        if (pos && inDanger) {
+          var cands = hsgCandidatesAround({ x: pt.tx, y: pt.ty }, orbitR + 1, mapId);
+          var pick = hsgPickDodgeTile(cands, pos, {
+            dangerCircles: danger, margin: HSG86.trapMarginPx,
+            boss: { x: pt.tx, y: pt.ty }, sectorCenter: { x: pt.tx, y: pt.ty },
+            slot: slotInfo.slot, size: slotInfo.size
+          });
+          if (pick) {
+            if (Date.now() - lastDodgeLogAt > 3000) {
+              lastDodgeLogAt = Date.now();
+              log('Hắc Sát Giáo: né bẫy/chiêu ải quanh ' + pt.name + ' — bước sang ô riêng (' + pick.x + ',' + pick.y + ') ngoài vòng nguy hiểm, vẫn xả skill');
+            }
+            try { await goToTile(runId, pick.x, pick.y, 0, HSG86.fightSliceMs); } catch (e) { if (!alive(runId)) throw e; }
+            continue;
+          }
+        }
+        var ring = hxOrbitTiles(mapId, { tx: pt.tx, ty: pt.ty }, orbitR).filter(function (t) {
+          var tp = hsgTilePx(t.x, t.y);
+          return !danger.some(function (c) { return hsgInsideCircle(tp.x, tp.y, c, HSG86.trapMarginPx); });
+        });
+        if (ring.length) {
+          var ot = hsgOrbitTile(ring, slotInfo.slot, slotInfo.size, orbitIdx++);
+          try { await goToTile(runId, ot.x, ot.y, 0, HSG86.fightSliceMs); } catch (e) { if (!alive(runId)) throw e; }
+          if (!alive(runId)) return finish('none');
+        } else await sleep(300);
       }
       return finish('none');
     })();
@@ -29286,9 +29519,10 @@ function runSchedule(runId) {
       var pos = readPos();
       var smCell = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : (S.hsgSinhMon && Date.now() - S.hsgSinhMon.at <= HSG86.redFreshMs ? S.hsgSinhMon.cell : -1);
       var safe = hsgSafeCell(hsgRedCellsFresh(), smCell >= 0 ? smCell : null, pos);
-      var ht = safe >= 0 ? hsgCellTile(safe) : { x: 3, y: 3 };
+      var slotHeal = hsgPartySlot();
+      var ht = safe >= 0 ? (hsgCellTileNearBoss(safe, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotHeal.slot, slotHeal.size, pos) || hsgCellTile(safe)) : { x: 3, y: 3 };
       log('Hắc Sát Giáo: Khí Huyết dưới 35% — lùi ô ' + (safe >= 0 ? HSG_TEN_O[safe] : '(3,3)') + ' (' + ht.x + ',' + ht.y + ') đả tọa hồi máu (mỗi người gục Huyết Đan đầy nhanh hơn)');
-      try { await goToPath(runId, ht.x, ht.y, 1, 30000, 'ô hồi máu Huyết Sảnh'); } catch (e) { if (!alive(runId)) throw e; }
+      try { await goToPath(runId, ht.x, ht.y, 0, 30000, 'ô hồi máu riêng của acc ở Huyết Sảnh'); } catch (e) { if (!alive(runId)) throw e; }
       var mb = $('#btn-meditate-touch');
       if (mb) pressDom(mb);
       var t0 = Date.now();
@@ -29316,18 +29550,19 @@ function runSchedule(runId) {
   // nổ + máu tụt trong cửa sổ chiêu. Trả 'win'/'lose'/'timeout'/'map'.
   function hsgBossFight(runId) {
     return (async function () {
-      S.hsgScreenOn = true; S.hsgRedCells = {}; S.hsgSinhMon = null; S.hsgTileAt = null; S.hsgTele = {}; S.hsgTelePending = {};
+      S.hsgScreenOn = true; hsgTeleClear();
       if (!S.hxScreenOn) { var hookOk = false; try { hookOk = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; log('Hắc Sát Giáo: ' + (hookOk ? 'đã bật vá canvas bắt ô đỏ Cửu Cung + Sinh Môn + vòng chiêu Thiết Quyền/Chuông/Ấn' : 'chưa cài được vá canvas — né Cửu Cung bằng Sinh Môn trên HUD')); }
       await ensureCombatTrio(runId, 'Hắc Sát Giáo: vào Huyết Sảnh đánh Giáo Chủ');
       var rot = skillRotation(runId, function () { return readMapId() === 'hac_sat_giao_tran'; });
-      log('Hắc Sát Giáo: đánh Giáo Chủ kiểu vừa né vừa xả skill — kỹ năng bấm liên tục song song, di chuyển lát ngắn quanh Giáo Chủ trong tầm chiêu, né theo vòng báo trước');
+      var slotBoss0 = hsgPartySlot();
+      log('Hắc Sát Giáo: đánh Giáo Chủ theo tổ đội Trúc Cơ — acc slot ' + (slotBoss0.slot + 1) + '/' + slotBoss0.size + ', mỗi acc một sector/ô riêng, kỹ năng xả liên tục, lát ' + HSG86.bossSliceMs + 'ms');
       var t0 = Date.now(), orbitIdx = 0, lastLogKey = '';
       var pendDodge = []; // {kind, label, detonateAt, hp0, circle, wantInside}
       var posHist = [];   // {t, x, y} px thế giới
       var ctnsSeenAt = 0, teLoggedAt = 0;
       function bossStep(tx, ty) {
         return (async function () {
-          try { await goToTile(runId, tx, ty, 1, HSG86.bossSliceMs); } catch (e) { if (!alive(runId)) throw e; }
+          try { await goToTile(runId, tx, ty, 0, HSG86.bossSliceMs); } catch (e) { if (!alive(runId)) throw e; }
         })();
       }
       function posAtTime(t) {
@@ -29393,12 +29628,17 @@ function runSchedule(runId) {
           var curCell = pos ? hsgCellOfTile(pos.x, pos.y) : -1;
           var cands = hsgBossCandidates('hac_sat_giao_tran');
           var bossT = { x: HSG_BOSS.tx, y: HSG_BOSS.ty };
+          var slotInfo = hsgPartySlot();
+          var quyen0 = hsgTeleFresh('quyen'), chuong0 = hsgTeleFresh('chuong'), an0 = hsgTeleFresh('an');
+          var bossDanger = [];
+          if (quyen0 && Date.now() < quyen0.detonateAt) bossDanger.push(quyen0);
+          if (chuong0 && Date.now() < chuong0.detonateAt && slotInfo.slot > 0) bossDanger.push(chuong0);
           // (a) Cửu Tử Nhất Sinh: vào Sinh Môn — ô gần Giáo Chủ nhất trong
           // Sinh Môn để vẫn xả skill (báo 6s, đủ thời gian tới nơi).
           if (pos && smCell >= 0 && (hud.cuuTu || red.length >= 8)) {
             if (!ctnsSeenAt) ctnsSeenAt = Date.now();
-            var ct = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12) || hsgCellTile(smCell);
-            if (curCell !== smCell) log('Hắc Sát Giáo: Cửu Tử Nhất Sinh (báo 6s) — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô (' + ct.x + ',' + ct.y + ') gần Giáo Chủ nhất, vẫn xả skill');
+            var ct = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos) || hsgCellTile(smCell);
+            if (curCell !== smCell || !pos || pos.x !== ct.x || pos.y !== ct.y) log('Hắc Sát Giáo: Cửu Tử Nhất Sinh (báo 6s) — vào ô riêng (' + ct.x + ',' + ct.y + ') trong Sinh Môn cung ' + HSG_TEN_O[smCell] + ', vẫn xả skill');
             await bossStep(ct.x, ct.y);
             continue;
           }
@@ -29410,46 +29650,64 @@ function runSchedule(runId) {
             var pp2 = hsgTilePx(pos.x, pos.y);
             if (hsgInsideCircle(pp2.x, pp2.y, quyen, HSG86.dodgeMarginPx)) {
               trackDodge('quyen', 'Thiết Quyền', quyen, hp, false);
-              var dt2 = hsgPickDodgeTile(cands, pos, { circle: quyen, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT });
+              var dt2 = hsgPickDodgeTile(cands, pos, { dangerCircles: bossDanger, insideCircle: an0 && Date.now() < an0.detonateAt ? an0 : null, insideMargin: 12, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT, sectorCenter: bossT, slot: slotInfo.slot, size: slotInfo.size });
               if (dt2) { log('Hắc Sát Giáo: Thiết Quyền báo 1,6s (vòng r=56) — bước ra ô (' + dt2.x + ',' + dt2.y + ') ngoài vòng, vẫn trong tầm chiêu xả skill'); await bossStep(dt2.x, dt2.y); continue; }
             }
           }
-          // (c) Chuông phá Hộ Thể: vòng cố định r=60 báo 2,5s — đứng VÀO vòng.
-          var chuong = hsgTeleFresh('chuong');
+          // (c) Chuông Hộ Thể: client không chứng minh đứng trong vòng là
+          // cách phá. Tổ đội chỉ slot 1 đứng vào vòng để kiểm chứng/phá,
+          // các acc còn lại né ra ô riêng ngoài vòng; đi một mình giữ cách cũ.
+          var chuong = chuong0;
           if (pos && chuong && Date.now() < chuong.detonateAt) {
             var pp3 = hsgTilePx(pos.x, pos.y);
-            if (hsgDistPx(pp3.x, pp3.y, chuong.x, chuong.y) > chuong.r - 12) {
-              trackDodge('chuong', 'Chuông phá Hộ Thể', chuong, hp, true);
-              var ct2 = hsgPickDodgeTile(cands, pos, { circle: chuong, margin: 16, wantInside: true, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT });
-              if (ct2) { log('Hắc Sát Giáo: Chuông phá Hộ Thể (r=60, báo 2,5s) — đứng vào vòng chuông ô (' + ct2.x + ',' + ct2.y + '), vẫn xả skill'); await bossStep(ct2.x, ct2.y); continue; }
+            var dChuong = hsgDistPx(pp3.x, pp3.y, chuong.x, chuong.y);
+            if (slotInfo.slot === 0 && dChuong > chuong.r - 12) {
+              trackDodge('chuong', 'Chuông Hộ Thể', chuong, hp, true);
+              var ct2 = hsgPickDodgeTile(cands, pos, { dangerCircles: quyen0 && Date.now() < quyen0.detonateAt ? [quyen0] : [], insideCircle: chuong, insideMargin: 16, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT, sectorCenter: bossT, slot: slotInfo.slot, size: slotInfo.size });
+              if (ct2) { log('Hắc Sát Giáo: Chuông Hộ Thể (r=60, báo 2,5s) — slot 1 đứng vào vòng chuông ô (' + ct2.x + ',' + ct2.y + ') kiểm chứng phá Hộ Thể, vẫn xả skill'); await bossStep(ct2.x, ct2.y); continue; }
+            }
+            if (slotInfo.slot > 0 && dChuong < chuong.r + HSG86.dodgeMarginPx) {
+              trackDodge('chuong', 'Chuông Hộ Thể', chuong, hp, false);
+              var ct3 = hsgPickDodgeTile(cands, pos, { dangerCircles: bossDanger, insideCircle: an0 && Date.now() < an0.detonateAt ? an0 : null, insideMargin: 12, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT, sectorCenter: bossT, slot: slotInfo.slot, size: slotInfo.size });
+              if (ct3) { log('Hắc Sát Giáo: Chuông Hộ Thể — acc slot ' + (slotInfo.slot + 1) + ' né ra ô riêng (' + ct3.x + ',' + ct3.y + ') ngoài vòng, chỉ slot 1 ở trong vòng'); await bossStep(ct3.x, ct3.y); continue; }
             }
           } else if (pos && hud.chuongHoThe && !chuong) {
-            // Dự phòng khi không bắt được vòng qua canvas: đứng sát Giáo Chủ.
-            var adj = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, 1);
-            if (adj.length) {
-              var bt = adj[0], bd2 = 1e18;
-              adj.forEach(function (t) { var d = (t.x - pos.x) * (t.x - pos.x) + (t.y - pos.y) * (t.y - pos.y); if (d < bd2) { bd2 = d; bt = t; } });
-              log('Hắc Sát Giáo: cảnh báo Chuông phá Hộ Thể trên HUD (chưa bắt được vòng canvas) — đứng sát Giáo Chủ (' + bt.x + ',' + bt.y + ')');
+            var adjRing = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, slotInfo.slot === 0 ? 1 : HSG86.bossOrbitR);
+            var bt = hsgOrbitTile(adjRing, slotInfo.slot, slotInfo.size, orbitIdx);
+            if (bt) {
+              log('Hắc Sát Giáo: cảnh báo Chuông Hộ Thể trên HUD (chưa bắt được vòng canvas) — ' + (slotInfo.slot === 0 ? 'slot 1 đứng sát Giáo Chủ' : 'acc đứng sector riêng quanh Giáo Chủ') + ' (' + bt.x + ',' + bt.y + ')');
               await bossStep(bt.x, bt.y);
               continue;
             }
           }
           // (d) Cửu Cung: đang đứng ô đỏ (báo 2,2s) → ô an toàn gần Giáo Chủ.
           if (pos && curCell >= 0 && red.indexOf(curCell) >= 0) {
-            var st2 = hsgPickDodgeTile(cands, pos, { redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT });
-            if (!st2) { var safe2 = hsgSafeCell(red, smCell >= 0 ? smCell : null, pos); if (safe2 >= 0) st2 = hsgCellTileNearBoss(safe2, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12); }
+            var st2 = hsgPickDodgeTile(cands, pos, { dangerCircles: bossDanger, insideCircle: an0 && Date.now() < an0.detonateAt ? an0 : null, insideMargin: 12, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT, sectorCenter: bossT, slot: slotInfo.slot, size: slotInfo.size });
+            if (!st2) { var safe2 = hsgSafeCell(red, smCell >= 0 ? smCell : null, pos); if (safe2 >= 0) st2 = hsgCellTileNearBoss(safe2, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos); }
             if (st2) { log('Hắc Sát Giáo: ô đỏ Cửu Cung (' + HSG_TEN_O[curCell] + ', báo 2,2s) — sang ô (' + st2.x + ',' + st2.y + ') an toàn gần Giáo Chủ, vẫn xả skill'); await bossStep(st2.x, st2.y); continue; }
+          }
+          // (d2) Hắc Sát Ấn: cả đội vào vòng Ấn chia đòn, mỗi acc một ô
+          // riêng; đồng thời tránh Thiết Quyền/ô đỏ/Chuông (trừ slot 1).
+          if (pos && an0 && Date.now() < an0.detonateAt) {
+            var ppAn = hsgTilePx(pos.x, pos.y);
+            if (hsgDistPx(ppAn.x, ppAn.y, an0.x, an0.y) > an0.r - 12) {
+              trackDodge('an', 'Hắc Sát Ấn', an0, hp, true);
+              var anCenter = { x: Math.max(0, Math.min(21, Math.floor(an0.x / 32))), y: Math.max(0, Math.min(11, Math.floor(an0.y / 32))) };
+              var anCands = cands.concat(hsgCandidatesAround(anCenter, 3, 'hac_sat_giao_tran'));
+              var anPick = hsgPickDodgeTile(anCands, pos, { dangerCircles: bossDanger, insideCircle: an0, insideMargin: 12, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT, sectorCenter: anCenter, slot: slotInfo.slot, size: slotInfo.size });
+              if (anPick) { log('Hắc Sát Giáo: Hắc Sát Ấn — vào ô riêng (' + anPick.x + ',' + anPick.y + ') trong vòng Ấn chia đòn cùng đội, vẫn xả skill'); await bossStep(anPick.x, anPick.y); continue; }
+            }
           }
           // (e) Huyết Tế: ô Sinh Môn gần Giáo Chủ làm điểm che chắn (kiểm chứng).
           if (hud.huyetTe && pos) {
-            var shelter2 = smCell >= 0 ? (hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12) || hsgCellTile(smCell)) : { x: HSG_BOSS.tx, y: HSG_BOSS.ty + 2 };
+            var shelter2 = smCell >= 0 ? (hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos) || hsgCellTile(smCell)) : hsgOrbitTile(hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, 2), slotInfo.slot, slotInfo.size, 0);
             if (Date.now() - teLoggedAt > 5000) { teLoggedAt = Date.now(); log('HSG-KIEMCHUNG: Huyết Tế (báo 3s) — chạy ô Sinh Môn (' + shelter2.x + ',' + shelter2.y + ') gần Giáo Chủ làm điểm che chắn, vẫn xả skill (ô đang đứng ' + pos.x + ',' + pos.y + ')'); }
             await bossStep(shelter2.x, shelter2.y);
             continue;
           }
           // (f) Sơ hở: vào Sinh Môn dồn sát thương (đứng Sinh Môn đánh mạnh hơn).
           if (pos && smCell >= 0 && curCell !== smCell && hud.loDen) {
-            var smt2 = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12) || hsgCellTile(smCell);
+            var smt2 = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos) || hsgCellTile(smCell);
             log('Hắc Sát Giáo: Giáo Chủ sơ hở — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô (' + smt2.x + ',' + smt2.y + ') dồn sát thương');
             await bossStep(smt2.x, smt2.y);
             continue;
@@ -29460,50 +29718,101 @@ function runSchedule(runId) {
           ring = ring.filter(function (t) {
             var c = hsgCellOfTile(t.x, t.y);
             if (c >= 0 && red.indexOf(c) >= 0) return false;
-            if (quyen && Date.now() < quyen.detonateAt) { var tp = hsgTilePx(t.x, t.y); if (hsgInsideCircle(tp.x, tp.y, quyen, HSG86.dodgeMarginPx)) return false; }
+            var tp = hsgTilePx(t.x, t.y);
+            for (var di = 0; di < bossDanger.length; di++) if (hsgInsideCircle(tp.x, tp.y, bossDanger[di], HSG86.dodgeMarginPx)) return false;
+            if (an0 && Date.now() < an0.detonateAt && hsgDistPx(tp.x, tp.y, an0.x, an0.y) > an0.r - 12) return false;
             return true;
           });
           if (ring.length) {
-            var ot = ring[orbitIdx++ % ring.length];
+            var ot = hsgOrbitTile(ring, slotInfo.slot, slotInfo.size, orbitIdx++);
             await bossStep(ot.x, ot.y);
           } else await sleep(300);
         }
         return 'map';
-      } finally { if (rot) rot.stop(); S.hsgScreenOn = false; }
+      } finally { if (rot) rot.stop(); /* v2.1.42: vòng phó bản giữ quét canvas tới khi rời Hắc Sát Giáo */ }
     })();
   }
   // Vòng việc trong phó bản Hắc Sát Giáo (5 map): theo HUD chọn việc kế.
   function hsgDungeonLoop(runId) {
     return (async function () {
-      var tIn = Date.now(), done = { nhan: {}, then: {}, mach: {}, khoa: false, htIdx: 0, htWeak: {} }, lastHudKey = '';
+      var tIn = Date.now(), done = { nhan: {}, then: {}, mach: {}, khoa: false, htIdx: 0, htWeak: {} }, lastHudKey = '', lastMap = '';
       S.hsgAi1StartAt = 0; S.hsgDenOffset = 0; S.hsgWarnKey = '';
+      S.hsgScreenOn = true; hsgTeleClear();
+      if (!S.hxScreenOn) { var hookOk2 = false; try { hookOk2 = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; log('Hắc Sát Giáo: ' + (hookOk2 ? 'đã bật quét canvas vòng bẫy/chiêu cả 3 ải + Giáo Chủ' : 'chưa cài được quét canvas — né theo HUD/vị trí cố định')); }
       await ensureCombatTrio(runId, 'Hắc Sát Giáo: vào phó bản tự đánh ngay (luật chung Bui 13:22 ngày 2026-12-02)');
+      try {
       while (alive(runId) && HSG_MAPS.indexOf(readMapId() || '') >= 0) {
         if (Date.now() - tIn > HSG86.capMs) { log('Hắc Sát Giáo: đã ở trong phó bản ' + Math.round(HSG86.capMs / 60000) + ' phút (một lượt 50 phút) — dừng'); break; }
         if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return 'none'; continue; }
         var cur = readMapId();
+        if (cur !== lastMap) { lastMap = cur; hsgTeleClear(); }
         if (cur === 'hac_sat_giao_ngoai' && !S.hsgAi1StartAt) S.hsgAi1StartAt = Date.now();
         var hud = hsgReadHud() || hsgHudParse('', '', '', '', '');
         var hudKey = [cur, hud.nhanDone, hud.thenDone, hud.yeuDone, hud.machDone, hud.bangPct, hud.bossPct].join('|');
         if (hudKey !== lastHudKey) { lastHudKey = hudKey; log('Hắc Sát Giáo: ' + (MAPS[cur] ? MAPS[cur].name : cur) + ' — ' + (hud.gd || '') + (hud.bia ? ' · ' + hud.bia : '') + (hud.ve ? ' · ' + hud.ve : '') + (hud.gio ? ' · ' + hud.gio : '')); }
         var step = hsgNextStep(cur, hud, done);
-        // v2.1.17 gợi ý 8: đi tổ đội ở Ải 1 chỉ 1 người vận nhãn — thành viên
-        // đứng vùng tối chờ, giảm khả năng reo chuông. Đi đơn không đổi.
-        if (cur === 'hac_sat_giao_ngoai' && step.kind === 'van' && partyStatus().inParty && !ylIsLeader()) {
-          var pNow = readPos(), toiZ = HSG_TOI[0], bdZ = 1e18;
-          if (pNow) HSG_TOI.forEach(function (z) { var d = (z[0] - pNow.x * 32) * (z[0] - pNow.x * 32) + (z[1] - pNow.y * 32) * (z[1] - pNow.y * 32); if (d < bdZ) { bdZ = d; toiZ = z; } });
-          log('Hắc Sát Giáo: thành viên đội — đứng vùng tối (' + Math.floor(toiZ[0] / 32) + ',' + Math.floor(toiZ[1] / 32) + ') để đội trưởng vận nhãn Ải 1 (chỉ 1 người vận, tránh reo chuông)');
-          try { await goToPath(runId, Math.floor(toiZ[0] / 32), Math.floor(toiZ[1] / 32), 1, 30000, 'vùng tối chờ đội trưởng vận nhãn'); } catch (e) { if (!alive(runId)) return 'none'; }
-          await sleep(5000);
-          continue;
+        // v2.1.42 tổ đội: chỉ đội trưởng vận nhãn/khoá/then/mạch. Thành
+        // viên không dồn cùng bệ: Ải 1 đứng ô vùng tối riêng; khoá ngục đứng
+        // ô chờ riêng (không đánh Băng Thị sớm làm đội trưởng bỏ cứu người);
+        // then/mạch đánh hỗ trợ theo slot và né bẫy trong hsgFightPoint.
+        if (step.kind === 'van' && partyStatus().inParty && !ylIsLeader()) {
+          var slotSup = hsgPartySlot();
+          if (cur === 'hac_sat_giao_ngoai') {
+            var darkTile = hsgDarkStandTile(slotSup.slot, slotSup.size);
+            log('Hắc Sát Giáo: thành viên slot ' + (slotSup.slot + 1) + '/' + slotSup.size + ' — đứng ô vùng tối riêng (' + darkTile.x + ',' + darkTile.y + ') để đội trưởng vận nhãn');
+            try { await goToPath(runId, darkTile.x, darkTile.y, 0, 30000, 'ô vùng tối riêng chờ đội trưởng vận nhãn'); } catch (e) { if (!alive(runId)) return 'none'; }
+            await sleep(5000);
+            continue;
+          }
+          if (step.khoa) {
+            var khoaWait = hsgGateWaitTile(HSG_KHOA, slotSup.slot, slotSup.size);
+            log('Hắc Sát Giáo: thành viên slot ' + (slotSup.slot + 1) + ' — đứng ô chờ riêng (' + khoaWait.x + ',' + khoaWait.y + ') quanh khoá ngục, không đánh Băng Thị trước khi đội trưởng cứu người');
+            try { await goToPath(runId, khoaWait.x, khoaWait.y, 0, 30000, 'ô chờ riêng quanh khoá ngục'); } catch (e) { if (!alive(runId)) return 'none'; }
+            await ensureAuto(runId, false);
+            await sleep(5000);
+            continue;
+          }
+          if (cur === 'hac_sat_giao_dia' && (hud.thenDone || 0) < 2) {
+            var htSup = HSG_HT[Math.abs(slotSup.slot - 1) % HSG_HT.length];
+            log('Hắc Sát Giáo: thành viên slot ' + (slotSup.slot + 1) + ' — đánh hỗ trợ ' + htSup.name + ' trong lúc đội trưởng tháo then');
+            await hsgFightPoint(runId, cur, htSup, 30000, { orbitR: 3, onTick: function () {
+              var hSup = hsgReadHud();
+              return hSup && ((hSup.thenDone || 0) >= 2 || hSup.phu || (hSup.yeuDone || 0) >= 3) ? 'stop' : null;
+            } });
+            if (!alive(runId)) return 'none';
+            continue;
+          }
+          if (cur === 'hac_sat_giao_dia') {
+            var machBefore = hud.machDone || 0;
+            log('Hắc Sát Giáo: thành viên slot ' + (slotSup.slot + 1) + ' — đánh lính/hỗ trợ quanh ' + step.pt.name + ' trong lúc đội trưởng khai mạch');
+            await hsgFightPoint(runId, cur, step.pt, 30000, { orbitR: 3, onTick: function () {
+              var hSup2 = hsgReadHud();
+              return hSup2 && ((hSup2.machDone || 0) > machBefore || hSup2.phu) ? 'stop' : null;
+            } });
+            if (!alive(runId)) return 'none';
+            continue;
+          }
         }
         if (step.kind === 'phu') {
-          log('Hắc Sát Giáo: Phượng Hoàng Phù đang cháy (8s) — lùi khỏi bệ đá chờ hết rồi mới khai mạch');
-          try { await goToPath(runId, 4, 10, 1, 20000, 'lùi khỏi bệ đá tránh Phượng Hoàng Phù'); } catch (e) { if (!alive(runId)) return 'none'; }
+          var slotPhu = hsgPartySlot();
+          var phuTile = hsgPhuRetreatTile(slotPhu.slot, slotPhu.size, readPos());
+          log('Hắc Sát Giáo: Phượng Hoàng Phù đang cháy (8s) — lùi ô riêng (' + phuTile.x + ',' + phuTile.y + ') cách Tam Huyết Thị ít nhất ' + HSG86.phuSafePx + 'px chờ hết');
+          try { await goToPath(runId, phuTile.x, phuTile.y, 0, 20000, 'ô lùi riêng tránh Phượng Hoàng Phù'); } catch (e) { if (!alive(runId)) return 'none'; }
           await sleep(HSG86.phuWaitMs);
           continue;
         }
         if (step.kind === 'gate') {
+          if (partyStatus().inParty && !ylIsLeader()) {
+            var slotGate = hsgPartySlot();
+            var gateWait = hsgGateWaitTile(HSG_GATES[step.gate], slotGate.slot, slotGate.size);
+            log('Hắc Sát Giáo: thành viên slot ' + (slotGate.slot + 1) + ' — đứng ô chờ riêng (' + gateWait.x + ',' + gateWait.y + ') chờ đội trưởng mở ' + HSG_GATES[step.gate].name);
+            try { await goToPath(runId, gateWait.x, gateWait.y, 0, 30000, 'ô chờ riêng quanh cửa ải'); } catch (e) { if (!alive(runId)) return 'none'; }
+            var gateFrom = cur;
+            var gateMoved = await waitFor(function () { return readMapId() !== gateFrom ? true : null; }, HSG86.gateMemberWaitMs, 'đội trưởng mở cửa ải', 500);
+            if (!alive(runId)) return 'none';
+            if (gateMoved) continue;
+            log('Hắc Sát Giáo: chờ đội trưởng mở cửa chưa thấy đổi map — thành viên tự bấm Đi qua');
+          }
           var gr = await hsgGate(runId, cur, HSG_GATES[step.gate]);
           if (!alive(runId)) return 'none';
           if (gr === 'closed') {
@@ -29546,7 +29855,7 @@ function runSchedule(runId) {
                 var machIdx = HSG_MACH.findIndex(function (x) { return x.id === step.pt.id; });
                 if (machIdx === 1 || machIdx === 3) {
                   log('Hắc Sát Giáo: ' + step.pt.name + ' là mạch gọi lính — đánh lính ngay tại mạch trước khi khai mạch kế');
-                  await hsgFightPoint(runId, cur, step.pt, HSG86.machFightMs, {});
+                  await hsgFightPoint(runId, cur, step.pt, HSG86.machFightMs, { orbitR: 3 });
                   if (!alive(runId)) return 'none';
                 }
               }
@@ -29557,7 +29866,7 @@ function runSchedule(runId) {
         if (step.kind === 'fight') {
           var fr = await hsgFightPoint(runId, cur, step.pt, HSG86.fightBudgetMs, {
             // v2.1.17 gợi ý 5: Băng Thị vòng 3 ô ngoài vòng băng r=64px.
-            orbitR: cur === 'hac_sat_giao_lao' ? HSG86.bangOrbitR : 2,
+            orbitR: 3, // v2.1.42: vòng 3 ô ngoài băng r64/chấn r70, vẫn trong tầm skill
             onTick: function () {
               var h2 = hsgReadHud();
               if (cur === 'hac_sat_giao_dia') {
@@ -29593,11 +29902,75 @@ function runSchedule(runId) {
         await sleep(1000);
       }
       return 'map';
+      } finally { S.hsgScreenOn = false; hsgTeleClear(); }
+    })();
+  }
+
+  // v2.1.42: tập hợp đội Trúc Cơ trước khi đăng ký. Dùng điểm hẹn tổ đội
+  // chung làng Khu 15 (19,16), mỗi acc một ô đứng riêng; chỉ đội trưởng
+  // mời theo danh sách tên, thành viên chỉ chấp nhận mời của đội trưởng.
+  function hsgPartyRally(runId, plan) {
+    return (async function () {
+      var pt = plan.rallyPt || RUA_RALLY_POINT;
+      var stand = ruaRallyStandTile(pt, plan.role, ownCharName());
+      log('Hắc Sát Giáo tổ đội: tới điểm hẹn ' + pt.label + ', ô đứng riêng (' + stand.tx + ',' + stand.ty + '); vai=' + plan.role + ', danh sách=' + (plan.names.length ? plan.names.join(', ') : 'trống'));
+      await ensureAuto(runId, false);
+      await ensureRun(runId, true);
+      await ensureFly(runId, true);
+      if (!(await gotoWorkMap(runId, pt.map, 'điểm hẹn tổ đội Hắc Sát Giáo'))) return 'unreachable';
+      if (!alive(runId)) return 'none';
+      if (pt.zone) {
+        var zOk = await ensureZone(runId, pt.map, pt.zone);
+        if (!alive(runId)) return 'none';
+        if (!zOk) { await sleep(3000); zOk = await ensureZone(runId, pt.map, pt.zone); if (!alive(runId)) return 'none'; }
+        log(zOk ? 'Hắc Sát Giáo tổ đội: đã vào Khu ' + pt.zone + ' điểm hẹn' : 'Hắc Sát Giáo tổ đội: chưa đổi được Khu ' + pt.zone + ' — acc ở khu khác sẽ không thấy nhau');
+      }
+      try { await goToPath(runId, stand.tx, stand.ty, 0, 180000, 'ô đứng riêng điểm hẹn Hắc Sát Giáo'); }
+      catch (e) {
+        if (!alive(runId)) return 'none';
+        try { await goToPath(runId, stand.tx, stand.ty, 1, 60000, 'sát ô đứng điểm hẹn Hắc Sát Giáo'); } catch (e2) { if (!alive(runId)) return 'none'; }
+      }
+      await ensureAuto(runId, false);
+      var invitedAt = {}, t0 = Date.now(), lastBeat = 0;
+      while (alive(runId) && Date.now() - t0 < HSG86.partyRallyWaitMs) {
+        if (HSG_MAPS.indexOf(readMapId() || '') >= 0) return 'ready';
+        if (partyInviteVisible() && partyAcceptInvite()) {
+          await sleep(600);
+          log('Hắc Sát Giáo tổ đội: sau khi chấp nhận lời mời — ' + partyStatusText());
+        }
+        if (!alive(runId)) return 'none';
+        var memberSet = autoFarmMemberNameSet();
+        if (plan.role === 'leader') {
+          if (plan.names.length && ruaPartyFull(plan.names, memberSet)) {
+            log('Hắc Sát Giáo tổ đội: đủ mọi acc Trúc Cơ trong danh sách (' + partyStatusText() + ') — đội trưởng đăng ký');
+            return 'ready';
+          }
+          if (!plan.names.length && partyStatus().inParty && partyStatus().count >= 2) return 'ready';
+          if (partyStatus().count < 6) {
+            await partyInviteNearby(runId, invitedAt, 40000, null, plan.nameFilter);
+            if (!alive(runId)) return 'none';
+            if (plan.names.length && ruaPartyFull(plan.names, autoFarmMemberNameSet())) return 'ready';
+          }
+        } else if (partyStatus().inParty && partyStatus().count >= 2) {
+          log('Hắc Sát Giáo tổ đội: đã vào đội (' + partyStatusText() + ') — về Miếu Hoang chờ đội trưởng đăng ký');
+          return 'ready';
+        }
+        if (Date.now() - lastBeat >= 30000) {
+          lastBeat = Date.now();
+          log('Hắc Sát Giáo tổ đội: đang chờ đủ đội ở điểm hẹn — ' + partyStatusText() +
+              (plan.role === 'leader' && plan.names.length ? '; còn thiếu: ' + ruaMissingNames(plan.names, autoFarmMemberNameSet()).join(', ') : ''));
+        }
+        await sleep(500);
+      }
+      return plan.role === 'leader' && plan.names.length
+        ? 'thiếu acc trong danh sách: ' + ruaMissingNames(plan.names, autoFarmMemberNameSet()).join(', ')
+        : 'chưa vào được đội';
     })();
   }
   // Đăng ký Hắc Sát Giáo ở Nữ Tu Trông Miếu: mở thoại → mục "Hắc Sát Giáo" →
   // nút hành động "Vào Phủ Lục Cửu"/"Vào lại". Trả 'ok'/'closed'/lý do chặn.
-  function hsgRegister(runId) {
+  function hsgRegister(runId, opts) {
+    opts = opts || {};
     return (async function () {
       if (!(await ylOpenNuTuDialog(runId))) return 'không mở được thoại Nữ Tu Trông Miếu';
       if (!alive(runId)) return 'none';
@@ -29605,10 +29978,11 @@ function runSchedule(runId) {
       // (như Yên Lãng/Huyết Xích) — không chặn đường đi đơn: đăng không được
       // hoặc chưa có đội vẫn đăng ký vào một mình.
       try {
-        var tr = postTuyenInDialog('Hắc Sát Giáo', 'Hắc Sát Giáo');
+        var tr = opts.postInvite === false ? 'skip-full-party' : postTuyenInDialog('Hắc Sát Giáo', 'Hắc Sát Giáo');
         if (tr === 'card' || tr === 'hang') log('Hắc Sát Giáo: đã đăng lời mời tổ đội lên kênh Thế Giới — ai bấm "Vào nhóm" sẽ vào đội; chưa có đội vẫn vào một mình được');
         else if (tr === 'role-blocked') log('Hắc Sát Giáo: vai không phải đội trưởng — không đăng tin mời (chỉ đội trưởng mới mời)');
-        else log('Hắc Sát Giáo: mục Hắc Sát Giáo không có nút phụ "Mời tổ đội" — vào theo đội hiện có hoặc một mình');
+        else if (tr === 'skip-full-party') log('Hắc Sát Giáo: đội Trúc Cơ đã đủ — không đăng tin mời người ngoài');
+        else log('Hắc Sát Giáo: mục Hắc Sát Giáo không có nút phụ "Mời tổ đội" — vào theo đội hiện có');
       } catch (e) {}
       var clicked = clickDialogChoice(['Hắc Sát Giáo'], 'Hắc Sát Giáo');
       if (!clicked) {
@@ -29656,16 +30030,28 @@ function runSchedule(runId) {
           return schedStop('Hắc Sát Giáo chưa tới giờ mở 19:00–23:30');
         }
         var ps = partyStatus();
+        var plan = ruaPartyPlan();
+        var teamConfigured = plan.role !== 'auto' || plan.names.length > 0 || ps.inParty;
+        if (teamConfigured && !(ps.inParty && plan.role === 'leader' && (!plan.names.length || ruaPartyFull(plan.names, autoFarmMemberNameSet())))) {
+          if (!(ps.inParty && plan.role !== 'leader')) {
+            var rallyRes = await hsgPartyRally(runId, plan);
+            if (!alive(runId)) return;
+            if (rallyRes !== 'ready') return schedStop('Hắc Sát Giáo tổ đội chưa đủ đội Trúc Cơ (' + rallyRes + ') — không đăng ký solo');
+            ps = partyStatus();
+          }
+        }
         if (ps.inParty && !ylIsLeader()) {
-          log('Hắc Sát Giáo: mình là thành viên — về Miếu Hoang chờ đội trưởng đăng ký đưa cả đội vào (đi một mình cũng được, đội trưởng đăng ký)');
+          log('Hắc Sát Giáo: mình là thành viên đội Trúc Cơ — về Miếu Hoang chờ đội trưởng đăng ký đưa cả đội vào');
           if (!(await gotoWorkMap(runId, 'mieu_hoang', 'về Miếu Hoang chờ vào Hắc Sát Giáo'))) return schedStop('không về được Miếu Hoang');
           if (!alive(runId)) return;
           var pulled = await waitFor(function () { return HSG_MAPS.indexOf(readMapId() || '') >= 0 ? true : null; }, HSG86.memberWaitMs, 'đội trưởng đưa vào Hắc Sát Giáo', 3000);
           if (!alive(runId)) return;
           if (!pulled) return schedStop('Hắc Sát Giáo: chờ 10 phút đội trưởng chưa đăng ký đưa vào');
         } else {
-          log('Hắc Sát Giáo: nhân vật ' + realm.name + ' — đăng ký ở Nữ Tu Trông Miếu (12,6) Miếu Hoang, tổ đội 1–6 (đi một mình được)');
-          var rr = await hsgRegister(runId);
+          var fullTeam = ps.inParty && ps.count >= 2;
+          log('Hắc Sát Giáo: nhân vật ' + realm.name + ' — đội trưởng đăng ký ở Nữ Tu Trông Miếu (12,6) Miếu Hoang' +
+              (fullTeam ? ' cho cả đội Trúc Cơ (' + ps.count + '/' + ps.max + ')' : ' (chưa cấu hình tổ đội/danh sách tên nên chưa tập hợp được đội)'));
+          var rr = await hsgRegister(runId, { postInvite: !fullTeam });
           if (!alive(runId)) return;
           if (rr === 'closed') return schedStop('Hắc Sát Giáo chưa khai mở (cờ features.hsg phía máy chủ chưa bật)');
           if (rr !== 'ok') return schedStop('chưa vào được Hắc Sát Giáo: ' + rr);
@@ -36857,6 +37243,9 @@ function runSchedule(runId) {
     hsgVnMinutes: hsgVnMinutes, hsgWindowOpen: hsgWindowOpen, hsgHudParse: hsgHudParse, // v2.0.86: hàm thuần Hắc Sát Giáo
     hsgCellOfTile: hsgCellOfTile, hsgCellTile: hsgCellTile, hsgDenAngle: hsgDenAngle, hsgDenDangerTile: hsgDenDangerTile,
     hsgTeleKindOf: hsgTeleKindOf, hsgTilePx: hsgTilePx, hsgDistPx: hsgDistPx, hsgInsideCircle: hsgInsideCircle, hsgPickDodgeTile: hsgPickDodgeTile, hsgCellTileNearBoss: hsgCellTileNearBoss, // v2.1.18: né skill boss Giáo Chủ (hàm thuần)
+    hsgPartySlotInfo: hsgPartySlotInfo, hsgSectorPenalty: hsgSectorPenalty, hsgOrbitTile: hsgOrbitTile,
+    hsgDarkStandTile: hsgDarkStandTile, hsgDenPathPlan: hsgDenPathPlan, hsgPhuRetreatTile: hsgPhuRetreatTile,
+    hsgGateWaitTile: hsgGateWaitTile, hsgTeleBaoMs: hsgTeleBaoMs, hsgCandidatesAround: hsgCandidatesAround, // v2.1.42: tổ đội + né bẫy (hàm thuần)
     BOSS_TELE: BOSS_TELE, BOSS_TELE_COLORS: BOSS_TELE_COLORS, bossTeleKindOf: bossTeleKindOf, bossTeleTen: bossTeleTen, bossTeleWindupMs: bossTeleWindupMs, bossTeleFromRows: bossTeleFromRows, bossTeleInside: bossTeleInside, bossPickDodgeTile: bossPickDodgeTile, bossTeleVerdict: bossTeleVerdict, // v2.1.22: né vòng chiêu boss thế giới + Lãm Làng (hàm thuần)
     hsgSafeCell: hsgSafeCell, hsgNextStep: hsgNextStep, runHacSatGiao: runHacSatGiao,
     YL_ULT_BAND_PCT: YL_ULT_BAND_PCT, // v2.0.75: mốc % máu tuyệt chiêu
