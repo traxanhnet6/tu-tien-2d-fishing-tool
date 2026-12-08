@@ -38,6 +38,8 @@ check('kiểm sống bằng HTTPS qua URLSession + ProxyConfiguration (kiểm ch
   pool.includes('resp is HTTPURLResponse'));
 check('không còn kiểm CONNECT thô NWConnection',
   !pool.includes('NWConnection') && !pool.includes('CONNECT \\(host)'));
+check('testProxy dùng đúng trường Candidate.user (run 82 lỗi biên dịch c.username)',
+  !pool.includes('c.username') && pool.includes('cfg.username = c.user'));
 check('không bỏ qua kiểm chứng nhận TLS (không có trust bypass)',
   !/SecTrust|didReceive.*challenge|serverTrust|allowInvalid|insecure/i.test(pool + aw + ps));
 check('allowFailover vẫn false (failover do app chủ động đổi, không rò IP lặng)',

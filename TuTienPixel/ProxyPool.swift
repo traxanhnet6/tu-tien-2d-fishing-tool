@@ -297,7 +297,7 @@ enum ProxyPool {
         cfg.kind = c.kind
         cfg.host = c.host
         cfg.port = c.port
-        cfg.username = c.username
+        cfg.username = c.user
         let session = ProxyStore.makeSession(config: cfg, password: c.pass)
         defer { session.invalidateAndCancel() }
         let urls = [
