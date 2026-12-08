@@ -74,6 +74,8 @@ final class PartySettingsViewController: UIViewController {
     /// tool v2.0.60), theo thứ tự bảng tool.
     static let henGioModes: [(id: String, label: String)] = [
         ("autofarm", "Auto Farm"),
+        ("phongdia", "Phong Địa khu đông"),
+        ("thaoduoc", "Farm Thảo Dược"),
         ("schedule", "Lịch trình"),
         ("fishing", "Câu cá"),
         ("hotay", "Câu cá Hồ Tây"),

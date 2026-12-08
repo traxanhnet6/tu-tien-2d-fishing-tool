@@ -17,8 +17,9 @@ struct ToolModeItem {
     let full: String
 }
 
-/// Danh sách đủ 30 chế độ của bảng tool (v23): 18 chế độ cũ có hàm
-/// bắt đầu trong __ttpxApi của tool + 12 chế độ chỉ có nút trên bảng
+/// Danh sách đủ 32 chế độ của bảng tool (v28: thêm Phong Địa khu
+/// đông + Farm Thảo Dược, Bui lệnh 21:57 ngày 2026-12-08; v23 đủ 30):
+/// 20 chế độ có hàm bắt đầu trong __ttpxApi của tool + 12 chế độ chỉ có nút trên bảng
 /// tool (Vận Tiêu, Chiến Bảng, Tông Môn Chiến, Tam Ma, Yên Lãng Sơn,
 /// Hắc Sát Giáo, Hư Thiên, Lãm Làng, Tam Lộ, Cổ Vật, Gift Code, Dừng)
 /// — v22 trở về trước chỉ liệt kê nhóm có hàm api nên Vận Tiêu và 11
@@ -31,6 +32,8 @@ enum ToolModes {
         ToolModeItem(mode: "autofarm", api: "startAutoFarm", btn: "#ttpx-autofarm", short: "Auto Farm", full: "Auto Farm"),
         ToolModeItem(mode: "vantieu", api: "", btn: "#ttpx-vt", short: "Vận Tiêu", full: "Vận Tiêu"),
         ToolModeItem(mode: "autofarm", api: "startFarm", btn: "#ttpx-autofarm", short: "Farm", full: "Farm"),
+        ToolModeItem(mode: "phongdia", api: "startPhongDiaCrowded", btn: "#ttpx-phongdia", short: "Phong Địa", full: "Phong Địa khu đông"),
+        ToolModeItem(mode: "thaoduoc", api: "startThaoDuocFarm", btn: "#ttpx-thaoduoc", short: "Thảo Dược", full: "Farm Thảo Dược"),
         ToolModeItem(mode: "dc", api: "startDC", btn: "#ttpx-dc", short: "Dược Công", full: "Dược Công"),
         ToolModeItem(mode: "fishing", api: "startFish", btn: "#ttpx-fish", short: "Câu cá", full: "Câu cá"),
         ToolModeItem(mode: "conbang", api: "startConBang", btn: "#ttpx-conbang", short: "Côn Bằng", full: "Câu Côn Bằng"),
@@ -267,7 +270,7 @@ final class ToolModeRadialMenu: UIView {
     }
 
     /// v23 (Bui báo 17:02 ngày 2026-12-02): bố cục 3 vòng cho đủ 30
-    /// nút chế độ — bản cũ 2 vòng nút cố định 62pt chỉ vừa 18 nút,
+    /// nút chế độ (v28: 32 nút, cùng bố cục 3 vòng tự co) — bản cũ 2 vòng nút cố định 62pt chỉ vừa 18 nút,
     /// 30 nút sẽ chồng che nhau trên iPhone (vòng trong 15 nút ở bán
     /// kính ~88pt chỉ cách nhau ~37pt). Cách mới: 3 vòng ở 40%/70%/
     /// 100% bán kính khả dụng, số nút mỗi vòng phân bổ tỉ lệ chu vi
