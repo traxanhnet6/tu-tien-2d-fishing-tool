@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.42
+// @version      2.1.43
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.42';
+    return '2.1.43';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -4335,6 +4335,10 @@ var ITEM_SLOT = {};
   // 60s tránh giành nhau với game.
   function autoWatchTick() {
     if (!S.running || !S.autoWant || S.autoWatchBusy) return;
+    // v2.1.43 (Bui lệnh 14:49 ngày 2026-12-09: vận tiêu không tự bật đánh
+    // quái/trụ): đang kéo xe mà không phải tool tự bật Auto đánh trả
+    // người/cướp (S.vtEscortAutoOn) thì watchdog không bật lại Auto.
+    if (vtHaulingNow() && !S.vtEscortAutoOn) return;
     if (S.deathBusy || S.gameAutoDC) return;
     if (Date.now() < (S.autoWatchCooldownUntil || 0)) return;
     if (typeof downedPanelVisible === 'function' && downedPanelVisible()) return;
@@ -4354,7 +4358,7 @@ var ITEM_SLOT = {};
           await sleep(900);
           ok = readAutoState() === true;
         }
-        if (!ok && S.running && S.autoWant) {
+        if (!ok && S.running && S.autoWant && !(vtHaulingNow() && !S.vtEscortAutoOn)) { // v2.1.43: kiểm lại trước phím KeyT — xe có thể vừa nhận giữa nhịp canh
           pressKey('KeyT', 't');
           await sleep(900);
           ok = readAutoState() === true;
@@ -21022,6 +21026,13 @@ var ITEM_SLOT = {};
   // map"): vào bất kỳ map nào cũng bật Auto đánh — ensureAuto tự đọc trạng
   // thái thật trước khi nhấn, kiểm lại sau khi qua cổng; áp mọi chế độ/map.
   // Chế độ nào cần tắt Auto trong kênh (vận/hái/câu) vẫn tự tắt lại sau đó.
+  // v2.1.43 (Bui lệnh 14:49 ngày 2026-12-09: "Sửa tool khi vận tiêu không
+  // tự bật đánh quái và trụ"): NGOẠI LỆ kéo xe Vận Tiêu — tuyến qua nhiều
+  // map, canh này bật lại Auto sau ensureAuto(false) đầu chuyến (kể cả game
+  // tự chạy xe, S.vtEscorting chưa bật nhưng HUD xe đang hiện) khiến nhân
+  // vật tự khóa đánh quái/trụ gần đường; vtEscortCombatCheck chỉ tắt sau
+  // khi đã tụt máu. Đang kéo xe thì bỏ qua canh vào map (trừ lúc tool tự
+  // bật Auto đánh trả người/cướp — S.vtEscortAutoOn).
   function mapEnterAutoWatchStart(runId) {
     mapEnterAutoWatchStop();
     S.lastMapSeen = readMapId();
@@ -21031,8 +21042,12 @@ var ITEM_SLOT = {};
         var m = readMapId();
         if (m && m !== S.lastMapSeen) {
           S.lastMapSeen = m;
-          log('Vào map ' + (MAPS[m] ? MAPS[m].name : m) + ' — bật Auto đánh theo luật chung (Bui lệnh 13:22 ngày 2026-12-02: luôn bật auto đánh khi vô map, đọc trạng thái thật trước khi nhấn)');
-          ensureAuto(runId, true);
+          if (vtHaulingNow() && !S.vtEscortAutoOn) {
+            log('Vào map ' + (MAPS[m] ? MAPS[m].name : m) + ' — đang kéo xe Vận Tiêu, KHÔNG bật Auto đánh quái/trụ (Bui lệnh 14:49 ngày 2026-12-09)');
+          } else {
+            log('Vào map ' + (MAPS[m] ? MAPS[m].name : m) + ' — bật Auto đánh theo luật chung (Bui lệnh 13:22 ngày 2026-12-02: luôn bật auto đánh khi vô map, đọc trạng thái thật trước khi nhấn)');
+            ensureAuto(runId, true);
+          }
         }
       } catch (e) {}
     }, 1000);
@@ -22708,6 +22723,23 @@ var ITEM_SLOT = {};
     if (VT_TOWER_NAMES.indexOf(n) >= 0) return true;
     return /^Trụ /.test(n) || / Trụ$/.test(n) || /(^| )Bia( |$)/.test(n);
   }
+  // v2.1.43: đang kéo xe Vận Tiêu thật — tool tự kéo (S.vtEscorting) hoặc
+  // game tự chạy xe (HUD xe đang hiện, isHaulingCart) đều tính.
+  function vtHaulingNow() {
+    return !!(S.vtEscorting || isHaulingCart());
+  }
+  // v2.1.43: chốt Auto khi kéo xe (hàm thuần):
+  //  o = { hauling, escortAutoOn, autoOn, pkCaption, targetIsPlayer }
+  //  → 'allow' (không kéo xe, hoặc tool tự bật Auto đánh trả người/cướp)
+  //  | 'force-off' (Auto đang BẬT không phải do tool bật đánh người, không
+  //  caption PK/mục tiêu người → tắt ngay, không chờ tụt máu)
+  //  | 'block-on' (đang kéo xe: cấm mọi đường tự bật Auto).
+  function vtAutoGuardDecision(o) {
+    o = o || {};
+    if (!o.hauling || o.escortAutoOn || o.pkCaption || o.targetIsPlayer) return 'allow';
+    if (o.autoOn) return 'force-off';
+    return 'block-on';
+  }
   // Quyết định giao chiến khi kéo xe (hàm thuần):
   //  o = { attacked, pkCaption, targetName, targetIsPlayer, hasTarget,
   //        autoOnByUs, calmMs, towerCooldown, monsterCooldown }
@@ -22748,10 +22780,26 @@ var ITEM_SLOT = {};
     return (async function () {
       if (S.vtFbBusy || !alive(runId)) return 'none';
       if (dialogOpen() || isDowned()) return 'none';
-      var hp = readHpPct();
-      if (hp == null) return 'none';
       var cap = readCaption();
       var pkCaption = /đồ sát|tấn công|PK/i.test(cap);
+      // v2.1.43: Auto đang BẬT mà không phải tool tự bật để đánh trả
+      // người/cướp (vd canh vào map/watchdog/bấm tay bật) và không có
+      // caption PK/mục tiêu người → tắt NGAY, không chờ tụt máu mới phân
+      // loại quái/trụ (lúc đó đã đánh rồi). Chỉ tắt khi đọc được trạng
+      // thái thật BẬT, không bấm mù theo belief.
+      var tiGuard = readTargetInfo();
+      if (vtAutoGuardDecision({
+        hauling: vtHaulingNow(), escortAutoOn: !!S.vtEscortAutoOn,
+        autoOn: readAutoState() === true, pkCaption: pkCaption,
+        targetIsPlayer: !!(tiGuard && tiGuard.isPlayer)
+      }) === 'force-off') {
+        log('Vận Tiêu: Auto đang BẬT khi kéo xe mà không phải đánh trả người/cướp — tắt ngay, không tự đánh quái/trụ (Bui lệnh 14:49 ngày 2026-12-09)');
+        await ensureAuto(runId, false);
+        S.fbLastHp = readHpPct(); S.fbLastAt = Date.now();
+        return 'auto-off';
+      }
+      var hp = readHpPct();
+      if (hp == null) return 'none';
       var now = Date.now();
       var attacked = S.fbLastHp != null && now - (S.fbLastAt || 0) <= 4000 && (S.fbLastHp - hp) >= 0.03;
       if (attacked || pkCaption) S.vtEscortLastDropAt = now;
