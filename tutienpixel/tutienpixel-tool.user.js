@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.44
+// @version      2.1.45
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.44';
+    return '2.1.45';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -2725,6 +2725,13 @@ var ITEM_SLOT = {};
   // Điểm trống đã biết của map: ô spawn + ô NPC + ô bảng khu + ô cổng (NPC/bảng đứng trên đất trống).
   // Khoảng cách >8 ô hoặc lái thẳng bị kẹt → đi qua điểm trung gian gần tuyến nhất (ưu tiên NPC);
   // kẹt một chặng → thử điểm trống kế tiếp gần đích hơn, tối đa 3 lần kẹt tổng.
+  // v2.1.45 (Bui báo 19:29 ngày 2026-12-09 Yên Lãng Sơn "cứ đánh là lại
+  // chạy ra cổng"): map không có lưới A* (yen_lang_son) lái xa >8 ô qua
+  // goToVia luôn chọn điểm trung gian đầu danh sách — điểm spawn (20,61)
+  // là cổng/chân núi — nên mọi lệnh tới trụ xa đều vòng về cổng trước.
+  // Điểm trung gian chỉ được dùng khi tổng đường qua nó không dài hơn
+  // đường thẳng quá 6 ô (SỐ TẠM); vòng xa hơn thì lái thẳng tới đích.
+  function viaPointOk(score, direct) { return score != null && direct != null && score <= direct + 6; }
   function openPointsFor(mapId) {
     var m = MAPS[mapId];
     if (!m) return [];
@@ -2990,9 +2997,10 @@ var ITEM_SLOT = {};
       }
       var open = openPointsFor(mapId);
       // Xếp điểm trung gian theo tổng quãng (hiện tại→điểm + điểm→đích); ưu tiên NPC khi hòa
+      var directDist = cheb2(p0.x, p0.y, tx, ty);
       var scored = open.map(function (pt) {
         return { pt: pt, score: cheb2(p0.x, p0.y, pt.tx, pt.ty) + cheb2(pt.tx, pt.ty, tx, ty), toDest: cheb2(pt.tx, pt.ty, tx, ty) };
-      }).sort(function (a, b) {
+      }).filter(function (c) { return viaPointOk(c.score, directDist); }).sort(function (a, b) {
         if (a.score !== b.score) return a.score - b.score;
         return (a.pt.kind === 'npc' ? 0 : 1) - (b.pt.kind === 'npc' ? 0 : 1);
       });
@@ -3368,7 +3376,7 @@ var ITEM_SLOT = {};
         if (++escapes > 4) throw new Error('thoát map phụ quá 4 lần mà chưa tới được ' + targetMap);
         var tName = MAPS[targetMap] ? MAPS[targetMap].name : targetMap;
         if (plan.kind === 'leave-dungeon') {
-          log('Đang ở map phụ ' + (MAPS[cur] ? MAPS[cur].name : cur) + ' — tự quay ra bằng nút Rời phó bản rồi đi tiếp ' + tName);
+          log('Đang ở map phụ ' + (MAPS[cur] ? MAPS[cur].name : cur) + ' — tự quay ra bằng nút Rời phó bản rồi đi tiếp ' + tName + ' (chỉ khi Huyết Xích đã xong đủ 3 map — v2.1.45)');
           if (!(await hxLeaveDungeon(runId))) throw new Error('không thoát được Huyết Xích Cấm Địa để đi tới ' + targetMap);
           continue;
         }
@@ -7595,8 +7603,9 @@ var ITEM_SLOT = {};
         }
         return hp;
       }
-      // Tới điểm boss trước rồi mới bắt đầu đi vòng
-      try { await goToPath(runId, pt.tx, pt.ty, 1, 60000, pt.name); }
+      // v2.1.45: tới vòng tầm skill quanh boss (không trùng ô boss) rồi đi vòng
+      var hxRing0 = bossRingTile(pt.tx, pt.ty, readPos(), 2, null, null);
+      try { await goToPath(runId, hxRing0.x, hxRing0.y, 1, 60000, 'vòng tầm skill quanh boss ' + pt.name); }
       catch (e) { if (!alive(runId)) throw e; log('Chưa vào được điểm boss ' + pt.name + ': ' + e.message + ' — vẫn bắt đầu đi vòng từ vị trí hiện tại'); }
       var orbitStart = Date.now();
       while (alive(runId)) {
@@ -8744,8 +8753,39 @@ var ITEM_SLOT = {};
   // Thoát Huyết Xích Cấm Địa bằng nút Rời của game (v1.11, lệnh Bui 13:24 — thoát map phụ):
   // HUD #huyet-sac-hud có nút "Rời" → hộp xác nhận "Xác nhận rời phó bản" → Gateway leave_dungeon.
   // Lượt không được hoàn lại; vật phẩm đã thu hoạch vẫn được giữ (theo thoại game).
+  // v2.1.45 (Bui báo 19:27 ngày 2026-12-09 "Huyết xích chưa làm xong 3 map
+  // đã tự rời phó bản"): gốc là canh khóa cứng toàn cục ngắt phiên Huyết
+  // Xích/Lịch trình khi tới giờ dẫn Côn Bằng (15 phút cũ) → phiên Lịch trình
+  // mới thấy khóa cứng tới lượt → runner Côn Bằng gọi gotoWorkMap → escapePlan
+  // bấm Rời phó bản. Nay chưa xong đủ 3 map thì KHÔNG đường tự động nào được
+  // rời Cấm Địa (trừ Bui bấm Dừng — dừng tool không bấm Rời — hoặc game hết
+  // giờ tự đưa ra); sự kiện khóa cứng tới giờ thì hoãn, làm xong 3 map rồi
+  // mới đi sự kiện nếu còn trong cửa giờ.
+  function hxProgressText(prog) {
+    if (!prog) return 'chưa ghi tiến độ Huyết Xích';
+    var parts = HUYET.maps.map(function (m) {
+      var got = (prog.harvestedByMap && prog.harvestedByMap[m]) || 0;
+      var tot = (HUYET.harvest[m] || []).length;
+      var done = prog.mapsDone && prog.mapsDone.indexOf(m) >= 0;
+      return mapNameOf(m) + ' ' + got + '/' + tot + ' điểm' + (done ? ' (xong)' : '');
+    });
+    return 'đã xong ' + ((prog.mapsDone || []).length) + '/3 map — ' + parts.join('; ') + '; tổng thu hoạch ' + (prog.totalHarvested || 0) + '/29 điểm';
+  }
+  function hxMayLeave(prog) {
+    // Không có tiến độ đang chạy (vào Cấm Địa ngoài tool / lượt đã kết thúc)
+    // thì rời như cũ; đang chạy mà chưa đủ 3 map thì cấm rời tự động.
+    if (!prog || !prog.inRun) return true;
+    return (prog.mapsDone || []).length >= HUYET.maps.length;
+  }
+  function hxUnfinishedInDungeon() {
+    return hxInDungeon(readMapId()) && !hxMayLeave(S.hxProgress) && !S.hxRunCompleted;
+  }
   function hxLeaveDungeon(runId) {
     return (async function () {
+      if (!hxMayLeave(S.hxProgress) && !S.hxRunCompleted) {
+        log('Huyết Xích: CHƯA xong đủ 3 map (' + hxProgressText(S.hxProgress) + ') — không tự rời phó bản (luật v2.1.45; chỉ rời khi xong 3 map, Bui bấm Dừng, hoặc game hết giờ đưa ra)');
+        return false;
+      }
       var btn = document.querySelector('#huyet-sac-hud button');
       if (!btn) { log('Không thấy nút Rời phó bản (#huyet-sac-hud) — không thoát được Cấm Địa bằng nút Rời'); return false; }
       log('Bấm nút Rời phó bản để thoát Huyết Xích Cấm Địa…');
@@ -8804,7 +8844,7 @@ var ITEM_SLOT = {};
     opts = opts || {};
     return (async function () {
       // Trong chuỗi cày cấp (v1.17): trả lý do kết thúc thay vì dừng tool
-      function hxEnd(reason) { hxScreenWatchStop(); if (opts.chain || opts.schedule || opts.multi) { log('Huyết Xích (' + (opts.chain ? 'trong chuỗi cày cấp' : opts.multi ? 'chạy nhiều lượt' : 'lịch trình') + '): kết thúc lượt — ' + reason); return reason; } stopToolRun(runId, reason); return reason; }
+      function hxEnd(reason) { hxScreenWatchStop(); if (S.hxProgress && S.hxProgress.inRun) log('Huyết Xích kết thúc lượt (' + reason + ') — tiến độ: ' + hxProgressText(S.hxProgress)); if (opts.chain || opts.schedule || opts.multi) { log('Huyết Xích (' + (opts.chain ? 'trong chuỗi cày cấp' : opts.multi ? 'chạy nhiều lượt' : 'lịch trình') + '): kết thúc lượt — ' + reason); return reason; } stopToolRun(runId, reason); return reason; }
       var hp0 = readHpPct();
       if (hp0 != null && hp0 < 0.5) { log('Khí Huyết dưới 50% — không vào Huyết Xích'); return hxEnd('Khí Huyết thấp'); }
       log('Bắt đầu Huyết Xích… (mỗi map: quét sạch quái+boss — tự nhận biết hết quái qua caption cấm chế — rồi thu hoạch đủ mọi điểm mới sang map kế; luôn Bay+Chạy+Auto; đánh boss di chuyển liên tục quanh boss không đứng yên; chết trong cụm tự hồi sinh rồi quay lại việc đang làm)');
@@ -8866,6 +8906,7 @@ var ITEM_SLOT = {};
         log('Đang ở trong Huyết Xích (' + MAPS[cur].name + ') — bỏ qua đăng ký, quét sạch quái + thu hoạch theo luồng v1.39 (đánh boss di chuyển liên tục, chết tự hồi sinh)');
       }
       var totals = { harvested: 0, deaths: 0, bossDead: {} };
+      S.hxProgress = { inRun: true, mapsDone: [], harvestedByMap: {}, totalHarvested: 0 }; // v2.1.45: cổng cấm rời phó bản khi chưa đủ 3 map
       var order = HUYET.maps.slice();
       // v1.85 (Bui báo 07:22 ngày 2026-11-28: "đang đánh quái map 2 cứ tự chạy về
       // map 1"): xác định khu bắt đầu bằng đọc map ỔN ĐỊNH — đọc 1 lần lúc HUD
@@ -8876,6 +8917,7 @@ var ITEM_SLOT = {};
       var startIdx = hxInDungeon(startMap) ? order.indexOf(startMap) : 0;
       log('Huyết Xích: nhận biết map hiện tại — đang ở ' + (startMap ? hxMapLabel(startMap) : '(chưa đọc được map)') + (hxInDungeon(startMap) ? ' — bắt đầu từ khu này, không quay về khu 1' : ' — bắt đầu từ khu 1'));
       if (startIdx < 0) startIdx = 0;
+      S.hxProgress.mapsDone = order.slice(0, startIdx); // bắt đầu giữa cụm: các khu trước coi như đã xong ở lượt vào trước
       var mapChangeRetries = 0;
       var mapReadRetries = 0; // v1.89: số lần liên tiếp không đọc được map ở đầu vòng (HUD chưa bind)
       var doneByMap = {}; // v1.54: giữ điểm đã thu theo map khi lệch map quay lại làm tiếp
@@ -8913,6 +8955,7 @@ var ITEM_SLOT = {};
           if (reRegRes === 'het-luot') return hxEnd('hết lượt Huyết Xích hôm nay'); // v1.92 mục 7
           if (!reRegRes) return hxEnd('đăng ký lại Huyết Xích chưa thành công');
           doneByMap = {}; // lượt Cấm Địa mới: quái/điểm thu hoạch làm lại từ đầu
+          S.hxProgress = { inRun: true, mapsDone: [], harvestedByMap: {}, totalHarvested: 0 }; totals.harvested = 0;
           totals.bossDead = {};
           await ensureCombatTrio(runId, 'vào lại Huyết Xích sau lệch map');
           k--; continue;
@@ -8967,6 +9010,11 @@ var ITEM_SLOT = {};
           }
           k--; continue; // ra khỏi cụm/chưa rõ map — đầu vòng xử lý đăng ký lại
         }
+        // v2.1.45: ghi tiến độ map vừa xong (điểm thu thật theo doneIds)
+        S.hxProgress.harvestedByMap[target] = Object.keys(doneIds).length;
+        S.hxProgress.totalHarvested = totals.harvested;
+        if (S.hxProgress.mapsDone.indexOf(target) < 0) S.hxProgress.mapsDone.push(target);
+        log('Huyết Xích tiến độ: ' + hxProgressText(S.hxProgress));
         if (!isLast) {
           log('Thu hoạch hết map ' + MAPS[target].name + ' — sang map sau (giữ Phi Hành+Chạy+Auto)');
         } else {
@@ -9184,8 +9232,9 @@ var ITEM_SLOT = {};
         // xa lặp ≥3 lần thì ghi rõ để Bui xem.
         if (fought && cong && cong.st === 'xa' && Date.now() >= xaCdUntil) {
           xaCount++; xaCdUntil = Date.now() + 10000;
-          log('Công Boss: báo XA lần ' + xaCount + ' (đứng quá xa, sát thương không tính) — tiến lại điểm boss ' + boss.name + ' (' + boss.tx + ',' + boss.ty + ')' + (xaCount >= 3 ? ' — xa lặp nhiều lần, kiểm tra vị trí đứng/né vòng đỏ' : ''));
-          try { await goToPath(runId, boss.tx, boss.ty, 1, 30000, 'tiến lại điểm boss ' + boss.name); } catch (e) { if (!alive(runId)) throw e; }
+          var xaRing = bossRingTile(boss.tx, boss.ty, readPos(), BOSS_RING_DIST, MAPS[boss.map] ? MAPS[boss.map].w : null, MAPS[boss.map] ? MAPS[boss.map].h : null);
+          log('Công Boss: báo XA lần ' + xaCount + ' (đứng quá xa, sát thương không tính) — tiến lại vòng tầm skill ' + BOSS_RING_DIST + ' ô quanh boss ' + boss.name + ' (' + boss.tx + ',' + boss.ty + '), ô vòng (' + xaRing.x + ',' + xaRing.y + '), không đứng trùng ô boss' + (xaCount >= 3 ? ' — xa lặp nhiều lần, kiểm tra vị trí đứng/né vòng đỏ' : ''));
+          try { await goToPath(runId, xaRing.x, xaRing.y, 1, 30000, 'vòng tầm skill quanh boss ' + boss.name); } catch (e) { if (!alive(runId)) throw e; }
           if (!alive(runId)) return finish('none');
           await ensureCombatTrio(runId, 'điểm boss ' + boss.name + ' sau tiến lại (xa)');
         }
@@ -9248,8 +9297,9 @@ var ITEM_SLOT = {};
               log('Dọn hộ vệ xong — tiến vào điểm boss ' + boss.name);
             }
           }
-          log('Boss ' + boss.name + ' đã ra — từ điểm chờ lệch tiến vào điểm boss (' + boss.tx + ',' + boss.ty + ') đánh');
-          try { await goToPath(runId, boss.tx, boss.ty, 1, 60000, 'điểm boss ' + boss.name); } catch (e) { if (!alive(runId)) throw e; }
+          var inRing = bossRingTile(boss.tx, boss.ty, readPos(), BOSS_RING_DIST, MAPS[boss.map] ? MAPS[boss.map].w : null, MAPS[boss.map] ? MAPS[boss.map].h : null);
+          log('Boss ' + boss.name + ' đã ra — từ điểm chờ lệch tiến vào vòng tầm skill ' + BOSS_RING_DIST + ' ô quanh boss (' + boss.tx + ',' + boss.ty + '), ô vòng (' + inRing.x + ',' + inRing.y + ') — vòng quanh boss giữ khoảng cách dùng skill mà không bị đánh thường, không trùng ô boss');
+          try { await goToPath(runId, inRing.x, inRing.y, 1, 60000, 'vòng tầm skill quanh boss ' + boss.name); } catch (e) { if (!alive(runId)) throw e; }
           if (!alive(runId)) return finish('none');
           await ensureCombatTrio(runId, 'điểm boss ' + boss.name);
           // v1.82 (tối ưu săn boss): đặt trận bàn tại điểm boss ngay khi tiến vào
@@ -9684,6 +9734,12 @@ var ITEM_SLOT = {};
   var CONBANG = {
     map: 'van_can', zone: 1,
     gio: [[12, 30], [19, 30]], daiMs: 360000, baoTruocMs: 30000, nutVaoTruocMs: 600000,
+    // v2.1.45 (Bui báo 19:27 ngày 2026-12-09 "Câu côn bằng lịch ra hồ quá
+    // sớm"): giờ dẫn TỰ ĐỘNG (Lịch trình/khóa cứng) giảm 15 → 3 phút
+    // trước suất (ra hồ 12:27/19:27) — đủ di chuyển + chọn ô bờ, không
+    // ngồi chờ 15 phút. Hằng số tạm, Bui chỉnh nếu muốn. Chọn tay nút
+    // Câu Côn Bằng vẫn đi ngay như cũ, không theo giờ dẫn này.
+    leadMs: 3 * 60000,
     // Ô bờ hồ: ô đi được kề mặt nước (trích từ lưới walk runtime van_can, kiểm chứng A* tới được
     // từ spawn (33,31) + cổng vào (53,13)); bờ nam gần NPC Lão Ngư Ông (35,30) trước.
     // v1.33 (Bui 22:30 "thêm nhiều điểm để hạ cánh câu cá trong hồ"): mở rộng 13→40 ô theo đúng
@@ -13458,10 +13514,11 @@ var ITEM_SLOT = {};
       // ngay (lịch trình sẽ vào lại gần giờ Côn); đã gần/trong khung Côn thì
       // vẫn vào hồ nhưng chỉ chờ móc Côn (capOnlyCon), không quăng vô ích.
       var capOnlyCon = false;
+      var capLeadMs = opts.schedule ? CONBANG.leadMs : 15 * 60000; // v2.1.45: lịch tự động chỉ chờ móc Côn trong 3 phút dẫn; chọn tay đi ngay giữ ngưỡng cũ
       S.vcCapAt = null; S.vcCapText = '';
       if (vcCapHitToday()) {
         var winCap = conBangNext(Date.now());
-        if (Date.now() < winCap.start - 15 * 60000) { log('Câu Côn Bằng: hôm nay đã kịch trần cá/ngày (du_ca) và khung Côn kế còn xa (' + fmtTime(winCap.start) + ') — kết thúc khung, chuyển việc khác ngay'); return schedStop('hôm nay câu đủ cá'); }
+        if (Date.now() < winCap.start - capLeadMs) { log('Câu Côn Bằng: hôm nay đã kịch trần cá/ngày (du_ca) và khung Côn kế còn xa (' + fmtTime(winCap.start) + ') — kết thúc khung, chuyển việc khác ngay'); return schedStop('hôm nay câu đủ cá'); }
         capOnlyCon = true;
         log('Câu Côn Bằng: hôm nay đã kịch trần cá/ngày (du_ca) — vào hồ chỉ chờ móc Côn, không quăng cá thường');
       }
@@ -13611,7 +13668,7 @@ var ITEM_SLOT = {};
         // gần/trong khung Côn thì chuyển sang chỉ chờ móc Côn.
         if (S.vcCapAt && !capOnlyCon) {
           vcCapMarkDay();
-          if (Date.now() < targetWin.start - 15 * 60000) { log('Câu Côn Bằng: game báo "' + S.vcCapText + '" — kịch trần cá/ngày, khung Côn còn xa — kết thúc khung chuyển việc khác ngay'); vcRelease(); return schedStop('hôm nay câu đủ cá'); }
+          if (Date.now() < targetWin.start - capLeadMs) { log('Câu Côn Bằng: game báo "' + S.vcCapText + '" — kịch trần cá/ngày, khung Côn còn xa — kết thúc khung chuyển việc khác ngay'); vcRelease(); return schedStop('hôm nay câu đủ cá'); }
           capOnlyCon = true;
           log('Câu Côn Bằng: game báo "' + S.vcCapText + '" — kịch trần cá/ngày, từ giờ chỉ chờ móc Côn, không quăng cá thường');
         }
@@ -13722,7 +13779,7 @@ var ITEM_SLOT = {};
           var _hudDecC = _nlCapC ? vcCapHudDecision(_nlCapC) : 'unknown';
           if (vcCapConcludeHud(deniedStreak, vcBaitOkForCast(), _hudDecC)) {
             vcCapMarkDay();
-            if (Date.now() < targetWin.start - 15 * 60000) { log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca), khung Côn còn xa — kết thúc khung chuyển việc khác ngay'); vcRelease(); return schedStop('hôm nay câu đủ cá'); }
+            if (Date.now() < targetWin.start - capLeadMs) { log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp qua các ô bờ khác nhau, mồi còn — kết luận kịch trần cá/ngày (du_ca), khung Côn còn xa — kết thúc khung chuyển việc khác ngay'); vcRelease(); return schedStop('hôm nay câu đủ cá'); }
             capOnlyCon = true;
             log('Câu Côn Bằng: quăng bị từ chối ' + deniedStreak + ' lượt liên tiếp, mồi còn — kết luận kịch trần cá/ngày (du_ca), từ giờ chỉ chờ móc Côn, không quăng cá thường');
           } else if (vcCapConclude(deniedStreak, vcBaitOkForCast())) {
@@ -16801,7 +16858,7 @@ var ITEM_SLOT = {};
       log('Nhiệm vụ: ' + boss.name + (plan && plan.spawnAt ? ' ước xuất hiện lúc ' + fmtTime(plan.spawnAt) : ' không rõ giờ ra') + ' — tới điểm boss (' + boss.tx + ',' + boss.ty + ') ở ' + (MAPS[boss.map] ? MAPS[boss.map].name : boss.map) + ' đánh góp sức');
       if (!(await gotoWorkMap(runId, boss.map, 'tới điểm ' + boss.name))) return 'fail';
       if (!alive(runId)) return 'done';
-      try { await goToPath(runId, boss.tx, boss.ty, 2, 180000, 'điểm ' + boss.name); } catch (e2) { if (!alive(runId)) throw e2; }
+      var qRing = bossRingTile(boss.tx, boss.ty, readPos(), BOSS_RING_DIST, MAPS[boss.map] ? MAPS[boss.map].w : null, MAPS[boss.map] ? MAPS[boss.map].h : null); log('Nhiệm vụ: đứng vòng tầm skill ' + BOSS_RING_DIST + ' ô quanh boss ' + boss.name + ' tại (' + qRing.x + ',' + qRing.y + '), không trùng ô boss'); try { await goToPath(runId, qRing.x, qRing.y, 1, 180000, 'vòng tầm skill quanh ' + boss.name); } catch (e2) { if (!alive(runId)) throw e2; }
       if (!alive(runId)) return 'done';
       var fr = await questFight(runId, obj);
       if (!alive(runId)) return 'done';
@@ -19469,6 +19526,35 @@ var ITEM_SLOT = {};
   // v2.0.76: thêm tham số tiles (số ô lùi, mặc định 5 như cũ) — né tuyệt chiêu
   // boss thế giới lùi đủ xa theo bán kính tuyệt chiêu (bossUltTiles: Xích Long
   // 280px → 9 ô, Nhện 170px → 6 ô, Ma Báo 230px → 8 ô).
+  // v2.1.45 (Bui chốt 19:32 ngày 2026-12-09: "Di chuyển xung quanh boss
+  // giữ khoảng cách có thể dùng skill mà không bị đánh"): đánh boss/trụ
+  // vòng quanh liên tục ở vòng tầm skill BOSS_RING_DIST ô (SỐ TẠM 3 ô —
+  // trong tầm skill ~150px≈4,7 ô, ngoài tầm đánh thường sát boss),
+  // không đứng yên, không trùng ô boss; né chiêu xong về vòng này chứ
+  // không về ô boss. Áp boss thế giới/Yên Lãng trụ+boss; Hắc Sát/Lãm
+  // Làng/Huyết Xích đã vòng quanh riêng (orbitR 3/vòng ấn/vòng boss).
+  var BOSS_RING_DIST = 3; // SỐ TẠM: vòng tầm skill quanh boss/trụ
+  function bossRingTile(bossTx, bossTy, pos, radius, mapW, mapH) {
+    var r = (radius != null && radius > 0) ? radius : BOSS_RING_DIST;
+    var offs = [[r,0],[r,r],[0,r],[-r,r],[-r,0],[-r,-r],[0,-r],[r,-r]];
+    var tiles = offs.map(function (o) {
+      var x = bossTx + o[0], y = bossTy + o[1];
+      if (mapW) x = Math.max(0, Math.min(mapW - 1, x));
+      if (mapH) y = Math.max(0, Math.min(mapH - 1, y));
+      return { x: x, y: y };
+    }).filter(function (t) { return !(t.x === bossTx && t.y === bossTy); });
+    if (!pos) return tiles[0];
+    var best = tiles[0], bd = 1e9;
+    tiles.forEach(function (t) { var d = (t.x-pos.x)*(t.x-pos.x)+(t.y-pos.y)*(t.y-pos.y); if (d < bd) { bd = d; best = t; } });
+    return best;
+  }
+  function bossStandDecide(pos, bossTx, bossTy) {
+    if (!pos) return 'ring';
+    var d = Math.max(Math.abs(pos.x-bossTx), Math.abs(pos.y-bossTy));
+    if (d < 2) return 'ring'; // trùng/sát ô boss — ra vòng tầm skill ngay
+    if (d > BOSS_RING_DIST + 1) return 'approach'; // quá xa — vào vòng tầm skill
+    return 'orbit'; // 2..4 ô: vòng quanh giữ khoảng cách
+  }
   function bossDodgeBurst(runId, mapId, bossTx, bossTy, label, checkXa, tiles) {
     return (async function () {
       var nTiles = (tiles != null && tiles > 0) ? tiles : 5;
@@ -20918,6 +21004,7 @@ var ITEM_SLOT = {};
     return (async function () {
       if (prisonState().jailed || khaoNghiemOpen()) { S.bossNext = null; S.bossDepartAt = null; return false; } // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
       if (vtExclusiveActive()) return false; // v2.1.43: Vận Tiêu độc quyền — không chen ngang săn boss
+      if (hxUnfinishedInDungeon()) return false; // v2.1.45: Huyết Xích chưa đủ 3 map — không chen ngang rời phó bản săn boss
       if (!bgOn('boss') || !S.bossNext || !S.bossDepartAt) return false;
       if (Date.now() < S.bossDepartAt) return false;
       if (S.mode === 'boss' || S.mode === 'schedule') return false;
@@ -22126,9 +22213,10 @@ var ITEM_SLOT = {};
   // một runner sự kiện khóa cứng đang chạy trong Lịch trình/Auto Farm
   // (S.hardEvRunning — tránh giết chính phiên Côn Bằng đang câu).
   var HARD_WATCH_SKIP = { conbang: true, vantieu: true, daihoi: true, manualidle: true };
-  function hardWatchDecision(mode, mainRunning, jailed, knOpen, hardRunning, dueList) {
+  function hardWatchDecision(mode, mainRunning, jailed, knOpen, hardRunning, dueList, hxUnfinished) {
     if (HARD_WATCH_SKIP[mode]) return null;
     if (!mainRunning || jailed || knOpen || hardRunning) return null;
+    if (hxUnfinished) return null; // v2.1.45: đang trong Huyết Xích chưa đủ 3 map — hoãn khóa cứng, không ngắt/rời phó bản
     return (dueList && dueList.length) ? dueList[0] : null;
   }
   function hardWatchStart(runId, mode) {
@@ -22137,7 +22225,13 @@ var ITEM_SLOT = {};
     S.hardWatchIv = setInterval(function () {
       if (!alive(runId)) return;
       var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
-      var ev = hardWatchDecision(mode, !!S.htMainRunning, prisonState().jailed, khaoNghiemOpen(), !!S.hardEvRunning, due);
+      var hxUnf = hxUnfinishedInDungeon();
+      var ev = hardWatchDecision(mode, !!S.htMainRunning, prisonState().jailed, khaoNghiemOpen(), !!S.hardEvRunning, due, hxUnf);
+      if (!ev && hxUnf && due.length) {
+        var deferKey = due[0].id + '@' + due[0].startMs;
+        if (S.hxHardDeferKey !== deferKey) { S.hxHardDeferKey = deferKey; log('KHÓA CỨNG: tới giờ ' + due[0].ten + ' suất ' + fmtTime(due[0].startMs) + ' nhưng đang trong Huyết Xích chưa xong đủ 3 map (' + hxProgressText(S.hxProgress) + ') — hoãn sự kiện, làm xong 3 map rồi mới đi nếu còn trong cửa giờ, không rời phó bản giữa chừng (v2.1.45)'); }
+        return;
+      }
       if (!ev) return;
       log('KHÓA CỨNG: tới giờ ' + ev.ten + ' suất ' + fmtTime(ev.startMs) + ' trong lúc đang chạy ' + modeLabel(mode) + ' — ngắt việc đang làm đi làm ngay (luật khóa cứng 12:50 ngày 2026-12-01: đến giờ phải đi ngay, không chờ hết việc đang làm)');
       // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): phiên bị ngắt là lệnh
@@ -22183,7 +22277,7 @@ var ITEM_SLOT = {};
       });
       [[12, 30], [19, 30]].forEach(function (g) {
         var st = msAtVN(day, g[0], g[1]);
-        out.push({ id: 'conbang', ten: 'Côn Bằng Hồ Tây', startMs: st, regMs: st, closeMs: st + 6 * 60000, leadMs: 15 * 60000 });
+        out.push({ id: 'conbang', ten: 'Côn Bằng Hồ Tây', startMs: st, regMs: st, closeMs: st + 6 * 60000, leadMs: CONBANG.leadMs }); // v2.1.45: giờ dẫn tự động 3 phút (12:27/19:27), trước đây 15 phút ra hồ quá sớm
       });
       var vnSt = msAtVN(day, 22, 0);
       out.push({ id: 'vetnut', ten: 'Vết Nứt Không Gian', startMs: vnSt, regMs: vnSt, closeMs: vnSt + 10 * 60000, leadMs: 0 });
@@ -22339,6 +22433,7 @@ var ITEM_SLOT = {};
   function hardEventFrame(runId, exceptId) {
     return (async function () {
       if (prisonState().jailed) return 'none'; // đang tù — hủy mọi sự kiện (v2.0.31)
+      if (hxUnfinishedInDungeon()) { log('KHÓA CỨNG: đang trong Huyết Xích chưa xong đủ 3 map (' + hxProgressText(S.hxProgress) + ') — hoãn sự kiện khóa cứng, không rời phó bản giữa chừng (v2.1.45)'); return 'none'; }
       var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, exceptId || null); // v2.1.43: Vận Tiêu độc quyền nhường Côn Bằng/Đại Hội qua exceptId='vantieu', không tự chạy lại chính Vận Tiêu
       for (var di = 0; di < due.length && alive(runId); di++) {
         var ev = due[di];
@@ -23077,12 +23172,12 @@ var ITEM_SLOT = {};
         if (!alive(runId)) return;
         // v2.0.15 (Bui lệnh 09:18–09:21 ngày 2026-11-29: săn boss + Côn Bằng luôn
         // bật trong Lịch trình): trong lịch trình, tới cửa dẫn Côn Bằng (khung
-        // 12:30/19:30 trừ 15 phút xuất phát) hoặc tới giờ xuất phát đi boss thì
+        // 12:30/19:30 trừ giờ dẫn CONBANG.leadMs = 3 phút, v2.1.45) hoặc tới giờ xuất phát đi boss thì
         // nhường ngay — trả 'chưa xong…' để khung lịch thử lại Vận Tiêu sau
         // Côn Bằng/boss trong cửa giờ, không nuốt suất Côn Bằng/boss.
         if (opts.schedule) {
           var winVt = conBangNext(Date.now());
-          if (Date.now() >= winVt.start - 15 * 60000 && Date.now() < winVt.end) {
+          if (Date.now() >= winVt.start - CONBANG.leadMs && Date.now() < winVt.end) {
             log('Vận Tiêu: tới giờ Côn Bằng ' + fmtTime(winVt.start) + ' — nhường chuyến còn lại, câu Côn Bằng xong quay lại Vận Tiêu trong cửa giờ');
             return end('chưa xong Vận Tiêu (đã giao ' + done + ' chuyến) — nhường Côn Bằng ' + fmtTime(winVt.start));
           }
@@ -24561,7 +24656,10 @@ var ITEM_SLOT = {};
       // trước đây khởi động tool trong phó bản lúc 19:15–19:36 là chạy tiếp
       // phó bản tới hết, suất Côn Bằng 19:30 trôi mất).
       var hdDg = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
-      if (hdDg.length) { log('Lịch trình: tới giờ sự kiện khóa cứng ' + hdDg[0].ten + ' suất ' + fmtTime(hdDg[0].startMs) + ' — không chạy tiếp phó bản, nhường khóa cứng đi làm ngay (luật khóa cứng: đến giờ phải đi ngay)'); return 'hardev'; }
+      // v2.1.45: Huyết Xích chưa đủ 3 map thì chạy tiếp phó bản, hoãn khóa
+      // cứng — không nhường rồi rời phó bản giữa chừng như bản cũ.
+      if (hdDg.length && kind === 'huyet' && !S.hxRunCompleted) log('Lịch trình: tới giờ sự kiện khóa cứng ' + hdDg[0].ten + ' suất ' + fmtTime(hdDg[0].startMs) + ' nhưng đang trong Huyết Xích chưa xong đủ 3 map — chạy tiếp Huyết Xích, xong 3 map mới đi sự kiện nếu còn trong cửa giờ (v2.1.45)');
+      else if (hdDg.length) { log('Lịch trình: tới giờ sự kiện khóa cứng ' + hdDg[0].ten + ' suất ' + fmtTime(hdDg[0].startMs) + ' — không chạy tiếp phó bản, nhường khóa cứng đi làm ngay (luật khóa cứng: đến giờ phải đi ngay)'); return 'hardev'; }
       var res = 'none';
       try {
         if (kind === 'huyet') res = await runHuyetXich(runId, { schedule: true });
@@ -24720,8 +24818,8 @@ function runSchedule(runId) {
         if (dcDaily0.left15 <= 0 && !(dcState0 && dcState0.active)) { log('Lịch trình: Dược Công hôm nay đã làm hết 15 lượt (quét trạng thái thật seedQuest.daily) — bỏ qua khung Dược Công (' + reason + ')'); lastDcDay = vnDayStartMs(Date.now(), 0); dailyLedgerMark('dc'); return; }
         // v2.0.45: không đọc được bản lưu game mà sổ ghi nhận đã xong → bỏ qua
         if (!readLocal() && dailyLedgerDone('dc')) { log('Lịch trình: Dược Công đã làm hôm nay — bỏ qua khung Dược Công (' + reason + ') (nguồn: ghi nhận của tool, game không đọc được)'); lastDcDay = vnDayStartMs(Date.now(), 0); return; }
-        // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
-        // 19:15) thì hoãn khung Dược Công để không chạy xuyên suất Côn Bằng —
+        // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:27/
+        // 19:27) thì hoãn khung Dược Công để không chạy xuyên suất Côn Bằng —
         // chưa đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
         var leadDc = evNextLeadMs(Date.now());
         if (leadDc != null && leadDc - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadDc) + ') — hoãn khung Dược Công (' + reason + ') để không lỡ suất, làm sau sự kiện'); return; }
@@ -24902,7 +25000,7 @@ function runSchedule(runId) {
         if (dec !== 'run') return dec; // off/jailed/before-noon/not-tc/realm-unknown: vòng sau tính lại
         if (Date.now() - lastVtTryAt < 60000) return 'throttle'; // v2.0.56: sự kiện khóa cứng — nhịp thử lại 60s trong khung 45 phút (trước 5 phút làm hụt chuyến)
         var leadVt = evNextLeadMs(Date.now());
-        if (leadVt != null && leadVt - Date.now() < 10 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadVt) + ') — hoãn khung Vận Tiêu để không lỡ suất, làm sau sự kiện nếu còn trong khung 12:00–12:45'); return 'defer'; } // ngưỡng 10 phút (v2.0.49) để suất 12:00 vẫn khởi hành đúng giờ — cửa dẫn Côn Bằng 12:15 cách 15 phút không chặn chuyến 1, runVanTieu tự nhường Côn Bằng/boss giữa các chuyến
+        if (leadVt != null && leadVt - Date.now() < 10 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadVt) + ') — hoãn khung Vận Tiêu để không lỡ suất, làm sau sự kiện nếu còn trong khung 12:00–12:45'); return 'defer'; } // ngưỡng 10 phút (v2.0.49) để suất 12:00 vẫn khởi hành đúng giờ — cửa dẫn Côn Bằng 12:27 cách 27 phút không chặn chuyến 1, runVanTieu tự nhường Côn Bằng/boss giữa các chuyến
         lastVtTryAt = Date.now();
         var vtN0 = vtVanCount();
         setStatus('Lịch trình: khung Vận Tiêu');
@@ -24966,8 +25064,8 @@ function runSchedule(runId) {
         if (hxLeft0 != null && hxLeft0 <= 0) { log('Lịch trình: Huyết Xích hôm nay đã hết lượt (quét trạng thái thật cờ huyetSacCount) — bỏ qua khung Huyết Xích'); lastHxDay = today; dailyLedgerMark('hx'); return; }
         // v2.0.45: không đọc được cờ game mà sổ ghi nhận đã xong → bỏ qua
         if (hxLeft0 == null && dailyLedgerDone('hx')) { log('Lịch trình: Huyết Xích đã làm hôm nay — bỏ qua khung Huyết Xích (nguồn: ghi nhận của tool, game không đọc được)'); lastHxDay = today; return; }
-        // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:15/
-        // 19:15) thì hoãn Huyết Xích để không chạy xuyên suất Côn Bằng — chưa
+        // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:27/
+        // 19:27) thì hoãn Huyết Xích để không chạy xuyên suất Côn Bằng — chưa
         // đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
         var leadHx = evNextLeadMs(Date.now());
         if (leadHx != null && leadHx - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadHx) + ') — hoãn khung Huyết Xích để không lỡ suất, làm sau sự kiện'); return; }
@@ -25256,6 +25354,7 @@ function runSchedule(runId) {
       // đầu mỗi vòng lặp — trước đây khung đầu phiên chạy dài làm lỡ giờ ghi danh.
       async function dueEventFrame() {
         if (prisonState().jailed) return 'none'; // v2.0.31: đang tù — hủy mọi sự kiện, không ghi danh/tham gia
+        if (hxUnfinishedInDungeon()) { log('Lịch trình: đang trong Huyết Xích chưa xong đủ 3 map (' + hxProgressText(S.hxProgress) + ') — hoãn mọi sự kiện tới giờ, không rời phó bản giữa chừng (v2.1.45)'); return 'none'; }
         var due = evDueList(Date.now());
         // v2.0.56 (luật khóa cứng 12:50 ngày 2026-12-01): 3 sự kiện khóa cứng
         // (Côn Bằng/Vận Tiêu/Đại Hội) luôn chạy TRƯỚC mọi sự kiện khác trùng
@@ -27150,7 +27249,7 @@ function runSchedule(runId) {
   // này rồi vòng tiếp, giữ nhân vật trong tầm skill vào trụ/boss (lệnh Bui
   // 19:00 ngày 2026-11-30). Không có vị trí thì lấy ô đầu vòng.
   function ylKiteAnchorTile(pt, pos) {
-    var tiles = ylCircleTiles(pt, 2);
+    var tiles = ylCircleTiles(pt, BOSS_RING_DIST); // v2.1.45: vòng tầm skill 3 ô quanh trụ/boss
     if (!pos) return tiles[0];
     var best = tiles[0], bd = 1e9;
     tiles.forEach(function (t) { var d = (t.x - pos.x) * (t.x - pos.x) + (t.y - pos.y) * (t.y - pos.y); if (d < bd) { bd = d; best = t; } });
@@ -27171,7 +27270,8 @@ function runSchedule(runId) {
   var YL_RETREAT_DIST = 8; // SỐ TẠM: lùi tới cách trụ/boss 8 ô (trụ bắn tầm ~6 ô) rồi đả tọa tại chỗ
   function ylRetreatTile(pt, pos) {
     if (pos && ylTileDist(pos, pt) >= YL_RETREAT_DIST) return { x: pos.x, y: pos.y };
-    var tiles = ylCircleTiles(pt, YL_RETREAT_DIST);
+    // v2.1.45: ô lùi tuyệt đối không phải cổng/điểm vào (20,61)
+    var tiles = ylCircleTiles(pt, YL_RETREAT_DIST).filter(function (t) { return !(t.x === 20 && t.y === 61); });
     if (!pos) return tiles[0];
     var best = tiles[0], bd = 1e9;
     tiles.forEach(function (t) { var d = (t.x - pos.x) * (t.x - pos.x) + (t.y - pos.y) * (t.y - pos.y); if (d < bd) { bd = d; best = t; } });
@@ -27486,9 +27586,9 @@ function runSchedule(runId) {
         // trong tầm skill"): đánh Trấn Sơn Bia thì lệch quá 2 ô là lái quay
         // lại ngay — vòng quanh bia giữ khoảng cách trong tầm skill, vừa né
         // đạn vừa xả skill liên tục, không lùi ra ngoài tầm skill.
-        if (distK != null && distK > (pt.bia ? 2 : 3)) {
+        if (distK != null && distK > BOSS_RING_DIST + 1) { // v2.1.45: lệch khỏi vòng tầm skill 3 ô mới lái về vòng
           var anchorK = ylKiteAnchorTile(pt, posNowK);
-          log('Yên Lãng Sơn: kite lệch ' + distK + ' ô khỏi ' + pt.name + ' — lái quay lại vòng bán kính 2 ô (' + anchorK.x + ',' + anchorK.y + ') giữ trong tầm skill');
+          log('Yên Lãng Sơn: kite lệch ' + distK + ' ô khỏi ' + pt.name + ' — lái quay lại vòng tầm skill ' + BOSS_RING_DIST + ' ô (' + anchorK.x + ',' + anchorK.y + '), khoảng cách tới trụ/boss ' + distK + ' ô, không về cổng, không trùng ô trụ/boss');
           releaseAllKeys(); joyRelease();
           try { await goToPath(runId, anchorK.x, anchorK.y, 1, 15000, 'quay lại vòng quanh ' + pt.name); } catch (eK) { if (!alive(runId)) break; }
           if (!alive(runId) || stopped) break;
@@ -28123,10 +28223,11 @@ function runSchedule(runId) {
   function ylFightAtPoint(runId, pt, budgetMs, ctx) {
     ctx = ctx || {};
     return (async function () {
-      log('Yên Lãng Sơn: tới điểm "' + pt.name + '" (' + pt.tx + ',' + pt.ty + ') — đánh điểm này xong mới sang điểm kế');
+      var ylDest0 = (pt.bia || pt.boss) ? bossRingTile(pt.tx, pt.ty, readPos(), BOSS_RING_DIST, 40, 71) : { x: pt.tx, y: pt.ty };
+      log('Yên Lãng Sơn: ' + (pt.bia ? 'đang tới trụ ' + pt.id : pt.boss ? 'đang tới boss ' + pt.id : 'tới điểm "' + pt.name + '"') + ' (' + pt.tx + ',' + pt.ty + ')' + ((pt.bia || pt.boss) ? ' — đứng vòng tầm skill ' + BOSS_RING_DIST + ' ô tại (' + ylDest0.x + ',' + ylDest0.y + '), vòng quanh giữ khoảng cách dùng skill mà không bị đánh thường, không trùng ô trụ/boss, không về cổng (20,61)' : ' — đánh điểm này xong mới sang điểm kế'));
       setStatus('Yên Lãng Sơn: đang đánh ' + pt.name);
       await ensureCombatTrio(runId, 'Yên Lãng Sơn điểm ' + pt.name);
-      try { await goToPath(runId, pt.tx, pt.ty, pt.boss && ctx.trucCo ? 2 : 1, 60000, pt.name); }
+      try { await goToPath(runId, ylDest0.x, ylDest0.y, 1, 60000, pt.name); }
       catch (e) { if (!alive(runId)) throw e; log('Yên Lãng Sơn: chưa tới được điểm ' + pt.name + ': ' + e.message + ' — đánh tại chỗ hiện tại'); }
       // v2.0.12 gợi ý 1+2: vòng xả skill riêng Yên Lãng (khóa trong Tĩnh, giữ
       // skill mạnh chờ Âm Phá). Gợi ý 7 + lệnh 04:04: acc Trúc Cơ+ đánh boss
@@ -28221,11 +28322,24 @@ function runSchedule(runId) {
             var hpDoneR = readHpPct();
             log('Yên Lãng Sơn: đã hồi máu lên ' + (hpDoneR != null ? Math.round(hpDoneR * 100) + '%' : '?') + ' — quay lại điểm ' + pt.name + ' vòng quanh trong tầm skill');
             await ensureCombatTrio(runId, 'Yên Lãng Sơn hồi máu xong quay lại ' + pt.name);
-            try { await goToPath(runId, pt.tx, pt.ty, pt.boss && ctx.trucCo ? 2 : 1, 90000, pt.name); } catch (eBack) { if (!alive(runId)) throw eBack; }
+            var ylDestB = (pt.bia || pt.boss) ? bossRingTile(pt.tx, pt.ty, readPos(), BOSS_RING_DIST, 40, 71) : { x: pt.tx, y: pt.ty }; try { await goToPath(runId, ylDestB.x, ylDestB.y, 1, 90000, pt.name); } catch (eBack) { if (!alive(runId)) throw eBack; }
             if (readMapId() !== 'yen_lang_son') return 'map';
             lowHpLogged = false;
             hpRef = readHpPct();
             hpSamples = [];
+            continue;
+          }
+          // v2.1.45: Auto tự chạy sát/trùng ô trụ/boss thì kéo ra vòng
+          // tầm skill ngay (máu >20% — nhánh lùi hồi máu ở trên đã xử lý
+          // máu thấp); nhật ký ghi khoảng cách tới trụ/boss.
+          if ((pt.bia || pt.boss) && bossStandDecide(readPos(), pt.tx, pt.ty) === 'ring') {
+            var posRing = readPos(), ringTile = bossRingTile(pt.tx, pt.ty, posRing, BOSS_RING_DIST, 40, 71);
+            log('Yên Lãng Sơn: đang đánh ' + (pt.bia ? 'trụ ' + pt.id : 'boss ' + pt.id) + ' nhưng vị trí (' + (posRing ? posRing.x + ',' + posRing.y : '?') + ') trùng/sát ô mục tiêu (khoảng cách ' + ylTileDist(posRing, pt) + ' ô, Khí Huyết ' + (hp != null ? Math.round(hp * 100) + '%' : '?') + ') — di chuyển ra vòng tầm skill ' + BOSS_RING_DIST + ' ô (' + ringTile.x + ',' + ringTile.y + ') vòng quanh, không đứng chỗ trụ/boss ăn sát thương thường');
+            S.ylLootBusy = true;
+            try { await goToPath(runId, ringTile.x, ringTile.y, 1, 15000, 'vòng tầm skill quanh ' + pt.name); } catch (eRing) { if (!alive(runId)) throw eRing; }
+            S.ylLootBusy = false;
+            if (readMapId() !== 'yen_lang_son') return 'map';
+            hpRef = readHpPct();
             continue;
           }
           var lenh = ylLenhState();
@@ -28267,7 +28381,7 @@ function runSchedule(runId) {
             log('Yên Lãng Sơn: Trấn Sơn Bia đang nóng (Khí Huyết tụt nhanh) — lượn vòng rộng quanh bia tới (' + away.x + ',' + away.y + ') ~3s rồi vào lại (không rút về cổng)');
             try { await goToPath(runId, away.x, away.y, 1, 15000, 'lượn vòng rộng quanh bia'); } catch (e) { if (!alive(runId)) throw e; }
             await sleep(3000);
-            try { await goToPath(runId, pt.tx, pt.ty, 1, 30000, pt.name); } catch (e2) { if (!alive(runId)) throw e2; }
+            var ylDestC = bossRingTile(pt.tx, pt.ty, readPos(), BOSS_RING_DIST, 40, 71); try { await goToPath(runId, ylDestC.x, ylDestC.y, 1, 30000, pt.name); } catch (e2) { if (!alive(runId)) throw e2; }
             pausedMs += Date.now() - coolT0;
             hpRef = readHpPct();
             hpSamples = [];
@@ -28388,7 +28502,7 @@ function runSchedule(runId) {
             var distFar = ylTileDist(posFar, pt);
             if (distFar != null && distFar > 3) {
               log('Yên Lãng Sơn: điểm ' + pt.name + ' 8s không giao chiến nhưng đang cách điểm ' + distFar + ' ô — lái quay lại điểm vòng quanh trong tầm skill, không bỏ điểm về cổng');
-              try { await goToPath(runId, pt.tx, pt.ty, pt.boss && ctx.trucCo ? 2 : 1, 60000, pt.name); } catch (eFar) { if (!alive(runId)) throw eFar; }
+              var ylDestF = (pt.bia || pt.boss) ? bossRingTile(pt.tx, pt.ty, readPos(), BOSS_RING_DIST, 40, 71) : { x: pt.tx, y: pt.ty }; try { await goToPath(runId, ylDestF.x, ylDestF.y, 1, 60000, pt.name); } catch (eFar) { if (!alive(runId)) throw eFar; }
               if (readMapId() !== 'yen_lang_son') return 'map';
               t0 = Date.now() - pausedMs; // đặt lại mốc 8s từ lúc quay lại điểm
               hpRef = readHpPct();
@@ -37650,6 +37764,7 @@ function runSchedule(runId) {
     reachable: reachableFrom,
     escapePlan: escapePlan,
     hxLeaveDungeon: hxLeaveDungeon,
+    hxMayLeave: hxMayLeave, hxProgressText: hxProgressText,
     startAutoFishing: startAutoFishing,
     findPath: function (mapId, sx, sy, tx, ty, fly, opts) {
       var raw = astarPath(mapId, sx, sy, tx, ty, !!fly, opts);
