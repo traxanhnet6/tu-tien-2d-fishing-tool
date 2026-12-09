@@ -20739,6 +20739,7 @@ var ITEM_SLOT = {};
     opts = opts || {};
     return (async function () {
       updateStatsLine(); // v2.0.0 mục 26: cập nhật thống kê phiên trên bảng
+      if (vtExclusiveActive()) return 'none'; // v2.1.43: Vận Tiêu độc quyền — không việc nhà (đeo đồ/mở rương/ăn/mua cơm/luyện đan) chen ngang
       // v2.0.9: khóa túi đồ — nhịp nền (bgTick) và việc nhà inline không mở
       // Hành Trang chồng nhau; đang bận thì bỏ lượt này (nhịp sau làm tiếp).
       if (S.bagBusy) return 'none';
@@ -20834,6 +20835,12 @@ var ITEM_SLOT = {};
       log('Mở khoá xong: tool đang chạy chế độ khác — không tự bật Lịch trình chen ngang (lệnh 11:15 chỉ áp khi chưa chạy gì)');
       return;
     }
+    // v2.1.43: đang có lệnh Vận Tiêu chọn tay chờ mở khóa — không tự bật
+    // Lịch trình chen trước lệnh độc quyền.
+    if (typeof keyPendingMode !== 'undefined' && keyPendingMode && keyPendingMode.mode === 'vantieu') {
+      log('Mở khoá xong: đang có lệnh Vận Tiêu chọn tay chờ chạy — không tự bật Lịch trình chen ngang (độc quyền 14:51 ngày 2026-12-09)');
+      return;
+    }
     log('Mở khoá xong — tự bật Lịch trình theo lệnh 11:15 ngày 2026-11-29: vào game là tool tự chạy lịch trình ngay, không cần bấm tay');
     startTool('schedule');
   }
@@ -20910,6 +20917,7 @@ var ITEM_SLOT = {};
   function maybeBossInterrupt(runId, label) {
     return (async function () {
       if (prisonState().jailed || khaoNghiemOpen()) { S.bossNext = null; S.bossDepartAt = null; return false; } // v2.0.31: trong thời gian tù không săn boss; v2.0.53: Khảo Nghiệm mở cũng không
+      if (vtExclusiveActive()) return false; // v2.1.43: Vận Tiêu độc quyền — không chen ngang săn boss
       if (!bgOn('boss') || !S.bossNext || !S.bossDepartAt) return false;
       if (Date.now() < S.bossDepartAt) return false;
       if (S.mode === 'boss' || S.mode === 'schedule') return false;
@@ -20964,6 +20972,7 @@ var ITEM_SLOT = {};
   // theo giai đoạn, xong quay lại việc đang làm. Trả true nếu đã đánh.
   function maybeLamLangInterrupt(runId, label) {
     return (async function () {
+      if (vtExclusiveActive()) return false; // v2.1.43: Vận Tiêu độc quyền — không chen ngang Lãm Làng
       if (!S.llInviteAt) return false;
       if (S.mode === 'lamlang' || S.mode === 'schedule') return false; // hai chế độ này tự quản
       if (readMapId() !== 'lam_lang') return false;
@@ -20980,6 +20989,13 @@ var ITEM_SLOT = {};
   function bgTick() {
     if (!S.running) return;
     try { updateStatsLine(); } catch (e) {}
+    // v2.1.43: Vận Tiêu chọn tay độc quyền — nhịp nền không chen: không
+    // chấp nhận lời mời Lãm Làng (kéo nhân vật vào bí cảnh), không chấp
+    // nhận lời mời tổ đội, không việc nhà nền, không mở túi canh boss.
+    if (vtExclusiveActive()) {
+      if (!S.vtExclBgLogged) { S.vtExclBgLogged = true; log('Vận Tiêu độc quyền: nhịp nền (lời mời Lãm Làng/tổ đội, việc nhà, canh boss) không chen ngang — chỉ kéo tiêu, trừ sự kiện khóa cứng Côn Bằng/Đại Hội tới giờ'); }
+      return;
+    }
     // v2.0.18: quét lời mời Lãm Làng mỗi nhịp (trước chốt bgBusy — lời mời có
     // hạn ngắn, không chờ việc nhà nền xong mới bấm Chấp nhận).
     try { llInviteWatch(); } catch (e) {}
@@ -22323,10 +22339,10 @@ var ITEM_SLOT = {};
   // Khung sự kiện khóa cứng dùng chung (Auto Farm gọi ở đầu khung + khi
   // farmPhase trả 'hardev'): tới giờ dẫn là đi ngay, xong quay lại việc
   // đang làm. Trả 'ran' | 'hp' | 'jailed' | 'none'.
-  function hardEventFrame(runId) {
+  function hardEventFrame(runId, exceptId) {
     return (async function () {
       if (prisonState().jailed) return 'none'; // đang tù — hủy mọi sự kiện (v2.0.31)
-      var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, null);
+      var due = hardEventsDue(Date.now(), weekEventsAround(Date.now()), S.evDone, S.evRetryAt, exceptId || null); // v2.1.43: Vận Tiêu độc quyền nhường Côn Bằng/Đại Hội qua exceptId='vantieu', không tự chạy lại chính Vận Tiêu
       for (var di = 0; di < due.length && alive(runId); di++) {
         var ev = due[di];
         var key = ev.id + '@' + ev.startMs;
@@ -23096,8 +23112,18 @@ var ITEM_SLOT = {};
             return end('đông cướp tiêu từ 12:30 (' + vtRobNow + ' sự kiện cướp tiêu/Kiếp Tặc) — dừng Vận Tiêu theo lịch trình, đã giao ' + done + ' chuyến — chuyển việc khác');
           }
         }
+        // v2.1.43: Vận Tiêu độc quyền — tới giờ dẫn Côn Bằng/Đại Hội trước
+        // khi nhận chuyến mới thì nhường khóa cứng trước, xong kéo tiếp
+        // (boss/sự kiện ngẫu nhiên/việc nền không chen).
+        if (opts.exclusive && vtHardYieldDue().length) {
+          log('Vận Tiêu độc quyền: tới giờ sự kiện khóa cứng (Côn Bằng/Đại Hội) — nhường trước khi nhận chuyến mới, xong quay lại kéo tiêu');
+          var hf0 = await hardEventFrame(runId, 'vantieu');
+          if (!alive(runId)) return;
+          if (hf0 === 'hp') return end('hp');
+          if (hf0 === 'jailed') return end('đang ngồi tù — dừng Vận Tiêu');
+        }
         setDoing('Vận Tiêu chuyến ' + trip + '/' + maxTrips, null);
-        var r = await vtOneTrip(runId, trip, opts.schedule ? msAtVN(vnDayStartMs(Date.now(), 0), VT_WIN_END_H, VT_WIN_END_M) : 0, !!opts.schedule); // v2.0.50: theo lịch trình thì tự chạy giao nốt chuyến đang dở rồi dừng ở chốt 12:45; bấm tay không chốt; v2.0.56: theo lịch trình thì nhường sự kiện khóa cứng ngay trong vòng theo dõi/kéo tay
+        var r = await vtOneTrip(runId, trip, opts.schedule ? msAtVN(vnDayStartMs(Date.now(), 0), VT_WIN_END_H, VT_WIN_END_M) : 0, !!(opts.schedule || opts.exclusive)); // v2.0.50: theo lịch trình thì tự chạy giao nốt chuyến đang dở rồi dừng ở chốt 12:45; bấm tay không chốt; v2.0.56: theo lịch trình thì nhường sự kiện khóa cứng ngay trong vòng theo dõi/kéo tay; v2.1.43: chọn tay độc quyền cũng nhường khóa cứng rồi kéo tiếp
         if (!alive(runId)) return;
         if (r === 'hp') return end('hp');
         if (r === 'hardev') {
@@ -23106,6 +23132,18 @@ var ITEM_SLOT = {};
           // thử lại Vận Tiêu ngay sau sự kiện, đủ 6 chuyến trong khung.
           var hdDelivered = (S.vtLastAutoDelivered && S.vtLastAutoDelivered > 0) ? S.vtLastAutoDelivered : 0;
           done += hdDelivered;
+          // v2.1.43: chọn tay độc quyền — tự làm sự kiện khóa cứng ngay
+          // trong phiên này (trừ chính Vận Tiêu) rồi quay lại kéo tiếp
+          // chuyến dở, không kết thúc phiên chuyển việc khác.
+          if (opts.exclusive) {
+            log('Vận Tiêu độc quyền: nhường sự kiện khóa cứng (Côn Bằng/Đại Hội) giữa chuyến — làm xong quay lại kéo tiếp chuyến dở');
+            var hf1 = await hardEventFrame(runId, 'vantieu');
+            if (!alive(runId)) return;
+            if (hf1 === 'hp') return end('hp');
+            if (hf1 === 'jailed') return end('đang ngồi tù — dừng Vận Tiêu');
+            trip += hdDelivered - 1; // vòng lặp trip++ đưa về đúng chuyến dở/kế
+            continue;
+          }
           return end('chưa xong Vận Tiêu (đã giao ' + done + ' chuyến) — nhường sự kiện khóa cứng (Côn Bằng/Đại Hội) tới giờ, xong quay lại Vận Tiêu đủ 6 chuyến trong khung');
         }
         if (r === 'hetluot') { hetLuot = true; log('Vận Tiêu: hôm nay đã hết lượt nhận tiêu — dừng, chuyển việc khác ngay'); break; }
@@ -26418,6 +26456,9 @@ function runSchedule(runId) {
       // v1.42 (Bui 04:22): chuỗi cày cấp bỏ mặc đồ ở preflight — nhiệm vụ chính phải là
       // việc đầu tiên (mặc đồ vẫn chạy sau trận nhiệm vụ + sau farm gỡ chặn trong chuỗi).
       if (mode === 'caycap') { log('Cày cấp: bỏ mặc đồ đầu phiên — nhiệm vụ chính trước'); return; }
+      // v2.1.43: Vận Tiêu chọn tay độc quyền — bỏ quét mặc đồ preflight,
+      // vào kéo tiêu ngay (chỉ giữ ensureInGame ở trên).
+      if (mode === 'vantieu' && vtExclusiveActive()) { log('Vận Tiêu độc quyền: bỏ mặc đồ đầu phiên — vào kéo tiêu ngay'); return; }
       // v2.1.20 (Bui báo 19:35 ngày 2026-12-03: mở chức năng nào cũng thay đồ
       // liên tục): preflight trước đây quét thay đồ vô điều kiện ở đầu MỌI
       // chế độ — nay qua cổng quét bền, chỉ quét khi thật sự có đồ mới hoặc
@@ -35541,8 +35582,18 @@ function runSchedule(runId) {
     var r = String(reason || '');
     return r === 'người chơi bấm Dừng' || r === 'CDP';
   }
-  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap, schedOn, realmKey, resumeMode) {
+  function softStopPlan(reason, mode, hasQueue, nowMs, cfgMap, schedOn, realmKey, resumeMode, vtExclusive) {
     var r = String(reason || '');
+    // v2.1.43: Vận Tiêu chọn tay độc quyền — xong/hết lượt/ngoài giờ/chưa
+    // đủ cảnh giới thì dừng báo rõ, không chạy hàng đợi cũ, không chuyển
+    // Lịch trình/việc khác. Khí Huyết thấp/kẹt/lỗi tạm thì chỉ chạy lại
+    // đúng Vận Tiêu (giữ độc quyền qua cờ cmd ở restartNow).
+    if (vtExclusive && mode === 'vantieu') {
+      if (/Khí Huyết|^hp$/.test(r)) return { kind: 'hp', mode: 'vantieu', delayMs: 0 };
+      if (/^(done|hết lượt|ngoài giờ Vận Tiêu|chưa đủ Trúc Cơ|chưa đủ cảnh giới|đã đủ \d+ chuyến|xong lượt Vận Tiêu)/.test(r)) return { kind: 'vt-done', mode: 'vantieu', delayMs: 0 };
+      if (/không tiến triển|chưa tự làm được|kẹt|quá số vòng|lỗi lặp lại|không đọc được|mất dữ liệu|chưa vào được|chờ giờ|lệch map/.test(r)) return { kind: 'stuck', mode: 'vantieu', delayMs: 60000 };
+      return { kind: 'other', mode: 'vantieu', delayMs: 15000 };
+    }
     if (hasQueue) return { kind: 'queue', delayMs: 2000 };
     // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): xong sự kiện khóa cứng mà
     // còn chức năng lệnh cứng đang chờ quay lại → chạy lại đúng chức năng
@@ -35599,6 +35650,7 @@ function runSchedule(runId) {
     S.restartSeq = (S.restartSeq || 0) + 1; // hủy mọi lượt tự chạy lại đang chờ (kể cả khi bấm Dừng lúc tool đã dừng mềm)
     if (!S.running) { setStatus('Đã dừng'); return; }
     var stoppedMode = S.mode;
+    var vtExclStop = vtExclusiveActive(); // v2.1.43: chốt trước khi runId đổi
     var userStop = isUserStopReason(reason);
     S.running = false; S.runId++;
     bgStop(); // v2.0.9: dừng nhịp nền song song cùng phiên
@@ -35632,14 +35684,23 @@ function runSchedule(runId) {
     // Dừng mềm: lên lịch tự chạy lại (token restartSeq — người chơi bấm Dừng
     // hoặc bấm chạy chế độ khác trong lúc chờ là hủy lượt tự chạy lại này).
     var seq = S.restartSeq;
-    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0, Date.now(), null, schedOnGet(), htRealmKey(), S.resumeMode || null);
+    var plan = softStopPlan(reason, stoppedMode, S.modeQueue.length > 0, Date.now(), null, schedOnGet(), htRealmKey(), S.resumeMode || null, vtExclStop);
     if (plan.cmd) S.resumeMode = null; // v2.1.11: đã lên lịch quay lại chức năng lệnh cứng — xóa ghi nhớ
     function restartNow() {
       if (seq !== S.restartSeq || S.running) return;
       if (plan.kind === 'queue') { queueAdvance(); return; }
-      startTool(plan.mode, plan.cmd ? { manual: true, app: true } : undefined); // v2.1.11: quay lại lệnh cứng chạy như lệnh người ấn
+      startTool(plan.mode, (plan.cmd || (vtExclStop && plan.mode === 'vantieu')) ? { manual: true, app: true } : undefined); // v2.1.11: quay lại lệnh cứng chạy như lệnh người ấn; v2.1.43: chạy lại Vận Tiêu độc quyền giữ cờ chọn tay
     }
-    if (plan.kind === 'queue') {
+    if (plan.kind === 'vt-done') {
+      // v2.1.43: Vận Tiêu chọn tay xong/hết lượt — dừng báo rõ, không tự
+      // chuyển Lịch trình/farm/hàng đợi cũ (Bui lệnh 14:51).
+      if (S.modeQueue.length) { log('Vận Tiêu độc quyền: xóa hàng đợi cũ (' + S.modeQueue.map(modeLabel).join(', ') + ') — không chạy tiếp việc khác'); S.modeQueue = []; renderQueueLine(); }
+      S.resumeMode = null; S.cmdMode = null; S.cmdRunId = 0;
+      log('Vận Tiêu (chọn tay) kết thúc: ' + (reason || '') + ' — dừng tại đây theo lệnh độc quyền 14:51 ngày 2026-12-09, không tự chuyển việc khác. Bấm chức năng khác hoặc Lịch trình khi muốn chạy tiếp');
+      setStatus('Vận Tiêu xong — đã dừng (không tự chuyển việc khác)');
+      setDoing('Vận Tiêu xong — đã dừng', null);
+      return;
+    } else if (plan.kind === 'queue') {
       var qDelay = queueDelayMs(stoppedMode, plan.delayMs); // v2.0.37: Lịch trình kết thúc → chạy chế độ kế ngay, không chờ 2s
       log('Không tự dừng (lệnh Bui 10:56): lượt ' + modeLabel(stoppedMode) + ' kết thúc (' + (reason || '') + ') — ' + (qDelay > 0 ? Math.round(qDelay / 1000) + 's nữa' : 'ngay bây giờ') + ' chạy chế độ kế trong hàng đợi: ' + modeLabel(S.modeQueue[0]) + '. Chỉ nút Dừng mới dừng tool');
       setStatus(qDelay > 0 ? 'Tự chạy tiếp chế độ kế sau ' + Math.round(qDelay / 1000) + 's…' : 'Chạy tiếp chế độ kế ngay…');
@@ -35705,6 +35766,21 @@ function runSchedule(runId) {
   function appCmdImmediate(opts, wantMode) {
     return !!(opts && (opts.manual || opts.app)) && !!wantMode && wantMode !== 'conbang';
   }
+  // v2.1.43 (Bui lệnh 14:51 ngày 2026-12-09: "Sửa khi chọn vận tiêu mà
+  // tool vẫn làm việc vớ vẩn khác"): chọn Vận Tiêu tay (nút bảng tool /
+  // lệnh app) = lệnh cứng ĐỘC QUYỀN — ngắt việc đang làm, xóa hàng đợi
+  // cũ, trong lúc Vận Tiêu không chen việc nền/boss/lời mời/việc nhà/
+  // preflight mặc đồ, xong/hết lượt dừng báo rõ không tự chuyển việc
+  // khác. Vận Tiêu trong Lịch trình (S.mode='schedule') hoặc chuỗi
+  // nhiệm vụ không độc quyền — xong quay lại lịch/chuỗi như cũ. Ngoại lệ
+  // duy nhất: sự kiện khóa cứng Côn Bằng/Đại Hội tới giờ vẫn nhường
+  // (yieldHard), xong quay lại kéo tiếp chuyến dở.
+  function vtExclusiveCmd(opts, wantMode) {
+    return wantMode === 'vantieu' && !!(opts && (opts.manual || opts.app));
+  }
+  function vtExclusiveActive() {
+    return S.mode === 'vantieu' && S.cmdMode === 'vantieu' && S.cmdRunId === S.runId;
+  }
   // Độ trễ chạy chế độ kế trong hàng đợi sau khi lượt hiện tại kết thúc:
   // Lịch trình kết thúc/dừng thì chạy ngay (0ms), chế độ khác giữ nhịp cũ.
   function queueDelayMs(stoppedMode, planDelayMs) {
@@ -35712,6 +35788,14 @@ function runSchedule(runId) {
   }
   function startTool(mode, opts) {
     var manualPress = !!(opts && opts.manual); // v2.0.61: người ấn nút trên bảng tool (thao tác tay)
+    // v2.1.43: chọn Vận Tiêu tay = độc quyền — xóa hàng đợi chế độ cũ +
+    // ghi nhớ quay lại lệnh cứng cũ ngay từ đầu (kể cả khi tool đang
+    // dừng mềm chờ chạy lại, hàng đợi cũ còn nằm đó chờ queueAdvance).
+    if (vtExclusiveCmd(opts, mode)) {
+      if (S.modeQueue.length) { log('Vận Tiêu độc quyền (Bui lệnh 14:51 ngày 2026-12-09): xóa hàng đợi cũ (' + S.modeQueue.map(modeLabel).join(', ') + ') — chỉ làm Vận Tiêu'); S.modeQueue = []; renderQueueLine(); }
+      S.resumeMode = null;
+      S.vtExclBgLogged = false;
+    }
     if (S.running) {
       // v2.0.9: chế độ chính loại trừ nhau — bấm chế độ khác khi đang chạy thì
       // xếp hàng chạy tiếp sau lượt hiện tại (thay vì bắt bấm Dừng trước).
@@ -35923,7 +36007,7 @@ function runSchedule(runId) {
     } else if (mode === 'sysach') {
       job = runSySachDien(runId);
     } else if (mode === 'vantieu') {
-      job = runVanTieu(runId);
+      job = runVanTieu(runId, { exclusive: vtExclusiveCmd(opts, mode) }); // v2.1.43: chọn tay = độc quyền + nhường khóa cứng Côn Bằng/Đại Hội rồi kéo tiếp
     } else if (mode === 'chienbang') {
       job = runChienBang(runId);
     } else if (mode === 'tongmonchien') {
@@ -35996,7 +36080,7 @@ function runSchedule(runId) {
            setStatus('Đang tự khôi phục… (10s nữa chạy lại ' + modeName + ')');
            releaseAllInputs();
            S.running = false; S.runId++;
-           var recSeq = S.restartSeq; setTimeout(function () { if (!S.running && recSeq === S.restartSeq) startTool(mode); }, 10000); // v2.0.38: gắn seq — người chơi bấm Dừng hoặc đã bắt đầu phiên khác thì không hồi sinh chế độ cũ
+           var recSeq = S.restartSeq; var vtExclRec = mode === 'vantieu' && S.cmdMode === 'vantieu' && S.cmdRunId === runId; setTimeout(function () { if (!S.running && recSeq === S.restartSeq) startTool(mode, vtExclRec ? { manual: true, app: true } : undefined); }, 10000); // v2.0.38: gắn seq — người chơi bấm Dừng hoặc đã bắt đầu phiên khác thì không hồi sinh chế độ cũ; v2.1.43: khôi phục Vận Tiêu độc quyền giữ cờ chọn tay
          }
        });
   }
@@ -37477,6 +37561,7 @@ function runSchedule(runId) {
     classifyObjective: classifyObjective,
     startGather: function () { startTool('gather', { manual: true, app: true }); },
     startDaiHoi: function () { startTool('daihoi', { manual: true, app: true }); },
+    startVanTieu: function () { startTool('vantieu', { manual: true, app: true }); }, // v2.1.43: lệnh app Vận Tiêu = độc quyền
     startChienTruong: function () { startTool('chientruong', { manual: true, app: true }); },
     startSySach: function () { startTool('sysach', { manual: true, app: true }); },
     GUIDE_TAN_THU: GUIDE_TAN_THU,
