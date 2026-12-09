@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.43
+// @version      2.1.44
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.43';
+    return '2.1.44';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -21083,7 +21083,7 @@ var ITEM_SLOT = {};
   }
   // Hàng đợi chế độ chính (nhóm loại trừ nhau): tên hiển thị + dòng trạng thái trên bảng.
   function modeLabel(mode) {
-    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', covat: 'Cổ Vật Đáy Hồ', gachafree: 'Rút bí tịch miễn phí', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
+    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', gachafree: 'Rút bí tịch miễn phí', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
     return names[mode] || mode;
   }
   function renderQueueLine() {
@@ -21712,7 +21712,6 @@ var ITEM_SLOT = {};
   //  - Đại Hội: 09:16/13:16/17:16/20:16 mỗi ngày, ghi danh trước 16 phút, suất 20:16
   //    nghỉ Thứ Ba/Năm/Bảy (DAIHoi hours/rest trong tool, theo Tournament/DaiHoiUI).
   //  - Côn Bằng Hồ Tây: 12:30 + 19:30 mỗi ngày, 6 phút/lần (CON_GIO/CON_DAI_MS VanCan).
-  //  - Cổ Vật Đáy Hồ: 10:00–22:00 mỗi ngày cả hồ 1 món (CO_VAT_GIO VanCan) — chỉ ghi nhắc.
   //  - Vết Nứt Không Gian: 22:00 mỗi tối, cửa vào 10 phút (VetNut GIO_CO_DINH/MO_CUA_MS).
   //  - Sỹ Sách Điện: 20:16 Thứ Năm, 20:00 chốt danh sách, đóng nhận 20:36 (HuThien
   //    THU_KHAI=[4] GIO_KHAI=20 PHUT_KHAI=16 + thoại Thủ Điện Sỹ Sách).
@@ -21741,7 +21740,6 @@ var ITEM_SLOT = {};
     { id: 'cauduoc', ten: 'Farm Phong Địa sau Đại Hội (Trúc Cơ)', lich: '13:30 mỗi ngày trong lịch Trúc Cơ — sau Đại Hội 13:16 (thắng thì Điểm Danh) về Phong Địa farm (v2.0.86, Bui chốt 13:29 ngày 2026-12-02 — thay khung câu Linh Ngư ở Dược 13:45–16:45 cũ; khung farm chung của lịch trình lo, ô chọn này giữ tương thích lựa chọn đã lưu)', hasReg: false },
     { id: 'cauhotaylk', ten: 'Câu Hồ Tây tới đủ cá (Luyện Khí)', lich: 'trong lịch Luyện Khí — farm ở Dược max trần Linh Thạch từ quái xong thì sang Hồ Tây câu tới khi game báo đủ cá trong ngày (cần Luyện Khí Tầng 7+)', hasReg: false },
     { id: 'phaquanlk', ten: 'Vườn + Phá quan (Luyện Khí)', lich: 'trong lịch Luyện Khí — tự lấy nguyên liệu đan cửa quan (đổi hạt, gieo/tưới/hái ở Vườn Cá Nhân, farm Dược Linh Thú lấy Linh Thúy) + luyện đan; đủ Đạo Hạnh + đủ đan thì tự phá quan. LK7–12 (v1.86): làm xong Dược Công là đổi hạt Phá Cảnh Đan ngay, thiếu Đạo Hạnh farm quái chọn khu vắng', hasReg: false },
-    { id: 'covat', ten: 'Cổ Vật Đáy Hồ', lich: '10:00–22:00 mỗi ngày — câu Hồ Tây từng phiên 45 phút trong khung này săn cổ vật (cả hồ 1 món/ngày, v2.0.0)', hasReg: false },
     { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư + Chủ Nhật (mở sổ 21:00, chốt sổ 21:16) — tự ghi danh, canh nút Chấp Nhận liên tục bấm CHƠI LUÔN ngay khi hiện (cửa 20 giây, v2.0.41), chọn đường đẩy theo minimap + kiểm lính tank trụ + thủ nhà + phiếu đầu hàng (v2.0.80), ăn bãi rừng/Rồng/Baron, đánh trụ vòng quanh ra khỏi bệ đá (v2.0.40)', hasReg: true },
     { id: 'tranhbia', ten: 'Tranh Bia Phong Địa', lich: '21:00–21:30 Thứ Năm — tool chưa có chế độ tự làm', noteOnly: true },
     { id: 'vantieu', ten: 'Vận Tiêu', lich: 'SỰ KIỆN KHÓA CỨNG (v2.0.56, luật Bui 12:50 ngày 2026-12-01): luôn bật, khung cố định 12:00–12:45 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng ĐỦ 6 chuyến trong khung (Bui chốt 12:51 ngày 2026-12-01), lỗi tạm thời thử lại trong khung, tới giờ Côn Bằng/Đại Hội thì nhường ngay rồi quay lại đi tiếp; quá 12:45 dừng Vận Tiêu chuyển việc khác (cướp tiêu nhiều từ 12:30), từ 12:30 thấy đông cướp tiêu/Kiếp Tặc (ngưỡng tạm 2 sự kiện) thì dừng sớm ngay; chuyến đang dở giao nốt rồi dừng; không còn suất vét 18:00, muốn Vận Tiêu ngoài khung thì bấm tay nút Vận Tiêu; chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
@@ -22214,7 +22212,6 @@ var ITEM_SLOT = {};
         var tbSt = msAtVN(day, 21, 0);
         out.push({ id: 'tranhbia', ten: 'Tranh Bia Phong Địa', startMs: tbSt, regMs: tbSt, closeMs: tbSt + 30 * 60000, leadMs: 0, noteOnly: true });
       }
-      out.push({ id: 'covat', ten: 'Cổ Vật Đáy Hồ', startMs: msAtVN(day, 10, 0), regMs: msAtVN(day, 10, 0), closeMs: msAtVN(day, 22, 0), leadMs: 0 }); // v2.0.0 mục 14
       // v1.77 (Bui chốt 22:45 + 22:46 ngày 2026-11-27): Vận Tiêu làm theo KHUNG GIỜ
       // CỐ ĐỊNH ban ngày — đúng 12:00 tự động bắt đầu, tự nhận chuyến 1 (runVanTieu
       // tự nhận + tự kéo chuyến đầu, xong game mở tự chạy các chuyến còn lại; game
@@ -22381,7 +22378,6 @@ var ITEM_SLOT = {};
     if (id === 'tongmonchien') return runTongMonChien; // v1.92
     if (id === 'tamma') return runTamMa; // v1.41
     if (id === 'tamlo') return runTamLo; // v2.0.0 mục 4
-    if (id === 'covat') return runCoVat; // v2.0.0 mục 14
     return null;
   }
 
@@ -32661,63 +32657,6 @@ function runSchedule(runId) {
     })();
   }
 
-  // ---- v2.0.0 mục 14: Cổ Vật Đáy Hồ (Bui chọn gợi ý 14 ngày 2026-11-29) ----
-  // Bằng chứng mã client: CO_VAT_GIO=[10,22] — khung 10:00–22:00 mỗi ngày; cá kéo
-  // lên ở khu câu Hồ Tây trong khung có thể lôi theo cổ vật (cả hồ 1 món/ngày);
-  // caption "Đáy hồ lộ cổ vật: <tên>!", thẻ kết quả câu có class "vang" + chữ
-  // "Cả hồ hôm nay chỉ có một.". 5 cổ vật, id vật phẩm do máy chủ quyết (client
-  // không liệt kê id) nên tool nhận diện qua caption/thẻ kết quả. Cách săn: trong
-  // khung giờ thì câu Hồ Tây (runHoTay) từng phiên có hạn — hạn = sớm nhất trong:
-  // cuối khung 22:00, giờ ghi danh sự kiện kế tiếp, trần phiên 45 phút — để không
-  // chặn các sự kiện khác; chưa thấy cổ vật thì trả "chưa…" cho lịch trình thử lại
-  // khung sau trong ngày; thấy rồi thì kết thúc suất hôm nay.
-  function runCoVat(runId, opts) {
-    opts = opts || {};
-    var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
-    return (async function () {
-      var vnHour = Math.floor((Date.now() - vnDayStartMs(Date.now())) / 3600000);
-      var inWindow = vnHour >= 10 && vnHour < 22;
-      if (!inWindow) {
-        log('Cổ Vật Đáy Hồ: ngoài khung giờ 10:00–22:00 (giờ VN đang ' + vnHour + 'h) — chưa săn được');
-        return schedStop('ngoài khung giờ Cổ Vật Đáy Hồ (10:00–22:00)');
-      }
-      var endMs = msAtVN(vnDayStartMs(Date.now()), 22, 0);
-      var nextEv = evNextLeadMs(Date.now());
-      var deadline = Math.min(endMs, Date.now() + 45 * 60000);
-      if (nextEv && nextEv > Date.now() + 5 * 60000) deadline = Math.min(deadline, nextEv);
-      log('Cổ Vật Đáy Hồ: trong khung 10:00–22:00 — câu Hồ Tây săn cổ vật tới ' + fmtTime(deadline).slice(0, 5) + ' (cả hồ 1 món/ngày, cá kéo lên có thể lôi theo)');
-      var foundName = '';
-      var watcher = setInterval(function () {
-        try {
-          var cap = readCaption() || '';
-          var m = cap.match(/Đáy hồ lộ cổ vật:\s*(.+?)!/);
-          if (m) foundName = m[1];
-          if (!foundName) {
-            var vang = document.querySelector('.vang');
-            if (vang && /Cả hồ hôm nay chỉ có một/.test(vang.textContent || '')) foundName = '(thẻ kết quả câu ghi cổ vật)';
-          }
-        } catch (e) {}
-      }, 1000);
-      var res = '';
-      try {
-        res = await runHoTay(runId, { schedule: true, deadlineMs: deadline });
-      } finally { clearInterval(watcher); }
-      if (!alive(runId)) return;
-      if (foundName) {
-        log('Cổ Vật Đáy Hồ: ĐÃ SĂN ĐƯỢC cổ vật "' + foundName + '" — suất hôm nay xong');
-        return schedStop('đã săn được Cổ Vật Đáy Hồ: ' + foundName);
-      }
-      // v2.1.23 (rà sự kiện 19:53 ngày 2026-12-03): kịch trần cá/ngày thì
-      // kết thúc suất hôm nay luôn — trước đây gói vào "chưa thấy" nên
-      // evResultClass xếp retry, lịch trình cứ quay lại hồ mỗi 60s cả ngày.
-      if (res === 'hôm nay câu đủ cá') {
-        log('Cổ Vật Đáy Hồ: hôm nay đã kịch trần cá/ngày — không câu tiếp được nữa, kết thúc suất hôm nay');
-        return schedStop('hôm nay câu đủ cá — Cổ Vật Đáy Hồ dừng hôm nay');
-      }
-      log('Cổ Vật Đáy Hồ: phiên câu này chưa thấy cổ vật (kết quả câu: ' + res + ')' + (res === 'hôm nay câu đủ cá' ? ' — đã kịch trần cá/ngày, hôm nay không câu tiếp được nữa, chuyển việc khác' : ' — còn trong khung giờ thì lịch trình sẽ thử lại phiên sau'));
-      return schedStop('chưa thấy Cổ Vật Đáy Hồ trong phiên này');
-    })();
-  }
   function runSySachDien(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -35904,7 +35843,7 @@ function runSchedule(runId) {
     S.steerMethod = null; camAnchor = null; // mỗi phiên chạy dò lại cách lái + neo camera từ đầu
     S.flySpeedChecked = false; S.flyRetryDone = false; // kiểm chứng bay lại từ đầu mỗi phiên
     var p = readPos(), m = readMapId();
-    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'covat' ? 'Cổ Vật Đáy Hồ' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : 'Dược Công';
+    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : 'Dược Công';
     if (mode === 'manualidle') modeName = 'Chờ thao tác tay (Lịch trình tắt)';
     log('Bắt đầu ' + modeName + ' (tool v' + TOOL_VERSION + ') — map: ' + (m || '?') + ', vị trí: ' + (p ? '(' + p.x + ',' + p.y + ')' : '?'));
     // v2.0.59: hẹn giờ theo chức năng — ngoài khung thì vào phiên chờ khung
@@ -36024,8 +35963,6 @@ function runSchedule(runId) {
       job = runLamLang(runId);
     } else if (mode === 'tamlo') {
       job = runTamLo(runId); // v2.0.0 mục 4
-    } else if (mode === 'covat') {
-      job = runCoVat(runId); // v2.0.0 mục 14
     } else if (mode === 'gachafree') {
       job = runGachaFree(runId, {});
     } else {
@@ -36590,7 +36527,6 @@ function runSchedule(runId) {
           '<button id="ttpx-ll" data-mode="lamlang" style="flex:1;background:#6f3a3a;color:#fff;border:0;border-radius:6px;padding:4px">Bí Cảnh Lãm Làng</button>' +
           '<button id="ttpx-hsg" data-mode="hacsat" style="flex:1;background:#4a1f3a;color:#fff;border:0;border-radius:6px;padding:4px">Hắc Sát Giáo</button>' +
           '<button id="ttpx-tl" data-mode="tamlo" style="flex:1;background:#6f2a4a;color:#fff;border:0;border-radius:6px;padding:4px">Tam Lộ</button>' +
-          '<button id="ttpx-cv" data-mode="covat" style="flex:1;background:#1f5a6f;color:#fff;border:0;border-radius:6px;padding:4px">Cổ Vật Đáy Hồ</button>' +
           '</div>' +
         // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): công tắc Lịch trình
         // — người chơi tự bật/tắt, lưu bền; người thao tác tay (ấn chức năng
@@ -36805,7 +36741,7 @@ function runSchedule(runId) {
       ['huyet', 'Huyết Xích'], ['boss', 'Căn giờ Boss'], ['vetnut', 'Khe Nứt'], ['gather', 'Thu thập'],
       ['rua', 'Tổ đội farm rùa'], ['daihoi', 'Đại Hội'], ['chientruong', 'Chiến Trường'], ['sysach', 'Sỹ Sách Điện'],
       ['vantieu', 'Vận Tiêu'], ['chienbang', 'Chiến Bảng'], ['tamma', 'Tam Ma'],
-      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ'], ['covat', 'Cổ Vật Đáy Hồ']
+      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ']
     ];
     var fab = $('#ttpx-fab'); // v1.96: nút Tool có thể đã được ensureFab() hiện từ lúc khởi tạo — dùng lại, không tạo trùng
     if (!fab) {
@@ -37177,7 +37113,6 @@ function runSchedule(runId) {
     $('#ttpx-ht').addEventListener('click', function () { startTool('huthien', { manual: true }); });
     $('#ttpx-ll').addEventListener('click', function () { startTool('lamlang', { manual: true }); });
     $('#ttpx-tl').addEventListener('click', function () { startTool('tamlo', { manual: true }); }); // v2.0.0 mục 4
-    $('#ttpx-cv').addEventListener('click', function () { startTool('covat', { manual: true }); }); // v2.0.0 mục 14
     $('#ttpx-run').addEventListener('click', function () { manualRunToggle(); });
     $('#ttpx-fly').addEventListener('click', function () { manualFlyToggle(); });
     $('#ttpx-bright').addEventListener('click', function () { manualBrightToggle(); });
