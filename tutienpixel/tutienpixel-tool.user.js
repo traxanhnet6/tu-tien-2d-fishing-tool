@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.45
+// @version      2.1.46
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.45';
+    return '2.1.46';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -1075,16 +1075,22 @@ var ITEM_SLOT = {};
   }
 
   // ============ Đọc trạng thái từ giao diện ============
+  // v2.1.46: cache vị trí tối đa 200ms — readPos được gọi từ hook canvas nóng
+  // (vcRipplePoint/vcScreenRecord/vcNameplateRecord/hxScreenBarRecord mỗi khung
+  // hình); đọc #hud-pos là đủ, bỏ quét document.body.innerText (quét toàn trang
+  // mỗi lần gọi là tải nặng nhất của hook). Vòng di chuyển đọc lại sau mỗi
+  // sleep ≥300ms nên cache 200ms không làm lệch ô đích.
+  var _readPosCacheT = 0, _readPosCacheV = null;
   function readPos() {
+    var now = Date.now();
+    if (now - _readPosCacheT <= 200) return _readPosCacheV;
     var t = '';
     var hp = $('#hud-pos');
     if (hp) t = hp.textContent || '';
     var m = t.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
-    if (!m) {
-      var bt = document.body ? document.body.innerText : '';
-      m = bt.match(/\d{2}:\d{2}:\d{2}\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/) || bt.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
-    }
-    return m ? { x: +m[1], y: +m[2] } : null;
+    var v = m ? { x: +m[1], y: +m[2] } : null;
+    _readPosCacheT = now; _readPosCacheV = v;
+    return v;
   }
   // v1.85 (Bui báo 07:22 ngày 2026-11-28: "tool vẫn chưa nhận biết được Huyết Xích
   // đang ở map nào"): bằng chứng mã client — tên map hiển thị nằm ở #hud-map
@@ -8882,15 +8888,38 @@ var ITEM_SLOT = {};
         // ylRealmGroup mặc định Luyện Khí → mời tổ đội 4 người → chờ 10 phút rồi
         // dừng, không vào Huyết Xích được (kể cả acc Trúc Cơ). Nay đọc lại tối đa
         // 5 lần cách 1s; vẫn không đọc được thì ghi rõ cảnh giới dùng trong nhật ký.
-        var hxRealm = readRealmInfo() || await readRealmInfoRetry(runId);
-        var hxPlan = hxInvitePlan(hxRealm);
+        // v2.1.46: cảnh giới đã đọc chắc ở đầu Lịch trình (riSched, chờ tới
+        // 60s) truyền xuống qua opts.realm làm NGUỒN CHÍNH — không đọc lại
+        // thoáng null rồi mặc định về Luyện Khí/mời 4 người (gốc lỗi acc
+        // Trúc Cơ kẹt chờ đội). Nút tay không có opts.realm thì đọc lại
+        // như cũ (readRealmInfo + thử lại 5 lần).
+        var hxRealm = opts.realm || readRealmInfo() || await readRealmInfoRetry(runId);
+        // v2.1.46: mời đội timeout 1 lần ở chế độ mặc định thì lần sau vào
+        // luôn 1 mình (chỉ khi ô chọn đang để mặc định — ô tích tay "mời tổ
+        // đội" thắng cờ này); dùng 1 lần rồi xóa cờ.
+        var hxForceSolo = false;
+        if (S.hxInviteTimeoutSolo && hxModeGet() === 'auto') {
+          if (S.hxInviteTimeoutDay === vnDayStartMs(Date.now(), 0)) hxForceSolo = true;
+          S.hxInviteTimeoutSolo = false; // dùng 1 lần (hoặc hết ngày) rồi xóa cờ
+        }
+        var hxPlan = hxInvitePlan(hxRealm, hxForceSolo ? 'solo-timeout' : undefined);
         var hxEntered = false;
-        log('Huyết Xích: yêu cầu đã tích — ' + (hxPlan.invite ? 'mời tổ đội đủ ' + hxPlan.want + ' người mới đăng ký' : 'vào luôn 1 mình (đăng ký ngay)') + ' (' + hxPlan.src + '); cảnh giới đọc được: ' + (hxRealm ? (hxRealm.name || hxRealm.id || '?') : 'KHÔNG ĐỌC ĐƯỢC (dùng mặc định Luyện Khí — kiểm tra HUD cảnh giới)') + '; đội hiện có ' + partyStatus().count + '/' + partyStatus().max + ' người');
+        log('Huyết Xích: yêu cầu đã tích — ' + (hxPlan.invite ? 'mời tổ đội đủ ' + hxPlan.want + ' người mới đăng ký' : 'vào luôn 1 mình (đăng ký ngay)') + ' (' + hxPlan.src + '); cảnh giới đọc được: ' + (hxRealm ? (hxRealm.name || hxRealm.id || '?') : 'KHÔNG ĐỌC ĐƯỢC — vào luôn 1 mình, không mặc định Luyện Khí (v2.1.46; kiểm tra HUD cảnh giới)') + '; đội hiện có ' + partyStatus().count + '/' + partyStatus().max + ' người');
         if (hxPlan.invite) {
           var invRes = await hxInvitePhase(runId, hxPlan.want);
           if (!alive(runId)) return hxEnd('đã dừng');
           if (invRes === 'entered') { hxEntered = true; log('Huyết Xích: đã được đưa vào Cấm Địa — bỏ qua đăng ký, vào quét quái + thu hoạch'); }
-          else if (invRes !== 'ready') return hxEnd('Huyết Xích: mời tổ đội 10 phút vẫn chưa đủ ' + hxPlan.want + ' người (đang ' + partyStatus().count + '/' + partyStatus().max + ') — chưa đăng ký theo yêu cầu đã tích, thử lại khi đông người hơn hoặc đổi ô chọn trên bảng');
+          else if (invRes !== 'ready') {
+            // v2.1.46: mời đội timeout KHÔNG tính vào 6 lần thử/ngày (lỗi chờ
+            // người, không phải lỗi lượt/phí) — hxFrame đọc cờ S.hxInviteTimedOut
+            // để bỏ qua đếm thử; timeout ở chế độ mặc định thì lần sau vào solo.
+            if (invRes === 'timeout') {
+              S.hxInviteTimedOut = true;
+              if (hxModeGet() === 'auto') { S.hxInviteTimeoutSolo = true; S.hxInviteTimeoutDay = vnDayStartMs(Date.now(), 0); }
+              log('Huyết Xích: mời tổ đội 10 phút chưa đủ ' + hxPlan.want + ' người — lỗi này KHÔNG tính vào 6 lần thử/ngày' + (hxModeGet() === 'auto' ? '; lần sau vào luôn 1 mình (mời theo mặc định)' : '; giữ nguyên ô tích tay "mời tổ đội"'));
+            }
+            return hxEnd('Huyết Xích: mời tổ đội 10 phút vẫn chưa đủ ' + hxPlan.want + ' người (đang ' + partyStatus().count + '/' + partyStatus().max + ') — chưa đăng ký theo yêu cầu đã tích, thử lại khi đông người hơn hoặc đổi ô chọn trên bảng');
+          }
         }
         // v1.54 (Bui 13:21): thoại đóng/chưa đăng ký được thì thử lại, không dừng tool ngay
         var regOk = hxEntered;
@@ -9911,6 +9940,11 @@ var ITEM_SLOT = {};
   var VC_WAIT_LUONG_MAX_MS = 180000; // số tạm: chờ luồng tối đa 3 phút mỗi lượt rồi quăng theo luật cũ
   var VC_WAIT_SCOUT_GAP_MS = 60000;  // số tạm: đang đợi mà cách chuyến bay quan sát trước ≥60s thì bay quan sát lại
   var VC_WAIT_POLL_MS = 2000;        // số tạm: nhịp quét luồng khi đang đợi
+  // v2.1.46: luồng "có vị trí" = có px thật (vòng sóng) hoặc tile thật (nhãn
+  // màn hình); luồng ước hướng từ caption/chat (không tile/px, sai hàng trăm
+  // px) KHÔNG tính là đã thấy luồng — chế độ 'luong'/'wait' đi nhánh chờ,
+  // không quăng theo ước.
+  function vcLuongHasPos(l) { return !!(l && (l.px || l.tile)); }
   // Quyết định thuần (kiểm offline được): lượt này có quăng không.
   // o: {mode, hasLuong, conOn, waitedMs, maxWaitMs} →
   // 'cast' quăng ngay (Câu tự do/Câu ngay / đã thấy luồng / Côn đang trồi),
@@ -10293,7 +10327,7 @@ var ITEM_SLOT = {};
       for (var mi = 0; mi < all.length; mi++) if (vcRecordLuong(all[mi], srcs[ti].name)) foundAny++;
     }
     var best = vcBestLuong();
-    vcRenderLuongStatus();
+    vcRenderLuongStatus(best); // v2.1.46: truyền luồng đã tính — vcRenderLuongStatus không gọi vcBestLuong lần 2
     if (!best && Date.now() - (S.vcLuongLogAt || 0) > 60000) {
       S.vcLuongLogAt = Date.now();
       log('Quét luồng cá: chưa thấy luồng nào còn tươi — đã quét ' + (srcs.length ? srcs.map(function (s) { return s.name; }).join(' + ') : 'không nguồn nào có chữ') + ' + màn hình ' + (S.vcScreenHookInstalled ? '(vá canvas đang chạy, chưa thấy nhãn luồng nào trong tầm nhìn)' : '(chưa vá được canvas)') + ' (caption chỉ hiện 2,8s; chat chỉ hiện khi panel mở đúng tab — tool còn theo dõi DOM + quét màn hình liên tục để ghi ngay khi luồng hiện)');
@@ -10302,9 +10336,10 @@ var ITEM_SLOT = {};
   }
   // v1.97: dòng trạng thái luồng trên bảng tool (ô Câu cá Hồ Tây) — cập nhật mỗi
   // lần quét/ghi luồng để thấy quét thời gian thực đang chạy + luồng đang chọn.
-  function vcRenderLuongStatus() {
+  // v2.1.46: nhận luồng đã tính sẵn (bestArg) — nơi gọi chưa có thì tự tính 1 lần.
+  function vcRenderLuongStatus(bestArg) {
     var el = $('#ttpx-vc-luong'); if (!el) return;
-    var best = vcBestLuong();
+    var best = (bestArg !== undefined) ? bestArg : vcBestLuong();
     var scr = (typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh() : [];
     if (!best) { el.textContent = 'Luồng cá: chưa thấy luồng còn tươi (đang quét màn hình + caption + chat thời gian thực)'; return; }
     var age = Math.max(0, Math.round((Date.now() - best.t0) / 1000));
@@ -10350,6 +10385,20 @@ var ITEM_SLOT = {};
     _vcGameCanvasCache = gameCanvas();
     return _vcGameCanvasCache;
   }
+  // v2.1.46: tỉ lệ px canvas / px màn hình của canvas game — getBoundingClientRect
+  // là layout-thrashing khi gọi mỗi khung hình từ hook nóng (vcScreenRecord/
+  // vcNameplateRecord); cache tối đa 1s, đổi canvas thì tính lại ngay.
+  var _vcCanvasScaleCache = { gc: null, t: 0, scale: 0 };
+  function vcCanvasScale(gc) {
+    if (!gc) return 0;
+    var now = Date.now();
+    if (gc !== _vcCanvasScaleCache.gc || now - _vcCanvasScaleCache.t > 1000) {
+      var r = null;
+      try { r = gc.getBoundingClientRect ? gc.getBoundingClientRect() : null; } catch (e) {}
+      _vcCanvasScaleCache = { gc: gc, t: now, scale: (r && r.width > 0) ? gc.width / r.width : 0 };
+    }
+    return _vcCanvasScaleCache.scale;
+  }
   function vcLabelTagOf(text) {
     var m = VC_LABEL_RE.exec(String(text == null ? '' : text).trim());
     if (!m) return null;
@@ -10379,9 +10428,9 @@ var ITEM_SLOT = {};
     if (!S.vcScreenOn || !tag || !destCanvas) return;
     var gc = vcGameCanvasCached();
     if (!gc || destCanvas !== gc) return;
-    var r = gc.getBoundingClientRect();
-    if (!(r.width > 0)) return;
-    var pxTile = (S.pxX || 32) * (gc.width / r.width);
+    var cs = vcCanvasScale(gc); // v2.1.46: tỉ lệ cache 1s, không getBoundingClientRect mỗi khung hình
+    if (!(cs > 0)) return;
+    var pxTile = (S.pxX || 32) * cs;
     var center = camAnchor || readPos();
     var tile = vcScreenTileFromBlit({ dx: dx, dy: dy, w: dw || img.width || 0, h: dh || img.height || 0 }, gc.width, gc.height, pxTile, center, tag.bac);
     if (!tile) return;
@@ -10523,7 +10572,7 @@ var ITEM_SLOT = {};
   // đang di chuyển bị camera damp làm nhòe — chỉ chấm khi đứng yên mới tin).
   function vcRipplePoint(ctx, x, y, bac) {
     if (!S.vcScreenOn || !ctx || !ctx.canvas) return;
-    if ((++S.vcRippleSeq) % 3 !== 0) return;
+    if ((++S.vcRippleSeq) % 10 !== 0) return; // v2.1.46: lấy mẫu 1/10 chấm (trước 1/3) — giảm tải hook nóng; mỗi khung hình vòng sóng vẽ hàng trăm chấm nên cụm vẫn đủ VC_RIPPLE_MIN_PTS=24 chấm trong 5s
     var cv = ctx.canvas;
     if (!(cv.width > 0)) return;
     var scale = 1;
@@ -11829,7 +11878,16 @@ var ITEM_SLOT = {};
     var center = VC_DEPTH_CENTER[zoneKey];
     if (center == null || !CONBANG || !CONBANG.shore) return null;
     var wantBand = zoneKey === 'gan' ? 'nong' : zoneKey === 'giua' ? 'giua' : 'sau';
-    var best = null;
+    // v2.1.46: cache kết quả theo (vùng, ô bờ đang đứng) trong phiên — phép
+    // duyệt 62 ô bờ × 91 lực chạy mỗi lần lập kế hoạch quăng; đầu vào chỉ có
+    // zoneKey + curSpot nên cache đúng. Chỉ cache phần 'best' trung gian rồi
+    // dựng lại đối tượng trả về mỗi lần, vì nơi gọi sửa why (vcV3ZonePlan
+    // ghi đè why, vcPlanCast nối why) — cache cả đối tượng trả về sẽ nối
+    // why dồn nhiều lần.
+    var ck = zoneKey + '|' + (curSpot ? (curSpot[0] != null ? curSpot[0] + ',' + curSpot[1] : curSpot.x + ',' + curSpot.y) : 'null');
+    var cache = S.vcDepthPlanCache || (S.vcDepthPlanCache = {});
+    var best = cache[ck] || null;
+    if (!best) {
     for (var i = 0; i < CONBANG.shore.length; i++) {
       var sh = CONBANG.shore[i];
       var cx = sh[0] * VC_HO_PX + 16, cy = sh[1] * VC_HO_PX + 16;
@@ -11847,6 +11905,8 @@ var ITEM_SLOT = {};
           best = { shoreIdx: i, shore: sh, luc: luc, land: land, depth: depth, inBand: inBand, err: err, walk: walk };
         }
       }
+    }
+      if (best) cache[ck] = best;
     }
     if (!best) return null;
     var z = VC_ZONES[zoneKey];
@@ -13213,9 +13273,9 @@ var ITEM_SLOT = {};
     if (!(S.vcScreenOn || S.partyScreenOn) || !tag || !tag.vcName || !destCanvas) return; // v2.1.6: + pha mời tổ đội
     var gc = vcGameCanvasCached();
     if (!gc || destCanvas !== gc) return;
-    var r = gc.getBoundingClientRect();
-    if (!(r.width > 0)) return;
-    var pxTile = (S.pxX || 32) * (gc.width / r.width);
+    var cs = vcCanvasScale(gc); // v2.1.46: tỉ lệ cache 1s, không getBoundingClientRect mỗi khung hình
+    if (!(cs > 0)) return;
+    var pxTile = (S.pxX || 32) * cs;
     var center = camAnchor || readPos();
     var tile = vcBlitTileWithDy({ dx: dx, dy: dy, w: dw || img.width || 0, h: dh || img.height || 0 }, gc.width, gc.height, pxTile, center, VC_NAME_DY_PX);
     if (!tile) return;
@@ -14060,7 +14120,7 @@ var ITEM_SLOT = {};
         // có luồng thật mới quăng, không có lượt dự phòng.
         var castModeNow = vcCastModeGet();
         if (castModeNow !== 'free') {
-          var decWait = vcWaitLuongDecision({ mode: castModeNow, hasLuong: !!vcBestLuong(), conOn: vcConOn(), waitedMs: waitLuongSince ? Date.now() - waitLuongSince : 0, maxWaitMs: VC_WAIT_LUONG_MAX_MS });
+          var decWait = vcWaitLuongDecision({ mode: castModeNow, hasLuong: vcLuongHasPos(vcBestLuong()), conOn: vcConOn(), waitedMs: waitLuongSince ? Date.now() - waitLuongSince : 0, maxWaitMs: VC_WAIT_LUONG_MAX_MS });
           if (decWait === 'wait') {
             if (!waitLuongSince) {
               waitLuongSince = Date.now();
@@ -14073,12 +14133,12 @@ var ITEM_SLOT = {};
               await vcScoutLake(runId, 'đang đợi luồng cá');
               lastScoutAt = Date.now();
               if (!alive(runId)) return;
-              if (!vcBestLuong()) {
+              if (!vcLuongHasPos(vcBestLuong())) { // v2.1.46: chỉ luồng có tọa độ thật mới tính là đã thấy — luồng ước hướng vẫn chờ tiếp
                 // v2.1.35: chế độ Chỉ quăng theo luồng chờ vô hạn nếu không phát
                 // hiện được luồng — ghi rõ trạng thái phát hiện mỗi chuyến quan
                 // sát để log chỉ ra vì sao chưa thấy luồng (vá canvas/ô chấm/
                 // nhãn màn hình), thay vì đứng yên lặng như Bui báo 07:47.
-                log('Đợi luồng cá: quan sát giữa hồ xong vẫn chưa thấy luồng — vá canvas ' + (vcHookAlive() ? 'đang chạy' : 'CHƯA cài được (hoặc đã bị gỡ — vòng câu tự cài lại)') + ', ô chấm vòng sóng: ' + Object.keys(S.vcRippleCells || {}).length + ', luồng màn hình còn tươi: ' + ((typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh().length : '?') + ' — tiếp tục đợi (chế độ này không quăng mù; muốn câu ngay thì đổi chế độ quăng trên bảng tool)');
+                log('Đợi luồng cá: quan sát giữa hồ xong vẫn chưa thấy luồng có tọa độ thật — vá canvas ' + (vcHookAlive() ? 'đang chạy' : 'CHƯA cài được (hoặc đã bị gỡ — vòng câu tự cài lại)') + ', ô chấm vòng sóng: ' + Object.keys(S.vcRippleCells || {}).length + ', luồng màn hình còn tươi: ' + ((typeof vcScreenLuongFresh === 'function') ? vcScreenLuongFresh().length : '?') + ' — tiếp tục đợi (chế độ này không quăng mù; muốn câu ngay thì đổi chế độ quăng trên bảng tool)');
                 continue; // quan sát xong vẫn chưa thấy luồng — đợi tiếp
               }
               log('Đợi luồng cá: đã thấy luồng khi quan sát giữa hồ — quăng ngay lượt này');
@@ -14109,6 +14169,11 @@ var ITEM_SLOT = {};
         // lượt này, quay lại chờ luồng; Côn đang trồi vẫn qua để móc Côn.
         if (castModeNow === 'luong' && !vcConOn() && !(plan && plan.luong)) {
           log('Chỉ quăng theo luồng cá: luồng vừa tan trước khi quăng — chưa quăng, chờ luồng kế');
+          // v2.1.46: vòng chờ này trước đây continue ngay không sleep → busy-loop
+          // đơ web (quét vcBestLuong/vcPlanCast liên tục); nghỉ đúng nhịp quét
+          // VC_WAIT_POLL_MS (2s) rồi mới tính lại.
+          await sleep(VC_WAIT_POLL_MS);
+          if (!alive(runId)) return;
           continue;
         }
         // v2.0.77 (nghiên cứu mục 4 thiếu sót 4): dấu vòng sóng sát mép màn
@@ -25027,19 +25092,31 @@ function runSchedule(runId) {
         if (vtNAfter != null && vtN0 != null && vtNAfter > vtN0) lastVtTryAt = 0; // v2.0.50: có giao thêm chuyến (tiến triển) thì chạy tiếp ngay trong khung 12:00–12:45, không chờ nhịp 5 phút
         return 'ran';
       }
+      // v2.1.46: nhật ký bỏ qua khung Huyết Xích — ghi rõ lý do + số lượt còn
+      // + cảnh giới (trước đây 2 đường return im lặng: đã xong ngày, đang
+      // nguội thử lại). Lần bỏ qua lặp lại cùng lý do chỉ ghi 1 lần/10 phút
+      // để không spam nhật ký.
+      var hxSkipLogAt = 0, hxSkipLogKey = '';
+      function hxSkipLog(reason) {
+        var now = Date.now();
+        if (reason === hxSkipLogKey && now - hxSkipLogAt < 10 * 60000) return;
+        hxSkipLogKey = reason; hxSkipLogAt = now;
+        var hxL = hxDailyLeft(riSched || readRealmInfo());
+        log('Lịch trình: bỏ qua khung Huyết Xích — ' + reason + ' (còn ' + (hxL != null ? hxL + ' lượt hôm nay theo cờ game' : 'không đọc được số lượt còn') + '; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')');
+      }
       async function hxFrame() {
         // v2.1.12 (Bui báo 08:01 ngày 2026-12-03: Lịch trình không tự mở
         // Huyết Xích): ô sự kiện Huyết Xích tắt thì ghi rõ 1 lần/phiên
         // (trước đây return im lặng — không biết vì sao không mở).
         if (!evOn('huyetxich', 'play')) {
-          if (!hxOffLogDone) { hxOffLogDone = true; log('Lịch trình: sự kiện Huyết Xích Cấm Địa đang TẮT — bỏ qua khung Huyết Xích, tôn trọng lựa chọn (bật lại ở mục Sự kiện nếu muốn Lịch trình tự mở Huyết Xích)'); }
+          if (!hxOffLogDone) { hxOffLogDone = true; var hxOffLeft = hxDailyLeft(riSched || readRealmInfo()); log('Lịch trình: sự kiện Huyết Xích Cấm Địa đang TẮT — bỏ qua khung Huyết Xích, tôn trọng lựa chọn (bật lại ở mục Sự kiện nếu muốn Lịch trình tự mở Huyết Xích) (còn ' + (hxOffLeft != null ? hxOffLeft + ' lượt hôm nay theo cờ game' : 'không đọc được số lượt còn') + '; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')'); }
           return;
         }
         var today = vnDayStartMs(Date.now(), 0);
-        if (lastHxDay === today) return;
+        if (lastHxDay === today) { hxSkipLog('đã đánh dấu xong ngày hôm nay'); return; }
         // v2.1.12: lượt trước hụt tạm thời — chờ hết nguội 10 phút mới
         // thử lại (không lặp tới Miếu Hoang liên tục trong cùng vòng lịch).
-        if (S.hxRetryAt && Date.now() < S.hxRetryAt) return;
+        if (S.hxRetryAt && Date.now() < S.hxRetryAt) { hxSkipLog('đang trong thời gian nguội thử lại tới ' + fmtTime(S.hxRetryAt)); return; }
         // v2.0.86 (Bui chốt 13:29 ngày 2026-12-02 — lịch Luyện Khí mới): đi
         // Huyết Xích SAU KHI hoàn thành hết chuỗi việc ngày (cuối chuỗi) —
         // farm ở Dược max trần Linh Thạch + câu Hồ Tây đủ cá/ngày xong mới
@@ -25053,22 +25130,22 @@ function runSchedule(runId) {
           // câu được thì Huyết Xích bị hoãn vĩnh viễn, không bao giờ mở.
           var lkFishDone = lastHtLkDay === today || htLkOff || vcCapHitToday() || !evOn('cauhotaylk', 'play');
           if (!(sdHx && sdHx.full) || !lkFishDone) {
-            if (!hxLkDeferLogged) { hxLkDeferLogged = true; log('Lịch Luyện Khí (Bui chốt 13:29 ngày 2026-12-02): Huyết Xích để cuối chuỗi việc ngày — farm max trần Linh Thạch + câu đủ cá xong mới đi Huyết Xích'); }
+            if (!hxLkDeferLogged) { hxLkDeferLogged = true; var hxLkLeft = hxDailyLeft(riSched || readRealmInfo()); log('Lịch Luyện Khí (Bui chốt 13:29 ngày 2026-12-02): Huyết Xích để cuối chuỗi việc ngày — farm max trần Linh Thạch + câu đủ cá xong mới đi Huyết Xích (còn ' + (hxLkLeft != null ? hxLkLeft + ' lượt hôm nay theo cờ game' : 'không đọc được số lượt còn') + '; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')'); }
             return;
           }
         }
         // v2.0.35 (Bui lệnh 16:31): quét trạng thái thật — cờ huyetSacCount đủ
         // trần lượt ngày (5, Trúc Cơ 4) thì bỏ qua, không đi Miếu Hoang mở
         // thoại đăng ký mới biết hết lượt.
-        var hxLeft0 = hxDailyLeft(readRealmInfo());
-        if (hxLeft0 != null && hxLeft0 <= 0) { log('Lịch trình: Huyết Xích hôm nay đã hết lượt (quét trạng thái thật cờ huyetSacCount) — bỏ qua khung Huyết Xích'); lastHxDay = today; dailyLedgerMark('hx'); return; }
+        var hxLeft0 = hxDailyLeft(riSched || readRealmInfo()); // v2.1.46: cảnh giới đã đọc chắc ở đầu Lịch trình (riSched) làm nguồn chính
+        if (hxLeft0 != null && hxLeft0 <= 0) { log('Lịch trình: Huyết Xích hôm nay đã hết lượt (quét trạng thái thật cờ huyetSacCount) — bỏ qua khung Huyết Xích (còn 0 lượt; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')'); lastHxDay = today; dailyLedgerMark('hx'); return; }
         // v2.0.45: không đọc được cờ game mà sổ ghi nhận đã xong → bỏ qua
-        if (hxLeft0 == null && dailyLedgerDone('hx')) { log('Lịch trình: Huyết Xích đã làm hôm nay — bỏ qua khung Huyết Xích (nguồn: ghi nhận của tool, game không đọc được)'); lastHxDay = today; return; }
+        if (hxLeft0 == null && dailyLedgerDone('hx')) { log('Lịch trình: Huyết Xích đã làm hôm nay — bỏ qua khung Huyết Xích (nguồn: ghi nhận của tool, game không đọc được; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')'); lastHxDay = today; return; }
         // v2.0.15: sắp tới giờ sự kiện (<20 phút, gồm cửa dẫn Côn Bằng 12:27/
         // 19:27) thì hoãn Huyết Xích để không chạy xuyên suất Côn Bằng — chưa
         // đánh dấu xong ngày, vòng lịch thử lại sau sự kiện.
         var leadHx = evNextLeadMs(Date.now());
-        if (leadHx != null && leadHx - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadHx) + ') — hoãn khung Huyết Xích để không lỡ suất, làm sau sự kiện'); return; }
+        if (leadHx != null && leadHx - Date.now() < 20 * 60000) { log('Lịch trình: sắp tới giờ sự kiện (' + fmtTime(leadHx) + ') — hoãn khung Huyết Xích để không lỡ suất, làm sau sự kiện (còn ' + (hxLeft0 != null ? hxLeft0 + ' lượt hôm nay theo cờ game' : 'không đọc được số lượt còn') + '; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')'); return; }
         // v2.1.12: KHÔNG đặt lastHxDay trước khi chạy nữa — lượt hụt tạm
         // thời (mời tổ đội chưa đủ người/đăng ký chưa thành công/Khí
         // Huyết thấp...) mà đã đánh dấu xong ngày thì Lịch trình chết
@@ -25081,15 +25158,19 @@ function runSchedule(runId) {
         // nữa (ô chọn chỉ còn áp cho nút tay Huyết Xích).
         setDoing('Huyết Xích (' + (hxLeft0 != null ? 'còn ' + hxLeft0 + ' lượt hôm nay theo cờ game' : 'đủ lượt còn lại hôm nay') + ')', scheduleNextText());
         log('Lịch trình: vào khung Huyết Xích (' + (hxLeft0 != null ? 'cờ game huyetSacCount: còn ' + hxLeft0 + ' lượt hôm nay — làm hết số lượt còn lại' : 'không đọc được cờ game — chạy đủ số lượt còn lại theo thoại đăng ký') + '; game cho Luyện Khí 5 lượt/ngày, Trúc Cơ 4 lượt/ngày, mỗi lượt 15 phút, phí 100 Linh Thạch)');
-        var hxRes = await runHuyetXich(runId, { schedule: true });
+        var hxRes = await runHuyetXich(runId, { schedule: true, realm: riSched }); // v2.1.46: truyền cảnh giới đã đọc chắc ở đầu Lịch trình xuống Huyết Xích
         if (!alive(runId)) return;
+        // v2.1.46: đọc cờ S.hxInviteTimedOut ngay sau khung (tránh cờ cũ
+        // từ lần chạy tay trước rò sang lần hụt khác) — chỉ dùng trong
+        // nhánh hụt tạm thời ở dưới.
+        var hxInvTimeout = !!S.hxInviteTimedOut; S.hxInviteTimedOut = false;
         // v1.77 (Bui lệnh 22:49 ngày 2026-11-27: "Acc trúc cơ farl phong địa sau
         // khi đy huyết xích xong"): Trúc Cơ trở lên đi Huyết Xích xong thì farm
         // Phong Địa (khu trống hạng cao nhất — luật farm theo cảnh giới v1.34
         // trong khung farm phía dưới đã chọn sẵn map Phong Địa cho Trúc Cơ+).
         // v2.0.45: trạng thái game xác nhận hết lượt (hoặc không đọc được cờ
         // mà khung đã chạy trọn) mới ghi sổ bền
-        var hxLeftAfter = hxDailyLeft(readRealmInfo());
+        var hxLeftAfter = hxDailyLeft(riSched || readRealmInfo()); // v2.1.46: cảnh giới đã đọc chắc ở đầu Lịch trình (riSched) làm nguồn chính
         // v2.1.12: chỉ ghi sổ bền + đánh dấu xong ngày khi kết quả dứt
         // khoát — cờ game xác nhận hết lượt, hoặc lượt chạy xong
         // ('done'), hoặc game báo hết lượt. Trước đây không đọc được cờ
@@ -25110,7 +25191,13 @@ function runSchedule(runId) {
           // rồi vòng lịch vào lại khung Huyết Xích làm hết số lượt còn lại
           // (cổng sự kiện <20 phút ở đầu khung vẫn hoãn như cũ).
           S.hxRetryAt = Date.now() + 3 * 60000;
-          log('Lịch trình: Huyết Xích đã xong lượt vừa chạy nhưng cờ game huyetSacCount còn ' + hxLeftAfter + ' lượt hôm nay — chưa đánh dấu xong ngày, vòng lịch vào lại khung Huyết Xích làm hết số lượt còn lại (nghỉ 3 phút)');
+          log('Lịch trình: Huyết Xích đã xong lượt vừa chạy nhưng cờ game huyetSacCount còn ' + hxLeftAfter + ' lượt hôm nay — chưa đánh dấu xong ngày, vòng lịch vào lại khung Huyết Xích làm hết số lượt còn lại (nghỉ 3 phút; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')');
+        } else if (hxInvTimeout) {
+          // v2.1.46: mời đội timeout KHÔNG tính vào 6 lần thử/ngày (lỗi chờ
+          // người, không phải lỗi lượt/phí) — nghỉ 3 phút rồi vào lại, lần
+          // sau vào luôn 1 mình (cờ S.hxInviteTimeoutSolo trong hxRunOnce).
+          S.hxRetryAt = Date.now() + 3 * 60000;
+          log('Lịch trình: khung Huyết Xích mời tổ đội timeout — KHÔNG tính vào 6 lần thử/ngày (đang ' + (S.hxTryCount || 0) + '/6); lần sau vào luôn 1 mình, thử lại sau 3 phút (còn ' + (hxLeftAfter != null ? hxLeftAfter + ' lượt hôm nay theo cờ game' : 'không đọc được số lượt còn') + '; cảnh giới ' + (riSched ? riSched.name : 'không đọc được') + ')');
         } else {
           // Hụt tạm thời: chưa đánh dấu xong ngày — thử lại sau 10 phút,
           // tối đa 6 lần/ngày (SỐ TẠM như llFrame v2.0.91), hết số lần
@@ -27840,6 +27927,7 @@ function runSchedule(runId) {
   function hxInvitePlan(realm, mode, manualSize) {
     if (!mode) mode = hxModeGet();
     if (manualSize === undefined) manualSize = hxSizeGet();
+    if (mode === 'solo-timeout') return { invite: false, want: 1, src: 'mời đội timeout 1 lần ở chế độ mặc định — vào luôn 1 mình lần này (v2.1.46)' };
     var def = ylDefaultSize(realm);
     var want = manualSize || def.n;
     if (mode === 'solo') return { invite: false, want: 1, src: 'tích tay trên bảng: vào luôn 1 mình' };
@@ -27847,10 +27935,14 @@ function runSchedule(runId) {
       if (want <= 1) return { invite: false, want: 1, src: 'tích tay mời tổ đội nhưng số người chọn là 1 — vào luôn 1 mình' };
       return { invite: true, want: want, src: 'tích tay trên bảng: mời tổ đội' + (manualSize ? ' đủ ' + want + ' người (số chọn tay)' : ' (' + def.src + ')') };
     }
+    // v2.1.46: không đọc được cảnh giới thì KHÔNG mặc định về Luyện Khí/mời
+    // 4 người — vào luôn 1 mình (gốc lỗi acc Trúc Cơ kẹt chờ đội 10 phút rồi
+    // dừng: readRealmInfo() thoáng null → ylRealmGroup mặc định Luyện Khí).
+    if (!realm) return { invite: false, want: 1, src: 'không đọc được cảnh giới — vào luôn 1 mình, không mặc định mời tổ đội (v2.1.46; kiểm tra HUD cảnh giới)' };
     var grp = ylRealmGroup(realm);
     if (grp.key !== 'luyen_khi') return { invite: false, want: 1, src: 'mặc định theo cảnh giới: ' + grp.label + ' vào luôn 1 mình (Bui chốt 20:19)' };
     if (want <= 1) return { invite: false, want: 1, src: 'mặc định Luyện Khí mời tổ đội nhưng số người chọn là 1 — vào luôn 1 mình' };
-    return { invite: true, want: want, src: 'mặc định theo cảnh giới: Luyện Khí mời tổ đội (Bui chốt 20:19)' + (manualSize ? ', số người chọn tay ' + want : ' (' + def.src + ')') + (realm ? '' : ' (không đọc được cảnh giới — mặc định như Luyện Khí)') };
+    return { invite: true, want: want, src: 'mặc định theo cảnh giới: Luyện Khí mời tổ đội (Bui chốt 20:19)' + (manualSize ? ', số người chọn tay ' + want : ' (' + def.src + ')') };
   }
   function ylIsLeader() {
     var ms = partyMembersDetail();
