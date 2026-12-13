@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.47
+// @version      2.1.48
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -14,6 +14,36 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // ==/UserScript==
+
+// ============ v2.1.48 Kỳ Ngộ — Chiến Trường Ngoại Vực (2026-12-13) ============
+// Bằng chứng client (bundle game.97a01fbca1f3.js, kiểm 2026-12-13): module KyNgo
+// MAP="ky_ngo_ngoai_vuc", TEN="Chiến Trường Ngoại Vực", THOI_GIAN_MS=300000 (5 phút),
+// CANH_BAO_MS=30000, R_VAN=46px, VAN_MS=2600, KHE={tx:41,ty:15} R_KHE=30,
+// TUONG={tx:5,ty:15}, BIA={id:"kn_bia",tx:40,ty:13,r:56,ten:"Bia Hư Không"},
+// BAC=["rac","thuong","kha","quy","hiem"] (Tàn/Phàm/Linh/Bảo/Kỳ Trân). Map 46×30
+// scope match, spawn (8,15), diVat cố định 9 ô, portals:[]. Gói server op "kyngo":
+// act st {dv:[[i,x,y,hinh,bac?]],khe,han,tong,tt} — bac TRỐNG tới khi mở nên không
+// biết bậc di vật trước khi mở; van {i,ms} đang vận; mo {i,bac,ten} đã mở; canh {con}
+// cảnh báo 30s; ket {ly,mo,tong,qua} hộp kết thúc; tv mưa sao băng R46 báo trước
+// 1500ms; ch quét Tàn Hồn; ll xoáy R60 báo trước 1800ms; bia. Trạng thái client lộ
+// KyNgoUI.st {het,tong,bat,tt,dv:[{i,x,y,hinh,bac,mo}],khe,cuoi} + KyNgoUI.van
+// {i,bat,ms}; HUD #ky-ngo-hud có nút .yl-roi (rời qua hộp thoại). Khắc bia do Bui tự
+// làm — tool KHÔNG tự khắc, KHÔNG gửi lệnh giao thức thô, chỉ lái giao diện/DOM +
+// đọc trạng thái client như mọi chế độ khác. Quái kn_tan_hon "Tàn Hồn Ngoại Vực"
+// hp900 tốc 62; thời tiết tt: tinh_van/trieu/chien_hon/linh_quang/loan_luu. Vào Kỳ
+// Ngộ ngẫu nhiên khi dùng Truyền Tống Trận (máy chủ quyết, tỷ lệ không có trong
+// client; mỗi lượt trận 10 Linh Thạch).
+// Tool: (1) map ky_ngo_ngoai_vuc vào MAPS/NAME2ID + lưới trống 46×30 (biên chặn);
+// (2) canh toàn cục: đang chạy bất kỳ chế độ nào (kể cả Lịch trình) mà rơi vào map
+// Kỳ Ngộ là ngắt việc đang làm, chơi Kỳ Ngộ (mở di vật gần nhất, vận 2,6s, Khí Huyết
+// <35% hoặc còn ≤45s hoặc mở hết thì về Khe Hồi (41,15) bước vào), xong tự chạy lại
+// đúng chế độ cũ; (3) Bui lệnh 20:52 ngày 2026-12-13 "Nhớ bật cả auto đánh bay và
+// chạy": trong Kỳ Ngộ bật CẢ bộ ba Auto+Phi Hành+Chạy (ensureCombatTrio đọc trạng
+// thái thật trước khi nhấn) kể cả lúc vận linh lực nhặt di vật, kiểm lại mỗi ~5s
+// như v2.1.47 Phong Địa; (4) ô tích "Săn Kỳ Ngộ (Truyền Tống Trận)" mặc định TẮT,
+// lưu bền — Bui bật mới tự dịch chuyển qua lại liên tục (10 Linh Thạch/lượt, log số
+// lượt + tổng đã tốn) đến khi rơi vào Kỳ Ngộ; dừng khi hết Linh Thạch đọc được /
+// bỏ tích / bấm Dừng, không tự mua Linh Thạch, không trần lượt (Bui chốt 20:53).
 
 
 // ============ v2.0.2 (Bui báo 01:11 ngày 2026-11-29: tool không hiện trên Safari) ============
@@ -123,7 +153,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.47';
+    return '2.1.48';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -257,6 +287,8 @@
   // client) → readMapId() không bao giờ trả 'tam_ma' (cùng gốc lỗi tam_lo
   // v2.1.2). Thêm tối thiểu như tam_lo (map trận vào qua ghép, không cổng).
   tam_ma:{name:"Huyền Không Cổ Viện",w:78,h:58,spawn:[36,34],anchor:[36,34],anchorLabel:"điểm spawn Huyền Không Cổ Viện",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
+  // v2.1.48: Kỳ Ngộ — Chiến Trường Ngoại Vực 46×30 spawn (8,15), không cổng (vào ngẫu nhiên qua Truyền Tống Trận, ra qua Khe Hồi (41,15)).
+  ky_ngo_ngoai_vuc:{name:"Chiến Trường Ngoại Vực",w:46,h:30,spawn:[8,15],anchor:[8,15],anchorLabel:"điểm vào Chiến Trường Ngoại Vực",enemies:null,farm:null,farmCluster:null,monsterPoints:[],bossBoards:[],npcs:[],signs:[],portals:[]},
   phong_dia:{name:"Phong Địa",w:40,h:30,spawn:[37,14],anchor:[34,11],anchorLabel:"cạnh NPC Phong Địa Sứ",enemies:8,farm:null,farmCluster:{tx:12,ty:21,count:3,name:"Lợn Rừng Phong Địa"},monsterPoints:[{name:"Lợn Rừng Phong Địa",tx:5,ty:5,boss:false},{name:"Hắc Mao Lợn Rừng",tx:17,ty:3,boss:false},{name:"Lợn Rừng Đầu Đàn",tx:22,ty:4,boss:false}],bossBoards:[],npcs:[{id:"pd_su_gia",name:"Phong Địa Sứ",tx:35,ty:12}],signs:[[35,17]],portals:[{tx:39,ty:14,to:"mieu_hoang"},{tx:39,ty:15,to:"mieu_hoang"}]},
   van_can:{name:"Hồ Tây",w:56,h:36,spawn:[33,31],anchor:[34,29],anchorLabel:"cạnh NPC Lão Ngư Ông",enemies:21,farm:[33,31],farmCluster:{tx:7,ty:7,count:3,name:"Thiết Giáp Hà Giải"},monsterPoints:[{name:"Hồ Tây Thủy Yêu",tx:3,ty:5,boss:true},{name:"Thiết Giáp Hà Giải",tx:3,ty:10,boss:false},{name:"Thanh Lân Thủy Xà",tx:11,ty:3,boss:false}],bossBoards:[],npcs:[{id:"van_can_lao_ngu",name:"Lão Ngư Ông",tx:35,ty:30}],signs:[[49,15],[41,29]],portals:[{tx:55,ty:13,to:"duoc_vien"},{tx:55,ty:14,to:"duoc_vien"}]}
   ,
@@ -325,9 +357,11 @@
     // BFS từ spawn (36,34) tới được cả 25 điểm việc/Kiếp/Ma Ấn/bến đò). Trước đây
     // tam_ma KHÔNG có lưới → goToPath rơi xuống lái thẳng goToVia → kẹt bờ nước/
     // chân cầu giữa các đảo → vào trận mà đứng yên không làm Tông Vụ.
-    tam_ma:{w:78,h:58,walk:"////////////////////////////////////////////v/////j//////+///z/4//v3///7//8P/H8A+P//AP8DAP4fAPz/P8B/AAD/JyAAAADgH+DD/wAAAAAA+Jf+4z8A4P9/8P7B//1PAP//H4A/8P//A+D////gD+D//yDi//8BCAD4///9+P9/+APA////P/7/HwAc4P///4///wcAD+Hz///j//8f/wcC/P//+P//x/8DAP//P8b///H/B/H//w/I/3/8/4////9P4P8f///j////A/QBwP//+P///wA8AMD/P/7//z+Qgz/4/4////+PAAAA/v/j////8wECAPj/+P///3w4ACD8P/7//z//DgAA/4/////PPwARgP/j////8w8AAOD/+P//f/wDQID7P/7//x9+AADg/g/w///HDwIRgP8D+P//4AMAAOJ/APz/f/wAAAAAAAD+/z8/AAAAAADA///P/wgA/D8A8P//8/+AIP8PIID/H/x/APD/CwTAHwDw/x///wAB4AEA8P/H/z8AAHgAAPj/8f8PAED+8/f9f/z/AwKABwAA/B///wAB8AcAAPzH/z9AAP4BAAD88f8PIJB/AAAgPOD/IxjA35/fPATg/wG48AAAwD8E9P8AMHwAfP4/cPj/AIEPAP//Dz7+////AwD//5OP/////wP+///Awf//////////BPD//////////////////////////////////////////w8=",fly:"////////////////////////////////////////////v/////j//////+///z/4//v3///7//8P/H8A+P//AP8DAP4fAPz/P8B/AAD/JyAAAADgHwDA/wAAAAAA+JcA4D8A4P9/8P4BAPxPAP//H4A/gIP/A+D////gD+Dw/yDi//8BCAA4/P/9+P9/+AMAAP//P/7/HwAcAMD//4///wcADwHw///j//8f/wcC/P//+P//x/8DAP//P8b///H/B/H//w/I/3/8/4////9P4P8f///j////A/QBwP//+P///wA8AMD/P/7//z+Qgz/4/4////+PAAAA/v/j////8wECAPj/+P///3w4ACD8P/7//z//DgAA/4/////PPwARgP/j////8w8AAOD/+P//f/wDQID7P/7//x9+AADg/g/w///HDwIRgP8D+P//4AMAAOJ/APz/f/wAAAAAAAD+/z8/AAAAAADA///P/wgA/D8A8P//8/+AIP8PIID/H/x/APD/CwTAHwDw/x///wAB4AEA8P/H/z8AAHgAAPj/8f8PAEAeAAD8f/z/AwKABwAA/B///wAB8AcAAPzH/z9AAP4BAAD88f8PIJB/AAAgPOD/IxjAAwAAPATg/wG48AAAwD8E9P8AMHwAfP4/APj/AIEPAP//DwD+////AwD//xOA/////wP+//8AwP//////////BPD//////////////////////////////////////////w8="}
+    tam_ma:{w:78,h:58,walk:"////////////////////////////////////////////v/////j//////+///z/4//v3///7//8P/H8A+P//AP8DAP4fAPz/P8B/AAD/JyAAAADgH+DD/wAAAAAA+Jf+4z8A4P9/8P7B//1PAP//H4A/8P//A+D////gD+D//yDi//8BCAD4///9+P9/+APA////P/7/HwAc4P///4///wcAD+Hz///j//8f/wcC/P//+P//x/8DAP//P8b///H/B/H//w/I/3/8/4////9P4P8f///j////A/QBwP//+P///wA8AMD/P/7//z+Qgz/4/4////+PAAAA/v/j////8wECAPj/+P///3w4ACD8P/7//z//DgAA/4/////PPwARgP/j////8w8AAOD/+P//f/wDQID7P/7//x9+AADg/g/w///HDwIRgP8D+P//4AMAAOJ/APz/f/wAAAAAAAD+/z8/AAAAAADA///P/wgA/D8A8P//8/+AIP8PIID/H/x/APD/CwTAHwDw/x///wAB4AEA8P/H/z8AAHgAAPj/8f8PAED+8/f9f/z/AwKABwAA/B///wAB8AcAAPzH/z9AAP4BAAD88f8PIJB/AAAgPOD/IxjA35/fPATg/wG48AAAwD8E9P8AMHwAfP4/cPj/AIEPAP//Dz7+////AwD//5OP/////wP+///Awf//////////BPD//////////////////////////////////////////w8=",fly:"////////////////////////////////////////////v/////j//////+///z/4//v3///7//8P/H8A+P//AP8DAP4fAPz/P8B/AAD/JyAAAADgHwDA/wAAAAAA+JcA4D8A4P9/8P4BAPxPAP//H4A/gIP/A+D////gD+Dw/yDi//8BCAA4/P/9+P9/+AMAAP//P/7/HwAcAMD//4///wcADwHw///j//8f/wcC/P//+P//x/8DAP//P8b///H/B/H//w/I/3/8/4////9P4P8f///j////A/QBwP//+P///wA8AMD/P/7//z+Qgz/4/4////+PAAAA/v/j////8wECAPj/+P///3w4ACD8P/7//z//DgAA/4/////PPwARgP/j////8w8AAOD/+P//f/wDQID7P/7//x9+AADg/g/w///HDwIRgP8D+P//4AMAAOJ/APz/f/wAAAAAAAD+/z8/AAAAAADA///P/wgA/D8A8P//8/+AIP8PIID/H/x/APD/CwTAHwDw/x///wAB4AEA8P/H/z8AAHgAAPj/8f8PAEAeAAD8f/z/AwKABwAA/B///wAB8AcAAPzH/z9AAP4BAAD88f8PIJB/AAAgPOD/IxjAAwAAPATg/wG48AAAwD8E9P8AMHwAfP4/APj/AIEPAP//DwD+////AwD//xOA/////wP+//8AwP//////////BPD//////////////////////////////////////////w8="},
+    // v2.1.48: lưới Kỳ Ngộ 46×30 trống toàn bộ trừ vòng biên (map hư không/đá mở; tượng (5,15)/bia (40,13) nếu chặn thật thì goToPath tự đánh dấu ô chặn tạm + tính lại đường).
+    ky_ngo_ngoai_vuc:{w:46,h:30,walk:"//////9/AAAAAAAYAAAAAAAGAAAAAIABAAAAAGAAAAAAABgAAAAAAAYAAAAAgAEAAAAAYAAAAAAAGAAAAAAABgAAAACAAQAAAABgAAAAAAAYAAAAAAAGAAAAAIABAAAAAGAAAAAAABgAAAAAAAYAAAAAgAEAAAAAYAAAAAAAGAAAAAAABgAAAACAAQAAAABgAAAAAAAYAAAAAAAGAAAAAIABAAAAAOD//////w8=",fly:"//////9/AAAAAAAYAAAAAAAGAAAAAIABAAAAAGAAAAAAABgAAAAAAAYAAAAAgAEAAAAAYAAAAAAAGAAAAAAABgAAAACAAQAAAABgAAAAAAAYAAAAAAAGAAAAAIABAAAAAGAAAAAAABgAAAAAAAYAAAAAgAEAAAAAYAAAAAAAGAAAAAAABgAAAACAAQAAAABgAAAAAAAYAAAAAAAGAAAAAIABAAAAAOD//////w8="},
   };
-  var FARM_MAPS = Object.keys(MAPS); // 21 map có cổng (v1.41 thêm Thành Thăng Long) — danh sách chọn map trên bảng tool
+  var FARM_MAPS = Object.keys(MAPS).filter(function (id) { return id !== 'ky_ngo_ngoai_vuc'; }); // v2.1.48: Kỳ Ngộ không phải map farm chọn tay // 21 map có cổng (v1.41 thêm Thành Thăng Long) — danh sách chọn map trên bảng tool
   var NAME2ID = {};
   Object.keys(MAPS).forEach(function (id) { NAME2ID[MAPS[id].name] = id; });
   // Tên hiển thị lúc chạy của 3 map Huyết Xích bị game đổi thành "Huyết Xích Cấm Địa · ..." —
@@ -354,6 +388,7 @@
   // runChienBang chờ 20s "chưa vào đài" rồi bỏ → ensureCombatTrio +
   // arenaKiteWatch không chạy → vào đài không bật Auto/Phi Hành, không di chuyển.
   NAME2ID['Chiến Bảng Đài'] = 'chien_bang_dai';
+  NAME2ID['Chiến Trường Ngoại Vực'] = 'ky_ngo_ngoai_vuc'; // v2.1.48 Kỳ Ngộ
   NAME2ID['Sân Đấu VIP'] = 'san_dau_vip';
 
   // Việc Dược Công theo thứ tự ưu tiên (tên hiển thị trong thoại)
@@ -3351,6 +3386,7 @@ var ITEM_SLOT = {};
       if (!alive(runId)) throw new Error('đã dừng');
       var cur = readMapId();
       if (!cur) throw new Error('không đọc được map hiện tại');
+      if (cur === KYNGO_MAP && targetMap !== KYNGO_MAP) { await kyNgoInterrupt(runId, 'đi tới ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap)); if (!alive(runId)) throw new Error('đã dừng'); continue; } // v2.1.48: truyền tống rơi vào Kỳ Ngộ — chơi xong mới đi tiếp
       if (cur === targetMap) { if (flyMode) await flyGuardAfterMapChange(runId, true, 'đã ở map đích'); return; }
       // v1.59: cặp map có Truyền Tống Trận + đường cổng còn ≥3 chặng → dùng trận cho nhanh
       // (đủ 10 Linh Thạch mới dùng, không đủ/thất bại thì đi qua cổng như cũ bên dưới)
@@ -5199,6 +5235,300 @@ var ITEM_SLOT = {};
     })();
   }
 
+
+  // ============ v2.1.48 Kỳ Ngộ — Chiến Trường Ngoại Vực ============
+  // Bằng chứng client ở đầu tệp. Luật Bui: trong Kỳ Ngộ bật CẢ Auto đánh + Phi
+  // Hành + Chạy (20:52 ngày 2026-12-13), kể cả lúc vận linh lực nhặt di vật —
+  // kiểm lại bộ ba mỗi ~5s như v2.1.47 Phong Địa, nút nào đọc thật đang TẮT thì
+  // bật lại đủ bộ ba (ensureCombatTrio tự đọc trạng thái thật trước khi nhấn).
+  // Săn Kỳ Ngộ (ô tích mặc định TẮT): Bui bật mới tự dịch chuyển qua lại liên
+  // tục đến khi rơi vào Kỳ Ngộ (20:53), 10 Linh Thạch/lượt, dừng khi hết Linh
+  // Thạch đọc được / bỏ tích / bấm Dừng; không trần lượt, không tự mua LT.
+  // Giới hạn đã biết: bậc di vật chỉ lộ sau khi mở; vòng cảnh báo mưa sao
+  // băng/xoáy/quét Tàn Hồn nằm trong closure client, tool không đọc được — dựa
+  // vào luật Khí Huyết <35% về Khe Hồi ngay + di chuyển liên tục giữa các di vật.
+  var KYNGO_MAP = 'ky_ngo_ngoai_vuc';
+  var KYNGO_KHE = [41, 15]; // Khe Hồi (KHE client, R_KHE=30px)
+  var KYNGO_TIME_MS = 300000, KYNGO_VAN_MS = 2600, KYNGO_LEAVE_LEFT_MS = 45000;
+  var KYNGO_FIXED = [[23, 13], [18, 7], [35, 9], [31, 22], [13, 22], [28, 18], [6, 16], [20, 21], [38, 11]];
+  var KYNGO_BAC = { rac: 'Tàn Trân', thuong: 'Phàm Trân', kha: 'Linh Trân', quy: 'Bảo Trân', hiem: 'Kỳ Trân' };
+  var KYNGO_HUNT_KEY = 'ttpx_kyngo_hunt_v1';
+  var KYNGO_PAD_COST = 10;
+  function kyNgoHuntOn() { try { return localStorage.getItem(KYNGO_HUNT_KEY) === 'on'; } catch (e) { return false; } } // mặc định TẮT
+  function kyNgoHuntSet(v) {
+    try { localStorage.setItem(KYNGO_HUNT_KEY, v ? 'on' : 'off'); } catch (e) {}
+    var cb = $('#ttpx-kyngo-hunt'); if (cb) cb.checked = !!v;
+  }
+  function kyNgoHudShown() { try { return elShown($('#ky-ngo-hud')); } catch (e) { return false; } }
+  function kyNgoInMap() {
+    var m = readMapId();
+    if (m === KYNGO_MAP) return true;
+    return !m && kyNgoHudShown(); // HUD Kỳ Ngộ hiện mà chưa đọc được tên map
+  }
+  function kyNgoClient() {
+    try { if (PAGE_WIN && PAGE_WIN.KyNgoUI) return PAGE_WIN.KyNgoUI; } catch (e) {}
+    try { if (typeof window !== 'undefined' && window.KyNgoUI) return window.KyNgoUI; } catch (e) {}
+    return null;
+  }
+  function kyNgoTile(x, y) {
+    x = Number(x); y = Number(y);
+    if (!isFinite(x) || !isFinite(y)) return null;
+    if (x > 46 || y > 30) { x = Math.round(x / 32); y = Math.round(y / 32); } // dự phòng nếu client gửi px thay vì ô
+    return { x: clamp(Math.round(x), 1, 44), y: clamp(Math.round(y), 1, 28) };
+  }
+  // Di vật từ trạng thái client (KyNgoUI.st.dv); không đọc được thì 9 ô cố định.
+  function kyNgoRelics() {
+    var ui = kyNgoClient(), st = ui && ui.st;
+    if (st && Array.isArray(st.dv) && st.dv.length) {
+      var out = [];
+      st.dv.forEach(function (d, idx) {
+        if (!d) return;
+        var t = kyNgoTile(d.x, d.y); if (!t) return;
+        out.push({ i: d.i != null ? d.i : idx, x: t.x, y: t.y, bac: d.bac || '', mo: !!(d.mo || d.bac), known: true });
+      });
+      if (out.length) return { list: out, known: true, tong: st.tong != null ? st.tong : out.length };
+    }
+    return { list: KYNGO_FIXED.map(function (p, idx) { return { i: idx, x: p[0], y: p[1], bac: '', mo: false, known: false }; }), known: false, tong: KYNGO_FIXED.length };
+  }
+  function kyNgoRemainMs(startedAt) {
+    var ui = kyNgoClient(), st = ui && ui.st, het = st ? Number(st.het) : NaN;
+    if (isFinite(het) && het > 0) {
+      if (het > 1e12) return het - Date.now(); // mốc ms tuyệt đối
+      if (het <= KYNGO_TIME_MS + 60000) return het; // còn lại ms
+    }
+    return KYNGO_TIME_MS - (Date.now() - startedAt);
+  }
+  function kyNgoKheTile() {
+    var ui = kyNgoClient(), st = ui && ui.st;
+    if (st && st.khe) { var t = kyNgoTile(st.khe.x, st.khe.y); if (t) return [t.x, t.y]; }
+    return KYNGO_KHE;
+  }
+  function kyNgoHpLow() { var hp = readHpPct(); return hp != null && hp < 0.35; }
+  // Kiểm bộ ba mỗi ~5s trong Kỳ Ngộ (như v2.1.47): chỉ bật lại khi đọc thật
+  // thấy nút đang TẮT; ensureCombatTrio tự đọc trạng thái thật trước khi nhấn.
+  function kyNgoTrioCheck(runId, state, where) {
+    return (async function () {
+      if (Date.now() - state.lastTrioCheck < 5000) return;
+      state.lastTrioCheck = Date.now();
+      var st = trioState();
+      if ((st.flyKnown && !st.fly) || (st.runKnown && !st.run) || (st.autoKnown && !st.auto)) {
+        log('Kỳ Ngộ: thấy ' + (!st.fly && st.flyKnown ? 'Phi Hành' : (!st.run && st.runKnown ? 'Chạy' : 'Auto')) + ' đang TẮT (' + where + ') — bật lại cả Auto + Phi Hành + Chạy (Bui lệnh 20:52 ngày 2026-12-13)');
+        await ensureCombatTrio(runId, 'Kỳ Ngộ ' + where);
+      }
+    })();
+  }
+  function kyNgoLeave(runId, reason) {
+    return (async function () {
+      if (!kyNgoInMap()) return true;
+      var khe = kyNgoKheTile();
+      log('Kỳ Ngộ: rời Chiến Trường Ngoại Vực (' + reason + ') — về Khe Hồi (' + khe[0] + ',' + khe[1] + ') bước vào');
+      setStatus('Kỳ Ngộ: về Khe Hồi (' + reason + ')…');
+      var spots = [khe, [khe[0] - 1, khe[1]], [khe[0] + 1, khe[1]], [khe[0], khe[1] - 1], [khe[0], khe[1] + 1], khe];
+      for (var si = 0; si < spots.length && alive(runId) && kyNgoInMap(); si++) {
+        try { await goToPath(runId, spots[si][0], spots[si][1], 0, 60000, 'Khe Hồi'); } catch (e) { if (!alive(runId)) return false; }
+        releaseAllInputs();
+        var out = await waitFor(function () { return kyNgoInMap() ? null : (readMapId() || 'đã rời'); }, 4000, 'rời Kỳ Ngộ qua Khe Hồi');
+        if (out) { log('Kỳ Ngộ: đã rời qua Khe Hồi, map hiện tại: ' + (MAPS[out] ? MAPS[out].name : out)); return true; }
+      }
+      // Dự phòng giao diện: nút rời .yl-roi trên HUD Kỳ Ngộ + xác nhận hộp thoại.
+      var roi = document.querySelector('#ky-ngo-hud .yl-roi');
+      if (roi && elShown(roi)) {
+        log('Kỳ Ngộ: bước vào Khe Hồi chưa rời được — bấm nút rời trên HUD Kỳ Ngộ');
+        pressDom(roi);
+        await sleep(800);
+        var btns = document.querySelectorAll('#dialog button, .yl-dialog button');
+        for (var bi = 0; bi < btns.length; bi++) {
+          var tx = (btns[bi].textContent || '').trim();
+          if (/Rời|Xác nhận|Đồng ý/.test(tx) && elShown(btns[bi])) { pressDom(btns[bi]); break; }
+        }
+        var out2 = await waitFor(function () { return kyNgoInMap() ? null : (readMapId() || 'đã rời'); }, 8000, 'rời Kỳ Ngộ bằng nút HUD');
+        if (out2) { log('Kỳ Ngộ: đã rời bằng nút HUD, map hiện tại: ' + (MAPS[out2] ? MAPS[out2].name : out2)); return true; }
+      }
+      log('Kỳ Ngộ: chưa rời được Chiến Trường Ngoại Vực — đứng tại Khe Hồi chờ hết 5 phút, tool kiểm lại ở vòng kế');
+      return false;
+    })();
+  }
+  function kyNgoPhase(runId) {
+    return (async function () {
+      if (S.kyNgoBusy) return null;
+      S.kyNgoBusy = true;
+      var startedAt = Date.now(), opened = 0, tong = 0, reason = 'xong';
+      var state = { lastTrioCheck: 0 };
+      var attempts = {}, doneFixed = {};
+      try {
+        log('Kỳ Ngộ: đã rơi vào Chiến Trường Ngoại Vực — chơi tối đa 5 phút: mở di vật gần nhất trước (bậc chỉ lộ sau khi mở), bật cả Auto + Phi Hành + Chạy kể cả lúc vận linh lực (Bui lệnh 20:52), Khí Huyết <35% hoặc còn ≤45 giây hoặc mở hết thì về Khe Hồi (41,15); không tự khắc Bia Hư Không (để Bui tự khắc)');
+        setStatus('Kỳ Ngộ — Chiến Trường Ngoại Vực (5 phút)');
+        setDoing('Kỳ Ngộ: mở di vật Chiến Trường Ngoại Vực', 'xong tự quay lại việc đang làm');
+        await ensureCombatTrio(runId, 'vào Kỳ Ngộ');
+        state.lastTrioCheck = Date.now();
+        while (alive(runId) && kyNgoInMap()) {
+          if (kyNgoHpLow()) { reason = 'Khí Huyết dưới 35%'; break; }
+          var remain = kyNgoRemainMs(startedAt);
+          if (remain <= KYNGO_LEAVE_LEFT_MS) { reason = 'còn ' + Math.max(0, Math.round(remain / 1000)) + ' giây, về Khe Hồi trước khi hết giờ'; break; }
+          var rel = kyNgoRelics(); tong = rel.tong;
+          var pos = readPos();
+          var cand = rel.list.filter(function (d) {
+            if (d.mo) return false;
+            if (!rel.known && doneFixed[d.i]) return false;
+            return (attempts[d.i] || 0) < 3;
+          }).sort(function (a, b) {
+            var da = pos ? Math.hypot(a.x - pos.x, a.y - pos.y) : 0;
+            var db = pos ? Math.hypot(b.x - pos.x, b.y - pos.y) : 0;
+            return da - db;
+          })[0];
+          opened = rel.list.filter(function (d) { return d.mo; }).length + (rel.known ? 0 : Object.keys(doneFixed).length);
+          if (!cand) { reason = 'đã mở hết di vật đọc được (' + opened + '/' + tong + ')'; break; }
+          await kyNgoTrioCheck(runId, state, 'trước khi tới di vật');
+          if (!alive(runId)) break;
+          log('Kỳ Ngộ: tới di vật #' + cand.i + ' (' + cand.x + ',' + cand.y + ') — đã mở ' + opened + '/' + tong + ', còn ~' + Math.round(remain / 1000) + ' giây');
+          try {
+            await goToPath(runId, cand.x, cand.y, 1, 45000, 'di vật Kỳ Ngộ');
+          } catch (e) {
+            if (!alive(runId)) break;
+            if (!kyNgoInMap()) { reason = 'đã rời map giữa chừng'; break; }
+            attempts[cand.i] = (attempts[cand.i] || 0) + 1;
+            log('Kỳ Ngộ: chưa tới được di vật #' + cand.i + ' (' + e.message + ') — thử di vật khác');
+            continue;
+          }
+          if (!alive(runId) || !kyNgoInMap()) break;
+          // Vận linh lực: đứng yên trong R_VAN=46px (~1 ô) đủ VAN_MS=2600ms.
+          // Bui lệnh 20:52: GIỮ cả Auto + Phi Hành + Chạy lúc vận, không tắt Auto.
+          releaseAllInputs();
+          await ensureCombatTrio(runId, 'vận linh lực di vật #' + cand.i);
+          state.lastTrioCheck = Date.now();
+          var hp0 = readHpPct(), vanT0 = Date.now(), pressedInteract = false;
+          while (alive(runId) && kyNgoInMap() && Date.now() - vanT0 < KYNGO_VAN_MS + 2500) {
+            if (kyNgoHpLow()) break;
+            var relNow = kyNgoRelics();
+            var me = relNow.list.filter(function (d) { return String(d.i) === String(cand.i); })[0];
+            if (relNow.known && me && me.mo) break;
+            var ui = kyNgoClient();
+            if (!pressedInteract && Date.now() - vanT0 > 1200 && !(ui && ui.van && ui.van.bat) && interactLabel() === 'Tương Tác') {
+              var tn = interactTargetName();
+              if (!/Bia Hư Không/.test(tn)) { // không đụng bia khắc chữ
+                pressedInteract = true;
+                log('Kỳ Ngộ: đứng cạnh di vật #' + cand.i + ' chưa thấy vận — bấm Tương Tác' + (tn ? ' (nút đang nhắm: ' + tn + ')' : ''));
+                var atk = $('#btn-attack'); if (atk) pressDom(atk);
+              }
+            }
+            await kyNgoTrioCheck(runId, state, 'đang vận linh lực');
+            await sleep(300);
+          }
+          var relAfter = kyNgoRelics();
+          var meAfter = relAfter.list.filter(function (d) { return String(d.i) === String(cand.i); })[0];
+          if (relAfter.known && meAfter && meAfter.mo) {
+            log('Kỳ Ngộ: đã mở di vật #' + cand.i + (meAfter.bac ? ' — bậc ' + (KYNGO_BAC[meAfter.bac] || meAfter.bac) : ''));
+          } else if (!relAfter.known) {
+            doneFixed[cand.i] = true; // không đọc được trạng thái: vận đủ giờ coi như đã mở ô cố định này
+            log('Kỳ Ngộ: đã vận đủ giờ ở di vật cố định #' + cand.i + ' (' + cand.x + ',' + cand.y + ') — không đọc được KyNgoUI nên không xác nhận bậc');
+          } else {
+            attempts[cand.i] = (attempts[cand.i] || 0) + 1;
+            log('Kỳ Ngộ: vận ở di vật #' + cand.i + ' chưa thấy mở (lần ' + attempts[cand.i] + '/3) — vòng sau thử lại/di vật khác');
+          }
+          // Tàn Hồn đánh lén: không có tọa độ quái đọc được, dùng tụt Khí Huyết
+          // làm dấu — bộ ba đang bật sẵn, đứng đánh trả vài giây rồi đi tiếp.
+          var hp1 = readHpPct();
+          if (hp0 != null && hp1 != null && hp0 - hp1 >= 0.08 && !kyNgoHpLow() && alive(runId) && kyNgoInMap()) {
+            log('Kỳ Ngộ: Khí Huyết tụt ' + Math.round(hp0 * 100) + '% → ' + Math.round(hp1 * 100) + '% lúc vận (nghi Tàn Hồn Ngoại Vực đánh) — đứng đánh trả bằng Auto vài giây');
+            await ensureCombatTrio(runId, 'đánh trả Tàn Hồn');
+            var fightT0 = Date.now();
+            while (alive(runId) && kyNgoInMap() && Date.now() - fightT0 < 5000 && !kyNgoHpLow()) {
+              await kyNgoTrioCheck(runId, state, 'đánh trả Tàn Hồn');
+              await sleep(500);
+            }
+          }
+        }
+        if (alive(runId) && kyNgoInMap()) await kyNgoLeave(runId, reason);
+        var relEnd = kyNgoRelics();
+        opened = Math.max(opened, relEnd.list.filter(function (d) { return d.mo; }).length + (relEnd.known ? 0 : Object.keys(doneFixed).length));
+        tong = tong || relEnd.tong;
+        log('Kỳ Ngộ: kết thúc lượt Chiến Trường Ngoại Vực (' + reason + ') — đã mở ' + opened + '/' + tong + ' di vật, quay lại việc đang làm');
+        S.kyNgoJustDone = true;
+        return { opened: opened, tong: tong, reason: reason };
+      } finally {
+        S.kyNgoBusy = false;
+      }
+    })();
+  }
+  // Chen ngang như prisonWait/khaoNghiemWait: đang ở Kỳ Ngộ thì chơi xong mới trả.
+  function kyNgoInterrupt(runId, label) {
+    return (async function () {
+      if (S.kyNgoBusy || !kyNgoInMap()) return false;
+      log('Kỳ Ngộ: ' + label + ' tạm dừng — chơi Chiến Trường Ngoại Vực trước, xong tự chạy lại');
+      await kyNgoPhase(runId);
+      return true;
+    })();
+  }
+  // Canh toàn cục 1s (như hardWatch): rơi vào Kỳ Ngộ giữa bất kỳ chế độ nào là
+  // ngắt phiên, phiên mới chạy lại đúng chế độ cũ và kyNgoInterrupt ở đầu phiên
+  // (startTool) chơi Kỳ Ngộ trước khi vào việc chính — xong quay lại việc cũ.
+  function kyNgoWatchStart(runId, mode) {
+    kyNgoWatchStop();
+    S.kyNgoWatchIv = setInterval(function () {
+      try {
+        if (!alive(runId) || !S.htMainRunning || S.kyNgoBusy) return;
+        if (prisonState().jailed || khaoNghiemOpen()) return;
+        if (!kyNgoInMap()) return;
+        log('Kỳ Ngộ: rơi vào Chiến Trường Ngoại Vực trong lúc đang chạy ' + modeLabel(mode) + ' — ngắt việc đang làm, mở di vật ngay, xong tự quay lại ' + modeLabel(mode));
+        stopToolRun(runId, 'Kỳ Ngộ Chiến Trường Ngoại Vực — ngắt việc đang làm mở di vật ngay (v2.1.48)');
+      } catch (e) {}
+    }, 1000);
+  }
+  function kyNgoWatchStop() { if (S.kyNgoWatchIv) { clearInterval(S.kyNgoWatchIv); S.kyNgoWatchIv = null; } }
+  // Săn Kỳ Ngộ: dịch chuyển qua lại Truyền Tống Trận liên tục đến khi rơi vào
+  // Kỳ Ngộ (Bui chốt 20:53). Chỉ chạy khi ô tích BẬT; dừng khi hết Linh Thạch
+  // đọc được / bỏ tích / bấm Dừng. Không trần lượt, không tự mua Linh Thạch.
+  function runKyNgoHunt(runId) {
+    return (async function () {
+      if (S.kyNgoJustDone) { // vừa chơi xong Kỳ Ngộ ở đầu phiên — săn xong, tự tắt ô tích tránh đốt LT tiếp
+        S.kyNgoJustDone = false;
+        kyNgoHuntSet(false);
+        log('Săn Kỳ Ngộ: đã vào và chơi xong Chiến Trường Ngoại Vực — tự tắt ô tích Săn Kỳ Ngộ (muốn săn tiếp thì tích lại)');
+        return 'done';
+      }
+      if (!kyNgoHuntOn()) { log('Săn Kỳ Ngộ: ô tích đang TẮT — không dịch chuyển (Bui bật ô tích mới săn)'); return 'off'; }
+      log('Săn Kỳ Ngộ: tự dịch chuyển qua lại Truyền Tống Trận liên tục đến khi rơi vào Chiến Trường Ngoại Vực — mỗi lượt ' + KYNGO_PAD_COST + ' Linh Thạch, dừng khi hết Linh Thạch/bỏ tích/bấm Dừng, không tự mua Linh Thạch (Bui chốt 20:53 ngày 2026-12-13)');
+      setDoing('Săn Kỳ Ngộ: dịch chuyển qua lại Truyền Tống Trận', 'rơi vào Kỳ Ngộ thì mở di vật 5 phút');
+      var laps = 0, spent = 0;
+      while (alive(runId)) {
+        if (!kyNgoHuntOn()) { log('Săn Kỳ Ngộ: ô tích đã tắt — dừng săn sau ' + laps + ' lượt, đã tốn ~' + spent + ' Linh Thạch'); return 'off'; }
+        if (await prisonWait(runId, 'Săn Kỳ Ngộ')) { if (!alive(runId)) return 'stopped'; continue; }
+        if (await khaoNghiemWait(runId, 'Săn Kỳ Ngộ')) { if (!alive(runId)) return 'stopped'; continue; }
+        if (kyNgoInMap()) {
+          log('Săn Kỳ Ngộ: đã rơi vào Chiến Trường Ngoại Vực sau ' + laps + ' lượt dịch chuyển, tốn ~' + spent + ' Linh Thạch — chơi Kỳ Ngộ ngay');
+          await kyNgoPhase(runId);
+          S.kyNgoJustDone = false;
+          kyNgoHuntSet(false);
+          log('Săn Kỳ Ngộ: chơi xong Kỳ Ngộ — tự tắt ô tích Săn Kỳ Ngộ (muốn săn tiếp thì tích lại)');
+          return 'done';
+        }
+        var stones = readStones();
+        if (stones != null && stones < KYNGO_PAD_COST) {
+          log('Săn Kỳ Ngộ: Linh Thạch còn ' + stones + ' < ' + KYNGO_PAD_COST + ' — hết Linh Thạch, dừng săn sau ' + laps + ' lượt (đã tốn ~' + spent + ' Linh Thạch); tool không tự mua Linh Thạch');
+          kyNgoHuntSet(false);
+          return 'no-stones';
+        }
+        var cur = readMapId();
+        if (!cur || !TELEPORT_PADS[cur]) {
+          // Chưa ở map có trận: đi tới map có trận gần nhất (Tản Viên).
+          log('Săn Kỳ Ngộ: đang ở ' + (cur ? (MAPS[cur] ? MAPS[cur].name : cur) : 'map chưa đọc được') + ' — đi tới Chân Núi Tản Viên dùng Truyền Tống Trận');
+          try { await travelTo(runId, 'tan_vien'); } catch (e) { if (!alive(runId)) return 'stopped'; log('Săn Kỳ Ngộ: chưa tới được Tản Viên (' + e.message + ') — chờ 10 giây thử lại'); await sleep(10000); }
+          continue;
+        }
+        var pad = TELEPORT_PADS[cur];
+        var changed = null;
+        try { changed = await tryTeleportPad(runId, cur, pad.to); }
+        catch (e) { if (!alive(runId)) return 'stopped'; log('Săn Kỳ Ngộ: lượt dịch chuyển lỗi (' + e.message + ') — thử lại'); }
+        if (!changed) { await sleep(3000); continue; }
+        laps++; spent += KYNGO_PAD_COST;
+        if (changed === KYNGO_MAP || kyNgoInMap()) continue; // vòng đầu xử lý chơi Kỳ Ngộ + tổng kết
+        if (laps % 10 === 0) log('Săn Kỳ Ngộ: đã dịch chuyển ' + laps + ' lượt, tốn ~' + spent + ' Linh Thạch' + (stones != null ? ', còn ~' + Math.max(0, stones - KYNGO_PAD_COST) + ' Linh Thạch' : '') + ' — chưa rơi vào Kỳ Ngộ, dịch chuyển tiếp');
+        else setStatus('Săn Kỳ Ngộ: lượt ' + laps + ' (tốn ~' + spent + ' Linh Thạch) — dịch chuyển tiếp…');
+        await sleep(600);
+      }
+      return 'stopped';
+    })();
+  }
 
   // ============ v2.0.34 (Bui lệnh 16:08 ngày 2026-11-29): AUTO FARM theo cảnh giới ============
   // Luyện Khí farm ở Thảo Dược Cốc (Dược), Trúc Cơ trở lên farm ở Phong Địa.
@@ -19007,7 +19337,7 @@ var ITEM_SLOT = {};
   // riêng khi bị người chơi đánh → tool dùng heuristic: Khí Huyết tụt ≥6% trong ≤4s khi Auto đang
   // TẮT (đang di chuyển/chờ — không lẫn sát thương quái), hoặc caption khớp /đồ sát|tấn công|PK/i.
   // Khi Auto đang BẬT (farm) chỉ caption mới kích (không phân biệt được sát thương quái).
-  var PK_SAFE_MAPS = ['dai_hoi_cho', 'dai_hoi_dau', 'dai_hoi_doi', 'chien_bang_dai', 'san_dau_vip', 'tmc_cho', 'chien_truong', 'chien_truong_cho', 'hac_thi', 'tam_canh', 'lam_lang', 'van_can'];
+  var PK_SAFE_MAPS = ['dai_hoi_cho', 'dai_hoi_dau', 'dai_hoi_doi', 'chien_bang_dai', 'san_dau_vip', 'tmc_cho', 'chien_truong', 'chien_truong_cho', 'hac_thi', 'tam_canh', 'lam_lang', 'van_can', 'ky_ngo_ngoai_vuc']; // v2.1.48: Kỳ Ngộ không phải PK người chơi
 
   // ---- 6a. PK Chính Ma khung 11h–12h (v2.0.22, Bui lệnh 11:18 ngày 2026-11-29) ----
   // Cơ chế game theo mã client (module ChinhDao): GIO_MO=11, GIO_DONG=12 (giờ VN,
@@ -20506,7 +20836,7 @@ var ITEM_SLOT = {};
   // Lịch trình + trong vòng farm.
   var GIFT_BOX_IDS = ['hop_bi_tich_hau_ky', 'ruong_khoi_loi', 'ruong_phi_hanh', 'hop_qua_tan_thu', 'hop_y_phuc', 'hop_ngoai_trang', 'hop_van_bao'];
   var AUTO_BREW_PILLS = ['tu_khi_dan', 'luyen_khi_dan', 'pha_canh_dan', 'truc_co_dan', 'ngu_hanh_dan'];
-  var NO_BREW_MAPS = { lam_lang: 1, tam_lo: 1, rung_mang_xa: 1, mach_dat_dong: 1, dam_lay_boss: 1, hu_thien_1: 1, hu_thien_2: 1, hu_thien_3: 1, hu_thien_4: 1, chien_bang_dai: 1, yen_lang_son: 1, hac_sat_giao: 1, hac_sat_giao_ngoai: 1, hac_sat_giao_lao: 1, hac_sat_giao_dia: 1, hac_sat_giao_tran: 1 }; // v2.0.86: thêm 5 map Hắc Sát Giáo
+  var NO_BREW_MAPS = { lam_lang: 1, tam_lo: 1, rung_mang_xa: 1, mach_dat_dong: 1, dam_lay_boss: 1, hu_thien_1: 1, hu_thien_2: 1, hu_thien_3: 1, hu_thien_4: 1, chien_bang_dai: 1, yen_lang_son: 1, hac_sat_giao: 1, hac_sat_giao_ngoai: 1, hac_sat_giao_lao: 1, hac_sat_giao_dia: 1, hac_sat_giao_tran: 1, ky_ngo_ngoai_vuc: 1 }; // v2.1.48: Kỳ Ngộ là phó bản 5 phút — việc nhà nền không chen // v2.0.86: thêm 5 map Hắc Sát Giáo
   // v2.0.21 (Bui báo 10:54 ngày 2026-11-29): cổng mở ô Đan Lô theo đúng
   // brewList() của client — ô chưa mở thì DanLoUI không hiện ô, đi Đan Lô
   // chỉ tốn chuyến. ctx = {stage, realmId, satNghiep, has(id)}.
@@ -21140,6 +21470,7 @@ var ITEM_SLOT = {};
   // Nhịp nền 5s suốt phiên chạy: thống kê + việc nhà nền + canh giờ boss nền.
   function bgTick() {
     if (!S.running) return;
+    if (S.kyNgoBusy || kyNgoInMap()) return; // v2.1.48: đang chơi Kỳ Ngộ 5 phút — nhịp nền không chen
     try { updateStatsLine(); } catch (e) {}
     // v2.1.43: Vận Tiêu chọn tay độc quyền — nhịp nền không chen: không
     // chấp nhận lời mời Lãm Làng (kéo nhân vật vào bí cảnh), không chấp
@@ -21235,7 +21566,7 @@ var ITEM_SLOT = {};
   }
   // Hàng đợi chế độ chính (nhóm loại trừ nhau): tên hiển thị + dòng trạng thái trên bảng.
   function modeLabel(mode) {
-    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', gachafree: 'Rút bí tịch miễn phí', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
+    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', gachafree: 'Rút bí tịch miễn phí', kyngo: 'Săn Kỳ Ngộ', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
     return names[mode] || mode;
   }
   function renderQueueLine() {
@@ -35782,6 +36113,7 @@ function runSchedule(runId) {
       if (/không tiến triển|chưa tự làm được|kẹt|quá số vòng|lỗi lặp lại|không đọc được|mất dữ liệu|chưa vào được|chờ giờ|lệch map/.test(r)) return { kind: 'stuck', mode: 'vantieu', delayMs: 60000 };
       return { kind: 'other', mode: 'vantieu', delayMs: 15000 };
     }
+    if (/Kỳ Ngộ.*ngắt việc đang làm/.test(r)) return { kind: 'other', mode: mode, delayMs: 2000 }; // v2.1.48: ngắt vì Kỳ Ngộ — chạy lại đúng chế độ cũ, đầu phiên chơi Kỳ Ngộ rồi quay lại việc cũ
     if (hasQueue) return { kind: 'queue', delayMs: 2000 };
     // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): xong sự kiện khóa cứng mà
     // còn chức năng lệnh cứng đang chờ quay lại → chạy lại đúng chức năng
@@ -35844,6 +36176,7 @@ function runSchedule(runId) {
     bgStop(); // v2.0.9: dừng nhịp nền song song cùng phiên
     htWatchStop(); // v2.0.59: dừng canh hẹn giờ cùng phiên
     hardWatchStop(); // v2.1.1: dừng canh khóa cứng toàn cục cùng phiên
+    kyNgoWatchStop(); // v2.1.48: dừng canh Kỳ Ngộ cùng phiên
     stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; // v1.51: dừng canh Auto cùng phiên
     kaStop(); // v1.74: dừng giữ trang sống cùng phiên (tắt âm thanh + nhả khóa màn hình)
     randEventWatchStop(); // v1.99: dừng theo dõi thông báo Thiên Đạo cùng phiên
@@ -36092,7 +36425,7 @@ function runSchedule(runId) {
     S.steerMethod = null; camAnchor = null; // mỗi phiên chạy dò lại cách lái + neo camera từ đầu
     S.flySpeedChecked = false; S.flyRetryDone = false; // kiểm chứng bay lại từ đầu mỗi phiên
     var p = readPos(), m = readMapId();
-    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : 'Dược Công';
+    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : mode === 'kyngo' ? 'Săn Kỳ Ngộ' : 'Dược Công';
     if (mode === 'manualidle') modeName = 'Chờ thao tác tay (Lịch trình tắt)';
     log('Bắt đầu ' + modeName + ' (tool v' + TOOL_VERSION + ') — map: ' + (m || '?') + ', vị trí: ' + (p ? '(' + p.x + ',' + p.y + ')' : '?'));
     // v2.0.59: hẹn giờ theo chức năng — ngoài khung thì vào phiên chờ khung
@@ -36104,7 +36437,8 @@ function runSchedule(runId) {
     // sang chạy Lịch trình (chức năng đó chạy theo lịch tuần). Hẹn giờ BẬT
     // giữ nguyên v2.0.59 (trong khung chạy, ngoài khung chờ khung).
     if (mode !== 'manualidle') htWatchStart(runId, mode); // phiên chờ thao tác tay không có hẹn giờ
-    hardWatchStart(runId, mode); // v2.1.1: canh khóa cứng toàn cục — mọi chế độ tới giờ Côn Bằng/Vận Tiêu/Đại Hội là ngắt việc đi làm ngay
+    hardWatchStart(runId, mode); // v2.1.1: canh khóa cứng toàn cục
+    kyNgoWatchStart(runId, mode); // v2.1.48: canh rơi vào Kỳ Ngộ mọi chế độ — mọi chế độ tới giờ Côn Bằng/Vận Tiêu/Đại Hội là ngắt việc đi làm ngay
     var htD0 = mode === 'manualidle' ? { action: 'run', reason: 'manualidle' } : htDecision(mode, Date.now(), htLoad(), schedOnGet(), htRealmKey());
     // v2.0.61 (chốt Bui 19:05 ngày 2026-12-01): người ẤN nút chức năng thì
     // chạy đúng chức năng đó ngay, kể cả khi hẹn giờ tắt + công tắc Lịch
@@ -36212,6 +36546,8 @@ function runSchedule(runId) {
       job = runLamLang(runId);
     } else if (mode === 'tamlo') {
       job = runTamLo(runId); // v2.0.0 mục 4
+    } else if (mode === 'kyngo') {
+      job = runKyNgoHunt(runId); // v2.1.48: Săn Kỳ Ngộ dịch chuyển qua lại đến khi vào
     } else if (mode === 'gachafree') {
       job = runGachaFree(runId, {});
     } else {
@@ -36226,6 +36562,8 @@ function runSchedule(runId) {
       if (!alive(runId)) return;
       // v2.0.53: bảng Khảo Nghiệm đang mở thì chờ Bui gõ mã xong mới bắt đầu việc (mọi chế độ).
       await khaoNghiemWait(runId, modeName);
+      if (!alive(runId)) return;
+      await kyNgoInterrupt(runId, modeName); // v2.1.48: đang ở Kỳ Ngộ thì chơi xong mới vào việc chính
       if (!alive(runId)) return;
       await preflight(runId, mode);
       if (!alive(runId)) return;
@@ -36735,6 +37073,7 @@ function runSchedule(runId) {
       '<div id="ttpx-key-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><input id="ttpx-key-input" maxlength="6" placeholder="Mã khóa 6 ký tự" autocomplete="off" style="width:118px;font-size:16px;text-transform:uppercase;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><button id="ttpx-key-unlock" style="background:#7a5a1f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Mở khóa</button><span id="ttpx-key-status" style="color:#ffe9a8">Đang khóa — nhập mã khóa 6 ký tự của hôm nay</span></div>' +
       // v1.74 (Bui lệnh 21:55): ô giữ trang sống Safari — hiện ở cả lưới lẫn bảng chi tiết
       '<div id="ttpx-keepalive-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-keepalive"> Giữ trang sống (Safari chạy ẩn)</label><span id="ttpx-keepalive-status" style="color:#b9d6c7"></span></div>' +
+      '<div id="ttpx-kyngo-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-kyngo-hunt"> Săn Kỳ Ngộ (Truyền Tống Trận)</label><span style="color:#b9d6c7">mặc định tắt · bật: tự dịch chuyển qua lại 10 Linh Thạch/lượt đến khi rơi vào Chiến Trường Ngoại Vực, dừng khi hết Linh Thạch/bỏ tích/Dừng</span></div>' +
       '<div id="ttpx-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>' +
       '<div id="ttpx-body" style="display:none">' +
         '<div id="ttpx-detail-title" style="margin:6px 0 0;font-weight:700;color:#9fe8c0"></div>' +
@@ -36775,6 +37114,7 @@ function runSchedule(runId) {
           '<button id="ttpx-ht" data-mode="huthien" style="flex:1;background:#3a4a6f;color:#fff;border:0;border-radius:6px;padding:4px">Hư Thiên</button>' +
           '<button id="ttpx-ll" data-mode="lamlang" style="flex:1;background:#6f3a3a;color:#fff;border:0;border-radius:6px;padding:4px">Bí Cảnh Lãm Làng</button>' +
           '<button id="ttpx-hsg" data-mode="hacsat" style="flex:1;background:#4a1f3a;color:#fff;border:0;border-radius:6px;padding:4px">Hắc Sát Giáo</button>' +
+          '<button id="ttpx-kyngo" data-mode="kyngo" style="flex:1;background:#6f4a1f;color:#fff;border:0;border-radius:6px;padding:4px">Săn Kỳ Ngộ</button>' +
           '<button id="ttpx-tl" data-mode="tamlo" style="flex:1;background:#6f2a4a;color:#fff;border:0;border-radius:6px;padding:4px">Tam Lộ</button>' +
           '</div>' +
         // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): công tắc Lịch trình
@@ -36940,6 +37280,21 @@ function runSchedule(runId) {
       });
     }
     kaUpdateStatus();
+    // v2.1.48: ô tích Săn Kỳ Ngộ — mặc định TẮT, lưu bền; tích là chạy săn ngay
+    // (dịch chuyển qua lại đến khi vào Kỳ Ngộ), bỏ tích là vòng săn tự dừng.
+    var knHuntCb = $('#ttpx-kyngo-hunt');
+    if (knHuntCb) {
+      knHuntCb.checked = kyNgoHuntOn();
+      knHuntCb.addEventListener('change', function () {
+        kyNgoHuntSet(knHuntCb.checked);
+        if (knHuntCb.checked) {
+          log('Săn Kỳ Ngộ: BẬT — tự dịch chuyển qua lại Truyền Tống Trận liên tục (10 Linh Thạch/lượt) đến khi rơi vào Chiến Trường Ngoại Vực; dừng khi hết Linh Thạch/bỏ tích/bấm Dừng, không tự mua Linh Thạch');
+          startTool('kyngo', { manual: true });
+        } else {
+          log('Săn Kỳ Ngộ: TẮT — vòng săn (nếu đang chạy) tự dừng ở lượt kế');
+        }
+      });
+    }
     renderVcTarget();
     renderVcZone();
     renderVcCastMode();
@@ -36990,7 +37345,7 @@ function runSchedule(runId) {
       ['huyet', 'Huyết Xích'], ['boss', 'Căn giờ Boss'], ['vetnut', 'Khe Nứt'], ['gather', 'Thu thập'],
       ['rua', 'Tổ đội farm rùa'], ['daihoi', 'Đại Hội'], ['chientruong', 'Chiến Trường'], ['sysach', 'Sỹ Sách Điện'],
       ['vantieu', 'Vận Tiêu'], ['chienbang', 'Chiến Bảng'], ['tamma', 'Tam Ma'],
-      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ']
+      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ'], ['kyngo', 'Săn Kỳ Ngộ']
     ];
     var fab = $('#ttpx-fab'); // v1.96: nút Tool có thể đã được ensureFab() hiện từ lúc khởi tạo — dùng lại, không tạo trùng
     if (!fab) {
@@ -37523,6 +37878,8 @@ function runSchedule(runId) {
     KN_POLL_MS: KN_POLL_MS,
     KN_RELOG_MS: KN_RELOG_MS,
     farmZoneOn: farmZoneOn, // v2.0.54: ô tích Farm theo khu của Auto Farm
+    startKyNgo: function () { kyNgoHuntSet(true); startTool('kyngo', { manual: true, app: true }); }, // v2.1.48
+    kyNgoHuntOn: kyNgoHuntOn, kyNgoInMap: kyNgoInMap, kyNgoRelics: kyNgoRelics,
     autoFarmZoneRuleText: autoFarmZoneRuleText, // v2.0.55: luật chọn khu theo cảnh giới (hàm thuần)
     autoFarmPartyActive: autoFarmPartyActive, // v2.0.58: Auto Farm có cài đặt tổ đội? (hàm thuần)
     autoFarmPartyReady: autoFarmPartyReady, // v2.0.58: đội đã đủ mọi tên? (hàm thuần)
