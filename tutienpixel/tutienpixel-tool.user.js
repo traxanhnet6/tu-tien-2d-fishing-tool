@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.48
+// @version      2.1.49
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -153,7 +153,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.48';
+    return '2.1.49';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -29159,8 +29159,11 @@ function runSchedule(runId) {
     bossCapMs: 20 * 60000,    // trần trận Giáo Chủ (số tạm)
     fightBudgetMs: 120000,    // ngân sách đánh 1 điểm Băng Thị/Huyết Thị mỗi lượt (số tạm)
     vanMarginMs: 6000,        // chờ thêm sau thời gian vận danh nghĩa (số tạm)
-    healBelowPct: 0.35,       // máu dưới mức này lùi hồi máu ở Huyết Sảnh (số tạm, như Hư Thiên)
-    healToPct: 0.75,          // hồi tới mức này quay lại đánh (số tạm)
+    healBelowPct: 0.5,        // v2.1.49: hồi sớm ở 50% — 35% quá muộn, Bui chết sau ~1k sát thương lên Giáo Chủ 120k (số tạm)
+    healToPct: 0.85,          // v2.1.49: hồi tới 85% mới quay lại (số tạm)
+    healCapMs: 30000,         // v2.1.49: đả tọa tối đa 30s trong Huyết Sảnh, không đứng 3 phút ăn chiêu/Ấn/Huyết Tế (số tạm)
+    partyMin: 4,              // v2.1.49: TOI_THIEU=4 mã client (toiThieu()=1 chỉ khi TU_DO) — đội 4–6
+    trioRecheckMs: 5000,      // v2.1.49: kiểm bộ ba Auto/Phi Hành/Chạy mỗi 5s trong trận như Phong Địa v2.1.47
     redFreshMs: 3000,         // bản ghi ô đỏ Cửu Cung còn tươi (số tạm)
     memberWaitMs: 10 * 60000, // thành viên chờ đội trưởng đưa vào (số tạm, như Yên Lãng)
     pillRetryMs: 30 * 60000,  // gom nguyên liệu GĐ40: cách nhau tối thiểu 2 lần tự chạy Hắc Sát Giáo (số tạm)
@@ -29192,7 +29195,7 @@ function runSchedule(runId) {
     teleFreshMs: 600,         // bản ghi vòng chiêu qua canvas còn tươi (số tạm)
     teleConfirmFrames: 2,     // vòng chiêu phải thấy 2 khung liên tiếp cùng tâm mới tin (số tạm)
     dodgeMarginPx: 28,        // né vòng: đứng ngoài bán kính + biên này (số tạm)
-    bossOrbitR: 2,            // vòng quanh Giáo Chủ bán kính 2 ô — trong tầm chiêu (tầm chiêu 112–124px mã client)
+    bossOrbitR: 3,            // v2.1.49: vòng 3 ô (96px) ngoài chạm boss hitRadius 30 + Thiết Quyền r56, vẫn trong tầm chiêu 112–124px
     bossDodgeR: 3,            // né tối đa trong vòng 3 ô quanh Giáo Chủ — không chạy xa mất sát thương (số tạm)
     bossSliceMs: 700,         // v2.1.42: lát ngắn hơn để kịp phản ứng Thiết Quyền báo 1,6s (số tạm)
     // v2.1.42 (Bui lệnh 19:42–19:43 ngày 2026-12-08: sửa né Hắc Sát Giáo
@@ -30186,15 +30189,17 @@ function runSchedule(runId) {
       var safe = hsgSafeCell(hsgRedCellsFresh(), smCell >= 0 ? smCell : null, pos);
       var slotHeal = hsgPartySlot();
       var ht = safe >= 0 ? (hsgCellTileNearBoss(safe, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotHeal.slot, slotHeal.size, pos) || hsgCellTile(safe)) : { x: 3, y: 3 };
-      log('Hắc Sát Giáo: Khí Huyết dưới 35% — lùi ô ' + (safe >= 0 ? HSG_TEN_O[safe] : '(3,3)') + ' (' + ht.x + ',' + ht.y + ') đả tọa hồi máu (mỗi người gục Huyết Đan đầy nhanh hơn)');
+      log('Hắc Sát Giáo: Khí Huyết dưới 50% — lùi ô ' + (safe >= 0 ? HSG_TEN_O[safe] : '(3,3)') + ' (' + ht.x + ',' + ht.y + ') đả tọa hồi máu (mỗi người gục Huyết Đan đầy nhanh hơn)');
       try { await goToPath(runId, ht.x, ht.y, 0, 30000, 'ô hồi máu riêng của acc ở Huyết Sảnh'); } catch (e) { if (!alive(runId)) throw e; }
       var mb = $('#btn-meditate-touch');
       if (mb) pressDom(mb);
       var t0 = Date.now();
-      while (alive(runId) && Date.now() - t0 < 180000) {
+      var hpHeal0 = readHpPct();
+      while (alive(runId) && Date.now() - t0 < HSG86.healCapMs) {
         var hp = readHpPct();
         if (hp != null && hp >= HSG86.healToPct) break;
         if (isDowned()) break;
+        if (hp != null && hpHeal0 != null && hp < hpHeal0 - 0.08) { log('Hắc Sát Giáo: đang hồi máu mà Khí Huyết vẫn tụt (Huyết Chú/chiêu boss) — bỏ đả tọa, di chuyển né tiếp'); break; }
         await sleep(1000);
       }
       var mb2 = $('#btn-meditate-touch');
@@ -30217,11 +30222,13 @@ function runSchedule(runId) {
     return (async function () {
       S.hsgScreenOn = true; hsgTeleClear();
       if (!S.hxScreenOn) { var hookOk = false; try { hookOk = installVcScreenHook(); } catch (e) {} S.hxScreenOn = true; log('Hắc Sát Giáo: ' + (hookOk ? 'đã bật vá canvas bắt ô đỏ Cửu Cung + Sinh Môn + vòng chiêu Thiết Quyền/Chuông/Ấn' : 'chưa cài được vá canvas — né Cửu Cung bằng Sinh Môn trên HUD')); }
+      try { await maybeAutoEat(runId); } catch (e) { if (!alive(runId)) return 'none'; } // v2.1.49: ăn buff no hồi máu/giáp trước trận Giáo Chủ
       await ensureCombatTrio(runId, 'Hắc Sát Giáo: vào Huyết Sảnh đánh Giáo Chủ');
       var rot = skillRotation(runId, function () { return readMapId() === 'hac_sat_giao_tran'; });
       var slotBoss0 = hsgPartySlot();
       log('Hắc Sát Giáo: đánh Giáo Chủ theo tổ đội Trúc Cơ — acc slot ' + (slotBoss0.slot + 1) + '/' + slotBoss0.size + ', mỗi acc một sector/ô riêng, kỹ năng xả liên tục, lát ' + HSG86.bossSliceMs + 'ms');
-      var t0 = Date.now(), orbitIdx = 0, lastLogKey = '';
+      var t0 = Date.now(), orbitIdx = 0, lastLogKey = '', lastTrioCheck = Date.now();
+      if (slotBoss0.size < HSG86.partyMin) log('Hắc Sát Giáo: CẢNH BÁO đội chỉ ' + slotBoss0.size + ' người — client yêu cầu 4–6 (TOI_THIEU=4), Ấn/Huyết Tế thiết kế chia đòn/che chắn, ít người rất dễ chết sớm');
       var pendDodge = []; // {kind, label, detonateAt, hp0, circle, wantInside}
       var posHist = [];   // {t, x, y} px thế giới
       var ctnsSeenAt = 0, teLoggedAt = 0;
@@ -30275,6 +30282,7 @@ function runSchedule(runId) {
             await waitFor(function () { return readMapId() !== 'hac_sat_giao_tran' ? true : null; }, 30000, 'rút về Miếu Hoang', 1000);
             return 'lose';
           }
+          if (Date.now() - lastTrioCheck >= HSG86.trioRecheckMs) { lastTrioCheck = Date.now(); await ensureCombatTrio(runId, 'Hắc Sát Giáo: kiểm bộ ba trong trận Giáo Chủ'); if (!alive(runId)) return 'none'; }
           var hp = readHpPct();
           if (hp != null && hp < HSG86.healBelowPct) { await hsgHeal(runId); if (!alive(runId)) return 'none'; continue; }
           var warnKey = [hud.an, hud.huyetTe, hud.thietQuyen, hud.chuongHoThe, hud.voHoThe, hud.cuuTu].join('|');
@@ -30365,8 +30373,8 @@ function runSchedule(runId) {
           }
           // (e) Huyết Tế: ô Sinh Môn gần Giáo Chủ làm điểm che chắn (kiểm chứng).
           if (hud.huyetTe && pos) {
-            var shelter2 = smCell >= 0 ? (hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos) || hsgCellTile(smCell)) : hsgOrbitTile(hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, 2), slotInfo.slot, slotInfo.size, 0);
-            if (Date.now() - teLoggedAt > 5000) { teLoggedAt = Date.now(); log('HSG-KIEMCHUNG: Huyết Tế (báo 3s) — chạy ô Sinh Môn (' + shelter2.x + ',' + shelter2.y + ') gần Giáo Chủ làm điểm che chắn, vẫn xả skill (ô đang đứng ' + pos.x + ',' + pos.y + ')'); }
+            var shelter2 = hsgOrbitTile(hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, 2), slotInfo.slot, slotInfo.size, 0) || { x: HSG_BOSS.tx, y: HSG_BOSS.ty + 2 }; // v2.1.49: tụ gần Giáo Chủ/đồng đội che chắn cho nhau, không chạy Sinh Môn một mình
+            if (Date.now() - teLoggedAt > 5000) { teLoggedAt = Date.now(); log('HSG-KIEMCHUNG: Huyết Tế (báo 3s) — tụ ô (' + shelter2.x + ',' + shelter2.y + ') sát Giáo Chủ/đồng đội che chắn cho nhau, vẫn xả skill (ô đang đứng ' + pos.x + ',' + pos.y + ')'); }
             await bossStep(shelter2.x, shelter2.y);
             continue;
           }
@@ -30380,6 +30388,7 @@ function runSchedule(runId) {
           // (g) Mặc định: vòng quanh Giáo Chủ bán kính 2 ô — tránh ô đỏ và
           // vòng Thiết Quyền sắp nổ; kỹ năng vẫn xả liên tục song song.
           var ring = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, HSG86.bossOrbitR);
+          if (smCell >= 0) { var smRing = ring.filter(function (t) { return hsgCellOfTile(t.x, t.y) === smCell; }); if (smRing.length) ring = smRing; } // v2.1.49: đứng Sinh Môn đánh mạnh hơn (SINH_MON_THEM)
           ring = ring.filter(function (t) {
             var c = hsgCellOfTile(t.x, t.y);
             if (c >= 0 && red.indexOf(c) >= 0) return false;
@@ -30610,13 +30619,13 @@ function runSchedule(runId) {
             log('Hắc Sát Giáo tổ đội: đủ mọi acc Trúc Cơ trong danh sách (' + partyStatusText() + ') — đội trưởng đăng ký');
             return 'ready';
           }
-          if (!plan.names.length && partyStatus().inParty && partyStatus().count >= 2) return 'ready';
+          if (!plan.names.length && partyStatus().inParty && partyStatus().count >= HSG86.partyMin) return 'ready'; // v2.1.49: tối thiểu 4
           if (partyStatus().count < 6) {
             await partyInviteNearby(runId, invitedAt, 40000, null, plan.nameFilter);
             if (!alive(runId)) return 'none';
             if (plan.names.length && ruaPartyFull(plan.names, autoFarmMemberNameSet())) return 'ready';
           }
-        } else if (partyStatus().inParty && partyStatus().count >= 2) {
+        } else if (partyStatus().inParty && partyStatus().count >= HSG86.partyMin) { // v2.1.49: tối thiểu 4
           log('Hắc Sát Giáo tổ đội: đã vào đội (' + partyStatusText() + ') — về Miếu Hoang chờ đội trưởng đăng ký');
           return 'ready';
         }
@@ -30713,9 +30722,10 @@ function runSchedule(runId) {
           if (!alive(runId)) return;
           if (!pulled) return schedStop('Hắc Sát Giáo: chờ 10 phút đội trưởng chưa đăng ký đưa vào');
         } else {
-          var fullTeam = ps.inParty && ps.count >= 2;
+          var fullTeam = ps.inParty && ps.count >= HSG86.partyMin; // v2.1.49: đủ đội là >=4
           log('Hắc Sát Giáo: nhân vật ' + realm.name + ' — đội trưởng đăng ký ở Nữ Tu Trông Miếu (12,6) Miếu Hoang' +
               (fullTeam ? ' cho cả đội Trúc Cơ (' + ps.count + '/' + ps.max + ')' : ' (chưa cấu hình tổ đội/danh sách tên nên chưa tập hợp được đội)'));
+          if (ps.inParty && ps.count < HSG86.partyMin) log('Hắc Sát Giáo: đội mới ' + ps.count + '/' + HSG86.partyMin + ' người tối thiểu (client TOI_THIEU=4) — game có thể chặn ở Cửa Trăng, trận Giáo Chủ cần đủ 4–6 acc Trúc Cơ chia Ấn/che chắn Huyết Tế');
           var rr = await hsgRegister(runId, { postInvite: !fullTeam });
           if (!alive(runId)) return;
           if (rr === 'closed') return schedStop('Hắc Sát Giáo chưa khai mở (cờ features.hsg phía máy chủ chưa bật)');
