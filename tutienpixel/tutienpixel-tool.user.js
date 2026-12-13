@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.50
+// @version      2.1.51
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -14,6 +14,15 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // ==/UserScript==
+
+// ============ v2.1.51 (Bui báo 21:53 ngày 2026-12-13: Hắc Sát Giáo chưa tự mở trận pháp khi đánh boss + chưa chọn Cửa Sinh + map 2 đang đánh bị đứng hình) ============
+// Gốc lỗi: (1) hsgBossFight/hsgFightPoint chưa từng gọi formationWatch — trận bàn
+// chỉ mở ở boss thế giới; (2) Sinh Môn chỉ lọc ô vòng quanh Giáo Chủ, cung Sinh
+// Môn ở xa vòng thì không ô nào trùng nên tool không vào Sinh Môn; (3) vòng đánh
+// map 2 không có nghỉ tối thiểu + hook canvas xử lý mọi fillRect h=1 (chuỗi màu
+// replace mỗi hàng) gây nặng/đơ như lỗi câu Hồ Tây v2.1.46. Sửa: mở trận pháp
+// khi đánh boss Hắc Sát (Giáo Chủ + Băng Thị/Huyết Thị), mặc định đứng Sinh Môn
+// đọc từ HUD/canvas, vòng đánh nghỉ tối thiểu + hook canvas kiểm màu rẻ trước.
 
 // ============ v2.1.50 (Bui báo 21:38 ngày 2026-12-13: ấn Săn Kỳ Ngộ chưa tự dịch chuyển) ============
 // Gốc lỗi: nút #ttpx-kyngo trên bảng tool có HTML từ v2.1.48 nhưng CHƯA TỪNG gắn
@@ -162,7 +171,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.50';
+    return '2.1.51';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -29674,7 +29683,9 @@ function runSchedule(runId) {
     'rgba(255,177,92', 'rgba(30,6,40', 'rgba(11,6,18', 'rgba(255,110,30'];
   function bossFrRow(ctx, x, y, w) {
     if (!_bossFrPend) return;
-    var s = String(ctx.fillStyle || '').replace(/\s+/g, '');
+    var fs0 = ctx.fillStyle;
+    if (typeof fs0 !== 'string' || fs0.charCodeAt(0) !== 114) return; // v2.1.51: chỉ màu rgba(...) mới là vòng chiêu — kiểm rẻ trước, tránh replace chuỗi mọi fillRect h=1 gây đơ map 2
+    var s = fs0.indexOf(' ') >= 0 ? fs0.replace(/\s+/g, '') : fs0;
     var col = null, hsgCol = false;
     if (S.bossTeleOn) for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (s.indexOf(BOSS_TELE_COLORS[i].pre) === 0) { col = BOSS_TELE_COLORS[i].pre; break; }
     if (!col && S.hsgScreenOn) for (var j = 0; j < HSG_TELE_COLORS.length; j++) if (s.indexOf(HSG_TELE_COLORS[j]) === 0) { col = HSG_TELE_COLORS[j]; hsgCol = true; break; }
@@ -30052,11 +30063,14 @@ function runSchedule(runId) {
       if (readMapId() !== mapId) return 'map';
       await ensureCombatTrio(runId, 'Hắc Sát Giáo: đánh ' + pt.name);
       var rot = skillRotation(runId, function () { return readMapId() === mapId; }, { requireTarget: true });
+      var fmWatch = formationWatch(runId, function () { return readMapId() === mapId; }, 'boss', function () { return { tx: pt.tx, ty: pt.ty }; }); // v2.1.51: đánh boss ải tự mở trận pháp tại điểm boss
+      log('Hắc Sát Giáo: đánh boss ' + pt.name + ' — tự mở trận pháp đã gán tại điểm boss (chưa gán trận bàn vào ô kỹ năng thì nhật ký Trận pháp sẽ cảnh báo)');
       var orbitIdx = 0, lastDodgeLogAt = 0;
-      function finish(r) { if (rot) rot.stop(); return r; }
+      function finish(r) { if (rot) rot.stop(); if (fmWatch) fmWatch.stop(); return r; }
       log('Hắc Sát Giáo: đánh ' + pt.name + ' theo tổ đội — acc slot ' + (slotInfo.slot + 1) + '/' + slotInfo.size +
           ', vòng riêng bán kính ' + orbitR + ' ô, lát ' + HSG86.fightSliceMs + 'ms để né bẫy/chiêu ải');
       while (alive(runId)) {
+        var loopT0 = Date.now(); // v2.1.51: nghỉ tối thiểu mỗi vòng đánh, tránh busy-loop đơ web map 2
         if (Date.now() - t0 > budgetMs) return finish('budget');
         if (isDowned()) return finish('downed');
         if (readMapId() !== mapId) return finish('map');
@@ -30099,6 +30113,7 @@ function runSchedule(runId) {
           try { await goToTile(runId, ot.x, ot.y, 0, HSG86.fightSliceMs); } catch (e) { if (!alive(runId)) throw e; }
           if (!alive(runId)) return finish('none');
         } else await sleep(300);
+        var loopDt = Date.now() - loopT0; if (loopDt < 120) await sleep(120 - loopDt); // v2.1.51 watchdog nghỉ
       }
       return finish('none');
     })();
@@ -30234,6 +30249,8 @@ function runSchedule(runId) {
       try { await maybeAutoEat(runId); } catch (e) { if (!alive(runId)) return 'none'; } // v2.1.49: ăn buff no hồi máu/giáp trước trận Giáo Chủ
       await ensureCombatTrio(runId, 'Hắc Sát Giáo: vào Huyết Sảnh đánh Giáo Chủ');
       var rot = skillRotation(runId, function () { return readMapId() === 'hac_sat_giao_tran'; });
+      var fmWatch = formationWatch(runId, function () { return readMapId() === 'hac_sat_giao_tran'; }, 'boss', function () { return { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }; }); // v2.1.51: vào đánh Giáo Chủ tự mở trận pháp đã gán
+      log('Hắc Sát Giáo: đánh Giáo Chủ — tự mở trận pháp đã gán tại điểm Giáo Chủ (chưa gán trận bàn vào ô kỹ năng thì nhật ký Trận pháp sẽ cảnh báo rõ)');
       var slotBoss0 = hsgPartySlot();
       log('Hắc Sát Giáo: đánh Giáo Chủ theo tổ đội Trúc Cơ — acc slot ' + (slotBoss0.slot + 1) + '/' + slotBoss0.size + ', mỗi acc một sector/ô riêng, kỹ năng xả liên tục, lát ' + HSG86.bossSliceMs + 'ms');
       var t0 = Date.now(), orbitIdx = 0, lastLogKey = '', lastTrioCheck = Date.now();
@@ -30394,10 +30411,26 @@ function runSchedule(runId) {
             await bossStep(smt2.x, smt2.y);
             continue;
           }
-          // (g) Mặc định: vòng quanh Giáo Chủ bán kính 2 ô — tránh ô đỏ và
-          // vòng Thiết Quyền sắp nổ; kỹ năng vẫn xả liên tục song song.
+          // (g) Mặc định v2.1.51: CHỌN CỬA SINH — đứng Sinh Môn (đọc từ HUD
+          // 'Sinh Môn: cung X' / ô xanh canvas, đổi theo trận) dồn sát thương.
+          // Bản cũ chỉ lọc ô vòng quanh trùng cung Sinh Môn, cung ở xa vòng
+          // thì không vào được. Nay lấy ô trong cung Sinh Môn gần Giáo Chủ
+          // nhất (mỗi acc một ô riêng theo slot), kiểm chứng vị trí thật.
+          if (pos && smCell >= 0 && red.indexOf(smCell) < 0) {
+            var smTile = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos);
+            if (smTile && !(smTile.x === HSG_BOSS.tx && smTile.y === HSG_BOSS.ty)) {
+              var smDanger = bossDanger.some(function (c) { var tp0 = hsgTilePx(smTile.x, smTile.y); return hsgInsideCircle(tp0.x, tp0.y, c, HSG86.dodgeMarginPx); });
+              if (!smDanger) {
+                if (curCell !== smCell) log('Hắc Sát Giáo: chọn Cửa Sinh — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô riêng (' + smTile.x + ',' + smTile.y + ') dồn sát thương (đang ở cung ' + (curCell >= 0 ? HSG_TEN_O[curCell] : '?') + ')');
+                else if (pos.x !== smTile.x || pos.y !== smTile.y) log('Hắc Sát Giáo: đã trong Sinh Môn cung ' + HSG_TEN_O[smCell] + ' — giữ ô riêng (' + smTile.x + ',' + smTile.y + ') đánh Giáo Chủ');
+                await bossStep(smTile.x, smTile.y);
+                var posAfter = readPos();
+                if (posAfter && hsgCellOfTile(posAfter.x, posAfter.y) === smCell && curCell !== smCell) log('Hắc Sát Giáo: đã vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' (kiểm chứng vị trí ' + posAfter.x + ',' + posAfter.y + ')');
+                continue;
+              }
+            }
+          }
           var ring = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, HSG86.bossOrbitR);
-          if (smCell >= 0) { var smRing = ring.filter(function (t) { return hsgCellOfTile(t.x, t.y) === smCell; }); if (smRing.length) ring = smRing; } // v2.1.49: đứng Sinh Môn đánh mạnh hơn (SINH_MON_THEM)
           ring = ring.filter(function (t) {
             var c = hsgCellOfTile(t.x, t.y);
             if (c >= 0 && red.indexOf(c) >= 0) return false;
@@ -30412,7 +30445,7 @@ function runSchedule(runId) {
           } else await sleep(300);
         }
         return 'map';
-      } finally { if (rot) rot.stop(); /* v2.1.42: vòng phó bản giữ quét canvas tới khi rời Hắc Sát Giáo */ }
+      } finally { if (rot) rot.stop(); if (fmWatch) fmWatch.stop(); /* v2.1.42: vòng phó bản giữ quét canvas tới khi rời Hắc Sát Giáo */ }
     })();
   }
   // Vòng việc trong phó bản Hắc Sát Giáo (5 map): theo HUD chọn việc kế.
@@ -31088,6 +31121,7 @@ function runSchedule(runId) {
       var hpStart = readHpPct(), fought = false, rot = null, orbitIdx = 0;
       function finish(r) { if (rot) rot.stop(); return r; }
       while (alive(runId)) {
+        var loopT0 = Date.now(); // v2.1.51: nghỉ tối thiểu mỗi vòng đánh, tránh busy-loop đơ web map 2
         if (Date.now() - t0 > budgetMs) return finish('budget');
         if (isDowned()) return finish('downed');
         if (readMapId() !== mapId) return finish('map');
