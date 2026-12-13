@@ -9,10 +9,10 @@ final class AccountWebView: UIView, WKNavigationDelegate, WKScriptMessageHandler
 
     // v27 (Bui bao 18:43 ngay 2026-12-08 man hinh client khong load trang):
     // game doi domain — tutienpixel.online gio chuyen huong thang sang
-    // tutien2d.com/?choi. Nap thang domain moi, bo nhip chuyen huong JS
+    // tutienpixel.online/?choi. Nap thang domain moi, bo nhip chuyen huong JS
     // (phien dang nhap/localStorage origin cu khong mang sang origin moi
     // nen co the phai dang nhap lai trong app).
-    static let gameURL = URL(string: "https://tutien2d.com/?choi")!
+    static let gameURL = URL(string: "https://tutienpixel.online/?choi")!
     static let desktopWidth: CGFloat = 1280
 
     private(set) var webView: WKWebView!

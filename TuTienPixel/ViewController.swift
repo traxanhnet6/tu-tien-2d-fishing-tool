@@ -497,7 +497,7 @@ final class ViewController: UIViewController {
     // v29 (Bui báo 06:02 ngày 2026-12-09: 4 ô lỗi chứng nhận/URL/timeout
     // do proxy): ô báo lỗi tải trang nghi do proxy thì loại proxy đó
     // (danh sách đen 24 giờ) rồi: chế độ Tự động tìm proxy sống khác
-    // (đã kiểm TLS tới tutien2d.com + game.tutien2d.online), không tìm
+    // (đã kiểm TLS tới tutienpixel.online + game.tutienpixel.online), không tìm
     // được thì tạm về mạng thường; proxy nhập tay thì tắt proxy (giữ
     // host/cổng đã nhập) về mạng thường. Mọi đường đều dựng lại ô để
     // nạp trang ngay, không kẹt lớp phủ lỗi. Xử lý tuần tự từng ô.

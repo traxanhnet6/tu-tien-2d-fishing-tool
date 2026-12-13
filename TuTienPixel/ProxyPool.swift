@@ -5,9 +5,9 @@ import Foundation
 /// - Tải danh sách proxy công khai từ 6 nguồn GitHub mở (proxifly,
 ///   TheSpeedX, monosans) — không đóng cứng danh sách vào app.
 /// - Kiểm sống từng proxy bằng HTTPS thật qua chính proxy đó tới trang
-///   game (tutien2d.com, v27 game đổi domain) + máy chủ WebSocket
-///   game.tutien2d.online (runtime-config client live 2026-12-09 còn
-///   ws.tutien2d.online trong nước, nhưng host đó không trả HTTP thường,
+///   game (tutienpixel.online, v27 game đổi domain) + máy chủ WebSocket
+///   game.tutienpixel.online (runtime-config client live 2026-12-09 còn
+///   ws.tutienpixel.online trong nước, nhưng host đó không trả HTTP thường,
 ///   chỉ nhận nâng cấp WSS, nên không đưa vào cổng kiểm bắt buộc —
 ///   đòi phản hồi HTTP ở đó sẽ loại hết proxy).
 ///   v29 (Bui báo 06:02 ngày 2026-12-09: 4 ô lỗi chứng nhận/URL/timeout):
@@ -21,9 +21,9 @@ import Foundation
 /// HTTPS/WSS nên nội dung được mã hóa — proxy chỉ thấy đích đến.
 enum ProxyPool {
 
-    static let gameHost = "tutien2d.com" // v27: game doi domain
-    static let gameWsHost = "game.tutien2d.online"
-    static let gameWsHostVN = "ws.tutien2d.online" // serverUrlTrongNuoc
+    static let gameHost = "tutienpixel.online" // v27: game doi domain
+    static let gameWsHost = "game.tutienpixel.online"
+    static let gameWsHostVN = "ws.tutienpixel.online" // serverUrlTrongNuoc
     static let gamePort: UInt16 = 443
 
     /// Nguồn danh sách proxy công khai (URL -> scheme mặc định khi dòng
@@ -285,7 +285,7 @@ enum ProxyPool {
     }
 
     /// Kiểm sống v29: HTTPS thật qua chính proxy tới trang game + máy chủ
-    /// WebSocket game.tutien2d.online. URLSession
+    /// WebSocket game.tutienpixel.online. URLSession
     /// dùng cùng ProxyConfiguration với WKWebView nên bắt tay TLS + kiểm
     /// chứng nhận đúng host như lúc tải trang thật: proxy MITM/chứng nhận
     /// giả, proxy trả URL lạ, proxy treo đều bị loại ở vòng này. Chỉ cần
