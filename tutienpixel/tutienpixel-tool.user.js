@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.46
+// @version      2.1.47
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -123,7 +123,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.46';
+    return '2.1.47';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -21685,6 +21685,14 @@ var ITEM_SLOT = {};
       } else { await ensureFly(runId, true); await ensureRun(runId, true); }
       setStatus('Lịch trình — farm tại ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' tới ' + fmtTime(deadlineMs));
       await goToPath(runId, d.tx, d.ty, 1, 180000, d.label);
+      // v2.1.47 (Bui báo 11:53 ngày 2026-12-13: "qua khu phong địa farm không
+      // tự động bật auto đánh"): bộ ba trước đây chỉ bật MỘT lần ở bảng khu/
+      // đầu khung rồi lái tới điểm farm — đổi khu tải lại map, lái đường,
+      // việc nhà chen ngang đều có thể làm Auto tắt mà vòng farm không kiểm
+      // lại (watchdog bị ensureAuto(false) của các bước di chuyển tắt autoWant).
+      // Nay tới điểm farm bật lại đủ bộ ba có kiểm chứng, và vòng farm kiểm
+      // định kỳ bên dưới.
+      if (!noAuto) await farmReadyNow('khung farm tại điểm farm ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
       snapshotCtx('farm', targetMap, d.tx, d.ty, !noAuto, true, true);
       log('Lịch trình: đang farm tại ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — ' + d.label + ' (tới ' + fmtTime(deadlineMs) + ')');
       if (opts.partyFocus) log('Dồn đánh chung: Auto Farm có tổ đội — cả đội cùng điểm farm ' + d.label + ' (' + d.tx + ',' + d.ty + '), bật đủ Chạy + Auto đánh + Phi Hành đánh chung một con; tự chấp nhận lời mời đội trong lúc farm, đội trưởng mời lại tên còn thiếu tại điểm farm, lệch điểm farm thì quay lại đúng điểm để cả đội không tản');
@@ -21694,12 +21702,47 @@ var ITEM_SLOT = {};
       var lastBossToastCheck = 0; // v2.0.6 mục 1: nhịp đọc thông báo boss trong khung farm (15s/lần)
       var lastHardCheck = 0; // v2.0.56: nhịp kiểm giờ sự kiện khóa cứng trong khung farm (5s/lần)
       var lastPartyInviteAt = 0, partyInvitedAtF = {}; // v2.0.58: nhịp mời lại tại điểm farm khi có tổ đội (dồn đánh chung)
+      var lastTrioCheck = 0; // v2.1.47: nhịp kiểm bộ ba Phi Hành/Chạy/Auto trong vòng farm (5s/lần)
+      var lastPdZoneRetry = Date.now(); // v2.1.47: nhịp chọn lại khu Phong Địa khi lượt đầu không được khu farm được (60s/lần)
       while (alive(runId)) {
         if (Date.now() >= deadlineMs) return 'deadline';
         await sleep(1500);
         // v2.0.31: bị bắt ngồi tù giữa khung farm thì cắt khung ngay — vòng lịch
         // sẽ chờ hết tù (prisonWait ở đầu vòng) rồi farm tiếp.
         if (prisonState().jailed) { log('Lịch trình: nhân vật bị bắt ngồi tù giữa khung farm — dừng khung farm, chờ hết tù'); return 'jailed'; }
+        // v2.1.47 (Bui báo 11:53 ngày 2026-12-13): vòng farm tự kiểm bộ ba
+        // mỗi 5s — nút nào đọc được trạng thái thật đang TẮT thì bật lại đủ
+        // bộ ba ngay (đổi khu tải lại map/việc nhà/lái đường làm Auto tắt
+        // không còn đứng farm không đánh suốt khung). Chỉ tin trạng thái
+        // đọc thật (known), không bấm mù theo belief.
+        if (!noAuto && Date.now() - lastTrioCheck >= 5000) {
+          lastTrioCheck = Date.now();
+          var stFarm = trioState();
+          if ((stFarm.autoKnown && !stFarm.auto) || (stFarm.runKnown && !stFarm.run) || (stFarm.flyKnown && !stFarm.fly)) {
+            log('Khung farm: thấy ' + (!stFarm.auto && stFarm.autoKnown ? 'Auto' : (!stFarm.run && stFarm.runKnown ? 'Chạy' : 'Phi Hành')) + ' đang TẮT tại điểm farm — bật lại đủ Chạy+Phi Hành+Auto đánh');
+            await farmReadyNow('khung farm kiểm định kỳ bộ ba');
+            if (!alive(runId)) return 'deadline';
+          }
+        }
+        // v2.1.47: Phong Địa lượt chọn khu đầu không được khu farm được
+        // (noAuto) trước đây farm không Auto suốt cả khung. Nay mỗi 60s
+        // chọn lại khu một lần; được khu thì bật Auto farm luôn.
+        if (noAuto && targetMap === 'phong_dia' && Date.now() - lastPdZoneRetry >= 60000 && Date.now() < deadlineMs - 60000) {
+          lastPdZoneRetry = Date.now();
+          log('Phong Địa: chưa có khu farm được nên chưa bật Auto — chọn lại khu…');
+          await ensureAuto(runId, false);
+          var pdRetry = await phongDiaEnsureFarmZone(runId, zone);
+          if (!alive(runId)) return 'deadline';
+          if (pdRetry) {
+            zone = pdRetry; pdFarmable = true; zoneOk = true; noAuto = false;
+            S.farmZonePick = { mapId: targetMap, zone: zone, atMs: Date.now() };
+            log('Phong Địa: đã chọn được Khu ' + zone + ' — bật Chạy+Phi Hành+Auto đánh farm luôn');
+            try { await goToPath(runId, d.tx, d.ty, 1, 120000, d.label); } catch (ePd) { if (!alive(runId)) throw ePd; }
+            await farmReadyNow('khung farm Phong Địa sau chọn lại khu');
+            continue;
+          }
+          log('Phong Địa: chọn lại khu vẫn chưa được khu farm được — 60s nữa thử lại, chưa bật Auto ở khu đất phong');
+        }
         // v2.0.6 (gợi ý căn giờ boss mục 1, Bui lệnh 02:14 ngày 2026-11-29):
         // đang farm mà boss tới giờ xuất phát (S.bossDepartAt) hoặc game báo
         // boss ĐÃ RA sớm hơn giờ ước trong plan → cắt khung farm ngay, trả
