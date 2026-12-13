@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.49
+// @version      2.1.50
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -14,6 +14,15 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // ==/UserScript==
+
+// ============ v2.1.50 (Bui báo 21:38 ngày 2026-12-13: ấn Săn Kỳ Ngộ chưa tự dịch chuyển) ============
+// Gốc lỗi: nút #ttpx-kyngo trên bảng tool có HTML từ v2.1.48 nhưng CHƯA TỪNG gắn
+// addEventListener (id chỉ xuất hiện ở dòng HTML) nên ấn nút không gọi startTool;
+// kể cả gọi được, runKyNgoHunt còn đòi ô tích Săn Kỳ Ngộ BẬT nên ấn nút khi ô tích
+// tắt là vòng săn thoát ngay 'off'. Sửa: (1) gắn click nút Săn Kỳ Ngộ = bật ô tích
+// + chạy săn ngay; (2) startTool('kyngo') mọi đường (nút/ô tích/app) tự bật ô tích
+// trước khi chạy, bỏ tích/bấm Dừng mới dừng; (3) hàng ô tích hiện trong chi tiết
+// Săn Kỳ Ngộ. Vòng dịch chuyển qua lại 10 LT/lượt giữ nguyên v2.1.48.
 
 // ============ v2.1.48 Kỳ Ngộ — Chiến Trường Ngoại Vực (2026-12-13) ============
 // Bằng chứng client (bundle game.97a01fbca1f3.js, kiểm 2026-12-13): module KyNgo
@@ -153,7 +162,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.49';
+    return '2.1.50';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -36418,6 +36427,7 @@ function runSchedule(runId) {
       keyRenderStatus();
       return;
     }
+    if (mode === 'kyngo' && !kyNgoHuntOn()) { kyNgoHuntSet(true); log('Săn Kỳ Ngộ: chạy chế độ Săn Kỳ Ngộ — tự bật ô tích Săn Kỳ Ngộ để vòng dịch chuyển qua lại chạy (bỏ tích/bấm Dừng mới dừng)'); } // v2.1.50
     S.running = true; S.mode = mode; var runId = ++S.runId;
     // v2.1.11 (Bui lệnh 05:57 ngày 2026-12-03): ghi phiên này do lệnh
     // người ấn/app chọn (lệnh cứng) để (a) hẹn giờ không cắt ngang,
@@ -37518,6 +37528,7 @@ function runSchedule(runId) {
       $('#ttpx-yl-opts').style.display = (mode === 'yenlang' || mode === 'schedule') ? '' : 'none';
       $('#ttpx-rua-opts').style.display = (mode === 'rua' || mode === 'autofarm') ? '' : 'none'; // v2.0.27: cài đặt treo rùa tổ đội; v2.0.58: Auto Farm dùng chung cài đặt này nên hiện cả ở chi tiết Auto Farm
       $('#ttpx-caycap-opts').style.display = (mode === 'caycap') ? '' : 'none'; // v2.1.31: 3 ô chức năng nhỏ đan dược của cày cấp tân thủ
+      var knRow = $('#ttpx-kyngo-row'); if (knRow) knRow.style.display = (mode === 'kyngo') ? 'flex' : 'none'; // v2.1.50: ô tích Săn Kỳ Ngộ hiện trong chi tiết Săn Kỳ Ngộ
       htRenderFor(mode); // v2.0.59: mục Hẹn giờ theo chức năng đang mở
       var btns = document.querySelectorAll('#ttpx-fnbtns button');
       for (var i = 0; i < btns.length; i++) {
@@ -37623,6 +37634,9 @@ function runSchedule(runId) {
     $('#ttpx-tm').addEventListener('click', function () { startTool('tamma', { manual: true }); });
     $('#ttpx-yl').addEventListener('click', function () { startTool('yenlang', { manual: true }); });
     $('#ttpx-hsg').addEventListener('click', function () { startTool('hacsat', { manual: true }); }); // v2.0.86
+    // v2.1.50 (Bui báo 21:38 ngày 2026-12-13): nút Săn Kỳ Ngộ trước đây chưa gắn click — ấn là bật ô tích + săn ngay
+    var knBtn = $('#ttpx-kyngo');
+    if (knBtn) knBtn.addEventListener('click', function () { kyNgoHuntSet(true); log('Săn Kỳ Ngộ: ấn nút Săn Kỳ Ngộ — bật ô tích, tự dịch chuyển qua lại Truyền Tống Trận liên tục (10 Linh Thạch/lượt) đến khi rơi vào Chiến Trường Ngoại Vực; dừng khi hết Linh Thạch/bỏ tích/bấm Dừng'); startTool('kyngo', { manual: true }); });
     var ylSizeSel = $('#ttpx-yl-size');
     if (ylSizeSel) {
       var ylSaved = ylWantSizeGet();
