@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.52
+// @version      2.1.53
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -192,7 +192,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.52';
+    return '2.1.53';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5588,6 +5588,381 @@ var ITEM_SLOT = {};
         await sleep(600);
       }
       return 'stopped';
+    })();
+  }
+
+
+  // ============ v2.1.53 Tuyết Dạ Tầm Linh + Hộ Lễ + Đổi quà (Bui lệnh 18/12/2026) ============
+  // Bằng chứng client game.1905b6382e29.js (md5 9e7fdae7d617b4eb3f26f01a994e4960):
+  // TuyetDa BAT_DAU 18/12/2026 00:00 VN, KET_THUC hết 31/12, DOI_HET hết 03/01/2027,
+  // CANH_GIOI luyen_khi_13, DEN tam_linh_dang 3/ngày (24-25/12: 5, trần túi 10),
+  // TINH tuyet_tinh, SOI_MS 2000, DAO_MS 3500, BAC Đỏ/Cam/Vàng/Lục/Lam, HUONG 8 phương,
+  // MOC [6,15,30], DOI 12 món mỗi món 1 lần/mùa. TuyetDaUI: dangThap()=mapId linh vật
+  // ẩn, soDen(), thap(cb), soi(), dao(), lam(), doi(id,cb), lamMoi(cb) -> trạng thái
+  // máy chủ {den,tinh,t,g,th,duCanhGioi,duMoi,banDo}. TuyetDaFX._ds[self].den={b,h}
+  // bậc lửa + hướng sau soi; _hos[self].d = đường chạy Tuyết Hồ (px). Tuyết Yêu quái
+  // td_tuyet_yeu trong SceneWorld.enemies. HoLe: 19:00-23:00, LK4 + tông môn, Tông
+  // Chủ/Trưởng Lão mở cạnh Huấn Sư Huynh Rừng Trúc, tối thiểu 3 người/90s, tuyến
+  // Rừng Trúc->Tản Viên->Bãi Đá->Mỏ Linh Thạch->Thung Lũng->Thành Thăng Long,
+  // R_HO 150px, R_DEN 40px, THAP_MS 5000, quái phục kích QUAI. HoLeUI.st {gd,chang,
+  // khu,mapId,xeId,le,leDau,chan,den:[{x,y,s}],ho,tap,soNguoi,quanh,xeDi}, ngoai
+  // {run,duQuyen,daMoHomNay,coTong,duCanhGioi,trongGio}. Tool chỉ lái giao diện
+  // game (TuyetDaUI/HoLeUI/nút thoại) + đọc trạng thái client, KHÔNG gửi lệnh giao
+  // thức thô. Đổi quà: chỉ đổi khi Bui bấm nút đổi món cụ thể trên bảng tool.
+  // Hộ Lễ: mở xe chỉ khi Bui bấm nút Hộ Lễ (manual) và acc đủ quyền; Lịch trình
+  // chỉ tự vào hộ xe khi tông đã mở, không tự mở xe, không tự cướp xe tông khác.
+  var TD_BAC_TEN = ['Đỏ', 'Cam', 'Vàng', 'Lục', 'Lam'];
+  var TD_HUONG_TEN = ['Đông', 'Đông Nam', 'Nam', 'Tây Nam', 'Tây', 'Tây Bắc', 'Bắc', 'Đông Bắc'];
+  var TD_DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  var TD_DOI = [
+    { id: 'lam_y_ngan_van', ten: 'Lam Y Ngân Văn', gia: 300 },
+    { id: 'bach_phat_huyen_giap', ten: 'Bạch Phát Huyền Giáp', gia: 300 },
+    { id: 'hop_phap_bao', ten: 'Hộp Pháp Bảo', gia: 1000 },
+    { id: 'manh_yeu_dan_cap_3', ten: 'Mảnh Yêu Đan Cấp 3', gia: 50 },
+    { id: 'nguu_sung', ten: 'Ngưu Sừng', gia: 60 },
+    { id: 'nanh_ho', ten: 'Nanh Hổ', gia: 60 },
+    { id: 'pha_canh_dan', ten: 'Phá Cảnh Đan', gia: 70 },
+    { id: 'yeu_dan_cap_1', ten: 'Yêu Đan Cấp 1', gia: 80 },
+    { id: 'dan_ngu_hanh', ten: 'Đan Ngũ Hành', gia: 100 },
+    { id: 'yeu_dan_cap_3', ten: 'Yêu Đan Cấp 3', gia: 250 },
+    { id: 'phu_kim_o', ten: 'Phù Kim Ô', gia: 20 },
+    { id: 'phu_kim_long', ten: 'Phù Kim Long', gia: 20 }
+  ];
+  var TD_MOC = [6, 15, 30];
+  // Hàm thuần: trạng thái mùa theo mốc client (ms UTC tuyệt đối).
+  function tdSeasonState(nowMs) {
+    var bd = Date.UTC(2026, 11, 17, 17, 0, 0), kt = Date.UTC(2026, 11, 31, 17, 0, 0), dh = Date.UTC(2027, 0, 3, 17, 0, 0);
+    if (nowMs < bd) return 'chua';
+    if (nowMs < kt) return 'mo';
+    if (nowMs < dh) return 'doi';
+    return 'het';
+  }
+  // Hàm thuần: bước đi theo bậc lửa (càng gần bước càng ngắn, Lam = đào tại chỗ).
+  function tdStepTiles(bac) { return [8, 5, 3, 2, 0][clamp(0 | bac, 0, 4)]; }
+  function tdNextTile(pos, huong, bac) {
+    var d = TD_DIRS[((0 | huong) % 8 + 8) % 8], s = tdStepTiles(bac);
+    return { x: Math.max(1, pos.x + d[0] * s), y: Math.max(1, pos.y + d[1] * s) };
+  }
+  // Hàm thuần: đọc bậc lửa + hướng từ chữ caption game (dự phòng khi không đọc được FX).
+  function tdParseCaption(text) {
+    var t = String(text || ''), bac = -1;
+    var m = t.match(/Đèn (đỏ|cam|vàng|lục|lam)/i);
+    if (m) bac = { 'đỏ': 0, 'cam': 1, 'vàng': 2, 'lục': 3, 'lam': 4 }[m[1].toLowerCase()];
+    var huong = -1, names = TD_HUONG_TEN.slice().sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < names.length; i++) {
+      if (t.indexOf('hướng ' + names[i]) >= 0) { huong = TD_HUONG_TEN.indexOf(names[i]); break; }
+    }
+    return { bac: bac, huong: huong };
+  }
+  // Hàm thuần: quyết định đổi quà — chỉ 'doi' khi Bui đã bấm chọn món cụ thể.
+  function tdExchangeDecision(item, tinh, daDoi, season, bamChon) {
+    if (!bamChon) return 'cho-bui-chon';
+    if (!item) return 'khong-co-mon';
+    if (season !== 'mo' && season !== 'doi') return 'ngoai-mua-doi';
+    if (daDoi >= 1) return 'da-doi-roi';
+    if (tinh == null) return 'chua-doc-duoc-tinh';
+    if (tinh < item.gia) return 'thieu-tinh';
+    return 'doi';
+  }
+  // Hàm thuần: Hộ Lễ trong giờ 19:00-23:00 VN.
+  function hlInWindow(nowMs) {
+    var h = new Date(nowMs + 7 * 3600000).getUTCHours();
+    return h >= 19 && h < 23;
+  }
+  // Hàm thuần: ô đứng hộ xe lệch cạnh xe 2 ô về phía người chơi (trong R_HO 150px).
+  function hlEscortTile(xe, pos) {
+    var dx = pos.x - xe.x, dy = pos.y - xe.y;
+    if (!dx && !dy) dx = 1;
+    var m = Math.max(Math.abs(dx), Math.abs(dy));
+    return { x: Math.max(1, xe.x + Math.round(dx / m * 2)), y: Math.max(1, xe.y + Math.round(dy / m * 2)) };
+  }
+  function tdClient(name) {
+    try { if (PAGE_WIN && PAGE_WIN[name]) return PAGE_WIN[name]; } catch (e) {}
+    try { if (typeof window !== 'undefined' && window[name]) return window[name]; } catch (e) {}
+    return null;
+  }
+  function tdRefresh() {
+    return new Promise(function (resolve) {
+      var ui = tdClient('TuyetDaUI');
+      if (!ui || !ui.lamMoi) { resolve(null); return; }
+      var done = false;
+      try { ui.lamMoi(function (st) { if (!done) { done = true; resolve(st || null); } }); }
+      catch (e) { resolve(null); return; }
+      setTimeout(function () { if (!done) { done = true; resolve(null); } }, 4000);
+    });
+  }
+  function tdDenCount(st) {
+    var ui = tdClient('TuyetDaUI');
+    if (ui && ui.soDen) { try { return ui.soDen(); } catch (e) {} }
+    if (st && st.den != null) return 0 | st.den;
+    var c = countItem('tam_linh_dang');
+    return c == null ? null : c;
+  }
+  function tdLitMap(st) {
+    var ui = tdClient('TuyetDaUI');
+    if (ui && ui.dangThap) { try { var m = ui.dangThap(); if (m) return String(m); } catch (e) {} }
+    return st && st.th ? String(st.th) : '';
+  }
+  function tdSoiResult() {
+    var fx = tdClient('TuyetDaFX'), gw = tdClient('Gateway');
+    if (fx && fx._ds && gw && gw.selfId != null) {
+      var d = fx._ds[String(gw.selfId)];
+      if (d && d.den && d.den.b >= 0) return { bac: 0 | d.den.b, huong: d.den.h >= 0 ? 0 | d.den.h : -1, src: 'FX' };
+    }
+    var ui = tdClient('TuyetDaUI');
+    if (ui && ui.lam && ui.lam()) return { bac: 4, huong: -1, src: 'lamMinh' };
+    var p = tdParseCaption(readCaption());
+    if (p.bac >= 0) return { bac: p.bac, huong: p.huong, src: 'caption' };
+    return null;
+  }
+  function tdEnemyById(id) {
+    var sw = tdClient('SceneWorld'), es = sw && sw.enemies;
+    if (!Array.isArray(es)) return null;
+    for (var i = 0; i < es.length; i++) if (es[i] && String(es[i].id) === String(id) && !es[i].dead) return es[i];
+    return null;
+  }
+  function tdTileOfPx(e) {
+    if (!e || !isFinite(e.x) || !isFinite(e.y)) return null;
+    return { x: Math.max(1, Math.round(e.x / 32)), y: Math.max(1, Math.round(e.y / 32)) };
+  }
+  // Đuổi chạm Tuyết Hồ theo đường chạy client gửi (FX._hos[self].d, px).
+  function tdChaseHo(runId) {
+    return (async function () {
+      var fx = tdClient('TuyetDaFX'), gw = tdClient('Gateway');
+      var ho = fx && fx._hos && gw && gw.selfId != null ? fx._hos[String(gw.selfId)] : null;
+      if (!ho || !Array.isArray(ho.d) || ho.d.length < 3) return false;
+      var last = { x: ho.d[ho.d.length - 3], y: ho.d[ho.d.length - 2] };
+      var tile = tdTileOfPx(last);
+      if (!tile) return false;
+      log('Tuyết Dạ: Tuyết Hồ nhảy khỏi hố — đuổi chạm tới ô (' + tile.x + ',' + tile.y + ') để thêm Tuyết Tinh');
+      await ensureCombatTrio(runId, 'đuổi Tuyết Hồ');
+      try { await goToPath(runId, tile.x, tile.y, 1, 10000, 'Tuyết Hồ'); } catch (e) { if (!alive(runId)) throw e; log('Tuyết Dạ: chưa chạm kịp Tuyết Hồ (' + e.message + ')'); return false; }
+      await sleep(800);
+      return true;
+    })();
+  }
+  // Góp đánh Tuyết Yêu nếu nó xuất hiện gần đó (Auto đánh + vòng quanh tầm skill).
+  function tdFightYeu(runId) {
+    return (async function () {
+      var yeu = tdEnemyById('td_tuyet_yeu');
+      if (!yeu) return false;
+      var tile = tdTileOfPx(yeu), pos = readPos();
+      if (!tile || !pos || Math.max(Math.abs(tile.x - pos.x), Math.abs(tile.y - pos.y)) > 25) return false;
+      log('Tuyết Dạ: Tuyết Yêu xuất hiện ở ô (' + tile.x + ',' + tile.y + ') — góp sức hạ, bật đủ Auto + Phi Hành + Chạy');
+      await ensureCombatTrio(runId, 'đánh Tuyết Yêu');
+      var t0 = Date.now();
+      while (alive(runId) && Date.now() - t0 < 90000) {
+        yeu = tdEnemyById('td_tuyet_yeu');
+        if (!yeu) { log('Tuyết Dạ: Tuyết Yêu đã bị hạ/biến mất — phần thưởng máy chủ tự trao'); return true; }
+        tile = tdTileOfPx(yeu); pos = readPos();
+        if (tile && pos && Math.max(Math.abs(tile.x - pos.x), Math.abs(tile.y - pos.y)) > 3) {
+          try { await goToPath(runId, tile.x, tile.y, 3, 15000, 'Tuyết Yêu'); } catch (e) { if (!alive(runId)) throw e; }
+        } else await sleep(1500);
+      }
+      log('Tuyết Dạ: đánh Tuyết Yêu quá 90 giây chưa xong — quay lại Tầm Linh, Auto vẫn bật');
+      return true;
+    })();
+  }
+  function runTuyetDa(runId, opts) {
+    return (async function () {
+      opts = opts || {};
+      var season = tdSeasonState(Date.now());
+      if (season === 'chua') { log('Tuyết Dạ Tầm Linh: chưa mở mùa (mở 18/12/2026) — không thắp đèn'); return 'chua-mo'; }
+      if (season !== 'mo') { log('Tuyết Dạ Tầm Linh: mùa đào đã hết (' + season + ') — chỉ còn đổi quà tới hết 03/01/2027, tool không tự đổi quà'); return 'het-mua'; }
+      var ri = await readRealmInfoRetry(runId);
+      if (realmTierAtLeast(ri, 13) === false) { log('Tuyết Dạ Tầm Linh: cần Luyện Khí tầng 13 trở lên — nhân vật đang ' + ri.name + ', bỏ qua'); return 'level'; }
+      var ui = tdClient('TuyetDaUI');
+      if (!ui) { log('Tuyết Dạ Tầm Linh: không đọc được TuyetDaUI của client — chờ game tải xong rồi bấm lại'); return 'no-client'; }
+      setStatus('Tuyết Dạ Tầm Linh');
+      setDoing('Tuyết Dạ Tầm Linh: thắp đèn, soi theo màu lửa + hướng, đào khi lửa Lam', 'hết đèn thì dừng; đổi quà chỉ khi anh bấm chọn món');
+      log('Tuyết Dạ Tầm Linh: bắt đầu — đèn tự vào túi mỗi ngày (3/ngày, 24-25/12 là 5), thắp đèn đọc map linh vật ẩn, tới map đứng yên soi, lửa Đỏ->Cam->Vàng->Lục->Lam càng gần càng ngả lam, Lam thì đào; gặp Tuyết Hồ đuổi chạm, Tuyết Yêu góp đánh; không tự đổi Tuyết Tinh');
+      var dug = 0;
+      for (var lamp = 0; lamp < 12 && alive(runId); lamp++) {
+        if (await prisonWait(runId, 'Tuyết Dạ Tầm Linh')) { if (!alive(runId)) return 'stopped'; continue; }
+        if (await khaoNghiemWait(runId, 'Tuyết Dạ Tầm Linh')) { if (!alive(runId)) return 'stopped'; continue; }
+        var st = await tdRefresh();
+        var lit = tdLitMap(st), den = tdDenCount(st);
+        if (st) log('Tuyết Dạ: trạng thái máy chủ — đèn trong túi ' + (den == null ? '?' : den) + ', Tuyết Tinh ' + (st.tinh != null ? st.tinh : '?') + ', đã đào ' + (st.t != null ? st.t : '?') + '/' + TD_MOC[TD_MOC.length - 1] + ' (mốc quà ' + TD_MOC.join('/') + ')' + (lit ? ', đèn đang thắp ở ' + mapNameOf(lit) : ''));
+        if (!lit) {
+          if (den != null && den <= 0) { log('Tuyết Dạ: hết Tầm Linh Đăng hôm nay — đã đào ' + dug + ' lượt trong phiên này, mai nhận thêm đèn'); return dug ? 'done' : 'het-den'; }
+          log('Tuyết Dạ: thắp Tầm Linh Đăng (còn ' + (den == null ? '?' : den) + ' đèn)');
+          await new Promise(function (resolve) { try { ui.thap(function () { resolve(); }); } catch (e) { resolve(); } setTimeout(resolve, 5000); });
+          await sleep(800);
+          st = await tdRefresh(); lit = tdLitMap(st);
+          if (!lit) { log('Tuyết Dạ: thắp đèn chưa thấy map linh vật ẩn — chờ 5 giây thử lại'); await sleep(5000); continue; }
+          log('Tuyết Dạ: đèn đã thắp — linh khí tụ ở ' + mapNameOf(lit) + ', tự tới map đó');
+        }
+        if (readMapId() !== lit) {
+          await moveGuard(runId, 'Tuyết Dạ tới ' + mapNameOf(lit));
+          try { await travelTo(runId, lit); } catch (e) { if (!alive(runId)) throw e; log('Tuyết Dạ: chưa tới được ' + mapNameOf(lit) + ' (' + e.message + ') — chờ 10 giây thử lại'); await sleep(10000); continue; }
+        }
+        await ensureCombatTrio(runId, 'vào map Tầm Linh ' + mapNameOf(lit));
+        var dugThis = false;
+        for (var soi = 0; soi < 60 && alive(runId) && !dugThis; soi++) {
+          if (await tdFightYeu(runId)) { if (!alive(runId)) return 'stopped'; }
+          var pos0 = readPos();
+          log('Tuyết Dạ: đứng yên soi đèn ở ' + mapNameOf(lit) + ' ô (' + (pos0 ? pos0.x + ',' + pos0.y : '?') + ') — tắt Auto lúc soi để không tự chạy đánh quái');
+          await ensureAuto(runId, false);
+          try { ui.soi(); } catch (e) {}
+          await sleep(2800); // SOI_MS 2000 + đệm kết quả
+          if (!alive(runId)) return 'stopped';
+          var r = tdSoiResult();
+          if (!r) { log('Tuyết Dạ: soi chưa đọc được màu lửa (FX/caption trống) — soi lại'); continue; }
+          log('Tuyết Dạ: lửa ' + TD_BAC_TEN[r.bac] + (r.huong >= 0 ? ', linh khí trôi về hướng ' + TD_HUONG_TEN[r.huong] : '') + ' (đọc từ ' + r.src + ')');
+          if (r.bac >= 4) {
+            log('Tuyết Dạ: lửa Lam — linh vật ngay dưới chân, bấm Đào');
+            var tBefore = st && st.t != null ? 0 | st.t : null;
+            try { ui.dao(); } catch (e) {}
+            await sleep(4500); // DAO_MS 3500 + đệm
+            if (!alive(runId)) return 'stopped';
+            await tdChaseHo(runId);
+            await tdFightYeu(runId);
+            st = await tdRefresh();
+            dug++; dugThis = true;
+            log('Tuyết Dạ: đào xong lượt ' + dug + ' trong phiên' + (st ? ' — tổng đã đào ' + (st.t != null ? st.t : '?') + ', Tuyết Tinh ' + (st.tinh != null ? st.tinh : '?') + (tBefore != null && st.t != null && (0 | st.t) > tBefore ? ' (máy chủ xác nhận đào trúng)' : '') : '') + '; mốc quà 6/15/30 máy chủ tự trao vào túi');
+            await ensureCombatTrio(runId, 'đào xong Tầm Linh');
+            break;
+          }
+          if (r.huong < 0) { log('Tuyết Dạ: lửa ' + TD_BAC_TEN[r.bac] + ' nhưng chưa đọc được hướng — soi lại tại chỗ'); continue; }
+          var pos = readPos();
+          if (!pos) { await sleep(1000); continue; }
+          var nxt = tdNextTile(pos, r.huong, r.bac);
+          log('Tuyết Dạ: đi hướng ' + TD_HUONG_TEN[r.huong] + ' ' + tdStepTiles(r.bac) + ' ô tới (' + nxt.x + ',' + nxt.y + ') rồi soi tiếp');
+          await moveGuard(runId, 'Tuyết Dạ đi theo linh khí');
+          try { await goToPath(runId, nxt.x, nxt.y, 0, 45000, 'theo linh khí Tầm Linh'); }
+          catch (e) { if (!alive(runId)) throw e; log('Tuyết Dạ: chưa tới ô (' + nxt.x + ',' + nxt.y + ') (' + e.message + ') — soi lại từ vị trí hiện tại'); }
+        }
+        if (!dugThis && alive(runId)) log('Tuyết Dạ: soi 60 lượt chưa tới lửa Lam — giữ đèn đang thắp, vòng sau soi tiếp từ vị trí hiện tại');
+      }
+      return alive(runId) ? 'done' : 'stopped';
+    })();
+  }
+  // Đổi quà: CHỈ gọi từ nút bấm chọn món cụ thể của Bui trên bảng tool.
+  function tdExchangeByClick(itemId) {
+    return (async function () {
+      var item = null;
+      TD_DOI.forEach(function (d) { if (d.id === itemId) item = d; });
+      var st = await tdRefresh();
+      var tinh = st && st.tinh != null ? 0 | st.tinh : countItem('tuyet_tinh');
+      var daDoi = st && st.g ? 0 | st.g[itemId] : 0;
+      var decision = tdExchangeDecision(item, tinh, daDoi, tdSeasonState(Date.now()), true);
+      if (decision !== 'doi') {
+        log('Đổi quà Tuyết Dạ: chưa đổi ' + (item ? item.ten : itemId) + ' — ' + decision + ' (Tuyết Tinh đang có ' + (tinh == null ? '?' : tinh) + (item ? ', giá ' + item.gia : '') + ')');
+        tdRenderExchangeStatus();
+        return decision;
+      }
+      var ui = tdClient('TuyetDaUI');
+      if (!ui || !ui.doi) { log('Đổi quà Tuyết Dạ: không đọc được TuyetDaUI — chưa đổi'); return 'no-client'; }
+      log('Đổi quà Tuyết Dạ: anh đã bấm chọn ' + item.ten + ' (' + item.gia + ' Tuyết Tinh) — đổi ngay, đồ vào túi dạng khoá');
+      await new Promise(function (resolve) { try { ui.doi(item.id, function () { resolve(); }); } catch (e) { resolve(); } setTimeout(resolve, 6000); });
+      await sleep(600);
+      var st2 = await tdRefresh();
+      log('Đổi quà Tuyết Dạ: sau đổi Tuyết Tinh còn ' + (st2 && st2.tinh != null ? st2.tinh : '?') + (st2 && st2.g && (0 | st2.g[item.id]) >= 1 ? ' — máy chủ xác nhận đã đổi ' + item.ten : ' — chưa thấy máy chủ xác nhận, kiểm túi/quà trong game'));
+      tdRenderExchangeStatus();
+      return 'doi';
+    })();
+  }
+  function tdRenderExchangeStatus() {
+    var el = $('#ttpx-td-status');
+    if (!el) return;
+    tdRefresh().then(function (st) {
+      var den = tdDenCount(st);
+      el.textContent = 'Tuyết Dạ: đèn ' + (den == null ? '?' : den) + ' · Tuyết Tinh ' + (st && st.tinh != null ? st.tinh : '?') + ' · đã đào ' + (st && st.t != null ? st.t : '?') + '/30 (mốc 6/15/30)' + (tdLitMap(st) ? ' · đèn đang thắp ở ' + mapNameOf(tdLitMap(st)) : '') + ' — đổi quà chỉ khi anh chọn món rồi bấm Đổi';
+    });
+  }
+  // ---- Hộ Lễ tông môn ----
+  function hlJoinIfRunning(runId) {
+    return (async function () {
+      var ui = tdClient('HoLeUI');
+      if (!ui) return 'no-client';
+      if (ui.xemTruoc) { try { ui.xemTruoc(); } catch (e) {} await sleep(1200); }
+      var st = ui.st, ngoai = ui.ngoai;
+      if (!st && !(ngoai && ngoai.run)) return 'no-run';
+      // Nút HUD Hộ Lễ hiện "Tới xe" khi xe ở map/khu khác — bấm để game đưa tới xe.
+      var btn = document.querySelector('#ho-le-hud .yl-roi');
+      if (btn && /Tới xe/.test(btn.textContent || '')) {
+        log('Hộ Lễ: tông đang hộ lễ — bấm Tới xe trên HUD để tập hợp cạnh xe');
+        btn.click();
+        await sleep(2500);
+      }
+      return 'joined';
+    })();
+  }
+  function hlEscortLoop(runId) {
+    return (async function () {
+      var ui = tdClient('HoLeUI');
+      if (!ui) return 'no-client';
+      setStatus('Tuyết Dạ Hộ Lễ — hộ xe');
+      setDoing('Hộ Lễ: đi cạnh Tuyết Lộc Xa, đánh quái phục kích, thắp Băng Đăng', 'xe tới Thành Thăng Long thì xong; không tự cướp xe tông khác');
+      await ensureCombatTrio(runId, 'Hộ Lễ hộ xe');
+      var t0 = Date.now(), lastTrio = 0, lastLog = '';
+      while (alive(runId) && Date.now() - t0 < 26 * 60000) {
+        var st = ui.st;
+        if (!st || st.gd === 'xong') { log('Hộ Lễ: kết thúc — Lễ Hạp ' + (st ? (0 | st.le) + '/' + (0 | st.leDau) : '?') + (st && st.ketQua ? ' (' + st.ketQua + ')' : '') + ', quà máy chủ tự trao nếu có mặt cạnh xe lúc kết thúc'); return 'done'; }
+        if (Date.now() - lastTrio > 5000) { lastTrio = Date.now(); await ensureCombatTrio(runId, 'Hộ Lễ kiểm bộ ba'); if (!alive(runId)) return 'stopped'; }
+        var xe = tdEnemyById(st.xeId), xeTile = tdTileOfPx(xe), pos = readPos();
+        var line = 'Hộ Lễ: giai đoạn ' + st.gd + ', chặng ' + ((0 | st.chang) + 1) + '/6, Lễ Hạp ' + (0 | st.le) + '/' + (0 | st.leDau) + (st.chan ? ', chặn: ' + st.chan : '') + ', đoàn ' + (0 | st.soNguoi) + ' người, quanh xe ' + (0 | st.quanh);
+        if (line !== lastLog) { lastLog = line; log(line); }
+        // Thắp Băng Đăng chưa sáng: đứng cạnh đèn trong R_DEN 40px chờ THAP_MS.
+        var denTat = Array.isArray(st.den) ? st.den.filter(function (d) { return d && !d.s; }) : [];
+        if (st.chan === 'den' && denTat.length) {
+          var dt = tdTileOfPx(denTat[0]);
+          if (dt && pos && Math.max(Math.abs(dt.x - pos.x), Math.abs(dt.y - pos.y)) > 1) {
+            log('Hộ Lễ: tới Băng Đăng ô (' + dt.x + ',' + dt.y + ') đứng cạnh thắp đèn (' + (st.den.length - denTat.length) + '/' + st.den.length + ' đã sáng)');
+            try { await goToPath(runId, dt.x, dt.y, 1, 30000, 'Băng Đăng Hộ Lễ'); } catch (e) { if (!alive(runId)) throw e; }
+          } else { log('Hộ Lễ: đứng cạnh Băng Đăng chờ thắp sáng'); await sleep(3000); }
+          continue;
+        }
+        if (!xeTile) {
+          // Xe ở map/khu khác: bấm Tới xe hoặc tự qua map chặng hiện tại.
+          var joined = await hlJoinIfRunning(runId);
+          if (joined !== 'joined') await sleep(2000);
+          if (!tdEnemyById(st.xeId) && st.mapId && readMapId() !== st.mapId) {
+            try { await travelTo(runId, st.mapId); } catch (e) { if (!alive(runId)) throw e; log('Hộ Lễ: chưa qua được map xe (' + e.message + ')'); await sleep(3000); }
+          }
+          continue;
+        }
+        if (pos && Math.max(Math.abs(xeTile.x - pos.x), Math.abs(xeTile.y - pos.y)) > 4) {
+          var esc = hlEscortTile(xeTile, pos);
+          try { await goToPath(runId, esc.x, esc.y, 1, 30000, 'cạnh xe Hộ Lễ'); } catch (e) { if (!alive(runId)) throw e; await sleep(1000); }
+        } else await sleep(1200); // cạnh xe: Auto đánh quái phục kích/cướp, xe tự chạy khi đủ người quanh
+      }
+      return alive(runId) ? 'timeout' : 'stopped';
+    })();
+  }
+  function runHoLe(runId, opts) {
+    return (async function () {
+      opts = opts || {};
+      if (tdSeasonState(Date.now()) !== 'mo') { log('Hộ Lễ: ngoài mùa Tuyết Dạ — không mở/hộ xe'); return 'het-mua'; }
+      if (!hlInWindow(Date.now())) { log('Hộ Lễ: chỉ mở 19:00-23:00 giờ VN — ngoài giờ, không mở xe'); return 'ngoai-gio'; }
+      var ri = await readRealmInfoRetry(runId);
+      if (realmTierAtLeast(ri, 4) === false) { log('Hộ Lễ: cần Luyện Khí tầng 4 trở lên — nhân vật đang ' + ri.name); return 'level'; }
+      var ui = tdClient('HoLeUI'), gw = tdClient('Gateway');
+      if (!ui) { log('Hộ Lễ: không đọc được HoLeUI của client'); return 'no-client'; }
+      if (gw && !gw.sect) { log('Hộ Lễ: acc chưa thuộc tông môn nào — không tập hợp/hộ xe được'); return 'khong-tong'; }
+      var joined = await hlJoinIfRunning(runId);
+      if (joined === 'joined' || ui.st) { log('Hộ Lễ: tông đã mở xe — vào tập hợp/hộ xe ngay'); return hlEscortLoop(runId); }
+      if (!opts.manual) { log('Hộ Lễ: tông chưa mở xe — Lịch trình không tự mở xe (chỉ Tông Chủ/Trưởng Lão bấm nút Hộ Lễ mới mở)'); return 'chua-mo'; }
+      var ngoai = ui.ngoai || {};
+      if (ngoai.daMoHomNay) { log('Hộ Lễ: hôm nay tông đã hộ lễ rồi — mỗi tông 1 lượt/ngày'); return 'da-mo'; }
+      if (ngoai.duQuyen === false) { log('Hộ Lễ: acc không phải Tông Chủ/Trưởng Lão — không mở được xe, chờ tông mở rồi bấm Hộ Lễ để vào hộ'); return 'khong-quyen'; }
+      log('Hộ Lễ: anh bấm nút Hộ Lễ — tới cạnh Huấn Sư Huynh ở Rừng Trúc mở xe (cần tối thiểu 3 đồng môn tập hợp trong 90 giây)');
+      await moveGuard(runId, 'Hộ Lễ tới Rừng Trúc');
+      try { await travelTo(runId, 'thanh_truc_lam'); } catch (e) { if (!alive(runId)) throw e; log('Hộ Lễ: chưa tới được Rừng Trúc (' + e.message + ')'); return 'travel-fail'; }
+      try { await goToPath(runId, 12, 15, 2, 60000, 'Huấn Sư Huynh Rừng Trúc'); } catch (e) { if (!alive(runId)) throw e; log('Hộ Lễ: chưa tới cạnh Huấn Sư Huynh (' + e.message + ') — vẫn thử mở bảng Hộ Lễ'); }
+      if (ui.moBang) { try { ui.moBang(); } catch (e) {} }
+      await sleep(1200);
+      var choices = document.querySelectorAll('#dialog-choices button, #dialog-choices .btn-choice');
+      var clicked = false;
+      for (var i = 0; i < choices.length; i++) {
+        if (/Mở Hộ Lễ/.test(choices[i].textContent || '') && !choices[i].disabled) { choices[i].click(); clicked = true; break; }
+      }
+      if (!clicked) { log('Hộ Lễ: bảng Hộ Lễ không có nút Mở khả dụng (quyền/giờ/lượt hôm nay do máy chủ chặn) — chưa mở xe'); return 'khong-mo-duoc'; }
+      await sleep(1000);
+      var act = $('#dialog-action');
+      if (act && /Mở/.test(act.textContent || '')) { act.click(); log('Hộ Lễ: đã xác nhận Mở — đồng môn có 90 giây tập hợp cạnh xe'); }
+      await sleep(2500);
+      return hlEscortLoop(runId);
     })();
   }
 
@@ -21670,7 +22045,7 @@ var ITEM_SLOT = {};
   }
   // Hàng đợi chế độ chính (nhóm loại trừ nhau): tên hiển thị + dòng trạng thái trên bảng.
   function modeLabel(mode) {
-    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', gachafree: 'Rút bí tịch miễn phí', kyngo: 'Săn Kỳ Ngộ', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
+    var names = { autofarm: 'Auto Farm', phongdia: 'Phong Địa khu đông', thaoduoc: 'Farm Thảo Dược', fishing: 'Câu cá', conbang: 'Câu Côn Bằng', hotay: 'Câu cá Hồ Tây', rua: 'Tổ đội farm rùa', huyet: 'Huyết Xích', boss: 'Căn giờ Boss', quest: 'Nhiệm vụ chính', vetnut: 'Khe Nứt', schedule: 'Lịch trình', gather: 'Thu thập', daihoi: 'Đại Hội', caycap: 'Cày cấp tân thủ', chientruong: 'Vạn Hoang Chiến Trường', sysach: 'Sỹ Sách Điện', vantieu: 'Vận Tiêu', chienbang: 'Tán Tu Chiến Bảng', tongmonchien: 'Tông Môn Chiến', tamma: 'Huyền Không Cổ Viện (Tam Ma)', yenlang: 'Yên Lãng Sơn', hacsat: 'Hắc Sát Giáo', huthien: 'Hư Thiên', lamlang: 'Bí Cảnh Lãm Làng', tamlo: 'Tam Lộ Tranh Phong', gachafree: 'Rút bí tịch miễn phí', kyngo: 'Săn Kỳ Ngộ', tuyetda: 'Tuyết Dạ Tầm Linh', hole: 'Tuyết Dạ Hộ Lễ', duoccong: 'Dược Công', manualidle: 'Chờ thao tác tay (Lịch trình tắt)' };
     return names[mode] || mode;
   }
   function renderQueueLine() {
@@ -22378,7 +22753,9 @@ var ITEM_SLOT = {};
     { id: 'tamma', ten: 'Huyền Không Cổ Viện (Tam Ma)', lich: 'ghép ngẫu nhiên 22:30–23:30 mỗi ngày, đủ 10 người', hasReg: false },
     { id: 'lamlang', ten: 'Bí Cảnh Lãm Làng', lich: '1 lượt/ngày cả tông, 15 phút/lượt — Tông Chủ/Trưởng Lão mở tại Tông Môn Quản Sự (Thành Thăng Long), đồng môn online nhận lời mời; acc thường có thông báo mời là tự vào — mặc định BẬT trong Lịch trình, tắt tay được (v2.0.19)', hasReg: false },
     { id: 'hacsat', ten: 'Hắc Sát Giáo', lich: '19:00–23:30 mỗi tối, 3 lượt/ngày, Trúc Cơ Sơ Kỳ trở lên, tổ đội 1–6 (đi một mình được, đội trưởng đăng ký) — đăng ký Nữ Tu Trông Miếu (12,6) Miếu Hoang; hạ Giáo Chủ nhặt 5 viên Huyết Ngưng ghép Huyết Ngưng Ngũ Hành cho giai đoạn 40 (v2.0.86, Bui duyệt 13:20 ngày 2026-12-02); chạy bằng nút Hắc Sát Giáo trên bảng, hoặc tự chạy khi gom nguyên liệu Hàng Trần Đan (giai đoạn 40) trong giờ mở', hasReg: false },
-    { id: 'todoifarm', ten: 'Tổ đội farm rùa (Lịch trình)', lich: 'khi nhân vật ở giai đoạn 36 còn thiếu Thạch Quy biến dị — khung farm của Lịch trình chuyển sang tổ đội farm rùa ở Miếu Ông Trường Con: mọi acc tới ô mời nhau cố định (19,16) làng Khu 15 giữa làng lập đội, đủ mọi tên trong danh sách mới qua miếu (đội trưởng mời theo danh sách tên tối đa 5 / đội viên chờ được mời / tự động không mời ai — chỉ đội trưởng mới mời), tổ trưởng vào khu rồi chát "Khu N" lên nhóm tổ đội, thành viên đọc chát vào đúng khu đó (khu tổ trưởng chọn tay Khu 1–20 hoặc tự động khu vắng nhất) — mặc định BẬT, tắt tay được (v2.0.30)', hasReg: false }
+    { id: 'todoifarm', ten: 'Tổ đội farm rùa (Lịch trình)', lich: 'khi nhân vật ở giai đoạn 36 còn thiếu Thạch Quy biến dị — khung farm của Lịch trình chuyển sang tổ đội farm rùa ở Miếu Ông Trường Con: mọi acc tới ô mời nhau cố định (19,16) làng Khu 15 giữa làng lập đội, đủ mọi tên trong danh sách mới qua miếu (đội trưởng mời theo danh sách tên tối đa 5 / đội viên chờ được mời / tự động không mời ai — chỉ đội trưởng mới mời), tổ trưởng vào khu rồi chát "Khu N" lên nhóm tổ đội, thành viên đọc chát vào đúng khu đó (khu tổ trưởng chọn tay Khu 1–20 hoặc tự động khu vắng nhất) — mặc định BẬT, tắt tay được (v2.0.30)', hasReg: false },
+    { id: 'tuyetda', ten: 'Tuyết Dạ Tầm Linh', lich: 'mùa 18-31/12/2026, Luyện Khí 13+ — đèn tự vào túi 3/ngày (24-25/12 là 5), Lịch trình tự thắp/soi/đào hết đèn, không chen khóa cứng; đổi quà Tuyết Tinh chỉ khi anh bấm chọn món trên bảng tool', hasReg: false },
+    { id: 'hole', ten: 'Tuyết Dạ Hộ Lễ tông môn', lich: '19:00-23:00 mùa Tuyết Dạ — Lịch trình chỉ tự vào tập hợp/hộ xe khi tông đã mở, không tự mở xe (Tông Chủ/Trưởng Lão bấm nút Hộ Lễ), không tự cướp xe tông khác', hasReg: false }
   ];
   var EV_KEY = 'ttpx_events_v1';
   function evLoad() {
@@ -25731,6 +26108,36 @@ function runSchedule(runId) {
       // Phá sẵn sàng) thì tự phá quan (doBreakthrough, ghi rõ điều kiện đủ/thiếu qua
       // logBreakConditions). Thiếu giai đoạn nhiệm vụ chính thì ghi rõ — lịch trình
       // không tự làm nhiệm vụ chính (có chế độ Cày cấp/Nhiệm vụ chính riêng).
+    // v2.1.53: khung Tuyết Dạ trong Lịch trình — Tầm Linh sau Dược Công/Chiến
+    // Bảng, trước farm dài; không chen khóa cứng (sắp Côn Bằng/Vận Tiêu/Đại
+    // Hội trong 15 phút thì hoãn); Hộ Lễ chỉ vào hộ xe khi tông đã mở 19-23h,
+    // không tự mở xe. Tắt tay trong bảng sự kiện (evOn) thì bỏ qua.
+    var lastTdDay = '', lastHlDay = '';
+    async function tuyetDaFrame(where) {
+      if (tdSeasonState(Date.now()) !== 'mo') return false;
+      var now = Date.now();
+      var lead = null; [[9,16],[12,0],[12,30],[13,16],[17,16],[19,30],[20,16]].forEach(function (hm) { var at = msAtVN(vnDayStartMs(now, 0), hm[0], hm[1]); if (at > now) { var m = (at - now) / 60000; if (lead == null || m < lead) lead = m; } });
+      if (lead != null && lead <= 15) return false;
+      if (evOn('hole', 'daily') && hlInWindow(now) && lastHlDay !== vnDayStartMs(now, 0)) {
+        var hui = tdClient('HoLeUI');
+        if (hui && hui.xemTruoc) { try { hui.xemTruoc(); } catch (e) {} await sleep(1000); }
+        if (hui && (hui.st || (hui.ngoai && hui.ngoai.run))) {
+          lastHlDay = vnDayStartMs(now, 0);
+          log('Lịch trình: tông đang Tuyết Dạ Hộ Lễ — vào tập hợp/hộ xe (' + where + ')');
+          await runHoLe(runId, { manual: false });
+          return alive(runId);
+        }
+      }
+      if (!evOn('tuyetda', 'daily') || lastTdDay === vnDayStartMs(now, 0)) return false;
+      var st = await tdRefresh();
+      var lit = tdLitMap(st), den = tdDenCount(st);
+      if (!lit && den != null && den <= 0) { lastTdDay = vnDayStartMs(now, 0); return false; }
+      log('Lịch trình: tới khung Tuyết Dạ Tầm Linh (' + where + ') — đèn còn ' + (den == null ? '?' : den) + (lit ? ', đang thắp ở ' + mapNameOf(lit) : ''));
+      var r = await runTuyetDa(runId, {});
+      if (r === 'done' || r === 'het-den' || r === 'level') { lastTdDay = vnDayStartMs(now, 0); return alive(runId); }
+      lastTdDay = vnDayStartMs(now, 0); // lỗi client/travel: hôm nay không thử lại trong Lịch trình, bấm tay vẫn chạy
+      return false;
+    }
       async function lkBreakFrame() {
         var realm = readRealmInfo() || await readRealmInfoRetry(runId);
         if (!alive(runId)) return 'none';
@@ -26174,6 +26581,8 @@ function runSchedule(runId) {
       if (!alive(runId)) return;
       await ylFrame(); // v2.0.65: Yên Lãng Sơn ngay sau Huyết Xích (lịch Trúc Cơ)
       if (!alive(runId)) return;
+      await tuyetDaFrame('đầu phiên, sau Yên Lãng'); // v2.1.53 Tuyết Dạ
+      if (!alive(runId)) return;
       // Lựa chọn farm trên bảng
       var targetMap = ($('#ttpx-map') || {}).value || 'thanh_truc_lam';
       var dests = destinationsFor(targetMap);
@@ -26369,6 +26778,7 @@ function runSchedule(runId) {
         // v1.99: sự kiện ngẫu nhiên Xổng Chuồng/Thương Đội vừa được Thiên Đạo
         // báo → chen ngang đi đánh (sau khung boss vì giờ boss chính xác hơn;
         // sự kiện ngẫu nhiên còn tươi 10 phút), xong quay lại việc dở.
+        if (await tuyetDaFrame('vòng lịch')) { if (!alive(runId)) return; continue; } // v2.1.53
         var reRes = await randEventFrame();
         if (!alive(runId)) return;
         if (reRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi đánh sự kiện ngẫu nhiên — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
@@ -36588,7 +36998,7 @@ function runSchedule(runId) {
     S.steerMethod = null; camAnchor = null; // mỗi phiên chạy dò lại cách lái + neo camera từ đầu
     S.flySpeedChecked = false; S.flyRetryDone = false; // kiểm chứng bay lại từ đầu mỗi phiên
     var p = readPos(), m = readMapId();
-    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : mode === 'kyngo' ? 'Săn Kỳ Ngộ' : 'Dược Công';
+    var modeName = mode === 'autofarm' ? 'Auto Farm' : mode === 'phongdia' ? 'Phong Địa khu đông' : mode === 'thaoduoc' ? 'Farm Thảo Dược' : mode === 'fishing' ? 'câu cá' : mode === 'conbang' ? 'Câu Côn Bằng' : mode === 'hotay' ? 'Câu cá Hồ Tây' : mode === 'rua' ? 'Tổ đội farm rùa' : mode === 'huyet' ? 'Huyết Xích' : mode === 'boss' ? 'Căn giờ Boss' : mode === 'quest' ? 'Nhiệm vụ chính' : mode === 'vetnut' ? 'Khe Nứt' : mode === 'schedule' ? 'Lịch trình' : mode === 'gather' ? 'Thu thập' : mode === 'daihoi' ? 'Đại Hội' : mode === 'caycap' ? 'Cày cấp tân thủ' : mode === 'chientruong' ? 'Vạn Hoang Chiến Trường' : mode === 'sysach' ? 'Sỹ Sách Điện' : mode === 'vantieu' ? 'Vận Tiêu' : mode === 'chienbang' ? 'Tán Tu Chiến Bảng' : mode === 'tongmonchien' ? 'Tông Môn Chiến' : mode === 'tamma' ? 'Huyền Không Cổ Viện (Tam Ma)' : mode === 'yenlang' ? 'Yên Lãng Sơn' : mode === 'hacsat' ? 'Hắc Sát Giáo' : mode === 'huthien' ? 'Hư Thiên' : mode === 'lamlang' ? 'Bí Cảnh Lãm Làng' : mode === 'tamlo' ? 'Tam Lộ Tranh Phong' : mode === 'gachafree' ? 'Rút bí tịch miễn phí' : mode === 'kyngo' ? 'Săn Kỳ Ngộ' : mode === 'tuyetda' ? 'Tuyết Dạ Tầm Linh' : mode === 'hole' ? 'Tuyết Dạ Hộ Lễ' : 'Dược Công';
     if (mode === 'manualidle') modeName = 'Chờ thao tác tay (Lịch trình tắt)';
     log('Bắt đầu ' + modeName + ' (tool v' + TOOL_VERSION + ') — map: ' + (m || '?') + ', vị trí: ' + (p ? '(' + p.x + ',' + p.y + ')' : '?'));
     // v2.0.59: hẹn giờ theo chức năng — ngoài khung thì vào phiên chờ khung
@@ -36711,6 +37121,10 @@ function runSchedule(runId) {
       job = runTamLo(runId); // v2.0.0 mục 4
     } else if (mode === 'kyngo') {
       job = runKyNgoHunt(runId); // v2.1.48: Săn Kỳ Ngộ dịch chuyển qua lại đến khi vào
+    } else if (mode === 'tuyetda') {
+      job = runTuyetDa(runId, { manual: !!(opts && opts.manual) }); // v2.1.53
+    } else if (mode === 'hole') {
+      job = runHoLe(runId, { manual: !!(opts && opts.manual) }); // v2.1.53 mở xe chỉ khi bấm tay
     } else if (mode === 'gachafree') {
       job = runGachaFree(runId, {});
     } else {
@@ -37277,12 +37691,20 @@ function runSchedule(runId) {
           '<button id="ttpx-ht" data-mode="huthien" style="flex:1;background:#3a4a6f;color:#fff;border:0;border-radius:6px;padding:4px">Hư Thiên</button>' +
           '<button id="ttpx-ll" data-mode="lamlang" style="flex:1;background:#6f3a3a;color:#fff;border:0;border-radius:6px;padding:4px">Bí Cảnh Lãm Làng</button>' +
           '<button id="ttpx-hsg" data-mode="hacsat" style="flex:1;background:#4a1f3a;color:#fff;border:0;border-radius:6px;padding:4px">Hắc Sát Giáo</button>' +
-          '<button id="ttpx-kyngo" data-mode="kyngo" style="flex:1;background:#6f4a1f;color:#fff;border:0;border-radius:6px;padding:4px">Săn Kỳ Ngộ</button>' +
+          '<button id="ttpx-kyngo" data-mode="kyngo" style="flex:1;background:#6f4a1f;color:#fff;border:0;border-radius:6px;padding:4px">Săn Kỳ Ngộ</button><button id="ttpx-td" data-mode="tuyetda" style="flex:1;background:#2a5a6f;color:#fff;border:0;border-radius:6px;padding:4px">Tuyết Dạ Tầm Linh</button><button id="ttpx-hl" data-mode="hole" style="flex:1;background:#3a5a7f;color:#fff;border:0;border-radius:6px;padding:4px">Tuyết Dạ Hộ Lễ</button>' +
           '<button id="ttpx-tl" data-mode="tamlo" style="flex:1;background:#6f2a4a;color:#fff;border:0;border-radius:6px;padding:4px">Tam Lộ</button>' +
           '</div>' +
         // v2.0.61 (chốt Bui 19:05 + 19:06 ngày 2026-12-01): công tắc Lịch trình
         // — người chơi tự bật/tắt, lưu bền; người thao tác tay (ấn chức năng
         // khác/tự lái) thì công tắc tự tắt, tool làm theo người ấn.
+    '<div id="ttpx-td-opts" data-fn="tuyetda" style="display:none;margin:4px 0;font:12px system-ui,sans-serif">' +
+      '<div id="ttpx-td-status">Tuyết Dạ: đèn ? · Tuyết Tinh ? · đã đào ?/30</div>' +
+      '<div style="margin:4px 0">Đổi quà Tuyết Tinh (mỗi món 1 lần/mùa, đồ khoá) — chỉ đổi khi anh chọn món rồi bấm Đổi:</div>' +
+      '<select id="ttpx-td-doi" style="max-width:100%">' +
+      TD_DOI.map(function (d) { return '<option value="' + d.id + '">' + d.ten + ' — ' + d.gia + ' Tuyết Tinh</option>'; }).join('') +
+      '</select> <button id="ttpx-td-doi-btn" type="button">Đổi món đã chọn</button>' +
+    '</div>' +
+    '<div id="ttpx-hole-opts" data-fn="hole" style="display:none;margin:4px 0;font:12px system-ui,sans-serif">Hộ Lễ 19:00-23:00: tông đã mở thì vào tập hợp/hộ xe; chưa mở chỉ Tông Chủ/Trưởng Lão bấm nút này mới mở xe (cần 3 đồng môn). Không tự cướp xe tông khác.</div>' +
         '<div id="ttpx-sched-opts" style="margin-top:6px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-sched-on" checked> Lịch trình (tích: tool tự chạy lịch tuần, việc tay xong tự về Lịch trình · bỏ tích: tắt Lịch trình, tool làm theo thao tác tay của anh — săn boss + Côn Bằng/Vận Tiêu/Đại Hội vẫn luôn làm, chỉ nút Dừng mới dừng hẳn)</label></div>' +
         '<div id="ttpx-hx-opts" style="margin-top:6px">' +
           '<div style="display:flex;gap:6px;align-items:center"><span>Huyết Xích — cách vào:</span>' +
@@ -37445,6 +37867,9 @@ function runSchedule(runId) {
     kaUpdateStatus();
     // v2.1.48: ô tích Săn Kỳ Ngộ — mặc định TẮT, lưu bền; tích là chạy săn ngay
     // (dịch chuyển qua lại đến khi vào Kỳ Ngộ), bỏ tích là vòng săn tự dừng.
+    var tdDoiBtn = $('#ttpx-td-doi-btn');
+    if (tdDoiBtn) tdDoiBtn.addEventListener('click', function () { var sel = $('#ttpx-td-doi'); if (sel) tdExchangeByClick(sel.value); });
+    tdRenderExchangeStatus();
     var knHuntCb = $('#ttpx-kyngo-hunt');
     if (knHuntCb) {
       knHuntCb.checked = kyNgoHuntOn();
@@ -37508,7 +37933,7 @@ function runSchedule(runId) {
       ['huyet', 'Huyết Xích'], ['boss', 'Căn giờ Boss'], ['vetnut', 'Khe Nứt'], ['gather', 'Thu thập'],
       ['rua', 'Tổ đội farm rùa'], ['daihoi', 'Đại Hội'], ['chientruong', 'Chiến Trường'], ['sysach', 'Sỹ Sách Điện'],
       ['vantieu', 'Vận Tiêu'], ['chienbang', 'Chiến Bảng'], ['tamma', 'Tam Ma'],
-      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ'], ['kyngo', 'Săn Kỳ Ngộ']
+      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'], ['lamlang', 'Bí Cảnh Lãm Làng'], ['tamlo', 'Tam Lộ'], ['kyngo', 'Săn Kỳ Ngộ'], ['tuyetda', 'Tuyết Dạ Tầm Linh'], ['hole', 'Tuyết Dạ Hộ Lễ']
     ];
     var fab = $('#ttpx-fab'); // v1.96: nút Tool có thể đã được ensureFab() hiện từ lúc khởi tạo — dùng lại, không tạo trùng
     if (!fab) {
@@ -38046,6 +38471,10 @@ function runSchedule(runId) {
     KN_RELOG_MS: KN_RELOG_MS,
     farmZoneOn: farmZoneOn, // v2.0.54: ô tích Farm theo khu của Auto Farm
     startKyNgo: function () { kyNgoHuntSet(true); startTool('kyngo', { manual: true, app: true }); }, // v2.1.48
+    tdSeasonState: tdSeasonState, tdStepTiles: tdStepTiles, tdNextTile: tdNextTile, tdParseCaption: tdParseCaption,
+    tdExchangeDecision: tdExchangeDecision, hlInWindow: hlInWindow, hlEscortTile: hlEscortTile, TD_DOI: TD_DOI, TD_MOC: TD_MOC,
+    startTuyetDa: function () { startTool('tuyetda', { manual: true, app: true }); },
+    startHoLe: function () { startTool('hole', { manual: true, app: true }); },
     kyNgoHuntOn: kyNgoHuntOn, kyNgoInMap: kyNgoInMap, kyNgoRelics: kyNgoRelics,
     autoFarmZoneRuleText: autoFarmZoneRuleText, // v2.0.55: luật chọn khu theo cảnh giới (hàm thuần)
     autoFarmPartyActive: autoFarmPartyActive, // v2.0.58: Auto Farm có cài đặt tổ đội? (hàm thuần)
