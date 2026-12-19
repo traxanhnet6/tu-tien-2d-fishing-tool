@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.53
+// @version      2.1.54
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -192,7 +192,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.53';
+    return '2.1.54';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5676,10 +5676,64 @@ var ITEM_SLOT = {};
     var m = Math.max(Math.abs(dx), Math.abs(dy));
     return { x: Math.max(1, xe.x + Math.round(dx / m * 2)), y: Math.max(1, xe.y + Math.round(dy / m * 2)) };
   }
+  // v2.1.54 (Bui báo 19/12/2026: sự kiện Tuyết Dạ vẫn chưa tự làm trong tool):
+  // nguyên nhân gốc trong khung Lịch trình v2.1.53 — (a) evOn kiểm kind 'daily'
+  // trong khi bảng sự kiện chỉ lưu reg/play nên ô tắt/bật không khớp; (b) đèn
+  // đọc ra 0 (countItem trả 0 khi vật chưa có trong túi/chưa đọc được trạng
+  // thái máy chủ) là đánh dấu XONG NGÀY im lặng, không log, không thử lại —
+  // phiên mở trước khi đèn vào túi hoặc TuyetDaUI chưa lộ là mất cả ngày;
+  // (c) mọi lỗi runTuyetDa (no-client/travel) cũng đóng ngày ngay lần đầu;
+  // (d) khung nằm sau Dược Công/Huyết Xích/Yên Lãng/Chiến Bảng/Lãm Làng/boss
+  // nên vòng lịch bận việc dài là Tuyết Dạ không tới lượt; (e) sắp khóa cứng
+  // <=15 phút chặn cả Hộ Lễ đang chạy. Hàm thuần quyết định khung:
+  // 'run' chạy ngay, 'done' máy chủ xác nhận hết đèn, 'retry' chưa đọc được/
+  // chưa có đèn thì chờ thử lại (KHÔNG đóng ngày), 'off' tắt tay, 'lead' hoãn
+  // vì sắp khóa cứng (chỉ Tầm Linh, Hộ Lễ đang chạy không bị chặn).
+  function tdFrameDecision(o) {
+    o = o || {};
+    if (!o.evOn) return 'off';
+    if (o.doneDay) return 'done';
+    if (o.leadMin != null && o.leadMin <= 15) return 'lead';
+    if (o.lit) return 'run';
+    if (o.den != null && o.den > 0) return 'run';
+    if (o.serverKnown && o.den != null && o.den <= 0) return 'done';
+    return 'retry';
+  }
   function tdClient(name) {
     try { if (PAGE_WIN && PAGE_WIN[name]) return PAGE_WIN[name]; } catch (e) {}
     try { if (typeof window !== 'undefined' && window[name]) return window[name]; } catch (e) {}
+    // v2.1.54: client có thể lộ UI dưới tên khác/lồng trong đối tượng sự kiện —
+    // quét khóa window chứa TuyetDa/HoLe thay vì chỉ đúng một tên giả định.
+    try {
+      var root = PAGE_WIN || window, want = name.replace(/UI$|FX$/, '');
+      for (var k in root) {
+        if (k.indexOf(want) < 0) continue;
+        var v = root[k];
+        if (v && typeof v === 'object' && (v.lamMoi || v.thap || v.soi || v.st || v.ngoai || v._ds || v._hos)) return v;
+      }
+    } catch (e) {}
     return null;
+  }
+  // v2.1.54: TuyetDaUI/HoLeUI chưa lộ (client chỉ khởi tạo khi mở bảng sự kiện)
+  // thì bấm nút sự kiện Tuyết Dạ/Hộ Lễ trên giao diện game để client dựng UI,
+  // chờ rồi đọc lại — thay vì bỏ cuộc 'no-client' đóng ngày như v2.1.53.
+  function tdEnsureClient(name, labelRe) {
+    return (async function () {
+      var ui = tdClient(name);
+      if (ui) return ui;
+      var els = document.querySelectorAll('button, a, [role="button"], .btn, [class*="btn"]');
+      for (var i = 0; i < els.length; i++) {
+        var t = (els[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (!labelRe.test(t) || t.length > 40) continue;
+        log('Tuyết Dạ: chưa đọc được ' + name + ' — bấm nút "' + t + '" trên giao diện game để mở bảng sự kiện rồi đọc lại');
+        try { els[i].click(); } catch (e) {}
+        await sleep(1500);
+        ui = tdClient(name);
+        if (ui) return ui;
+        break;
+      }
+      return tdClient(name);
+    })();
   }
   function tdRefresh() {
     return new Promise(function (resolve) {
@@ -5771,8 +5825,8 @@ var ITEM_SLOT = {};
       if (season !== 'mo') { log('Tuyết Dạ Tầm Linh: mùa đào đã hết (' + season + ') — chỉ còn đổi quà tới hết 03/01/2027, tool không tự đổi quà'); return 'het-mua'; }
       var ri = await readRealmInfoRetry(runId);
       if (realmTierAtLeast(ri, 13) === false) { log('Tuyết Dạ Tầm Linh: cần Luyện Khí tầng 13 trở lên — nhân vật đang ' + ri.name + ', bỏ qua'); return 'level'; }
-      var ui = tdClient('TuyetDaUI');
-      if (!ui) { log('Tuyết Dạ Tầm Linh: không đọc được TuyetDaUI của client — chờ game tải xong rồi bấm lại'); return 'no-client'; }
+      var ui = await tdEnsureClient('TuyetDaUI', /Tuyết Dạ|Tầm Linh/);
+      if (!ui) { log('Tuyết Dạ Tầm Linh: không đọc được TuyetDaUI của client (đã thử mở bảng sự kiện) — Lịch trình sẽ thử lại sau ít phút'); return 'no-client'; }
       setStatus('Tuyết Dạ Tầm Linh');
       setDoing('Tuyết Dạ Tầm Linh: thắp đèn, soi theo màu lửa + hướng, đào khi lửa Lam', 'hết đèn thì dừng; đổi quà chỉ khi anh bấm chọn món');
       log('Tuyết Dạ Tầm Linh: bắt đầu — đèn tự vào túi mỗi ngày (3/ngày, 24-25/12 là 5), thắp đèn đọc map linh vật ẩn, tới map đứng yên soi, lửa Đỏ->Cam->Vàng->Lục->Lam càng gần càng ngả lam, Lam thì đào; gặp Tuyết Hồ đuổi chạm, Tuyết Yêu góp đánh; không tự đổi Tuyết Tinh');
@@ -5937,8 +5991,9 @@ var ITEM_SLOT = {};
       if (!hlInWindow(Date.now())) { log('Hộ Lễ: chỉ mở 19:00-23:00 giờ VN — ngoài giờ, không mở xe'); return 'ngoai-gio'; }
       var ri = await readRealmInfoRetry(runId);
       if (realmTierAtLeast(ri, 4) === false) { log('Hộ Lễ: cần Luyện Khí tầng 4 trở lên — nhân vật đang ' + ri.name); return 'level'; }
-      var ui = tdClient('HoLeUI'), gw = tdClient('Gateway');
-      if (!ui) { log('Hộ Lễ: không đọc được HoLeUI của client'); return 'no-client'; }
+      var ui = await tdEnsureClient('HoLeUI', /Hộ Lễ|Tuyết Dạ/);
+      var gw = tdClient('Gateway');
+      if (!ui) { log('Hộ Lễ: không đọc được HoLeUI của client (đã thử mở bảng sự kiện)'); return 'no-client'; }
       if (gw && !gw.sect) { log('Hộ Lễ: acc chưa thuộc tông môn nào — không tập hợp/hộ xe được'); return 'khong-tong'; }
       var joined = await hlJoinIfRunning(runId);
       if (joined === 'joined' || ui.st) { log('Hộ Lễ: tông đã mở xe — vào tập hợp/hộ xe ngay'); return hlEscortLoop(runId); }
@@ -26112,30 +26167,66 @@ function runSchedule(runId) {
     // Bảng, trước farm dài; không chen khóa cứng (sắp Côn Bằng/Vận Tiêu/Đại
     // Hội trong 15 phút thì hoãn); Hộ Lễ chỉ vào hộ xe khi tông đã mở 19-23h,
     // không tự mở xe. Tắt tay trong bảng sự kiện (evOn) thì bỏ qua.
-    var lastTdDay = '', lastHlDay = '';
+    var lastTdDay = '', lastHlDay = '', tdRetryAt = 0, tdTryDay = '', tdTryCount = 0, tdWaitLogAt = 0, hlWaitLogAt = 0;
     async function tuyetDaFrame(where) {
       if (tdSeasonState(Date.now()) !== 'mo') return false;
-      var now = Date.now();
-      var lead = null; [[9,16],[12,0],[12,30],[13,16],[17,16],[19,30],[20,16]].forEach(function (hm) { var at = msAtVN(vnDayStartMs(now, 0), hm[0], hm[1]); if (at > now) { var m = (at - now) / 60000; if (lead == null || m < lead) lead = m; } });
-      if (lead != null && lead <= 15) return false;
-      if (evOn('hole', 'daily') && hlInWindow(now) && lastHlDay !== vnDayStartMs(now, 0)) {
-        var hui = tdClient('HoLeUI');
+      var now = Date.now(), today = vnDayStartMs(now, 0);
+      // Hộ Lễ TRƯỚC chốt hoãn khóa cứng: xe đang chạy thì vào hộ ngay, không
+      // bị lead <=15 phút chặn như v2.1.53. Chỉ hộ khi tông đã mở, không tự
+      // mở xe, không cướp xe tông khác (luật giữ nguyên).
+      if (evOn('hole', 'play') && hlInWindow(now) && lastHlDay !== today) {
+        var hui = await tdEnsureClient('HoLeUI', /Hộ Lễ|Tuyết Dạ/);
         if (hui && hui.xemTruoc) { try { hui.xemTruoc(); } catch (e) {} await sleep(1000); }
         if (hui && (hui.st || (hui.ngoai && hui.ngoai.run))) {
-          lastHlDay = vnDayStartMs(now, 0);
           log('Lịch trình: tông đang Tuyết Dạ Hộ Lễ — vào tập hợp/hộ xe (' + where + ')');
-          await runHoLe(runId, { manual: false });
+          var hr = await runHoLe(runId, { manual: false });
+          if (hr === 'done' || hr === 'da-mo') lastHlDay = today;
+          else log('Lịch trình: Hộ Lễ chưa xong (' + hr + ') — còn trong giờ 19:00-23:00 sẽ kiểm lại vòng sau, không đóng ngày');
           return alive(runId);
         }
+        if (now - hlWaitLogAt > 10 * 60000) {
+          hlWaitLogAt = now;
+          log('Lịch trình: đang giờ Hộ Lễ 19:00-23:00 nhưng tông chưa mở xe' + (hui ? '' : ' (chưa đọc được HoLeUI)') + ' — Lịch trình không tự mở xe, chờ Tông Chủ/Trưởng Lão mở rồi tự vào hộ');
+        }
       }
-      if (!evOn('tuyetda', 'daily') || lastTdDay === vnDayStartMs(now, 0)) return false;
-      var st = await tdRefresh();
-      var lit = tdLitMap(st), den = tdDenCount(st);
-      if (!lit && den != null && den <= 0) { lastTdDay = vnDayStartMs(now, 0); return false; }
+      if (tdTryDay !== today) { tdTryDay = today; tdTryCount = 0; }
+      var lead = null; [[9,16],[12,0],[12,30],[13,16],[17,16],[19,30],[20,16]].forEach(function (hm) { var at = msAtVN(today, hm[0], hm[1]); if (at > now) { var m = (at - now) / 60000; if (lead == null || m < lead) lead = m; } });
+      var st = null, lit = '', den = null;
+      var pre = tdFrameDecision({ evOn: evOn('tuyetda', 'play'), doneDay: lastTdDay === today, leadMin: lead, lit: '', den: null, serverKnown: false });
+      if (pre === 'off' || pre === 'done') return false;
+      if (pre === 'lead') {
+        if (now - tdWaitLogAt > 10 * 60000) { tdWaitLogAt = now; log('Lịch trình: Tuyết Dạ Tầm Linh hoãn vì sắp khóa cứng trong ' + Math.ceil(lead) + ' phút — xong sự kiện làm ngay, không bỏ ngày'); }
+        return false;
+      }
+      if (now < tdRetryAt) return false;
+      await tdEnsureClient('TuyetDaUI', /Tuyết Dạ|Tầm Linh/);
+      st = await tdRefresh();
+      lit = tdLitMap(st); den = tdDenCount(st);
+      var dec = tdFrameDecision({ evOn: true, doneDay: false, leadMin: null, lit: lit, den: den, serverKnown: !!st });
+      if (dec === 'done') {
+        lastTdDay = today;
+        log('Lịch trình: Tuyết Dạ Tầm Linh hôm nay máy chủ xác nhận hết đèn (đèn 0, đã đào ' + (st && st.t != null ? st.t : '?') + ') — xong khung hôm nay');
+        return false;
+      }
+      if (dec === 'retry') {
+        tdRetryAt = now + 5 * 60000;
+        if (now - tdWaitLogAt > 10 * 60000) {
+          tdWaitLogAt = now;
+          log('Lịch trình: Tuyết Dạ Tầm Linh chưa đọc được đèn/trạng thái máy chủ (đèn ' + (den == null ? '?' : den) + (st ? '' : ', TuyetDaUI chưa trả trạng thái') + ') — KHÔNG đóng ngày, thử lại sau 5 phút');
+        }
+        return false;
+      }
       log('Lịch trình: tới khung Tuyết Dạ Tầm Linh (' + where + ') — đèn còn ' + (den == null ? '?' : den) + (lit ? ', đang thắp ở ' + mapNameOf(lit) : ''));
       var r = await runTuyetDa(runId, {});
-      if (r === 'done' || r === 'het-den' || r === 'level') { lastTdDay = vnDayStartMs(now, 0); return alive(runId); }
-      lastTdDay = vnDayStartMs(now, 0); // lỗi client/travel: hôm nay không thử lại trong Lịch trình, bấm tay vẫn chạy
+      if (r === 'done' || r === 'het-den' || r === 'level') { lastTdDay = today; return alive(runId); }
+      tdTryCount++;
+      if (tdTryCount >= 12) {
+        lastTdDay = today;
+        log('Lịch trình: Tuyết Dạ Tầm Linh đã thử 12 lần hôm nay vẫn chưa xong (' + r + ') — đóng khung hôm nay, mai thử lại; bấm tay nút Tuyết Dạ vẫn chạy');
+        return false;
+      }
+      tdRetryAt = Date.now() + 5 * 60000;
+      log('Lịch trình: Tuyết Dạ Tầm Linh chưa xong (' + r + ', lần thử ' + tdTryCount + '/12 hôm nay) — thử lại sau 5 phút, không đóng ngày');
       return false;
     }
       async function lkBreakFrame() {
@@ -26569,6 +26660,8 @@ function runSchedule(runId) {
       // Khung 1: Dược Công tới khi hết lượt ngày (nếu đang bật) — qua 00:00 làm sau rút bí tịch
       await dcFrame('đầu phiên — Dược Công làm sau rút bí tịch miễn phí');
       if (!alive(runId)) return;
+      await tuyetDaFrame('đầu phiên, sau Dược Công'); // v2.1.54: trước LK7-12/Chiến Bảng/Huyết Xích/Yên Lãng
+      if (!alive(runId)) return;
       // v1.86: LK7–12 làm xong Dược Công là đổi hạt Phá Cảnh Đan + vườn + chế đan luôn
       var lk0 = await lk712Frame('đầu phiên, ngay sau Dược Công');
       if (!alive(runId)) return;
@@ -26580,8 +26673,6 @@ function runSchedule(runId) {
       await hxFrame();
       if (!alive(runId)) return;
       await ylFrame(); // v2.0.65: Yên Lãng Sơn ngay sau Huyết Xích (lịch Trúc Cơ)
-      if (!alive(runId)) return;
-      await tuyetDaFrame('đầu phiên, sau Yên Lãng'); // v2.1.53 Tuyết Dạ
       if (!alive(runId)) return;
       // Lựa chọn farm trên bảng
       var targetMap = ($('#ttpx-map') || {}).value || 'thanh_truc_lam';
@@ -26728,6 +26819,10 @@ function runSchedule(runId) {
         var llInvR = await llInviteFrame();
         if (!alive(runId)) return;
         if (llInvR === 'ran') continue;
+        // v2.1.54: Tuyết Dạ ngay sau khóa cứng/Vận Tiêu/lời mời Lãm Làng,
+        // TRƯỚC Chiến Bảng/Lãm Làng/boss/Dược Công/Huyết Xích/Yên Lãng —
+        // v2.1.53 xếp cuối hàng việc dài nên không tới lượt.
+        if (await tuyetDaFrame('vòng lịch')) { if (!alive(runId)) return; continue; }
         // v1.82: Chiến Bảng còn chờ (bị hoãn vì sự kiện sắp tới giờ, hoặc lỗi mở
         // bảng lần trước, hoặc vừa sang chu kỳ lượt mới 22:00) thì làm ngay khi
         // vòng rảnh — vẫn là "sau Dược Công" (chỉ chạy khi khung Dược Công hôm
@@ -26778,7 +26873,6 @@ function runSchedule(runId) {
         // v1.99: sự kiện ngẫu nhiên Xổng Chuồng/Thương Đội vừa được Thiên Đạo
         // báo → chen ngang đi đánh (sau khung boss vì giờ boss chính xác hơn;
         // sự kiện ngẫu nhiên còn tươi 10 phút), xong quay lại việc dở.
-        if (await tuyetDaFrame('vòng lịch')) { if (!alive(runId)) return; continue; } // v2.1.53
         var reRes = await randEventFrame();
         if (!alive(runId)) return;
         if (reRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi đánh sự kiện ngẫu nhiên — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
