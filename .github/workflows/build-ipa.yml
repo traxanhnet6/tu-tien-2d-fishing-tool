@@ -1,7 +1,7 @@
 name: Build Muse2API IPA
 on:
   push:
-    branches: [main]
+    branches: [muse2api-ios]
   workflow_dispatch:
 permissions:
   contents: write
