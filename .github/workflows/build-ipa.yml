@@ -1,0 +1,24 @@
+name: Build Muse2API IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild -project Muse2API.xcodeproj -scheme Muse2API -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Muse2API.app Payload/
+          zip -r Muse2API-unsigned.ipa Payload
+          ls -la Muse2API-unsigned.ipa
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v1-${{ github.run_number }}
+          files: Muse2API-unsigned.ipa
