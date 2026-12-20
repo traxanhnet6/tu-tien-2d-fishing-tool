@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.55
+// @version      2.1.56
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,13 +15,22 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// ============ v2.1.56 (Bui đính chính 02:02 ngày 2026-12-21: tự cài skill
+// theo HỆ PHÁI chứ không phải Kim Mộc Thủy Hỏa Thổ) ============
+// Client game.0865b825a337.js CHON_DAO có 8 hệ phái: chinh Chính Tu
+// (Kiếm Tu), the Thể Tu, nho Nho Tu, thien Thiền Tu, ma Ma Tu (Quỷ Tu),
+// hop Mị Tu, huyet Huyết Tu, doc Độc Tu; chiêu mỗi hệ có dao tương ứng.
+// Combo nay nhận hệ phái từ cfg (dao/phai) hoặc đa số tên chiêu đang gán,
+// preset là tên chiêu thật từng hệ phái, mở tool tự cài. Lưu ttpx_combo_v2
+// (bỏ cấu hình ngũ hành cũ). Tắt combo = xả ô 0→3 như cũ.
+
 // ============ v2.1.55 (Bui lệnh 20:47 ngày 2026-12-20: cài đặt combo tự động
-// theo hệ tu đã chọn; bổ sung: mở tool là tự nhận hệ tu, tự cài combo,
+// theo hệ phái đã chọn; bổ sung: mở tool là tự nhận hệ phái, tự cài combo,
 // không chờ bấm tay) ============
 // Trước đây skillRotation bấm ô kỹ năng sẵn sàng theo thứ tự ô 0→3, không
-// phân biệt hệ. Nay: cài đặt Combo trong bảng (bật/tắt, chọn hệ tu hoặc Tự
-// động, thứ tự combo tự gõ) lưu bền ttpx_combo_v1; mở tool/bảng là tự nhận
-// hệ tu từ cfg nhân vật + tên kỹ năng đang gán, tự xếp thứ tự xả chiêu
+// phân biệt hệ. Nay: cài đặt Combo trong bảng (bật/tắt, chọn hệ phái hoặc Tự
+// động, thứ tự combo tự gõ) lưu bền ttpx_combo_v2; mở tool/bảng là tự nhận
+// hệ phái từ cfg nhân vật + tên kỹ năng đang gán, tự xếp thứ tự xả chiêu
 // theo hệ (chiêu hệ mình trước theo preset, trận bàn cuối), log rõ combo
 // đã cài. Tắt combo = hành vi cũ 0→3. Giữ nguyên luật 3 nút, chỉ nút Dừng
 // dừng tool, trận pháp boss, requireTarget.
@@ -203,7 +212,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.55';
+    return '2.1.56';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20180,18 +20189,19 @@ var ITEM_SLOT = {};
   // .skill-cooldown hiện số giây hồi khi đang hồi (ẩn/rỗng = sẵn sàng); game còn set biến CSS
   // --cd qua skillState. Đọc sẵn sàng: tên ≠ "Trống" + không disabled + cooldown ẩn/rỗng.
 
-  // ---- v2.1.55: Combo kỹ năng tự động theo hệ tu ----
+  // ---- v2.1.55: Combo kỹ năng tự động theo hệ phái ----
   // Preset từ khóa tên chiêu theo hệ (khớp không dấu, chứa là tính).
   var COMBO_HE = {
-    kim:  { ten: 'Kim',  keys: ['kim', 'kiem khi', 'kiem quang', 'pha kim', 'thiet'] },
-    moc:  { ten: 'Mộc',  keys: ['moc', 'dieu', 'day leo', 'sinh truong', 'thanh van', 'lam'] },
-    thuy: { ten: 'Thủy', keys: ['thuy', 'bang', 'han', 'song', 'vu', 'hai'] },
-    hoa:  { ten: 'Hỏa',  keys: ['hoa cau', 'liet hoa', 'hoa', 'diem', 'phuong hoang', 'chu tuoc'] },
-    tho:  { ten: 'Thổ',  keys: ['tho', 'dia', 'son', 'thach', 'nham'] },
-    loi:  { ten: 'Lôi',  keys: ['loi', 'dien', 'set', 'thien loi'] },
-    phong:{ ten: 'Phong',keys: ['phong', 'cuong phong', 'long quyen'] }
+    chinh: { ten: 'Chính Tu (Kiếm Tu)', keys: ['van kiem quy tong','tieu canh kiem tran','kim dan kiem vuc','thien kiem giang the','kim quang cu kiem','lien kich ngu sat','luc tinh kiem luan','ngu kiem kim quang','phan anh nhat kiem','hoanh tao kiem phong','nguyet anh nhat thiem','kim cuong hoa than','kiem'] },
+    the:   { ten: 'Thể Tu', keys: ['kim long phap tuong','bat dia phien son','man tuong phap than','quyen','the tu'] },
+    nho:   { ten: 'Nho Tu', keys: ['giang son nhu hoa','thai cuc vien chuyen','luong nghi bat quai','thanh an ho the','thien dia vi ky','thien thu giang the','truc gian tam tinh','hao nhien thuan','chu phe dinh toi','soai ky tran ha','hoa dia vi lao','mac truc binh phong','mac long ngam','son ha nhap hoa','nho tu'] },
+    thien: { ten: 'Thiền Tu', keys: ['thien kinh tran gioi','thanh tam chu','hang ma tich truong','phap luan toan chuong','bach bat niem chau','van phat trieu tong','tran ma phan chung','nhat chi thien','pham am su hong','phan am tran','thien hoa loan truy','dai nhat kim cuong','thien tu'] },
+    ma:    { ten: 'Ma Tu (Quỷ Tu)', keys: ['hu khong quy vuc','quy hon phe linh','bach quy da hanh','u minh quy than','ma bao an','ma hon phe','cuu u ma trao','tu van cuong phong','tu van ma vuc','cuu u hac trao','hac vu xuyen tam','cau hon toa','quy mon khai','quy tu','ma tu'] },
+    hop:   { ten: 'Mị Tu', keys: ['thien ti khoi loi','anh dao phong tran','kinh hoa thuy nguyet','mi tu'] },
+    huyet: { ten: 'Huyết Tu', keys: ['huyet nguc luyen dan','huyet ma tram','huyet duc truy thien','xich ma hoa than','huyet mau xuyen tam','huyet hai phien thien','huyet te ma dong','huyet co phe tam','huyet anh tam cham','huyet ti trien than','huyet chu phe mach','huyet tu'] },
+    doc:   { ten: 'Độc Tu', keys: ['van doc quy dan','kim thien doc than','thanh xa tho tin','van doc chuong vu','thuc kim trung trieu','doan truong doc trach','van xa quat dia','hu kim chuong','bich lan phi cham','loan kinh co','ngu doc trieu tong','cuu doc on dich','doc tu'] }
   };
-  var COMBO_KEY = 'ttpx_combo_v1';
+  var COMBO_KEY = 'ttpx_combo_v2';
   function comboNorm(t) {
     return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
   }
@@ -20211,7 +20221,7 @@ var ITEM_SLOT = {};
   // Nhận hệ từ một đoạn chữ (cfg nhân vật / tên chiêu): tìm khóa hệ rõ ràng.
   function comboDetectFromText(text) {
     var t = ' ' + comboNorm(text) + ' ';
-    var fields = ['he tu', 'linh can', 'he', 'element', 'dao'];
+    var fields = ['he phai', 'dao', 'phai', 'he tu', 'he'];
     for (var f = 0; f < fields.length; f++) {
       for (var he in COMBO_HE) {
         if (t.indexOf(fields[f] + ' ' + he) >= 0 || t.indexOf(fields[f] + ':"' + he) >= 0 || t.indexOf(fields[f] + '":"' + he) >= 0) return he;
@@ -20282,7 +20292,7 @@ var ITEM_SLOT = {};
     if (sig !== _comboInstalledSig) {
       _comboInstalledSig = sig;
       if (!cfg.on) log('Combo kỹ năng: TẮT — xả chiêu theo thứ tự ô 0→3 như cũ');
-      else log('Combo kỹ năng tự động' + (reason ? ' (' + reason + ')' : '') + ': hệ tu ' + (he ? COMBO_HE[he].ten : 'chưa nhận được (xả theo ô)') + (cfg.he === 'auto' ? ' (tự nhận)' : ' (anh chọn)') + ' — thứ tự combo: ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu nào vào ô kỹ năng'));
+      else log('Combo kỹ năng tự động' + (reason ? ' (' + reason + ')' : '') + ': hệ phái ' + (he ? COMBO_HE[he].ten : 'chưa nhận được (xả theo ô)') + (cfg.he === 'auto' ? ' (tự nhận)' : ' (anh chọn)') + ' — thứ tự combo: ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu nào vào ô kỹ năng'));
     }
     var st = null;
     try { st = document.getElementById('ttpx-combo-status'); } catch (e) {}
@@ -37867,10 +37877,10 @@ function runSchedule(runId) {
       '<div id="ttpx-key-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><input id="ttpx-key-input" maxlength="6" placeholder="Mã khóa 6 ký tự" autocomplete="off" style="width:118px;font-size:16px;text-transform:uppercase;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><button id="ttpx-key-unlock" style="background:#7a5a1f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Mở khóa</button><span id="ttpx-key-status" style="color:#ffe9a8">Đang khóa — nhập mã khóa 6 ký tự của hôm nay</span></div>' +
       // v1.74 (Bui lệnh 21:55): ô giữ trang sống Safari — hiện ở cả lưới lẫn bảng chi tiết
       '<div id="ttpx-keepalive-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-keepalive"> Giữ trang sống (Safari chạy ẩn)</label><span id="ttpx-keepalive-status" style="color:#b9d6c7"></span></div>' +
-      '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Combo kỹ năng tự động theo hệ tu (mở tool tự nhận hệ, tự cài combo)</label>' +
-      '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ tu:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ nhân vật</option><option value="kim">Kim</option><option value="moc">Mộc</option><option value="thuy">Thủy</option><option value="hoa">Hỏa</option><option value="tho">Thổ</option><option value="loi">Lôi</option><option value="phong">Phong</option></select></div>' +
-      '<input id="ttpx-combo-order" placeholder="Thứ tự combo tự gõ (để trống = combo theo hệ), ví dụ: Hỏa Cầu, Liệt Hỏa" autocomplete="off" style="width:100%;margin-top:4px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
-      '<div id="ttpx-combo-status" style="margin-top:3px;color:#b9d6c7">Combo: đang tự nhận hệ tu…</div></div>' +
+      '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Combo kỹ năng tự động theo hệ phái (mở tool tự nhận hệ, tự cài combo)</label>' +
+      '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ phái:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ phái nhân vật</option><option value="chinh">Chính Tu (Kiếm Tu)</option><option value="the">Thể Tu</option><option value="nho">Nho Tu</option><option value="thien">Thiền Tu</option><option value="ma">Ma Tu (Quỷ Tu)</option><option value="hop">Mị Tu</option><option value="huyet">Huyết Tu</option><option value="doc">Độc Tu</option></select></div>' +
+      '<input id="ttpx-combo-order" placeholder="Thứ tự combo tự gõ (để trống = combo theo hệ phái), ví dụ: Vạn Kiếm Quy Tông, Tiểu Canh Kiếm Trận" autocomplete="off" style="width:100%;margin-top:4px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
+      '<div id="ttpx-combo-status" style="margin-top:3px;color:#b9d6c7">Combo: đang tự nhận hệ phái…</div></div>' +
       '<div id="ttpx-kyngo-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-kyngo-hunt"> Săn Kỳ Ngộ (Truyền Tống Trận)</label><span style="color:#b9d6c7">mặc định tắt · bật: tự dịch chuyển qua lại 10 Linh Thạch/lượt đến khi rơi vào Chiến Trường Ngoại Vực, dừng khi hết Linh Thạch/bỏ tích/Dừng</span></div>' +
       '<div id="ttpx-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>' +
       '<div id="ttpx-body" style="display:none">' +
@@ -38031,7 +38041,7 @@ function runSchedule(runId) {
     document.body.appendChild(d);
     azInstall(d); // v1.75: chống Safari tự thu phóng khi chạm ô nhập trong bảng tool
     renderEventToggles();
-    // v2.1.55: cài đặt combo theo hệ tu + mở bảng là tự nhận hệ, tự cài combo
+    // v2.1.55: cài đặt combo theo hệ phái + mở bảng là tự nhận hệ, tự cài combo
     (function () {
       var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order');
       var cfg0 = comboCfg();
