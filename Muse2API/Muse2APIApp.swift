@@ -7,19 +7,47 @@ struct Muse2APIApp: App {
 }
 
 struct Settings {
-    @AppStorage("serverURL") static var serverURL = ""
-    @AppStorage("apiKey") static var apiKey = ""
-    static var base: String { serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }
+    // Read UserDefaults fresh on every request. A static @AppStorage wrapper
+    // can hold the value from launch, so a key typed in Settings was not
+    // sent and the server answered 401.
+    static var serverURL: String { UserDefaults.standard.string(forKey: "serverURL") ?? "" }
+    static var apiKey: String { cleanKey(UserDefaults.standard.string(forKey: "apiKey") ?? "") }
+    static func cleanKey(_ raw: String) -> String {
+        var k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if k.lowercased().hasPrefix("bearer ") { k = String(k.dropFirst(7)).trimmingCharacters(in: .whitespaces) }
+        return k.trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+    }
+    static func cleanURL(_ raw: String) -> String {
+        var u = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !u.isEmpty && !u.contains("://") { u = "https://" + u }
+        return u
+    }
+    static var base: String { cleanURL(serverURL) }
+    // Build base + path while preserving a query such as ?_token=... that a
+    // private InstaBox port link carries; plain concatenation broke it.
+    static func url(_ path: String) -> URL? {
+        guard var c = URLComponents(string: base), c.host != nil else { return nil }
+        let basePath = c.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        c.path = "/" + (basePath.isEmpty ? "" : basePath + "/") + path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return c.url
+    }
 }
 
 struct APIError: LocalizedError { let msg: String; var errorDescription: String? { msg } }
 
 func apiRequest(_ path: String, method: String = "GET", body: [String: Any]? = nil, timeout: TimeInterval = 120) async throws -> (Data, Int) {
-    guard !Settings.base.isEmpty, let url = URL(string: Settings.base + path) else {
+    guard !Settings.base.isEmpty else {
         throw APIError(msg: "Chưa nhập địa chỉ máy chủ muse2api trong Cài đặt")
     }
+    guard !Settings.apiKey.isEmpty else {
+        throw APIError(msg: "Chưa nhập khóa API trong Cài đặt (ô Khóa API)")
+    }
+    guard let url = Settings.url(path) else {
+        throw APIError(msg: "Địa chỉ máy chủ không hợp lệ: \(Settings.base)")
+    }
     var req = URLRequest(url: url); req.httpMethod = method; req.timeoutInterval = timeout
-    if !Settings.apiKey.isEmpty { req.setValue("Bearer \(Settings.apiKey)", forHTTPHeaderField: "Authorization") }
+    req.setValue("Bearer \(Settings.apiKey)", forHTTPHeaderField: "Authorization")
+    req.setValue(Settings.apiKey, forHTTPHeaderField: "X-Api-Key")
     if let body { req.setValue("application/json", forHTTPHeaderField: "Content-Type"); req.httpBody = try JSONSerialization.data(withJSONObject: body) }
     let (data, resp) = try await URLSession.shared.data(for: req)
     return (data, (resp as? HTTPURLResponse)?.statusCode ?? 0)
@@ -147,27 +175,67 @@ struct MediaView: View {
 struct SettingsView: View {
     @AppStorage("serverURL") var serverURL = ""
     @AppStorage("apiKey") var apiKey = ""
+    @State var showKey = true
     @State var testResult = ""
+    @State var testing = false
     var body: some View {
         NavigationStack {
             Form {
                 Section("Máy chủ muse2api") {
-                    TextField("Địa chỉ máy chủ, ví dụ https://...instabox.tech", text: $serverURL)
-                        .autocapitalization(.none).keyboardType(.URL)
-                    SecureField("Khóa API (tự nhập, app không chứa khóa sẵn)", text: $apiKey)
-                    Button("Kiểm tra kết nối") { Task { await test() } }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Địa chỉ máy chủ").font(.headline)
+                        TextField("https://18610-....instabox.tech", text: $serverURL)
+                            .autocapitalization(.none).autocorrectionDisabled(true)
+                            .keyboardType(.URL).font(.system(.body, design: .monospaced))
+                        Text("Dán nguyên địa chỉ cổng 18610. Nếu link có ?_token=... thì giữ nguyên cả phần đó.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Khóa API").font(.headline)
+                            Spacer()
+                            Button(showKey ? "Ẩn" : "Hiện") { showKey.toggle() }
+                                .font(.caption)
+                        }
+                        if showKey {
+                            TextField("m2a-...", text: $apiKey)
+                                .autocapitalization(.none).autocorrectionDisabled(true)
+                                .font(.system(.body, design: .monospaced))
+                        } else {
+                            SecureField("m2a-...", text: $apiKey)
+                                .autocapitalization(.none).autocorrectionDisabled(true)
+                        }
+                        Text(apiKey.isEmpty ? "Chưa nhập khóa — dán khóa m2a-... vào ô trên."
+                             : "Đã nhập khóa: \(Settings.cleanKey(apiKey).prefix(8))… (\(Settings.cleanKey(apiKey).count) ký tự)")
+                            .font(.caption)
+                            .foregroundStyle(apiKey.isEmpty ? .red : .green)
+                    }
+                    Button(testing ? "Đang kiểm tra..." : "Kiểm tra kết nối") { Task { await test() } }
+                        .disabled(testing)
                     if !testResult.isEmpty { Text(testResult) }
                 }
                 Section("Giới thiệu") {
-                    Text("App gọi máy chủ muse2api của anh trên InstaBox. Cookie Muse nằm trên máy chủ, không nằm trong app.")
+                    Text("App gọi máy chủ muse2api của anh trên InstaBox. Cookie Muse nằm trên máy chủ, không nằm trong app. Bản 1.1 sửa lỗi 401: hiện rõ ô khóa, gửi Authorization Bearer đúng khóa vừa nhập.")
                 }
             }.navigationTitle("Cài đặt")
         }
     }
     func test() async {
+        testing = true
+        // Persist cleaned values so what is shown is exactly what is sent.
+        serverURL = Settings.cleanURL(serverURL)
+        apiKey = Settings.cleanKey(apiKey)
         do {
             let (data, code) = try await apiRequest("/v1/models", timeout: 30)
-            testResult = code == 200 ? "Kết nối đạt: \(String(data: data, encoding: .utf8)?.prefix(200) ?? "")" : "Lỗi \(code)"
+            let bodyText = String(data: data, encoding: .utf8) ?? ""
+            if code == 200 {
+                testResult = "Kết nối đạt (200). Máy chủ sẵn sàng."
+            } else if code == 401 {
+                testResult = "Lỗi 401: máy chủ từ chối khóa. Kiểm tra khóa m2a-... đã dán đúng chưa, và địa chỉ cổng riêng có cần ?_token=... không. Máy chủ trả: \(bodyText.prefix(160))"
+            } else {
+                testResult = "Lỗi \(code): \(bodyText.prefix(200))"
+            }
         } catch { testResult = "Lỗi: \(error.localizedDescription)" }
+        testing = false
     }
 }
