@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.54
+// @version      2.1.55
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -14,6 +14,17 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // ==/UserScript==
+
+// ============ v2.1.55 (Bui lệnh 20:47 ngày 2026-12-20: cài đặt combo tự động
+// theo hệ tu đã chọn; bổ sung: mở tool là tự nhận hệ tu, tự cài combo,
+// không chờ bấm tay) ============
+// Trước đây skillRotation bấm ô kỹ năng sẵn sàng theo thứ tự ô 0→3, không
+// phân biệt hệ. Nay: cài đặt Combo trong bảng (bật/tắt, chọn hệ tu hoặc Tự
+// động, thứ tự combo tự gõ) lưu bền ttpx_combo_v1; mở tool/bảng là tự nhận
+// hệ tu từ cfg nhân vật + tên kỹ năng đang gán, tự xếp thứ tự xả chiêu
+// theo hệ (chiêu hệ mình trước theo preset, trận bàn cuối), log rõ combo
+// đã cài. Tắt combo = hành vi cũ 0→3. Giữ nguyên luật 3 nút, chỉ nút Dừng
+// dừng tool, trận pháp boss, requireTarget.
 
 // ============ v2.1.52 (Bui lệnh 23:06–23:07 ngày 2026-12-13: vượt Hắc Sát map 3 + Khe Nứt không tự tìm đường + map 2 vẫn đơ + map 1/2/3 không tự đến chỗ đứng phá trận) ============
 // Bằng chứng client bundle game.97a01fbca1f3.js (md5 393533b92bc58411270e99a42ee351c6):
@@ -192,7 +203,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.54';
+    return '2.1.55';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20168,6 +20179,117 @@ var ITEM_SLOT = {};
   // Nút kỹ năng #qs-0..3 (phím H/J/K/L), handler pointerdown; .skill-name = "Trống" khi ô trống;
   // .skill-cooldown hiện số giây hồi khi đang hồi (ẩn/rỗng = sẵn sàng); game còn set biến CSS
   // --cd qua skillState. Đọc sẵn sàng: tên ≠ "Trống" + không disabled + cooldown ẩn/rỗng.
+
+  // ---- v2.1.55: Combo kỹ năng tự động theo hệ tu ----
+  // Preset từ khóa tên chiêu theo hệ (khớp không dấu, chứa là tính).
+  var COMBO_HE = {
+    kim:  { ten: 'Kim',  keys: ['kim', 'kiem khi', 'kiem quang', 'pha kim', 'thiet'] },
+    moc:  { ten: 'Mộc',  keys: ['moc', 'dieu', 'day leo', 'sinh truong', 'thanh van', 'lam'] },
+    thuy: { ten: 'Thủy', keys: ['thuy', 'bang', 'han', 'song', 'vu', 'hai'] },
+    hoa:  { ten: 'Hỏa',  keys: ['hoa cau', 'liet hoa', 'hoa', 'diem', 'phuong hoang', 'chu tuoc'] },
+    tho:  { ten: 'Thổ',  keys: ['tho', 'dia', 'son', 'thach', 'nham'] },
+    loi:  { ten: 'Lôi',  keys: ['loi', 'dien', 'set', 'thien loi'] },
+    phong:{ ten: 'Phong',keys: ['phong', 'cuong phong', 'long quyen'] }
+  };
+  var COMBO_KEY = 'ttpx_combo_v1';
+  function comboNorm(t) {
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+  }
+  function comboCfg() {
+    try {
+      var o = JSON.parse(localStorage.getItem(COMBO_KEY) || 'null');
+      if (o && typeof o === 'object') return { on: o.on !== false, he: (o.he === 'auto' || COMBO_HE[o.he]) ? o.he : 'auto', order: String(o.order || '') };
+    } catch (e) {}
+    return { on: true, he: 'auto', order: '' };
+  }
+  function comboCfgSet(patch) {
+    var c = comboCfg();
+    if (patch) { if ('on' in patch) c.on = !!patch.on; if ('he' in patch) c.he = patch.he; if ('order' in patch) c.order = String(patch.order || ''); }
+    try { localStorage.setItem(COMBO_KEY, JSON.stringify(c)); } catch (e) {}
+    return c;
+  }
+  // Nhận hệ từ một đoạn chữ (cfg nhân vật / tên chiêu): tìm khóa hệ rõ ràng.
+  function comboDetectFromText(text) {
+    var t = ' ' + comboNorm(text) + ' ';
+    var fields = ['he tu', 'linh can', 'he', 'element', 'dao'];
+    for (var f = 0; f < fields.length; f++) {
+      for (var he in COMBO_HE) {
+        if (t.indexOf(fields[f] + ' ' + he) >= 0 || t.indexOf(fields[f] + ':"' + he) >= 0 || t.indexOf(fields[f] + '":"' + he) >= 0) return he;
+      }
+    }
+    return '';
+  }
+  function comboHeOfSkill(name) {
+    var n = comboNorm(name);
+    var best = '', bestLen = 0;
+    for (var he in COMBO_HE) {
+      var keys = COMBO_HE[he].keys;
+      for (var i = 0; i < keys.length; i++) {
+        if (n.indexOf(keys[i]) >= 0 && keys[i].length > bestLen) { best = he; bestLen = keys[i].length; }
+      }
+    }
+    return best;
+  }
+  // Tự nhận hệ tu: chọn tay thắng; Tự động đọc cfg nhân vật + bản lưu tiến
+  // trình, không thấy thì suy từ đa số tên chiêu đang gán.
+  function comboDetectHe(slots) {
+    var cfg = comboCfg();
+    if (cfg.he !== 'auto') return cfg.he;
+    try {
+      var raw = '';
+      try { raw += localStorage.getItem('pntt_character_v1') || ''; } catch (e) {}
+      var he = comboDetectFromText(raw);
+      if (he) return he;
+    } catch (e) {}
+    var count = {}, best = '', bestN = 0;
+    (slots || []).forEach(function (sl) {
+      var h = comboHeOfSkill(sl && sl.name);
+      if (h) { count[h] = (count[h] || 0) + 1; if (count[h] > bestN) { bestN = count[h]; best = h; } }
+    });
+    return best;
+  }
+  function comboOrderList(cfg, he) {
+    var custom = String((cfg && cfg.order) || '').split(/[,>]/).map(function (x) { return comboNorm(x); }).filter(Boolean);
+    if (custom.length) return custom;
+    return (he && COMBO_HE[he]) ? COMBO_HE[he].keys.slice() : [];
+  }
+  // Xếp ô chiêu theo combo: khớp thứ tự tự gõ/preset hệ trước, chiêu hệ
+  // mình tiếp, chiêu khác sau, trận bàn cuối (formationWatch tự đặt trận).
+  function comboSortSlots(slots, cfg, he) {
+    cfg = cfg || comboCfg();
+    if (!cfg.on) return (slots || []).slice();
+    he = he || comboDetectHe(slots);
+    var order = comboOrderList(cfg, he);
+    function rank(sl) {
+      var n = comboNorm(sl && sl.name);
+      if (/^(liet hoa|tu linh|loan loi hoa)/.test(n)) return 900 + (sl.i || 0);
+      for (var i = 0; i < order.length; i++) if (order[i] && n.indexOf(order[i]) >= 0) return i;
+      if (he && comboHeOfSkill(sl && sl.name) === he) return 100 + (sl.i || 0);
+      return 200 + (sl.i || 0);
+    }
+    return (slots || []).slice().sort(function (a, b) { return rank(a) - rank(b); });
+  }
+  var _comboInstalledSig = '';
+  // Mở tool là tự cài combo: nhận hệ, xếp combo từ ô chiêu hiện tại, log rõ.
+  // Gọi lúc dựng bảng + mỗi vòng skillRotation (chỉ log khi combo đổi).
+  function comboAutoInstall(reason) {
+    var cfg = comboCfg();
+    var slots = [];
+    try { slots = readSkillSlots().filter(function (x) { return x.el && x.name && x.name !== 'Trống'; }); } catch (e) {}
+    var he = comboDetectHe(slots);
+    var sorted = comboSortSlots(slots, cfg, he);
+    var sig = (cfg.on ? 'on' : 'off') + '|' + cfg.he + '|' + he + '|' + cfg.order + '|' + sorted.map(function (x) { return x.name; }).join('>');
+    if (sig !== _comboInstalledSig) {
+      _comboInstalledSig = sig;
+      if (!cfg.on) log('Combo kỹ năng: TẮT — xả chiêu theo thứ tự ô 0→3 như cũ');
+      else log('Combo kỹ năng tự động' + (reason ? ' (' + reason + ')' : '') + ': hệ tu ' + (he ? COMBO_HE[he].ten : 'chưa nhận được (xả theo ô)') + (cfg.he === 'auto' ? ' (tự nhận)' : ' (anh chọn)') + ' — thứ tự combo: ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu nào vào ô kỹ năng'));
+    }
+    var st = null;
+    try { st = document.getElementById('ttpx-combo-status'); } catch (e) {}
+    if (st) st.textContent = cfg.on ? ('Đang cài: hệ ' + (he ? COMBO_HE[he].ten : '?') + ' · ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu')) : 'Đang tắt — xả chiêu 0→3 như cũ';
+    return { cfg: cfg, he: he, sorted: sorted };
+  }
+
   function readSkillSlots() {
     var out = [];
     for (var i = 0; i < 4; i++) {
@@ -20213,7 +20335,8 @@ var ITEM_SLOT = {};
           noTargetLogged = false;
         }
         var slots = readSkillSlots();
-        var assigned = slots.filter(function (s) { return s.el && s.name && s.name !== 'Trống'; });
+        comboAutoInstall('vào trận');
+        var assigned = comboSortSlots(slots.filter(function (s) { return s.el && s.name && s.name !== 'Trống'; }));
         if (!assigned.length) {
           if (!noSkillLogged) { noSkillLogged = true; log('Kỹ năng: cả 4 ô kỹ năng đều trống — không bấm được chiêu nào (gán kỹ năng vào ô trước)'); }
           break;
@@ -20224,7 +20347,7 @@ var ITEM_SLOT = {};
           await sleep(2000);
           continue;
         }
-        var ready = assigned.filter(function (x) { return x.ready; });
+        var ready = assigned.filter(function (x) { return x.ready; }); // đã xếp theo combo hệ tu
         if (!ready.length) { await sleep(400); continue; }
         for (var i = 0; i < ready.length; i++) {
           if (stopped || !alive(runId) || !activeFn()) break;
@@ -37744,6 +37867,10 @@ function runSchedule(runId) {
       '<div id="ttpx-key-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><input id="ttpx-key-input" maxlength="6" placeholder="Mã khóa 6 ký tự" autocomplete="off" style="width:118px;font-size:16px;text-transform:uppercase;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><button id="ttpx-key-unlock" style="background:#7a5a1f;color:#fff;border:0;border-radius:6px;padding:4px 8px">Mở khóa</button><span id="ttpx-key-status" style="color:#ffe9a8">Đang khóa — nhập mã khóa 6 ký tự của hôm nay</span></div>' +
       // v1.74 (Bui lệnh 21:55): ô giữ trang sống Safari — hiện ở cả lưới lẫn bảng chi tiết
       '<div id="ttpx-keepalive-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-keepalive"> Giữ trang sống (Safari chạy ẩn)</label><span id="ttpx-keepalive-status" style="color:#b9d6c7"></span></div>' +
+      '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Combo kỹ năng tự động theo hệ tu (mở tool tự nhận hệ, tự cài combo)</label>' +
+      '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ tu:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ nhân vật</option><option value="kim">Kim</option><option value="moc">Mộc</option><option value="thuy">Thủy</option><option value="hoa">Hỏa</option><option value="tho">Thổ</option><option value="loi">Lôi</option><option value="phong">Phong</option></select></div>' +
+      '<input id="ttpx-combo-order" placeholder="Thứ tự combo tự gõ (để trống = combo theo hệ), ví dụ: Hỏa Cầu, Liệt Hỏa" autocomplete="off" style="width:100%;margin-top:4px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
+      '<div id="ttpx-combo-status" style="margin-top:3px;color:#b9d6c7">Combo: đang tự nhận hệ tu…</div></div>' +
       '<div id="ttpx-kyngo-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-kyngo-hunt"> Săn Kỳ Ngộ (Truyền Tống Trận)</label><span style="color:#b9d6c7">mặc định tắt · bật: tự dịch chuyển qua lại 10 Linh Thạch/lượt đến khi rơi vào Chiến Trường Ngoại Vực, dừng khi hết Linh Thạch/bỏ tích/Dừng</span></div>' +
       '<div id="ttpx-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>' +
       '<div id="ttpx-body" style="display:none">' +
@@ -37904,6 +38031,15 @@ function runSchedule(runId) {
     document.body.appendChild(d);
     azInstall(d); // v1.75: chống Safari tự thu phóng khi chạm ô nhập trong bảng tool
     renderEventToggles();
+    // v2.1.55: cài đặt combo theo hệ tu + mở bảng là tự nhận hệ, tự cài combo
+    (function () {
+      var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order');
+      var cfg0 = comboCfg();
+      if (onCb) { onCb.checked = cfg0.on; onCb.addEventListener('change', function () { comboCfgSet({ on: onCb.checked }); _comboInstalledSig = ''; comboAutoInstall('anh đổi cài đặt'); }); }
+      if (heSel) { heSel.value = cfg0.he; heSel.addEventListener('change', function () { comboCfgSet({ he: heSel.value }); _comboInstalledSig = ''; comboAutoInstall('anh chọn hệ'); }); }
+      if (ordIn) { ordIn.value = cfg0.order; ordIn.addEventListener('change', function () { comboCfgSet({ order: ordIn.value }); _comboInstalledSig = ''; comboAutoInstall('anh gõ thứ tự combo'); }); }
+      comboAutoInstall('mở tool');
+    })();
     // v2.0.9: ô chọn tính năng nền song song (lưu ttpx_bg_v1, mặc định BẬT cả hai)
     (function () {
       var hkCb = $('#ttpx-bg-hk'), bossCb = $('#ttpx-bg-boss');
@@ -38802,6 +38938,7 @@ function runSchedule(runId) {
     ttpxIsDarkFill: ttpxIsDarkFill,
     ttpxDarkRectBig: ttpxDarkRectBig,
     ensureFab: ensureFab,
+    COMBO_HE: COMBO_HE, comboCfg: comboCfg, comboCfgSet: comboCfgSet, comboDetectHe: comboDetectHe, comboDetectFromText: comboDetectFromText, comboHeOfSkill: comboHeOfSkill, comboSortSlots: comboSortSlots, comboAutoInstall: comboAutoInstall, comboNorm: comboNorm,
     buildPanel: buildPanel, // v2.0.2: nút Tool hiện sớm (đầu tệp) gọi dựng bảng qua móc này
     isDarkMap: isDarkMap,
     brightAutoCheck: brightAutoCheck,
