@@ -4,7 +4,7 @@ import UIKit
 import WebKit
 import Security
 
-// Muse2API iOS 2.0 — toàn bộ logic muse2api tích hợp trong app.
+// Muse2API iOS 2.2 — toàn bộ logic muse2api tích hợp trong app.
 // Chỉ nhập cookie Muse (lưu Keychain), app tự lái trang muse.ai bằng
 // WKWebView ẩn giống browser driver của muse2api: mở /thread/new, điền
 // ô chat, bấm gửi, đọc bong bóng trả lời / file đính kèm. Không cần
@@ -151,12 +151,15 @@ enum DOM {
     (() => {
       const body = document.body ? document.body.innerText : '';
       const hydration = document.querySelector('[data-hatch-shell-hydration-state]');
+      const input = document.querySelector('textarea, [contenteditable="true"], div[role="textbox"], input[type="text"]');
+      const login = /log in|sign in|create an account/i.test(body.slice(0,2000)) && !input;
       return {
-        ready: document.readyState === 'complete' && !!document.querySelector('textarea')
-               && (!hydration || hydration.getAttribute('data-hatch-shell-hydration-state') === 'hydrated')
-               && !body.includes('Connecting...'),
-        hasInput: !!document.querySelector('textarea'),
+        ready: !!input && !body.includes('Connecting...'),
+        hasInput: !!input,
+        inputKind: input ? (input.tagName + ':' + (input.getAttribute('role')||'')) : '',
+        login: login,
         path: location.pathname,
+        title: document.title,
         head: body.slice(0, 800)
       };
     })()
@@ -214,12 +217,12 @@ enum DOM {
     """
     static let pressEnter = """
     (() => {
-      const ta = document.querySelector('textarea');
+      const ta = document.querySelector('textarea, [contenteditable="true"], div[role="textbox"]');
       if (!ta) return false;
       for (const type of ['keydown', 'keyup']) {
         ta.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
       }
-      return !(ta.value || '');
+      return !((ta.value !== undefined ? ta.value : ta.innerText) || '');
     })()
     """
     static let inputEmpty = "!(document.querySelector('textarea') || {value: ''}).value"
@@ -251,13 +254,21 @@ enum DOM {
     })()
     """
     static let fillInputBody = """
-      const ta = document.querySelector('textarea');
-      if (!ta) return { ok: false, err: 'no-input' };
-      ta.focus();
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-      setter.call(ta, text);
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
-      return { ok: true, len: ta.value.length };
+      const el = document.querySelector('textarea, [contenteditable="true"], div[role="textbox"], input[type="text"]');
+      if (!el) return { ok: false, err: 'no-input path=' + location.pathname + ' title=' + document.title };
+      el.focus(); el.click();
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+        const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        document.execCommand('selectAll', false, null);
+        document.execCommand('insertText', false, text);
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+      }
+      const len = (el.value !== undefined ? el.value : el.innerText || '').length;
+      return { ok: len > 0, len: len, err: len ? '' : 'empty-after-fill' };
     """
     static let fetchBase64Body = """
       try {
@@ -386,21 +397,20 @@ final class MuseEngine: ObservableObject {
         for c in jar.cookies { await store.setCookie(c) }
     }
 
-    func waitReady(timeout: TimeInterval = 90) async throws {
+    func waitReady(timeout: TimeInterval = 120) async throws {
         let deadline = Date().addingTimeInterval(timeout)
-        var head = ""
+        var last = ""
         while Date() < deadline {
             if let st = try? await jsDict(DOM.pageState) {
-                head = (st["head"] as? String ?? "").lowercased()
-                if (st["ready"] as? Bool) == true, (st["path"] as? String) == "/thread/new" { return }
-                if (st["ready"] as? Bool) == true, chatThreadActive { return }
+                last = "path=\(st["path"] ?? "?") input=\(st["inputKind"] ?? "") title=\(st["title"] ?? "")"
+                if (st["login"] as? Bool) == true {
+                    throw APIError(msg: "muse.ai chuyển về trang đăng nhập: cookie hết hạn, xuất cookie mới. (\(last))")
+                }
+                if (st["ready"] as? Bool) == true { return }
             }
-            try await Task.sleep(nanoseconds: 300_000_000)
+            try await Task.sleep(nanoseconds: 500_000_000)
         }
-        if ["log in", "sign in", "create an account"].contains(where: { head.contains($0) }) {
-            throw APIError(msg: "muse.ai chuyển về trang đăng nhập: cookie hết hạn, xuất cookie mới.")
-        }
-        throw APIError(msg: "Trang muse.ai chưa sẵn sàng. Kiểm tra mạng rồi thử lại.")
+        throw APIError(msg: "Trang muse.ai chưa có ô chat sau \(Int(timeout)) giây. \(last). Kiểm tra mạng/cookie rồi thử lại.")
     }
 
     func newThread() async throws {
@@ -424,19 +434,25 @@ final class MuseEngine: ObservableObject {
     func resetChat() { chatThreadActive = false }
 
     func send(_ prompt: String) async throws {
-        let res = (try await jsCall(DOM.fillInputBody, args: ["text": prompt])) as? [String: Any] ?? [:]
-        guard (res["ok"] as? Bool) == true else {
-            throw APIError(msg: "Không điền được ô chat: \(res["err"] ?? "?")")
+        var filled = false
+        var lastErr = "?"
+        for _ in 0..<40 {
+            if let res = (try? await jsCall(DOM.fillInputBody, args: ["text": prompt])) as? [String: Any] {
+                if (res["ok"] as? Bool) == true { filled = true; break }
+                lastErr = "\(res["err"] ?? "?")"
+            }
+            try await Task.sleep(nanoseconds: 500_000_000)
         }
-        let deadline = Date().addingTimeInterval(5)
+        guard filled else { throw APIError(msg: "Không điền được ô chat: \(lastErr)") }
+        let deadline = Date().addingTimeInterval(8)
         while Date() < deadline {
             if let r = try? await js(DOM.clickSend), (r as? String) == "clicked" { return }
-            try await Task.sleep(nanoseconds: 150_000_000)
+            try await Task.sleep(nanoseconds: 200_000_000)
         }
         _ = try? await js(DOM.pressEnter)
-        try await Task.sleep(nanoseconds: 600_000_000)
+        try await Task.sleep(nanoseconds: 800_000_000)
         if let empty = try? await js(DOM.inputEmpty), (empty as? Bool) != true {
-            throw APIError(msg: "Không tìm thấy nút gửi và Enter không gửi được.")
+            throw APIError(msg: "Đã điền ô chat nhưng không tìm thấy nút gửi và Enter không gửi được.")
         }
     }
 
@@ -597,16 +613,18 @@ struct ContentView: View {
     @StateObject var engine = MuseEngine.shared
     var body: some View {
         ZStack {
-            WebViewBox(webView: engine.webView)
-                .opacity(0.01)
-                .allowsHitTesting(false)
-                .ignoresSafeArea()
             TabView {
                 ChatView().tabItem { Label("Chat", systemImage: "message") }
                 MediaView(kind: "image").tabItem { Label("Ảnh", systemImage: "photo") }
                 MediaView(kind: "video").tabItem { Label("Video", systemImage: "film") }
                 SettingsView().tabItem { Label("Cài đặt", systemImage: "gear") }
             }
+            // Lớp trên cùng mờ 2%: WebKit vẫn render/hydrate (bị che hẳn
+            // sau TabView thì trang không tải, không có ô chat).
+            WebViewBox(webView: engine.webView)
+                .opacity(0.02)
+                .allowsHitTesting(false)
+                .ignoresSafeArea()
         }
         .environmentObject(engine)
     }
@@ -762,7 +780,7 @@ struct SettingsView: View {
                     if !result.isEmpty { Text(result) }
                 }
                 Section("Cách lấy cookie") {
-                    Text("Đăng nhập muse.ai, xuất cookie bằng tiện ích xuất cookie (JSON), dán nguyên khối vào ô trên. Cookie chỉ lưu trong Keychain của máy này, app gọi thẳng muse.ai. Bản 2.1 tích hợp toàn bộ muse2api vào app, kèm tắt bàn phím: chạm ngoài, bấm Xong hoặc cuộn.")
+                    Text("Đăng nhập muse.ai, xuất cookie bằng tiện ích xuất cookie (JSON), dán nguyên khối vào ô trên. Cookie chỉ lưu trong Keychain của máy này, app gọi thẳng muse.ai. Bản 2.2 tích hợp toàn bộ muse2api vào app, kèm tắt bàn phím: chạm ngoài, bấm Xong hoặc cuộn.")
                 }
             }
             .scrollDismissesKeyboard(.immediately)
