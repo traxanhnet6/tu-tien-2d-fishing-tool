@@ -1,5 +1,26 @@
 import SwiftUI
 import AVKit
+import UIKit
+
+func dismissKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+extension View {
+    // Tap anywhere outside a field, or the "Xong" button above the
+    // keyboard, dismisses the keyboard. A plain tap gesture lets fields
+    // and buttons consume their own taps first.
+    func keyboardDismissable() -> some View {
+        self
+            .onTapGesture { dismissKeyboard() }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Xong") { dismissKeyboard() }
+                }
+            }
+    }
+}
 
 @main
 struct Muse2APIApp: App {
@@ -87,13 +108,15 @@ struct ChatView: View {
                             if busy { ProgressView() }
                         }.padding()
                     }
+                    .scrollDismissesKeyboard(.interactively)
                     .onChange(of: msgs.count) { _ in if let last = msgs.last { proxy.scrollTo(last.id) } }
                 }
                 HStack {
                     TextField("Nhắn Muse...", text: $input, axis: .vertical).textFieldStyle(.roundedBorder)
-                    Button("Gửi") { Task { await send() } }.disabled(busy || input.isEmpty)
+                    Button("Gửi") { dismissKeyboard(); Task { await send() } }.disabled(busy || input.isEmpty)
                 }.padding()
             }.navigationTitle("Muse2API Chat")
+            .keyboardDismissable()
         }
     }
     func send() async {
@@ -124,7 +147,7 @@ struct MediaView: View {
             Form {
                 Section(kind == "image" ? "Mô tả ảnh" : "Mô tả video") {
                     TextField("Ví dụ: cô gái quán cà phê hoàng hôn, dọc 9:16", text: $prompt, axis: .vertical)
-                    Button(busy ? "Đang tạo..." : "Tạo") { Task { await create() } }.disabled(busy || prompt.isEmpty)
+                    Button(busy ? "Đang tạo..." : "Tạo") { dismissKeyboard(); Task { await create() } }.disabled(busy || prompt.isEmpty)
                 }
                 if !status.isEmpty { Section("Trạng thái") { Text(status) } }
                 if let url = resultURL {
@@ -134,7 +157,10 @@ struct MediaView: View {
                         ShareLink(item: url) { Label("Chia sẻ / Lưu", systemImage: "square.and.arrow.up") }
                     }
                 }
-            }.navigationTitle(kind == "image" ? "Tạo ảnh" : "Tạo video")
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .navigationTitle(kind == "image" ? "Tạo ảnh" : "Tạo video")
+            .keyboardDismissable()
         }
     }
     func create() async {
@@ -210,14 +236,17 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(apiKey.isEmpty ? .red : .green)
                     }
-                    Button(testing ? "Đang kiểm tra..." : "Kiểm tra kết nối") { Task { await test() } }
+                    Button(testing ? "Đang kiểm tra..." : "Kiểm tra kết nối") { dismissKeyboard(); Task { await test() } }
                         .disabled(testing)
                     if !testResult.isEmpty { Text(testResult) }
                 }
                 Section("Giới thiệu") {
-                    Text("App gọi máy chủ muse2api của anh trên InstaBox. Cookie Muse nằm trên máy chủ, không nằm trong app. Bản 1.1 sửa lỗi 401: hiện rõ ô khóa, gửi Authorization Bearer đúng khóa vừa nhập.")
+                    Text("App gọi máy chủ muse2api của anh trên InstaBox. Cookie Muse nằm trên máy chủ, không nằm trong app. Bản 1.2: chạm ngoài ô nhập, bấm Xong trên bàn phím hoặc cuộn để tắt bàn phím.")
                 }
-            }.navigationTitle("Cài đặt")
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .navigationTitle("Cài đặt")
+            .keyboardDismissable()
         }
     }
     func test() async {
