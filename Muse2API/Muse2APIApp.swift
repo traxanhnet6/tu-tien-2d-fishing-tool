@@ -19,7 +19,8 @@ extension View {
     // Cử chỉ chạm thường: ô nhập và nút bấm tự nhận chạm của chúng trước.
     func keyboardDismissable() -> some View {
         self
-            .onTapGesture { dismissKeyboard() }
+            // simultaneous: không nuốt chạm của nút bấm/ô nhập trong Form
+            .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -731,15 +732,25 @@ struct SettingsView: View {
                     Text(engine.hasCookie ? "Đã có cookie lưu trong Keychain. Dán cookie mới để thay."
                                           : "Dán cookie Muse vào ô dưới rồi bấm Lưu cookie là dùng được ngay, không cần máy chủ hay khóa API.")
                         .font(.caption).foregroundStyle(.secondary)
-                    TextEditor(text: $cookieText)
-                        .frame(minHeight: 140)
-                        .font(.system(.caption, design: .monospaced))
-                        .autocapitalization(.none).autocorrectionDisabled(true)
-                    Button("Lưu cookie") {
-                        dismissKeyboard()
-                        do { try engine.saveCookie(cookieText); cookieText = ""; result = engine.status }
-                        catch { result = "Lỗi: \(error.localizedDescription)" }
-                    }.disabled(cookieText.isEmpty)
+                    ZStack(alignment: .topLeading) {
+                        TextEditor(text: $cookieText)
+                            .frame(height: 120)
+                            .font(.system(.caption, design: .monospaced))
+                            .autocapitalization(.none).autocorrectionDisabled(true)
+                        if cookieText.isEmpty {
+                            Text("Dán JSON cookie vào đây…")
+                                .foregroundStyle(.secondary).padding(.top, 8).padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .onChange(of: cookieText) { _ in autoSave() }
+                    Button {
+                        dismissKeyboard(); save()
+                    } label: {
+                        Text("Lưu cookie").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .contentShape(Rectangle())
                     Button(engine.busy ? "Đang kiểm tra..." : "Kiểm tra kết nối") {
                         dismissKeyboard(); Task { await test() }
                     }.disabled(engine.busy || !engine.hasCookie)
@@ -751,13 +762,25 @@ struct SettingsView: View {
                     if !result.isEmpty { Text(result) }
                 }
                 Section("Cách lấy cookie") {
-                    Text("Đăng nhập muse.ai, xuất cookie bằng tiện ích xuất cookie (JSON), dán nguyên khối vào ô trên. Cookie chỉ lưu trong Keychain của máy này, app gọi thẳng muse.ai. Bản 2.0 tích hợp toàn bộ muse2api vào app, kèm tắt bàn phím: chạm ngoài, bấm Xong hoặc cuộn.")
+                    Text("Đăng nhập muse.ai, xuất cookie bằng tiện ích xuất cookie (JSON), dán nguyên khối vào ô trên. Cookie chỉ lưu trong Keychain của máy này, app gọi thẳng muse.ai. Bản 2.1 tích hợp toàn bộ muse2api vào app, kèm tắt bàn phím: chạm ngoài, bấm Xong hoặc cuộn.")
                 }
             }
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Cài đặt")
             .keyboardDismissable()
         }
+    }
+    func save() {
+        let raw = cookieText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { result = "Chưa dán cookie. Dán JSON cookie vào ô trên trước."; return }
+        do { try engine.saveCookie(raw); cookieText = ""; result = "✅ " + engine.status }
+        catch { result = "Lỗi: \(error.localizedDescription)" }
+    }
+    // Dán đủ cookie phiên là tự lưu ngay, không cần bấm nút.
+    func autoSave() {
+        guard cookieText.contains("hatch_sess") else { return }
+        do { try engine.saveCookie(cookieText); cookieText = ""; result = "✅ Tự lưu: " + engine.status }
+        catch { /* chưa dán đủ, chờ bấm Lưu để xem lỗi rõ */ }
     }
     func test() async {
         do { result = try await engine.testConnection() }
