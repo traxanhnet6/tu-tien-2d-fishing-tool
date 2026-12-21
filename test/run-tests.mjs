@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '1.3.8', 'APP_VERSION = 1.3.8');
+eq(APP_VERSION, '1.3.9', 'APP_VERSION = 1.3.9');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -708,6 +708,20 @@ for (let y = vcy - 40; y <= vcy + 40; y++) for (let x = vcx - 40; x <= vcx + 40;
 }
 eq(PM.doHoaTay(grayMoc, 512, lmVan).goiY['van-ngon-tro'], 'moc', 'van cheo mot phia -> moc');
 eq(Object.keys(PM.doHoaTay(new Float32Array(512 * 512).fill(150), 512, lmVan).goiY).length, 0, 'anh phang khong co van: khong goi y hoa tay (giu chon tay)');
+
+// Huong dan tuong (tong hop 2 video Bui gui 2026-12-20)
+const { HUONG_DAN_TUONG, huongDanTuongByMa } = await import(path.join(root, 'src/data/huongdanTuong.js'));
+eq(HUONG_DAN_TUONG.length, 36, 'huong dan tuong v4 36 muc');
+ok(HUONG_DAN_TUONG.every(h => h.ma && h.ten && h.noiDung.length > 80), 'huong dan tuong du noi dung');
+ok(huongDanTuongByMa('luu-nien-33').noiDung.includes('33'), 'luu nien 33 co trong huong dan');
+ok(huongDanTuongByMa('bat-quai-tay') && huongDanTuongByMa('phu-the-gian-mon'), 'bat quai + phu the co trong huong dan');
+ok(['doi-chieu-nguon','than-khi-mat-tu-the','ngu-hanh-hinh-tuong','xoay-toc-gio-sinh','luu-nien-mat','hoa-ky-dai-han','ung-tuong-an-toan'].every(ma=>huongDanTuongByMa(ma)), 'module nhan tuong doi chieu du 7 muc v2');
+ok(huongDanTuongByMa('doi-chieu-nguon').noiDung.includes('độ tin cậy'), 'the do tin cay nguon');
+ok(huongDanTuongByMa('ung-tuong-an-toan').noiDung.includes('an toàn'), 'ung tuong an toan');
+ok(['thuong-dinh-chi-tiet','chan-toc-ba-mau','may-bay-mau-moc-34','an-duong-hai-ngon','tay-trai-minh-duong-bat-quai','van-thien-tru-chang-chit','trang-khuyet-mong-chi-truy','ky-mon-bat-mon-khi-sac-than'].every(ma=>huongDanTuongByMa(ma)), 'chi tiet nghe tron 2 video du 8 muc v3');
+ok(huongDanTuongByMa('may-bay-mau-moc-34').noiDung.includes('34'), 'may moc 34 co trong huong dan');
+ok(huongDanTuongByMa('tay-trai-minh-duong-bat-quai').noiDung.includes('Minh Đường'), 'minh duong co trong huong dan');
+eq(huongDanTuongByMa('khong-co'), null, 'huong dan ma la -> null');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

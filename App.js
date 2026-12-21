@@ -18,6 +18,7 @@ import { baitayAudioId } from './src/data/baitay';
 import { lenormandAudioId } from './src/data/lenormand';
 import { CHI_TAY, CHI_TAY_NHOM, DUONG_DANH_DAU, BAM_HUYET_BAN_TAY, chitayAudioId, chitayLuaChon, luanTongHopChiTay } from './src/data/chitay';
 import { NHAN_TUONG, NHAN_TUONG_NHOM, THAP_NHI_CUNG, tuongAudioId, nhantuongLuaChon, luanTongHopNhanTuong } from './src/data/nhantuong';
+import { HUONG_DAN_TUONG } from './src/data/huongdanTuong';
 import { DIEM_MOC_TAM_DINH, chuanHoaDiem, tinhTamDinh } from './src/lib/tamdinh';
 import { nhanDienChiTay } from './src/lib/palmDetect';
 import { nhanDienKhuonMat } from './src/lib/faceDetect';
@@ -1503,6 +1504,15 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi, chon, setChon }) {
         <Text style={styles.note}>Theo sách Nhân Tướng Học, khuôn mặt được chia thành 12 cung, mỗi cung ứng với một khu vực trên mặt và một lĩnh vực đời sống. Chỉ để tham khảo theo quan niệm truyền thống; một cung không đủ để kết luận, phải xét cùng toàn bộ khuôn mặt.</Text>
         {THAP_NHI_CUNG.map(c => (
           <Text key={c.ten} style={styles.body}>• {c.ten} ({c.viTri}): {c.yNghia}</Text>
+        ))}
+      </Section>
+      <Section title="Nhân tướng đối chiếu: mặt, tay, thần khí, ngũ hành">
+        <Text style={styles.note}>Bản v4: tổng hợp từ 94/94 Reel kênh Cổ Học Ứng Dụng HQ đã chuyển thành văn bản (404.787 từ) cùng video Thượng Đình – Quan Lộc Cung Bui gửi, kết hợp hệ nhân tướng phổ thông, tự soạn lại, không chép nguyên văn. Mỗi mục có thẻ độ tin cậy nguồn; chỉ tham khảo, giải trí.</Text>
+        {HUONG_DAN_TUONG.map(h => (
+          <View key={h.ma}>
+            <Text style={styles.h3}>{h.ten}</Text>
+            <Text style={styles.body}>{h.noiDung}</Text>
+          </View>
         ))}
       </Section>
     </View>
