@@ -212,7 +212,7 @@ export function tongHopMotNguoi({ chonTay = {}, chonMat = {}, ngaySinh = null, g
     doan.push(`Đây là ${gd.y}. ${tb !== null ? `Xét ${lienQuan.length} đặc điểm chỉ tay và tướng mặt liên quan bạn đã chọn, giai đoạn này ở mức ${mucTheoDiem(tb)} theo thang tham khảo của app.` : 'Phần này luận chủ yếu theo đại vận bát tự từ ngày sinh của bạn.'}`);
     for (const m of lienQuan) doan.push(`${m.dacDiem.ten} — ${m.luaChon.ten}: ${m.luaChon.luan}`);
     if (dvChong.length) {
-      doan.push(`Theo bát tự, giai đoạn này đi qua các đại vận: ${dvChong.map(d => `${d.tuoiTu}–${d.tuoiDen} tuổi vận ${d.ten}, ${d.quanHe}`).join('; ')}. Đại vận thuận thì hợp tiến hành việc đã chuẩn bị; đại vận cần cẩn thận thì nên giữ sức, tránh quyết định vội và chú ý giấy tờ, sức khỏe.`);
+      doan.push(`Theo bát tự, giai đoạn này đi qua các đại vận: ${dvChong.map(d => `${d.tuoiTu}–${d.tuoiDen} tuổi vận ${d.ten}, ${d.quanHe}`).join('; ')}. Quan hệ sinh khắc ở đây tính theo ngũ hành như tài liệu bát tự đã nêu; app không tự thêm phán quyết tốt xấu ngoài quan hệ đó.`);
     }
     if (tuoi !== null && tuoi >= gd.tu && tuoi <= gd.den) {
       doan.push(`Bạn đang khoảng ${tuoi} tuổi, tức đang ở chính giai đoạn này. Hãy đọc kỹ đoạn luận trên như một lời nhắc để sắp xếp công việc, sức khỏe và gia đình cho hợp thời, không phải phán quyết cố định.`);
@@ -223,7 +223,10 @@ export function tongHopMotNguoi({ chonTay = {}, chonMat = {}, ngaySinh = null, g
     ma: 'van-han-ca-doi', ten: 'Vận hạn cả đời theo từng giai đoạn',
     diemTB: null,
     muc: vanHanCaDoi.some(g => g.muc !== 'chưa có dữ liệu') ? 'đã có dữ liệu' : 'chưa có dữ liệu',
-    doan: vanHanCaDoi.flatMap(g => [`${g.ten} — mức ${g.muc}.`, ...g.doan]),
+    doan: [
+      'Căn cứ luận giải: từng đoạn luận đặc điểm chỉ tay và tướng mặt dưới đây lấy nguyên từ dữ liệu của app, vốn soạn lại từ tài liệu đã cung cấp (sách xem chỉ tay của Hiền Chi Mai, Trang Chấn Tây, Thiệu Vĩ Hoa, Jeanne Dujarric; Nhân Tướng Học của Hy Trương, Ma Y Thần Tướng và hướng dẫn tổng hợp 94 video Cổ Học Ứng Dụng HQ), không chép nguyên văn. Việc tam đình ứng với thời trẻ, trung niên và hậu vận là theo tài liệu nhân tướng đó. Đại vận và quan hệ sinh khắc tính theo bát tự từ ngày sinh, tham khảo Bát Tự Nhập Môn. Riêng cách chia đời người thành 5 mốc tuổi ở mục này chỉ là khung sắp xếp của app để dễ đọc theo từng giai đoạn, không phải một quy tắc riêng trong tài liệu; app không tự nghĩ thêm luận giải ngoài các đoạn luận đặc điểm và đại vận nêu trên.',
+      ...vanHanCaDoi.flatMap(g => [`${g.ten} — mức ${g.muc}.`, ...g.doan]),
+    ],
   });
 
   // --- Tong ket chung ---

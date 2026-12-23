@@ -636,6 +636,7 @@ eq(thDay.vanHanCaDoi.length, 5, 'van han ca doi du 5 giai doan');
 ok(thDay.vanHanCaDoi.every(g => g.doan.length > 0), 'moi giai doan ca doi co doan luan');
 ok(thDay.muc.some(m => m.ma === 'van-han-ca-doi'), 'tong hop co muc van han ca doi');
 ok(thDay.banDoc.includes('Vận hạn cả đời') && thDay.banDoc.includes('Hậu vận'), 'ban doc tong hop co van han ca doi de nghe');
+ok(thDay.banDoc.includes('Căn cứ luận giải') && thDay.banDoc.includes('khung sắp xếp của app'), 'van han ca doi ghi ro can cu tai lieu, khung 5 moc la cua app');
 ok(!/\b(the|and|your|life|palm|face reading)\b/i.test(thDay.banDoc), 'ban doc tong hop thuan tieng Viet, khong chen tieng Anh');
 ok(thDay.diemTB !== null, 'tong hop tinh duoc diem trung binh');
 fs.unlinkSync(tmpTongHop);
