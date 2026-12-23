@@ -187,6 +187,45 @@ export function tongHopMotNguoi({ chonTay = {}, chonMat = {}, ngaySinh = null, g
     muc.push({ ma: 'diem-manh-yeu', ten: 'Điểm mạnh & điểm cần bù đắp', diemTB: diemTrungBinh(cacMuc), muc: cacMuc.length ? mucTheoDiem(diemTrungBinh(cacMuc)) : 'chưa có dữ liệu', doan });
   }
 
+
+  // --- Van han ca doi: 5 giai doan tu thieu nien den hau van ---
+  // Gop tam dinh (thuong/trung/ha) + duong chi tay + dai van bat tu chong len
+  // tung giai doan tuoi, luan mem thuan tieng Viet, chi tham khao.
+  const GIAI_DOAN_CA_DOI = [
+    { ten: 'Thiếu niên (1–15 tuổi)', tu: 1, den: 15, tay: ['tri-dao'], mat: ['tran', 'tam-dinh'], y: 'giai đoạn học hành, nền nếp gia đình và sức khỏe ban đầu' },
+    { ten: 'Thanh niên lập nghiệp (16–30 tuổi)', tu: 16, den: 30, tay: ['tri-dao', 'van-menh', 'tham-vong'], mat: ['tran', 'may', 'tam-dinh'], y: 'giai đoạn học nghề, lập nghiệp, tình duyên đầu đời và những bước đi đầu tiên' },
+    { ten: 'Trung niên phấn đấu (31–45 tuổi)', tu: 31, den: 45, tay: ['van-menh', 'tai-loc', 'tam-dao'], mat: ['mui', 'luong-quyen', 'tam-dinh'], y: 'giai đoạn phấn đấu mạnh nhất về công danh, tài lộc và gánh vác gia đình' },
+    { ten: 'Trung hậu tích lũy (46–60 tuổi)', tu: 46, den: 60, tay: ['sinh-dao', 'tam-dao', 'hon-nhan'], mat: ['mieng', 'cam', 'tam-dinh'], y: 'giai đoạn tích lũy, giữ gìn sức khỏe, ổn định gia đình và truyền lại kinh nghiệm' },
+    { ten: 'Hậu vận (từ 61 tuổi)', tu: 61, den: 120, tay: ['sinh-dao', 'con-cai'], mat: ['cam', 'tai', 'tam-dinh'], y: 'giai đoạn hưởng phúc, sum vầy con cháu và chăm sóc sức khỏe tuổi già' },
+  ];
+  const vanHanCaDoi = GIAI_DOAN_CA_DOI.map(gd => {
+    const lienQuan = cacMuc.filter(m =>
+      (m.nguon === 'tay' && gd.tay.includes(m.dacDiem.ma)) ||
+      (m.nguon === 'mat' && gd.mat.includes(m.dacDiem.ma)));
+    const dvChong = (bt && dv) ? dv.danhSach.filter(d => d.tuoiDen >= gd.tu && d.tuoiTu <= gd.den) : [];
+    const doan = [];
+    if (!lienQuan.length && !dvChong.length) {
+      doan.push(`Chưa đủ dữ liệu để luận ${gd.y}. Hãy chọn thêm đặc điểm chỉ tay, tướng mặt và nhập ngày sinh, đoạn luận giai đoạn này sẽ đầy đủ hơn.`);
+      return { ten: gd.ten, tu: gd.tu, den: gd.den, muc: 'chưa có dữ liệu', doan };
+    }
+    const tb = lienQuan.length ? diemTrungBinh(lienQuan) : null;
+    doan.push(`Đây là ${gd.y}. ${tb !== null ? `Xét ${lienQuan.length} đặc điểm chỉ tay và tướng mặt liên quan bạn đã chọn, giai đoạn này ở mức ${mucTheoDiem(tb)} theo thang tham khảo của app.` : 'Phần này luận chủ yếu theo đại vận bát tự từ ngày sinh của bạn.'}`);
+    for (const m of lienQuan) doan.push(`${m.dacDiem.ten} — ${m.luaChon.ten}: ${m.luaChon.luan}`);
+    if (dvChong.length) {
+      doan.push(`Theo bát tự, giai đoạn này đi qua các đại vận: ${dvChong.map(d => `${d.tuoiTu}–${d.tuoiDen} tuổi vận ${d.ten}, ${d.quanHe}`).join('; ')}. Đại vận thuận thì hợp tiến hành việc đã chuẩn bị; đại vận cần cẩn thận thì nên giữ sức, tránh quyết định vội và chú ý giấy tờ, sức khỏe.`);
+    }
+    if (tuoi !== null && tuoi >= gd.tu && tuoi <= gd.den) {
+      doan.push(`Bạn đang khoảng ${tuoi} tuổi, tức đang ở chính giai đoạn này. Hãy đọc kỹ đoạn luận trên như một lời nhắc để sắp xếp công việc, sức khỏe và gia đình cho hợp thời, không phải phán quyết cố định.`);
+    }
+    return { ten: gd.ten, tu: gd.tu, den: gd.den, muc: tb !== null ? mucTheoDiem(tb) : 'đã có dữ liệu', doan };
+  });
+  muc.push({
+    ma: 'van-han-ca-doi', ten: 'Vận hạn cả đời theo từng giai đoạn',
+    diemTB: null,
+    muc: vanHanCaDoi.some(g => g.muc !== 'chưa có dữ liệu') ? 'đã có dữ liệu' : 'chưa có dữ liệu',
+    doan: vanHanCaDoi.flatMap(g => [`${g.ten} — mức ${g.muc}.`, ...g.doan]),
+  });
+
   // --- Tong ket chung ---
   const tbChung = diemTrungBinh(cacMuc);
   let tongKet;
@@ -205,10 +244,20 @@ export function tongHopMotNguoi({ chonTay = {}, chonMat = {}, ngaySinh = null, g
     tongKet += 'Đọc chi tiết từng chủ đề ở các mục dưới đây. Nhớ rằng xem chỉ tay, nhân tướng học và bát tự đều là quan niệm truyền thống để tham khảo và tự ngẫm: đường chỉ tay và nét mặt thay đổi theo thời gian, thói quen sống và tuổi tác; điều quyết định kết quả thật vẫn là cách bạn sống, làm việc và chăm sóc bản thân mỗi ngày. Riêng sức khỏe, muốn biết chắc vẫn phải khám bác sĩ.';
   }
 
+  // Ban doc tong hop thuan tieng Viet de nghe lien mach tu dau den cuoi.
+  const banDoc = [
+    'Bản tổng hợp luận giải xem tướng, chỉ tay và vận hạn cả đời.',
+    tongKet,
+    ...muc.map(m => `${m.ten}. Mức ${m.muc}. ${m.doan.join(' ')}`),
+    'Hết bản tổng hợp. Nội dung trên là quan niệm truyền thống để tham khảo và tự ngẫm, không thay thế tư vấn chuyên môn về sức khỏe, pháp lý hay tài chính.',
+  ].join(' ');
+
   return {
     coDuLieu: { tay: soTay, mat: soMat, batTu: !!bt },
     muc,
     tongKet,
+    banDoc,
+    vanHanCaDoi,
     diemTB: tbChung,
   };
 }

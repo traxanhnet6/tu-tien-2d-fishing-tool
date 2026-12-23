@@ -9,6 +9,7 @@ import { APP_VERSION } from './src/lib/version';
 import { synthesizeAndGetAudioUrl, joinStepsText, normalizeServerUrl } from './src/lib/tts';
 import { bundledSources, hasBundledAudio, hexAudioId, lessonAudioId, topicAudioId, TOPICS } from './src/lib/audioAssets';
 import { Audio } from 'expo-av';
+import * as Speech from 'expo-speech';
 import * as C from './src/lib/core';
 import * as B from './src/lib/boibai';
 import { lapLaSoTuVi, CHI_TUVI } from './src/lib/tuvi';
@@ -128,6 +129,7 @@ function ListenButton({ text, ttsServer, audioIds, label = 'Nghe đọc' }) {
   }, []);
   async function stop() {
     queueRef.current = [];
+    try { await Speech.stop(); } catch (e) {}
     if (soundRef.current) {
       try { await soundRef.current.stopAsync(); await soundRef.current.unloadAsync(); } catch (e) {}
       soundRef.current = null;
@@ -165,6 +167,26 @@ function ListenButton({ text, ttsServer, audioIds, label = 'Nghe đọc' }) {
         setState('error');
         setMsg('Không phát được âm thanh trên máy này.');
       }
+      return;
+    }
+    // Nghe ngay trên máy bằng giọng tiếng Việt của điện thoại (không cần mạng,
+    // không cần máy chủ): dùng khi chưa nhập máy chủ giọng đọc. Đọc từng câu
+    // nối tiếp nhau cho liền mạch, bấm lại để dừng.
+    if (!ttsServer && text) {
+      const cau = String(text).replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g) || [String(text)];
+      setState('playing');
+      setMsg('Đang đọc bằng giọng tiếng Việt trên máy...');
+      let i = 0;
+      const docTiep = () => {
+        if (i >= cau.length) { setState('idle'); setMsg(''); return; }
+        Speech.speak(cau[i++].trim(), {
+          language: 'vi-VN', rate: 0.95,
+          onDone: docTiep,
+          onStopped: () => { setState('idle'); setMsg(''); },
+          onError: () => { setState('error'); setMsg('Máy chưa có giọng đọc tiếng Việt. Hãy bật giọng tiếng Việt trong cài đặt điện thoại, hoặc nhập máy chủ giọng đọc ở mục Thêm.'); },
+        });
+      };
+      docTiep();
       return;
     }
     // Đường dự phòng: sinh giọng qua backend TTS (cần mạng + máy chủ giọng đọc).
@@ -1354,7 +1376,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi, chon, setChon }) {
         ))}
         {tongHop.soChon > 0 ? (
           <View>
-            {ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.tongHop} label="Nghe đoạn tổng hợp (qua máy chủ giọng đọc)" /> : null}
+            <ListenButton ttsServer={ttsServer} text={tongHop.tongHop} label="Nghe đoạn tổng hợp" />
             <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
           </View>
         ) : null}
@@ -1363,7 +1385,7 @@ function XemChiTayPhan({ ttsServer, saveNhatKy, cuonToi, chon, setChon }) {
         {tongHop.ketLuan.split('\n\n').map((doan, i) => (
           <Text key={i} style={styles.body}>{doan}</Text>
         ))}
-        {tongHop.soChon > 0 && ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận (qua máy chủ giọng đọc)" /> : null}
+        {tongHop.soChon > 0 ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận" /> : null}
       </Section>
       </View>
       <Section title="Tham khảo: bấm huyệt bàn tay">
@@ -1488,7 +1510,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi, chon, setChon }) {
         ))}
         {tongHop.soChon > 0 ? (
           <View>
-            {ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.tongHop} label="Nghe đoạn tổng hợp (qua máy chủ giọng đọc)" /> : null}
+            <ListenButton ttsServer={ttsServer} text={tongHop.tongHop} label="Nghe đoạn tổng hợp" />
             <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
           </View>
         ) : null}
@@ -1497,7 +1519,7 @@ function XemTuongMatPhan({ ttsServer, saveNhatKy, cuonToi, chon, setChon }) {
         {tongHop.ketLuan.split('\n\n').map((doan, i) => (
           <Text key={i} style={styles.body}>{doan}</Text>
         ))}
-        {tongHop.soChon > 0 && ttsServer ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận (qua máy chủ giọng đọc)" /> : null}
+        {tongHop.soChon > 0 ? <ListenButton ttsServer={ttsServer} text={tongHop.ketLuan} label="Nghe đoạn kết luận" /> : null}
       </Section>
       </View>
       <Section title="Tham khảo: thập nhị cung trên khuôn mặt">
@@ -1590,7 +1612,8 @@ function TongHopNguoiPhan({ chonTay, chonMat, birth, setBirth, ttsServer, saveNh
       </Section>
       <Section title="2. Kết luận chung">
         <Text style={styles.body}>{kq.tongKet}</Text>
-        {ttsServer ? <ListenButton ttsServer={ttsServer} text={kq.tongKet} label="Nghe đoạn kết luận chung (qua máy chủ giọng đọc)" /> : null}
+        <ListenButton ttsServer={ttsServer} text={kq.banDoc} label="Nghe toàn bộ bản tổng hợp (tướng, chỉ tay, vận hạn cả đời)" />
+        <ListenButton ttsServer={ttsServer} text={kq.tongKet} label="Nghe đoạn kết luận chung" />
         <TouchableOpacity style={styles.btn2} onPress={luuNhatKy}>
           <Text style={styles.btn2Text}>Lưu bản tổng hợp vào nhật ký</Text>
         </TouchableOpacity>
@@ -1600,7 +1623,7 @@ function TongHopNguoiPhan({ chonTay, chonMat, birth, setBirth, ttsServer, saveNh
           {m.doan.map((doan, i) => (
             <Text key={i} style={styles.body}>{doan}</Text>
           ))}
-          {ttsServer && m.doan.length ? <ListenButton ttsServer={ttsServer} text={m.doan.join(' ')} label={`Nghe phần ${m.ten} (qua máy chủ giọng đọc)`} /> : null}
+          {m.doan.length ? <ListenButton ttsServer={ttsServer} text={`${m.ten}. ${m.doan.join(' ')}`} label={`Nghe phần ${m.ten}`} /> : null}
         </Section>
       ))}
       <Section title="Giới hạn của phần tổng hợp">
