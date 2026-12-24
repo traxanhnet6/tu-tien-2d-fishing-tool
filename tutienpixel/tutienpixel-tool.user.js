@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.57
+// @version      2.1.58
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,8 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.58: tdBagAction bấm tab Trang Bị + lọc Vật Phẩm trước khi tìm ô đèn
+// (kiểm khung Altare thật: nút Thắp Đèn hiện đúng trong chi tiết đèn).
 // ============ v2.1.57 (Bui báo 24/12/2026: Tầm Linh log cứ thử lại) ============
 // TuyetDaUI/TuyetDaFX/HoLeUI nằm trong closure __ns_ của client, không lộ
 // window nên tdClient() không bao giờ đọc được. Nay Tầm Linh lái qua đường
@@ -219,7 +221,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.57';
+    return '2.1.58';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5806,6 +5808,14 @@ var ITEM_SLOT = {};
     return (async function () {
       if (!bagIsOpen()) {
         if (!(await openBagPanel(runId))) { log('Tuyết Dạ: không mở được Hành Trang để bấm ' + labels.join('/')); return null; }
+      }
+      // v2.1.58 (kiểm Altare thật 24/12): ô đèn nằm ở tab Trang Bị > lọc
+      // Vật Phẩm; túi đang ở lọc khác thì không thấy ô đèn.
+      var tabBtn = document.querySelector('#ht-rail [data-tab="trang-bi"]');
+      if (tabBtn) { pressDom(tabBtn); await sleep(600); }
+      var catBtns = document.querySelectorAll('#bag button.bag-filter');
+      for (var ci = 0; ci < catBtns.length; ci++) {
+        if ((catBtns[ci].textContent || '').trim() === 'Vật Phẩm') { pressDom(catBtns[ci]); await sleep(700); break; }
       }
       var slotEl = document.querySelector('#bag-list .bag-slot[data-item="tam_linh_dang"]');
       if (!slotEl) {
