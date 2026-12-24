@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.56
+// @version      2.1.57
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -14,6 +14,13 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // ==/UserScript==
+
+// ============ v2.1.57 (Bui báo 24/12/2026: Tầm Linh log cứ thử lại) ============
+// TuyetDaUI/TuyetDaFX/HoLeUI nằm trong closure __ns_ của client, không lộ
+// window nên tdClient() không bao giờ đọc được. Nay Tầm Linh lái qua đường
+// người chơi: flags.tuyetDa + túi (đèn/tinh), nút Thắp/Soi/Đào trong chi
+// tiết Tầm Linh Đăng, kết quả soi từ caption. Hộ Lễ/đổi quà vẫn chưa lái
+// DOM xong (cùng closure) — log rõ, không đóng ngày im lặng.
 
 // ============ v2.1.56 (Bui đính chính 02:02 ngày 2026-12-21: tự cài skill
 // theo HỆ PHÁI chứ không phải Kim Mộc Thủy Hỏa Thổ) ============
@@ -212,7 +219,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.56';
+    return '2.1.57';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5755,36 +5762,81 @@ var ITEM_SLOT = {};
       return tdClient(name);
     })();
   }
+  // v2.1.57 (Bui báo 24/12/2026 log cứ thử lại, ngày đèn tăng 5): nguyên nhân
+  // gốc — TuyetDaUI/TuyetDaFX/HoLeUI của client nằm trong closure __ns_ của
+  // game.js (game.51fcf6bf5450.js: !function(n){var t=n.TuyetDaUI={}...}(__ns_)),
+  // KHÔNG lộ ra window/unsafeWindow, nên tdClient() không bao giờ đọc được và
+  // khung Tầm Linh thử lại 5 phút/lần mãi (kiểm Altare 24/12: 3 khung không có
+  // khóa TuyetDa nào trên window; khung 1+3 có 10 đèn, đã đào 0, chưa thắp).
+  // Đường thật của người chơi: trạng thái ở pntt_progress_v1.flags.tuyetDa
+  // {d,t,m,g,th} + túi tam_linh_dang/tuyet_tinh; thắp/soi/đào qua chi tiết vật
+  // trong túi (#bag-list .bag-slot[data-item="tam_linh_dang"] -> nút Thắp Đèn/
+  // Soi Đèn/Đào); kết quả soi hiện ở caption #ritual-caption "Đèn đỏ — còn xa
+  // lắm. Linh khí trôi về hướng Đông." (TuyetDaFX setCaption BAC[p].loi+huong).
+  function tdState() {
+    var p = readLocal();
+    if (!p) return null;
+    var f = (p.flags && p.flags.tuyetDa) || null;
+    return {
+      den: countItem('tam_linh_dang'),
+      tinh: countItem('tuyet_tinh'),
+      t: f ? (0 | f.t) : null,
+      g: f ? (f.g || {}) : {},
+      th: f && f.th ? String(f.th) : '',
+      d: f ? String(f.d || '') : '',
+      flagsKnown: !!f
+    };
+  }
   function tdRefresh() {
-    return new Promise(function (resolve) {
-      var ui = tdClient('TuyetDaUI');
-      if (!ui || !ui.lamMoi) { resolve(null); return; }
-      var done = false;
-      try { ui.lamMoi(function (st) { if (!done) { done = true; resolve(st || null); } }); }
-      catch (e) { resolve(null); return; }
-      setTimeout(function () { if (!done) { done = true; resolve(null); } }, 4000);
-    });
+    return new Promise(function (resolve) { resolve(tdState()); });
   }
   function tdDenCount(st) {
-    var ui = tdClient('TuyetDaUI');
-    if (ui && ui.soDen) { try { return ui.soDen(); } catch (e) {} }
-    if (st && st.den != null) return 0 | st.den;
+    if (st && st.den != null) return st.den;
     var c = countItem('tam_linh_dang');
     return c == null ? null : c;
   }
   function tdLitMap(st) {
-    var ui = tdClient('TuyetDaUI');
-    if (ui && ui.dangThap) { try { var m = ui.dangThap(); if (m) return String(m); } catch (e) {} }
-    return st && st.th ? String(st.th) : '';
+    if (st && st.th) return String(st.th);
+    var cur = tdState();
+    return cur && cur.th ? cur.th : '';
+  }
+  // Bấm nút Thắp Đèn/Soi Đèn/Đào trong chi tiết Tầm Linh Đăng ở túi (đường
+  // người chơi thật). Trả nhãn đã bấm hoặc null kèm log lý do.
+  function tdBagAction(runId, labels) {
+    return (async function () {
+      if (!bagIsOpen()) {
+        if (!(await openBagPanel(runId))) { log('Tuyết Dạ: không mở được Hành Trang để bấm ' + labels.join('/')); return null; }
+      }
+      var slotEl = document.querySelector('#bag-list .bag-slot[data-item="tam_linh_dang"]');
+      if (!slotEl) {
+        log('Tuyết Dạ: trong túi không thấy ô Tầm Linh Đăng (đèn còn ' + (countItem('tam_linh_dang') == null ? '?' : countItem('tam_linh_dang')) + ') — chưa bấm được ' + labels.join('/'));
+        closeHoatDong();
+        return null;
+      }
+      pressDom(slotEl);
+      await waitFor(function () { return bagDetailOpen() ? true : null; }, 2000, 'chi tiết Tầm Linh Đăng', 150);
+      await sleep(350); // chi tiết vẽ lại sau renderBag, chờ nút ổn định
+      var btns = document.querySelectorAll('#bag-detail button');
+      var act = null;
+      for (var i = 0; i < btns.length && !act; i++) {
+        var bt = (btns[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (labels.indexOf(bt) >= 0 && !btns[i].disabled) act = { el: btns[i], label: bt };
+      }
+      if (!act) {
+        var seen = [];
+        for (var j = 0; j < btns.length; j++) seen.push((btns[j].textContent || '').trim());
+        log('Tuyết Dạ: chi tiết Tầm Linh Đăng không có nút ' + labels.join('/') + ' khả dụng (nút đang thấy: ' + seen.join(', ') + ')');
+        closeBagDetail(); closeHoatDong();
+        return null;
+      }
+      pressDom(act.el);
+      await sleep(400);
+      closeBagDetail(); closeHoatDong();
+      return act.label;
+    })();
   }
   function tdSoiResult() {
-    var fx = tdClient('TuyetDaFX'), gw = tdClient('Gateway');
-    if (fx && fx._ds && gw && gw.selfId != null) {
-      var d = fx._ds[String(gw.selfId)];
-      if (d && d.den && d.den.b >= 0) return { bac: 0 | d.den.b, huong: d.den.h >= 0 ? 0 | d.den.h : -1, src: 'FX' };
-    }
-    var ui = tdClient('TuyetDaUI');
-    if (ui && ui.lam && ui.lam()) return { bac: 4, huong: -1, src: 'lamMinh' };
+    // v2.1.57: FX nằm trong closure __ns_ — chỉ đọc caption thật của game.
     var p = tdParseCaption(readCaption());
     if (p.bac >= 0) return { bac: p.bac, huong: p.huong, src: 'caption' };
     return null;
@@ -5845,8 +5897,10 @@ var ITEM_SLOT = {};
       if (season !== 'mo') { log('Tuyết Dạ Tầm Linh: mùa đào đã hết (' + season + ') — chỉ còn đổi quà tới hết 03/01/2027, tool không tự đổi quà'); return 'het-mua'; }
       var ri = await readRealmInfoRetry(runId);
       if (realmTierAtLeast(ri, 13) === false) { log('Tuyết Dạ Tầm Linh: cần Luyện Khí tầng 13 trở lên — nhân vật đang ' + ri.name + ', bỏ qua'); return 'level'; }
-      var ui = await tdEnsureClient('TuyetDaUI', /Tuyết Dạ|Tầm Linh/);
-      if (!ui) { log('Tuyết Dạ Tầm Linh: không đọc được TuyetDaUI của client (đã thử mở bảng sự kiện) — Lịch trình sẽ thử lại sau ít phút'); return 'no-client'; }
+      // v2.1.57: không chờ TuyetDaUI (closure __ns_, không lộ window) — lái
+      // qua túi + caption + flags như người chơi.
+      var st0 = tdState();
+      if (!st0) { log('Tuyết Dạ Tầm Linh: chưa đọc được bản lưu nhân vật (pntt_progress_v1) — Lịch trình thử lại sau ít phút'); return 'no-client'; }
       setStatus('Tuyết Dạ Tầm Linh');
       setDoing('Tuyết Dạ Tầm Linh: thắp đèn, soi theo màu lửa + hướng, đào khi lửa Lam', 'hết đèn thì dừng; đổi quà chỉ khi anh bấm chọn món');
       log('Tuyết Dạ Tầm Linh: bắt đầu — đèn tự vào túi mỗi ngày (3/ngày, 24-25/12 là 5), thắp đèn đọc map linh vật ẩn, tới map đứng yên soi, lửa Đỏ->Cam->Vàng->Lục->Lam càng gần càng ngả lam, Lam thì đào; gặp Tuyết Hồ đuổi chạm, Tuyết Yêu góp đánh; không tự đổi Tuyết Tinh');
@@ -5860,8 +5914,9 @@ var ITEM_SLOT = {};
         if (!lit) {
           if (den != null && den <= 0) { log('Tuyết Dạ: hết Tầm Linh Đăng hôm nay — đã đào ' + dug + ' lượt trong phiên này, mai nhận thêm đèn'); return dug ? 'done' : 'het-den'; }
           log('Tuyết Dạ: thắp Tầm Linh Đăng (còn ' + (den == null ? '?' : den) + ' đèn)');
-          await new Promise(function (resolve) { try { ui.thap(function () { resolve(); }); } catch (e) { resolve(); } setTimeout(resolve, 5000); });
-          await sleep(800);
+          var thapBtn = await tdBagAction(runId, ['Thắp Đèn']);
+          if (!thapBtn) { log('Tuyết Dạ: chưa bấm được Thắp Đèn trong túi — chờ 10 giây thử lại'); await sleep(10000); continue; }
+          await sleep(1200);
           st = await tdRefresh(); lit = tdLitMap(st);
           if (!lit) { log('Tuyết Dạ: thắp đèn chưa thấy map linh vật ẩn — chờ 5 giây thử lại'); await sleep(5000); continue; }
           log('Tuyết Dạ: đèn đã thắp — linh khí tụ ở ' + mapNameOf(lit) + ', tự tới map đó');
@@ -5877,8 +5932,16 @@ var ITEM_SLOT = {};
           var pos0 = readPos();
           log('Tuyết Dạ: đứng yên soi đèn ở ' + mapNameOf(lit) + ' ô (' + (pos0 ? pos0.x + ',' + pos0.y : '?') + ') — tắt Auto lúc soi để không tự chạy đánh quái');
           await ensureAuto(runId, false);
-          try { ui.soi(); } catch (e) {}
-          await sleep(2800); // SOI_MS 2000 + đệm kết quả
+          var capBefore = readCaption();
+          var soiBtn = await tdBagAction(runId, ['Soi Đèn', 'Đào']);
+          if (!soiBtn) { log('Tuyết Dạ: chưa bấm được Soi Đèn trong túi — soi lại vòng sau'); await sleep(3000); continue; }
+          if (soiBtn === 'Đào') log('Tuyết Dạ: nút trong túi đã thành Đào (lửa Lam) — bấm Đào luôn');
+          // Chờ caption kết quả soi (SOI_MS 2000 + đệm), caption đổi mới tính.
+          for (var cw = 0; cw < 16 && alive(runId); cw++) {
+            await sleep(350);
+            var capNow = readCaption();
+            if (capNow && capNow !== capBefore && tdParseCaption(capNow).bac >= 0) break;
+          }
           if (!alive(runId)) return 'stopped';
           var r = tdSoiResult();
           if (!r) { log('Tuyết Dạ: soi chưa đọc được màu lửa (FX/caption trống) — soi lại'); continue; }
@@ -5886,7 +5949,10 @@ var ITEM_SLOT = {};
           if (r.bac >= 4) {
             log('Tuyết Dạ: lửa Lam — linh vật ngay dưới chân, bấm Đào');
             var tBefore = st && st.t != null ? 0 | st.t : null;
-            try { ui.dao(); } catch (e) {}
+            if (soiBtn !== 'Đào') {
+              var daoBtn = await tdBagAction(runId, ['Đào']);
+              if (!daoBtn) { log('Tuyết Dạ: lửa Lam mà chưa bấm được Đào trong túi — soi/đào lại vòng sau'); continue; }
+            }
             await sleep(4500); // DAO_MS 3500 + đệm
             if (!alive(runId)) return 'stopped';
             await tdChaseHo(runId);
@@ -5926,7 +5992,7 @@ var ITEM_SLOT = {};
         return decision;
       }
       var ui = tdClient('TuyetDaUI');
-      if (!ui || !ui.doi) { log('Đổi quà Tuyết Dạ: không đọc được TuyetDaUI — chưa đổi'); return 'no-client'; }
+      if (!ui || !ui.doi) { log('Đổi quà Tuyết Dạ: TuyetDaUI nằm trong closure client, tool chưa lái được nút Đổi qua DOM — chưa đổi, anh đổi tay ở bảng Sự Kiện > Tuyết Dạ > Đổi Quà'); return 'no-client'; }
       log('Đổi quà Tuyết Dạ: anh đã bấm chọn ' + item.ten + ' (' + item.gia + ' Tuyết Tinh) — đổi ngay, đồ vào túi dạng khoá');
       await new Promise(function (resolve) { try { ui.doi(item.id, function () { resolve(); }); } catch (e) { resolve(); } setTimeout(resolve, 6000); });
       await sleep(600);
@@ -26332,10 +26398,9 @@ function runSchedule(runId) {
         return false;
       }
       if (now < tdRetryAt) return false;
-      await tdEnsureClient('TuyetDaUI', /Tuyết Dạ|Tầm Linh/);
-      st = await tdRefresh();
+      st = tdState(); // v2.1.57: flags + túi, không chờ TuyetDaUI closure
       lit = tdLitMap(st); den = tdDenCount(st);
-      var dec = tdFrameDecision({ evOn: true, doneDay: false, leadMin: null, lit: lit, den: den, serverKnown: !!st });
+      var dec = tdFrameDecision({ evOn: true, doneDay: false, leadMin: null, lit: lit, den: den, serverKnown: !!(st && st.flagsKnown) });
       if (dec === 'done') {
         lastTdDay = today;
         log('Lịch trình: Tuyết Dạ Tầm Linh hôm nay máy chủ xác nhận hết đèn (đèn 0, đã đào ' + (st && st.t != null ? st.t : '?') + ') — xong khung hôm nay');
@@ -26345,7 +26410,7 @@ function runSchedule(runId) {
         tdRetryAt = now + 5 * 60000;
         if (now - tdWaitLogAt > 10 * 60000) {
           tdWaitLogAt = now;
-          log('Lịch trình: Tuyết Dạ Tầm Linh chưa đọc được đèn/trạng thái máy chủ (đèn ' + (den == null ? '?' : den) + (st ? '' : ', TuyetDaUI chưa trả trạng thái') + ') — KHÔNG đóng ngày, thử lại sau 5 phút');
+          log('Lịch trình: Tuyết Dạ Tầm Linh chưa đọc được đèn/trạng thái máy chủ (đèn ' + (den == null ? '?' : den) + (st ? '' : ', chưa đọc được flags.tuyetDa') + ') — KHÔNG đóng ngày, thử lại sau 5 phút');
         }
         return false;
       }
