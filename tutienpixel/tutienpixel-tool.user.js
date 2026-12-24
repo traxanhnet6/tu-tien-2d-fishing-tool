@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.58
+// @version      2.1.59
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -221,7 +221,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.58';
+    return '2.1.59';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -5806,6 +5806,10 @@ var ITEM_SLOT = {};
   // người chơi thật). Trả nhãn đã bấm hoặc null kèm log lý do.
   function tdBagAction(runId, labels) {
     return (async function () {
+      // v2.1.59 (khung Altare thật 24/12): hộp thoại NPC đang mở che túi,
+      // openBagPanel thất bại — đóng thoại trước rồi mới mở Hành Trang.
+      try { closeDialogIfOpen(); } catch (e) {}
+      await sleep(300);
       if (!bagIsOpen()) {
         if (!(await openBagPanel(runId))) { log('Tuyết Dạ: không mở được Hành Trang để bấm ' + labels.join('/')); return null; }
       }
