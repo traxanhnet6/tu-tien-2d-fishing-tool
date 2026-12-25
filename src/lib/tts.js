@@ -24,6 +24,45 @@ export function buildSynthesizePayload(text, voiceId = DAT_PHI_VOICE_ID) {
   return { text: cleanTextForSpeech(text), voice: voiceId, fmt: 'mp3' };
 }
 
+// Chia văn bản luận giải thành các đoạn ngắn để giọng đọc trên điện thoại
+// (expo-speech) đọc nối tiếp liền mạch. Không cắt bớt nội dung: luận giải dài
+// bao nhiêu cũng đọc hết, mỗi đoạn tối đa maxLen ký tự, ưu tiên cắt ở cuối
+// câu, câu quá dài thì cắt ở dấu phẩy/chấm phẩy, cuối cùng mới cắt ở khoảng
+// trắng. Bỏ ký tự đánh dấu như cleanTextForSpeech nhưng KHÔNG giới hạn tổng
+// độ dài như đường máy chủ.
+export function splitSpeechChunks(text, maxLen = 350) {
+  const s = String(text || '')
+    .replace(/[*_#>`~]/g, ' ')
+    .replace(/[“”]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return [];
+  const cau = s.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g) || [s];
+  const doan = [];
+  let hienTai = '';
+  const day = () => { if (hienTai.trim()) doan.push(hienTai.trim()); hienTai = ''; };
+  for (const c0 of cau) {
+    let c = c0.trim();
+    if (!c) continue;
+    while (c.length > maxLen) {
+      let cat = c.lastIndexOf(',', maxLen - 1);
+      if (cat < maxLen * 0.4) cat = c.lastIndexOf(';', maxLen - 1);
+      if (cat < maxLen * 0.4) cat = c.lastIndexOf(' ', maxLen);
+      if (cat <= 0) cat = maxLen;
+      const phan = c.slice(0, cat + 1).trim();
+      if (hienTai && (hienTai + ' ' + phan).length > maxLen) day();
+      hienTai = hienTai ? `${hienTai} ${phan}` : phan;
+      day();
+      c = c.slice(cat + 1).trim();
+    }
+    if (!c) continue;
+    if (hienTai && (hienTai + ' ' + c).length > maxLen) day();
+    hienTai = hienTai ? `${hienTai} ${c}` : c;
+  }
+  day();
+  return doan;
+}
+
 // Ghép các bước suy diễn thành một đoạn văn để đọc liền mạch.
 export function joinStepsText(buoc) {
   if (!Array.isArray(buoc)) return '';

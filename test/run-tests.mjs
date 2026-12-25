@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '1.4.0', 'APP_VERSION = 1.4.0');
+eq(APP_VERSION, '1.4.1', 'APP_VERSION = 1.4.1');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -166,6 +166,25 @@ const T = await import(path.join(root, 'src/lib/tts.js'));
 eq(T.DAT_PHI_VOICE_ID, 'dat-phi', 'voice id Dat Phi');
 eq(T.cleanTextForSpeech('**Quẻ**  Càn\n\ntốt'), 'Quẻ Càn tốt', 'cleanText bo dau + gop trang');
 eq(T.cleanTextForSpeech('a'.repeat(5000)).length, T.TTS_MAX_CHARS, 'cleanText cat 4000 ky tu');
+// splitSpeechChunks: doc tren may khong cat bot luan giai dai
+eq(T.splitSpeechChunks('').length, 0, 'splitSpeechChunks rong -> []');
+eq(T.splitSpeechChunks('Xin chào. Bạn khỏe không?').join(' '), 'Xin chào. Bạn khỏe không?', 'splitSpeechChunks giu nguyen cau ngan');
+const dai = Array.from({length: 60}, (_, i) => `Câu luận giải số ${i + 1} nói về vận hạn và cách ứng xử cho hợp thời, giữ lòng bình tĩnh.`).join(' ');
+const doanDai = T.splitSpeechChunks(dai);
+ok(doanDai.length > 1 && doanDai.every(d => d.length <= 350), 'splitSpeechChunks moi doan <= 350 ky tu');
+eq(doanDai.join(' '), dai, 'splitSpeechChunks khong mat chu nao cua luan giai dai');
+const cauSieuDai = 'Luận giải ' + 'rất dài, '.repeat(120) + 'kết thúc.';
+const doanSieuDai = T.splitSpeechChunks(cauSieuDai);
+ok(doanSieuDai.every(d => d.length <= 350), 'splitSpeechChunks cau sieu dai van chia <= 350');
+ok(doanSieuDai.join(' ').includes('kết thúc.'), 'splitSpeechChunks cau sieu dai doc het den cuoi');
+// App.js: moi phan luan giai co nut nghe, nut suy dien khong con an khi chua nhap may chu
+const appSrc141 = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+ok((appSrc141.match(/<ListenButton/g) || []).length >= 50, 'App co >= 50 nut nghe doc luan giai');
+ok(!appSrc141.includes('Nghe toàn bộ suy diễn (qua máy chủ giọng đọc)'), 'nut suy dien khong con phu thuoc may chu');
+eq((appSrc141.match(/Nghe toàn bộ suy diễn luận giải/g) || []).length, 2, 'nut nghe suy dien o Lap que + thuc hanh doc que');
+for (const nhan of ['Nghe toàn bộ luận giải quẻ này','Nghe toàn bộ luận giải trải bài','Nghe đọc luận từng cung','Nghe đọc luận bản đồ sao','Nghe đọc vận mệnh hôm nay','Nghe đọc luận tứ trụ','Nghe đọc đại vận cả đời','Nghe đọc luận lưu niên','Nghe đọc luận quẻ ngày hôm nay','Nghe đọc luận phong thủy theo tuổi','Nghe đọc thập nhị cung trên khuôn mặt']) {
+  ok(appSrc141.includes(nhan), 'co nut nghe: ' + nhan);
+}
 const pl = T.buildSynthesizePayload('Xin chào', 'dat-phi');
 eq(pl.voice, 'dat-phi', 'payload voice');
 eq(pl.fmt, 'mp3', 'payload fmt mp3');
