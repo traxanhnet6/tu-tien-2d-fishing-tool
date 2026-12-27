@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.4', 'APP_VERSION = 2.5.4');
+eq(APP_VERSION, '2.5.5', 'APP_VERSION = 2.5.5');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -181,7 +181,7 @@ ok(doanSieuDai.join(' ').includes('kết thúc.'), 'splitSpeechChunks cau sieu d
 const appSrc141 = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
 ok((appSrc141.match(/<ListenButton/g) || []).length >= 50, 'App co >= 50 nut nghe doc luan giai');
 ok(!appSrc141.includes('Nghe toàn bộ suy diễn (qua máy chủ giọng đọc)'), 'nut suy dien khong con phu thuoc may chu');
-eq((appSrc141.match(/Nghe toàn bộ suy diễn luận giải/g) || []).length, 2, 'nut nghe suy dien o Lap que + thuc hanh doc que');
+eq((appSrc141.match(/Nghe luận tổng hợp giải quẻ \(giọng Đạt Phi/g) || []).length, 2, 'nut luan tong hop Dat Phi o Lap que + thuc hanh doc que');
 for (const nhan of ['Nghe toàn bộ luận giải quẻ này','Nghe toàn bộ luận giải trải bài','Nghe đọc luận từng cung','Nghe đọc luận bản đồ sao','Nghe đọc vận mệnh hôm nay','Nghe đọc luận tứ trụ','Nghe đọc đại vận cả đời','Nghe đọc luận lưu niên','Nghe đọc luận quẻ ngày hôm nay','Nghe đọc luận phong thủy theo tuổi','Nghe đọc thập nhị cung trên khuôn mặt']) {
   ok(appSrc141.includes(nhan), 'co nut nghe: ' + nhan);
 }
@@ -218,7 +218,7 @@ ok(ttsErr.message.includes('Wi-Fi'), 'tts error giai thich mang LAN');
 // moi id co tep mp3 trong assets/audio, cac ham id dung.
 const texts = JSON.parse(fs.readFileSync(path.join(root, 'tools/texts.json'), 'utf8'));
 const assetsSrc = fs.readFileSync(path.join(root, 'src/lib/audioAssets.js'), 'utf8');
-const assetIds = [...assetsSrc.matchAll(/'(que-\d+|bai-\d+|chude-\d+-\d+|tarot-\d+|baitay-[a-z]+-\d+|lenormand-\d+|chitay-[a-z0-9-]+|tuong-[a-z0-9-]+)': require/g)].map(m => m[1]);
+const assetIds = [...assetsSrc.matchAll(/'(que-\d+|bai-\d+|chude-\d+-\d+|tarot-\d+|baitay-[a-z]+-\d+|lenormand-\d+|chitay-[a-z0-9-]+|tuong-[a-z0-9-]+|luan-[a-z0-9-]+)': require/g)].map(m => m[1]);
 eq(assetIds.length, texts.length, 'audioAssets du so doan nhu texts.json');
 ok(texts.every(t => assetIds.includes(t.id)), 'moi van ban co audio dong goi tuong ung');
 ok(texts.every(t => fs.existsSync(path.join(root, 'assets/audio', `${t.id}.mp3`))), 'moi tep mp3 ton tai trong assets/audio');
@@ -968,7 +968,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.4', 'package.json version 2.5.4');
+eq(pkgJson.version, '2.5.5', 'package.json version 2.5.5');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -1039,6 +1039,27 @@ ok(xamSrc254.includes('-nho + roi.y') && xamSrc254.includes('T_ROI'),
   'que chon bat ra dung tu vi tri dang nho, quy dao lien tuc khong nhay canh');
 for (const f of ['ong-xam-that.jpg','que-xam-1.jpg','que-xam-8.jpg'])
   ok(fs.existsSync(path.join(root, 'assets', f)), 'co anh that ' + f);
+
+// Luan tong hop giai que giong Dat Phi sinh san (2.5.5): suyDien tra hang doi
+// audioIds Dat Phi dong goi, App khong con doc suy dien bang TTS may.
+ok(Array.isArray(sd.audioIds) && sd.audioIds[0] === 'luan-mo-dau'
+  && sd.audioIds.includes('que-11') && sd.audioIds.includes('chude-11-1')
+  && sd.audioIds.includes('luan-hao-dong-2') && sd.audioIds.includes('que-36')
+  && sd.audioIds.some(id => id.startsWith('luan-ket-')),
+  'suyDien audioIds Dat Phi: mo dau + que chinh/chu de + hao dong + que bien + ket luan');
+const luanTexts = JSON.parse(fs.readFileSync(path.join(root, 'tools/texts-luan.json'), 'utf8'));
+eq(luanTexts.length, 77, '77 doan luan tong hop Dat Phi sinh san');
+ok(luanTexts.every(t => texts.some(x => x.id === t.id)
+  && fs.existsSync(path.join(root, 'assets/audio', `${t.id}.mp3`))),
+  'moi doan luan Dat Phi co trong texts.json va co tep mp3 dong goi');
+const sdTinh = C.suyDien({ hex: hexagramByNumber(2), dong: [], bien: null, topic: 'Tài lộc', question: '', ngaySinh: null });
+ok(sdTinh.audioIds.includes('luan-hao-tinh') && sdTinh.audioIds.includes('chude-02-2')
+  && !sdTinh.audioIds.includes('luan-buoc-5'),
+  'que tinh: audio Dat Phi hao tinh + chu de tai loc, khong buoc van sao');
+const appSrc255 = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+ok((appSrc255.match(/Nghe luận tổng hợp giải quẻ \(giọng Đạt Phi/g) || []).length >= 2
+  && !appSrc255.includes('Nghe toàn bộ suy diễn luận giải'),
+  'App: nut luan tong hop giai que giong Dat Phi, bo nut doc suy dien bang TTS may');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

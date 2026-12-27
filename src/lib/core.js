@@ -612,9 +612,25 @@ const CHU_DE_GOC = {
 function mucText(muc) {
   return muc >= 2 ? 'rất thuận lợi' : muc === 1 ? 'thuận lợi' : muc === 0 ? 'bình thường, tùy cách làm' : muc === -1 ? 'hơi khó khăn' : 'khó khăn, cần thận trọng';
 }
+// Luận tổng hợp giải quẻ đọc bằng giọng Đạt Phi sinh sẵn đóng gói trong app
+// (Bui chốt 27/12/2026): văn bản luận là động (ghép theo quẻ/hào động/quẻ biến/
+// chủ đề/vận sao) nên app ghép nối tiếp các đoạn mp3 Đạt Phi dùng lại được —
+// đoạn quẻ + chủ đề có sẵn, đoạn bước luận/ngũ hành/hào động/quẻ biến/vận sao/
+// kết luận sinh sẵn bằng clone datphi (tools/texts-luan.json). Không dùng giọng
+// TTS của điện thoại cho phần luận tổng hợp này. Câu hỏi riêng của người dùng và
+// lời hào chi tiết vẫn hiện ở phần chữ (không sinh sẵn được từng câu hỏi).
+function slugAudio(s) {
+  return String(s).replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
 export function suyDien({ hex, dong, bien, topic, question, ngaySinh, homNay = new Date() }) {
   const buoc = [];
   const chuDe = topic || 'Tổng quan';
+  const ci = Math.max(0, CHU_DE.indexOf(chuDe));
+  const queId = n => `que-${String(n).padStart(2, '0')}`;
+  const chuDeId = n => `chude-${String(n).padStart(2, '0')}-${ci}`;
+  const audioIds = ['luan-mo-dau', 'luan-buoc-1', queId(hex.n), chuDeId(hex.n)];
   // Bước 1: quẻ chính là gì
   buoc.push({
     tieuDe: 'Bước 1 — Quẻ chính nói gì?',
@@ -624,6 +640,11 @@ export function suyDien({ hex, dong, bien, topic, question, ngaySinh, homNay = n
   });
   // Bước 2: ngũ hành hai quái
   const hanhTren = TRIGRAMS[hex.upper].hanh, hanhDuoi = TRIGRAMS[hex.lower].hanh;
+  audioIds.push('luan-buoc-2', `luan-hanh-${slugAudio(hanhTren)}-${slugAudio(hanhDuoi)}`, 'luan-buoc-3');
+  if (dong && dong.length) dong.forEach(pos => audioIds.push(`luan-hao-dong-${pos}`));
+  else audioIds.push('luan-hao-tinh');
+  if (bien) audioIds.push('luan-buoc-4', queId(bien.n),
+    bien.muc > hex.muc ? 'luan-bien-tot' : bien.muc < hex.muc ? 'luan-bien-kem' : 'luan-bien-ngang');
   buoc.push({
     tieuDe: 'Bước 2 — Hai phần của quẻ hợp hay khắc nhau?',
     noiDung: `Quẻ trên thuộc hành ${hanhTren}, quẻ dưới thuộc hành ${hanhDuoi}. Quan hệ của hai hành này là: ${quanHeHanh(hanhDuoi, hanhTren)}. ` +
@@ -660,6 +681,11 @@ export function suyDien({ hex, dong, bien, topic, question, ngaySinh, homNay = n
     const key = chuDe === 'Tổng quan' ? 'tổng quan' : chuDe === 'Công việc' ? 'công việc' : chuDe === 'Tài lộc' ? 'tài lộc' : chuDe === 'Tình duyên' ? 'tình duyên' : chuDe === 'Sức khỏe' ? 'sức khỏe' : 'tổng quan';
     diemSao = van.diemChuDe[key] || 0;
     const soNgay = soNgayCaNhan(ngaySinh, homNay);
+    audioIds.push('luan-buoc-5', `luan-cung-${slugAudio(van.cungMatTroi)}`,
+      diemSao > 0 ? 'luan-sao-thuan' : diemSao < 0 ? 'luan-sao-can-than' : 'luan-sao-trung-tinh',
+      `luan-so-ngay-${soNgay.ngayCaNhan}`,
+      diemSao > 0 && hex.muc >= 0 ? 'luan-sao-que-thuan'
+        : diemSao < 0 && hex.muc < 0 ? 'luan-sao-que-can-than' : 'luan-sao-que-trai-chieu');
     buoc.push({
       tieuDe: 'Bước 5 — Đối chiếu với vận sao và số ngày hôm nay',
       noiDung: `Cung Mặt Trời lúc sinh của bạn là ${van.cungMatTroi} (${luanCung(van.cungMatTroi)}). Hôm nay, xét riêng về ${key}, các hành tinh quá cảnh (hành tinh đang di chuyển trên trời hôm nay) cho điểm ${diemSao > 0 ? 'thuận' : diemSao < 0 ? 'cần cẩn thận' : 'trung tính'} (${diemSao}). ` +
@@ -682,7 +708,11 @@ export function suyDien({ hex, dong, bien, topic, question, ngaySinh, homNay = n
       (bien ? ` Khi việc chuyển sang giai đoạn quẻ ${bien.name}: nên làm — ${bien.nenLam}; nên tránh — ${bien.nenTranh}.` : '') +
       (question ? ` (Câu hỏi của bạn: “${question}”)` : ''),
   });
-  return { buoc, tongDiem, ketLuan };
+  audioIds.push('luan-ket-luan',
+    tongDiem >= 3 ? 'luan-ket-rat-thuan' : tongDiem >= 1 ? 'luan-ket-thuan'
+      : tongDiem === 0 ? 'luan-ket-binh-thuong' : tongDiem >= -2 ? 'luan-ket-hoi-kho' : 'luan-ket-kho');
+  if (bien) audioIds.push(chuDeId(bien.n));
+  return { buoc, tongDiem, ketLuan, audioIds };
 }
 export function luanTheoChuDe(hex, chuDe) {
   const goc = CHU_DE_GOC[chuDe] || CHU_DE_GOC['Tổng quan'];

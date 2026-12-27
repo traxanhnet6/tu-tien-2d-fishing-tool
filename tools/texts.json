@@ -4034,5 +4034,313 @@
  {
   "id": "tuong-tuong-phu-nu-gay-xuong",
   "text": "Tướng phụ nữ (chỉ dành cho nữ) — Mặt gầy, xương lộ rõ, sắc mặt kém tươi. Khuôn mặt gầy, xương lộ rõ, sắc mặt kém tươi thường được quan niệm xưa nhắc là nên bồi bổ sức khỏe và giữ tinh thần thoải mái. Về mặt thực tế, đây thường là dấu hiệu mệt mỏi, thiếu ngủ hoặc ăn uống chưa đủ chất — chăm sóc sức khỏe thật quan trọng hơn bất kỳ luận đoán nào."
+ },
+ {
+  "id": "luan-mo-dau",
+  "text": "Luận tổng hợp giải quẻ, giọng Đạt Phi. Tôi luận từng bước cho bạn: quẻ chính nói gì, hai phần của quẻ hợp hay khắc nhau, hào động là điểm đang thay đổi, quẻ biến báo hướng sắp tới, đối chiếu vận sao nếu bạn đã nhập ngày sinh, và cuối cùng là kết luận cùng lời khuyên nên làm, nên tránh."
+ },
+ {
+  "id": "luan-buoc-1",
+  "text": "Bước một. Quẻ chính nói gì?"
+ },
+ {
+  "id": "luan-buoc-2",
+  "text": "Bước hai. Hai phần của quẻ hợp hay khắc nhau?"
+ },
+ {
+  "id": "luan-buoc-3",
+  "text": "Bước ba. Hào động, điểm đang thay đổi, nghĩa là gì?"
+ },
+ {
+  "id": "luan-buoc-4",
+  "text": "Bước bốn. Quẻ biến báo điều gì sắp tới?"
+ },
+ {
+  "id": "luan-buoc-5",
+  "text": "Bước năm. Đối chiếu với vận sao và số ngày hôm nay."
+ },
+ {
+  "id": "luan-ket-luan",
+  "text": "Kết luận và lời khuyên."
+ },
+ {
+  "id": "luan-hanh-kim-kim",
+  "text": "Quẻ trên thuộc hành Kim, quẻ dưới thuộc hành Kim. Quan hệ của hai hành này là: cùng hành, bình hòa, hỗ trợ nhau. Hai phần cùng hành, nghĩa là trong ngoài đồng nhất, việc đi theo một hướng rõ ràng."
+ },
+ {
+  "id": "luan-hanh-kim-moc",
+  "text": "Quẻ trên thuộc hành Kim, quẻ dưới thuộc hành Mộc. Quan hệ của hai hành này là: Kim khắc Mộc, bị áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-kim-thuy",
+  "text": "Quẻ trên thuộc hành Kim, quẻ dưới thuộc hành Thủy. Quan hệ của hai hành này là: Kim sinh Thủy, được nuôi dưỡng, thuận lợi. Phần trên nuôi phần dưới, nghĩa là có sự hỗ trợ từ bên ngoài, từ cấp trên, đổ về nền tảng của bạn."
+ },
+ {
+  "id": "luan-hanh-kim-hoa",
+  "text": "Quẻ trên thuộc hành Kim, quẻ dưới thuộc hành Hỏa. Quan hệ của hai hành này là: Hỏa khắc Kim, áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-kim-tho",
+  "text": "Quẻ trên thuộc hành Kim, quẻ dưới thuộc hành Thổ. Quan hệ của hai hành này là: Thổ sinh Kim, nuôi dưỡng, thuận lợi. Phần dưới nuôi phần trên, nghĩa là nền tảng của bạn đang hỗ trợ tốt cho hướng đi phía trước."
+ },
+ {
+  "id": "luan-hanh-moc-kim",
+  "text": "Quẻ trên thuộc hành Mộc, quẻ dưới thuộc hành Kim. Quan hệ của hai hành này là: Kim khắc Mộc, áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-moc-moc",
+  "text": "Quẻ trên thuộc hành Mộc, quẻ dưới thuộc hành Mộc. Quan hệ của hai hành này là: cùng hành, bình hòa, hỗ trợ nhau. Hai phần cùng hành, nghĩa là trong ngoài đồng nhất, việc đi theo một hướng rõ ràng."
+ },
+ {
+  "id": "luan-hanh-moc-thuy",
+  "text": "Quẻ trên thuộc hành Mộc, quẻ dưới thuộc hành Thủy. Quan hệ của hai hành này là: Thủy sinh Mộc, nuôi dưỡng, thuận lợi. Phần dưới nuôi phần trên, nghĩa là nền tảng của bạn đang hỗ trợ tốt cho hướng đi phía trước."
+ },
+ {
+  "id": "luan-hanh-moc-hoa",
+  "text": "Quẻ trên thuộc hành Mộc, quẻ dưới thuộc hành Hỏa. Quan hệ của hai hành này là: Mộc sinh Hỏa, được nuôi dưỡng, thuận lợi. Phần trên nuôi phần dưới, nghĩa là có sự hỗ trợ từ bên ngoài, từ cấp trên, đổ về nền tảng của bạn."
+ },
+ {
+  "id": "luan-hanh-moc-tho",
+  "text": "Quẻ trên thuộc hành Mộc, quẻ dưới thuộc hành Thổ. Quan hệ của hai hành này là: Mộc khắc Thổ, bị áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-thuy-kim",
+  "text": "Quẻ trên thuộc hành Thủy, quẻ dưới thuộc hành Kim. Quan hệ của hai hành này là: Kim sinh Thủy, nuôi dưỡng, thuận lợi. Phần dưới nuôi phần trên, nghĩa là nền tảng của bạn đang hỗ trợ tốt cho hướng đi phía trước."
+ },
+ {
+  "id": "luan-hanh-thuy-moc",
+  "text": "Quẻ trên thuộc hành Thủy, quẻ dưới thuộc hành Mộc. Quan hệ của hai hành này là: Thủy sinh Mộc, được nuôi dưỡng, thuận lợi. Phần trên nuôi phần dưới, nghĩa là có sự hỗ trợ từ bên ngoài, từ cấp trên, đổ về nền tảng của bạn."
+ },
+ {
+  "id": "luan-hanh-thuy-thuy",
+  "text": "Quẻ trên thuộc hành Thủy, quẻ dưới thuộc hành Thủy. Quan hệ của hai hành này là: cùng hành, bình hòa, hỗ trợ nhau. Hai phần cùng hành, nghĩa là trong ngoài đồng nhất, việc đi theo một hướng rõ ràng."
+ },
+ {
+  "id": "luan-hanh-thuy-hoa",
+  "text": "Quẻ trên thuộc hành Thủy, quẻ dưới thuộc hành Hỏa. Quan hệ của hai hành này là: Thủy khắc Hỏa, bị áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-thuy-tho",
+  "text": "Quẻ trên thuộc hành Thủy, quẻ dưới thuộc hành Thổ. Quan hệ của hai hành này là: Thổ khắc Thủy, áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-hoa-kim",
+  "text": "Quẻ trên thuộc hành Hỏa, quẻ dưới thuộc hành Kim. Quan hệ của hai hành này là: Hỏa khắc Kim, bị áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-hoa-moc",
+  "text": "Quẻ trên thuộc hành Hỏa, quẻ dưới thuộc hành Mộc. Quan hệ của hai hành này là: Mộc sinh Hỏa, nuôi dưỡng, thuận lợi. Phần dưới nuôi phần trên, nghĩa là nền tảng của bạn đang hỗ trợ tốt cho hướng đi phía trước."
+ },
+ {
+  "id": "luan-hanh-hoa-thuy",
+  "text": "Quẻ trên thuộc hành Hỏa, quẻ dưới thuộc hành Thủy. Quan hệ của hai hành này là: Thủy khắc Hỏa, áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-hoa-hoa",
+  "text": "Quẻ trên thuộc hành Hỏa, quẻ dưới thuộc hành Hỏa. Quan hệ của hai hành này là: cùng hành, bình hòa, hỗ trợ nhau. Hai phần cùng hành, nghĩa là trong ngoài đồng nhất, việc đi theo một hướng rõ ràng."
+ },
+ {
+  "id": "luan-hanh-hoa-tho",
+  "text": "Quẻ trên thuộc hành Hỏa, quẻ dưới thuộc hành Thổ. Quan hệ của hai hành này là: Hỏa sinh Thổ, được nuôi dưỡng, thuận lợi. Phần trên nuôi phần dưới, nghĩa là có sự hỗ trợ từ bên ngoài, từ cấp trên, đổ về nền tảng của bạn."
+ },
+ {
+  "id": "luan-hanh-tho-kim",
+  "text": "Quẻ trên thuộc hành Thổ, quẻ dưới thuộc hành Kim. Quan hệ của hai hành này là: Thổ sinh Kim, được nuôi dưỡng, thuận lợi. Phần trên nuôi phần dưới, nghĩa là có sự hỗ trợ từ bên ngoài, từ cấp trên, đổ về nền tảng của bạn."
+ },
+ {
+  "id": "luan-hanh-tho-moc",
+  "text": "Quẻ trên thuộc hành Thổ, quẻ dưới thuộc hành Mộc. Quan hệ của hai hành này là: Mộc khắc Thổ, áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-tho-thuy",
+  "text": "Quẻ trên thuộc hành Thổ, quẻ dưới thuộc hành Thủy. Quan hệ của hai hành này là: Thổ khắc Thủy, bị áp chế, cần cẩn thận. Hai phần có phần xung khắc, nghĩa là trong việc này có lực cản nội tại, cần hòa giải thay vì đối đầu."
+ },
+ {
+  "id": "luan-hanh-tho-hoa",
+  "text": "Quẻ trên thuộc hành Thổ, quẻ dưới thuộc hành Hỏa. Quan hệ của hai hành này là: Hỏa sinh Thổ, nuôi dưỡng, thuận lợi. Phần dưới nuôi phần trên, nghĩa là nền tảng của bạn đang hỗ trợ tốt cho hướng đi phía trước."
+ },
+ {
+  "id": "luan-hanh-tho-tho",
+  "text": "Quẻ trên thuộc hành Thổ, quẻ dưới thuộc hành Thổ. Quan hệ của hai hành này là: cùng hành, bình hòa, hỗ trợ nhau. Hai phần cùng hành, nghĩa là trong ngoài đồng nhất, việc đi theo một hướng rõ ràng."
+ },
+ {
+  "id": "luan-hao-dong-1",
+  "text": "Hào một là bước khởi đầu, lúc mọi việc mới nhen nhóm, còn yếu và chưa rõ ràng. Hào một đang động, nghĩa là điểm này đang thay đổi, là chỗ việc sẽ chuyển biến mạnh nhất. Lời hào chi tiết bạn xem ở phần chữ ngay phía trên."
+ },
+ {
+  "id": "luan-hao-dong-2",
+  "text": "Hào hai là lúc việc đã vào guồng bên trong, cần giữ trung dung và làm chắc phần nền. Hào hai đang động, nghĩa là điểm này đang thay đổi, là chỗ việc sẽ chuyển biến mạnh nhất. Lời hào chi tiết bạn xem ở phần chữ ngay phía trên."
+ },
+ {
+  "id": "luan-hao-dong-3",
+  "text": "Hào ba là chỗ chuyển tiếp đầy rủi ro: cuối phần dưới, sắp bước sang phần trên, dễ nóng vội. Hào ba đang động, nghĩa là điểm này đang thay đổi, là chỗ việc sẽ chuyển biến mạnh nhất. Lời hào chi tiết bạn xem ở phần chữ ngay phía trên."
+ },
+ {
+  "id": "luan-hao-dong-4",
+  "text": "Hào bốn là lúc vừa bước vào vị trí cao hơn, gần người có quyền, cần thận trọng và biết nương theo. Hào bốn đang động, nghĩa là điểm này đang thay đổi, là chỗ việc sẽ chuyển biến mạnh nhất. Lời hào chi tiết bạn xem ở phần chữ ngay phía trên."
+ },
+ {
+  "id": "luan-hao-dong-5",
+  "text": "Hào năm là vị trí trung tâm của phần trên, thường là chỗ quyết định, có vị thế và trách nhiệm lớn. Hào năm đang động, nghĩa là điểm này đang thay đổi, là chỗ việc sẽ chuyển biến mạnh nhất. Lời hào chi tiết bạn xem ở phần chữ ngay phía trên."
+ },
+ {
+  "id": "luan-hao-dong-6",
+  "text": "Hào sáu là cuối cùng, việc đã đến cực điểm, dễ quá đà và cần biết dừng. Hào sáu đang động, nghĩa là điểm này đang thay đổi, là chỗ việc sẽ chuyển biến mạnh nhất. Lời hào chi tiết bạn xem ở phần chữ ngay phía trên."
+ },
+ {
+  "id": "luan-hao-tinh",
+  "text": "Quẻ này không có hào động, không hào nào thay đổi, nghĩa là tình hình tương đối ổn định, chưa có bước ngoặt lớn. Khi không có hào động, ta luận chủ yếu theo quẻ chính."
+ },
+ {
+  "id": "luan-bien-tot",
+  "text": "Quẻ biến tốt hơn quẻ chính, nghĩa là việc đang đi theo hướng sáng dần lên, nếu bạn xử lý đúng điểm hào động ở bước ba."
+ },
+ {
+  "id": "luan-bien-kem",
+  "text": "Quẻ biến kém hơn quẻ chính, nghĩa là nếu cứ để việc trôi theo đà hiện tại thì sẽ khó dần. Bạn cần chủ động sửa ở điểm hào động."
+ },
+ {
+  "id": "luan-bien-ngang",
+  "text": "Quẻ biến ngang mức quẻ chính, nghĩa là tình hình giữ nguyên tính chất, thay đổi chủ yếu ở hình thức."
+ },
+ {
+  "id": "luan-cung-bach-duong",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Bạch Dương: mạnh mẽ, tiên phong, thích hành động nhanh."
+ },
+ {
+  "id": "luan-cung-kim-nguu",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Kim Ngưu: bền bỉ, thực tế, yêu ổn định và hưởng thụ."
+ },
+ {
+  "id": "luan-cung-song-tu",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Song Tử: linh hoạt, tò mò, giao tiếp giỏi."
+ },
+ {
+  "id": "luan-cung-cu-giai",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Cự Giải: nhạy cảm, coi trọng gia đình, trực giác tốt."
+ },
+ {
+  "id": "luan-cung-su-tu",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Sư Tử: tự tin, hào phóng, thích được ghi nhận."
+ },
+ {
+  "id": "luan-cung-xu-nu",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Xử Nữ: cẩn thận, phân tích tốt, chu toàn chi tiết."
+ },
+ {
+  "id": "luan-cung-thien-binh",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Thiên Bình: hòa nhã, thẩm mỹ tốt, coi trọng cân bằng."
+ },
+ {
+  "id": "luan-cung-bo-cap",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Bọ Cạp: sâu sắc, quyết liệt, trực giác mạnh."
+ },
+ {
+  "id": "luan-cung-nhan-ma",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Nhân Mã: phóng khoáng, ham học hỏi, thích tự do."
+ },
+ {
+  "id": "luan-cung-ma-ket",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Ma Kết: kỷ luật, tham vọng, bền bỉ dài hạn."
+ },
+ {
+  "id": "luan-cung-bao-binh",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Bảo Bình: độc lập, sáng tạo, tư duy khác biệt."
+ },
+ {
+  "id": "luan-cung-song-ngu",
+  "text": "Cung Mặt Trời lúc sinh của bạn là Song Ngư: mơ mộng, đồng cảm, giàu tưởng tượng."
+ },
+ {
+  "id": "luan-sao-thuan",
+  "text": "Hôm nay, xét riêng chủ đề bạn hỏi, các hành tinh quá cảnh, tức hành tinh đang di chuyển trên trời hôm nay, cho điểm thuận."
+ },
+ {
+  "id": "luan-sao-can-than",
+  "text": "Hôm nay, xét riêng chủ đề bạn hỏi, các hành tinh quá cảnh, tức hành tinh đang di chuyển trên trời hôm nay, cho điểm cần cẩn thận."
+ },
+ {
+  "id": "luan-sao-trung-tinh",
+  "text": "Hôm nay, xét riêng chủ đề bạn hỏi, các hành tinh quá cảnh, tức hành tinh đang di chuyển trên trời hôm nay, cho điểm trung tính."
+ },
+ {
+  "id": "luan-so-ngay-1",
+  "text": "Số ngày cá nhân hôm nay của bạn là 1: khởi đầu, độc lập, tiên phong, hợp bắt đầu việc mới, tự quyết."
+ },
+ {
+  "id": "luan-so-ngay-2",
+  "text": "Số ngày cá nhân hôm nay của bạn là 2: hòa hợp, nhạy cảm, hợp tác, hợp làm việc nhóm, lắng nghe."
+ },
+ {
+  "id": "luan-so-ngay-3",
+  "text": "Số ngày cá nhân hôm nay của bạn là 3: sáng tạo, giao tiếp, vui vẻ, hợp trình bày, kết nối, sáng tác."
+ },
+ {
+  "id": "luan-so-ngay-4",
+  "text": "Số ngày cá nhân hôm nay của bạn là 4: ổn định, kỷ luật, xây nền, hợp làm việc tỉ mỉ, sắp xếp lại."
+ },
+ {
+  "id": "luan-so-ngay-5",
+  "text": "Số ngày cá nhân hôm nay của bạn là 5: thay đổi, tự do, trải nghiệm, hợp thử cái mới, đi lại."
+ },
+ {
+  "id": "luan-so-ngay-6",
+  "text": "Số ngày cá nhân hôm nay của bạn là 6: trách nhiệm, gia đình, chăm sóc, hợp việc nhà, giúp người thân."
+ },
+ {
+  "id": "luan-so-ngay-7",
+  "text": "Số ngày cá nhân hôm nay của bạn là 7: chiêm nghiệm, học hỏi, tĩnh lặng, hợp nghiên cứu, nghỉ ngơi sâu."
+ },
+ {
+  "id": "luan-so-ngay-8",
+  "text": "Số ngày cá nhân hôm nay của bạn là 8: tài lộc, quyền lực, thành tựu, hợp việc tiền bạc, đàm phán."
+ },
+ {
+  "id": "luan-so-ngay-9",
+  "text": "Số ngày cá nhân hôm nay của bạn là 9: hoàn thiện, bao dung, kết thúc chu kỳ, hợp tổng kết, buông bỏ."
+ },
+ {
+  "id": "luan-so-ngay-11",
+  "text": "Số ngày cá nhân hôm nay của bạn là 11: số chủ, trực giác mạnh, truyền cảm hứng."
+ },
+ {
+  "id": "luan-so-ngay-22",
+  "text": "Số ngày cá nhân hôm nay của bạn là 22: số chủ, xây dựng lớn, biến ý tưởng thành hiện thực."
+ },
+ {
+  "id": "luan-so-ngay-33",
+  "text": "Số ngày cá nhân hôm nay của bạn là 33: số chủ, chữa lành, phụng sự, yêu thương."
+ },
+ {
+  "id": "luan-sao-que-thuan",
+  "text": "Cả quẻ và sao đều thuận, hai nguồn cùng ủng hộ việc này."
+ },
+ {
+  "id": "luan-sao-que-can-than",
+  "text": "Cả quẻ và sao đều báo cần thận trọng, nên chậm lại và chuẩn bị kỹ hơn."
+ },
+ {
+  "id": "luan-sao-que-trai-chieu",
+  "text": "Quẻ và sao cho tín hiệu trái chiều, nghĩa là việc có cả cơ hội lẫn lực cản. Quyết định cuối cùng nên dựa vào hào động ở bước ba."
+ },
+ {
+  "id": "luan-ket-rat-thuan",
+  "text": "Tổng thể rất thuận lợi. Việc bạn hỏi đang có nền tốt và hướng đi sáng."
+ },
+ {
+  "id": "luan-ket-thuan",
+  "text": "Tổng thể thuận lợi. Việc có thể tiến hành, chú ý điểm hào động để giữ đà tốt."
+ },
+ {
+  "id": "luan-ket-binh-thuong",
+  "text": "Tổng thể bình thường. Việc thành hay bại chủ yếu do cách bạn làm, không có lực cản lớn, cũng không có trợ lực mạnh."
+ },
+ {
+  "id": "luan-ket-hoi-kho",
+  "text": "Tổng thể hơi khó khăn. Nên chậm lại, chuẩn bị kỹ và xử lý điểm hào động trước khi tiến."
+ },
+ {
+  "id": "luan-ket-kho",
+  "text": "Tổng thể khó khăn. Nên giữ sức, tránh quyết định lớn lúc này và chờ thời điểm tốt hơn."
  }
 ]

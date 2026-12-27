@@ -316,9 +316,8 @@ function HexDetail({ hex, ttsServer }) {
         label="Nghe đọc ý nghĩa quẻ (sẵn trong app)"
       />
       <ListenButton
-        ttsServer={ttsServer}
-        label="Nghe toàn bộ luận giải quẻ này"
-        text={`Quẻ ${hex.n}. ${hex.name}. Ý nghĩa dễ hiểu: ${hex.yNghia}. Lời quẻ gốc: ${hex.queTu.am}. Dịch nghĩa: ${hex.queTu.nghia}. Hình tượng quẻ: ${hex.tuong.nghia} Sáu hào: ${hex.haoTu.map((h, i) => `Hào ${i + 1}: ${h.am}. Dịch nghĩa: ${h.nghia}.`).join(' ')} Luận theo chủ đề: ${TOPICS.map(cd => `${cd}: ${C.luanTheoChuDe(hex, cd)}`).join(' ')}`}
+        audioIds={[hexAudioId(hex.n), ...TOPICS.map(cd => topicAudioId(hex.n, cd))]}
+        label="Nghe toàn bộ luận giải quẻ này (giọng Đạt Phi, sẵn trong app)"
       />
       <TouchableOpacity style={styles.btn2} onPress={() => setShowLucHao(!showLucHao)}>
         <Text style={styles.btn2Text}>{showLucHao ? 'Ẩn' : 'Xem'} Lục Hào nạp giáp (gắn can chi + lục thân vào từng hào)</Text>
@@ -477,9 +476,8 @@ function LapQueScreen({ birth, saveHistory, ttsServer, saveNhatKy }) {
             label={result.bien ? 'Nghe đọc quẻ chính và quẻ biến (sẵn trong app)' : 'Nghe đọc quẻ (sẵn trong app)'}
           />
           <ListenButton
-            ttsServer={ttsServer}
-            label="Nghe toàn bộ suy diễn luận giải"
-            text={`Kết quả: quẻ ${result.hex.name}${result.bien ? `, biến thành quẻ ${result.bien.name}` : ''}. ${joinStepsText(result.sd.buoc)}`}
+            audioIds={result.sd.audioIds}
+            label="Nghe luận tổng hợp giải quẻ (giọng Đạt Phi, sẵn trong app)"
           />
           <TouchableOpacity style={styles.btn2} onPress={() => setShowLucHao(!showLucHao)}>
             <Text style={styles.btn2Text}>{showLucHao ? 'Ẩn' : 'Xem'} Lục Hào nạp giáp của quẻ này</Text>
@@ -975,7 +973,7 @@ function PracticeGieoXu({ ttsServer }) {
           <SanKhauAnToan><SanKhauQue key={res.time} hex={res.hex} bien={res.bien} lines={res.lines} dong={res.dong} coins={res.coins} /></SanKhauAnToan>
           <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text> — {res.hex.yNghia}.</Text>
           {res.bien ? <Text style={styles.body}>Hào động: {res.dong.join(', ')} → quẻ biến: <Text style={styles.bold}>{res.bien.name}</Text> — {res.bien.yNghia}.</Text> : <Text style={styles.body}>Không có hào động: quẻ tĩnh, đọc quẻ chính là đủ.</Text>}
-          <ListenButton ttsServer={ttsServer} label="Nghe đọc luận giải quẻ thực hành" text={`Quẻ chính: ${res.hex.name}. ${res.hex.yNghia}.${res.bien ? ` Hào động: ${res.dong.join(', ')}. Quẻ biến: ${res.bien.name}. ${res.bien.yNghia}.` : ' Không có hào động, quẻ tĩnh, đọc quẻ chính là đủ.'}`} />
+          <ListenButton audioIds={[hexAudioId(res.hex.n), ...(res.dong || []).map(pos => `luan-hao-dong-${pos}`), ...(res.bien ? [hexAudioId(res.bien.n)] : ['luan-hao-tinh'])]} label="Nghe đọc luận giải quẻ thực hành (giọng Đạt Phi, sẵn trong app)" />
         </View>
       ) : null}
     </View>
@@ -1009,9 +1007,8 @@ function PracticeDocQue({ ttsServer }) {
             label={res.bien ? 'Nghe đọc quẻ chính và quẻ biến (sẵn trong app)' : 'Nghe đọc quẻ (sẵn trong app)'}
           />
           <ListenButton
-            ttsServer={ttsServer}
-            label="Nghe toàn bộ suy diễn luận giải"
-            text={`Quẻ ${res.hex.name}${res.bien ? `, biến thành quẻ ${res.bien.name}` : ''}. ${joinStepsText(res.sd.buoc)}`}
+            audioIds={res.sd.audioIds}
+            label="Nghe luận tổng hợp giải quẻ (giọng Đạt Phi, sẵn trong app)"
           />
         </View>
       ) : null}
@@ -1042,7 +1039,7 @@ function PracticeMaiHoaSo({ ttsServer }) {
           <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text> — {res.hex.yNghia}.</Text>
           <HexagramView lines={res.lines} dong={res.dong} size={0.85} />
           {res.bien ? <Text style={styles.body}>Hào {res.dong.join(', ')} động → quẻ biến: <Text style={styles.bold}>{res.bien.name}</Text> — {res.bien.yNghia}.</Text> : null}
-          <ListenButton ttsServer={ttsServer} label="Nghe đọc luận giải quẻ Mai Hoa" text={`${res.cach} Quẻ chính: ${res.hex.name}. ${res.hex.yNghia}.${res.bien ? ` Hào ${res.dong.join(', ')} động, quẻ biến: ${res.bien.name}. ${res.bien.yNghia}.` : ''}`} />
+          <ListenButton audioIds={[hexAudioId(res.hex.n), ...(res.dong || []).map(pos => `luan-hao-dong-${pos}`), ...(res.bien ? [hexAudioId(res.bien.n)] : ['luan-hao-tinh'])]} label="Nghe đọc luận giải quẻ Mai Hoa (giọng Đạt Phi, sẵn trong app)" />
         </View>
       ) : null}
     </View>
@@ -1201,7 +1198,7 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
         <Text style={styles.body}>Trực là 12 trạng thái của ngày trong lịch cổ (Kiến, Trừ, Mãn, Bình, Định, Chấp, Phá, Nguy, Thành, Thu, Khai, Bế) cho biết ngày hợp làm việc gì.</Text>
         <HexagramView lines={qn.hex.lines} size={0.85} />
         <Text style={styles.body}>Quẻ chủ đạo hôm nay: {qn.hex.name} — {qn.hex.yNghia}. Nên làm: {qn.hex.nenLam}. Nên tránh: {qn.hex.nenTranh}.</Text>
-        <ListenButton ttsServer={ttsServer} label="Nghe đọc luận quẻ ngày hôm nay" text={`Quẻ ngày hôm nay, ngày ${qn.canChi}, trực ${qn.truc}. Quẻ chủ đạo: ${qn.hex.name}. ${qn.hex.yNghia}. Nên làm: ${qn.hex.nenLam}. Nên tránh: ${qn.hex.nenTranh}.`} />
+        <ListenButton audioIds={[hexAudioId(qn.hex.n), topicAudioId(qn.hex.n, 'Tổng quan')]} label="Nghe đọc luận quẻ ngày hôm nay (giọng Đạt Phi, sẵn trong app)" />
       </Section>
       <Section title="Chọn ngày tốt (trạch cát — chọn ngày lành cho việc quan trọng)">
         <Chips options={['Khai trương', 'Cưới hỏi', 'Động thổ', 'Xuất hành', 'Ký hợp đồng', 'Nhập trạch (về nhà mới)']} value={mucDich} onChange={setMucDich} />
@@ -1304,7 +1301,7 @@ function ThemScreen({ birth, updateInfo, checkingUpdate, onCheckUpdate, onOpenUp
         ) : null}
       </Section>
       <Section title="Giọng đọc Đạt Phi">
-        <Text style={styles.body}>Mọi phần luận giải trong app đều có nút nghe đọc: suy diễn quẻ, bói bài, xem sao, bát tự, tử vi, xem tướng, chỉ tay, tổng hợp 1 người, quẻ ngày, chọn ngày tốt, tuổi hợp, đặt tên và phong thủy. Lời luận cố định (64 quẻ, 8 chủ đề, 9 bài học, lá bài, đặc điểm tướng/chỉ tay) dùng audio giọng Đạt Phi sinh sẵn đóng gói trong app, nghe offline. Luận giải động theo từng người/từng lần gieo được đọc ngay bằng giọng tiếng Việt trên điện thoại, không cần mạng; nếu máy chưa có giọng tiếng Việt, hãy bật trong cài đặt điện thoại (iOS: Cài đặt → Trợ năng → Nội dung đọc → Giọng nói → Tiếng Việt; Android: Cài đặt → Văn bản thành giọng nói). Địa chỉ backend TTS bên dưới chỉ là dự phòng tùy chọn.</Text>
+        <Text style={styles.body}>Mọi phần luận giải trong app đều có nút nghe đọc: suy diễn quẻ, bói bài, xem sao, bát tự, tử vi, xem tướng, chỉ tay, tổng hợp 1 người, quẻ ngày, chọn ngày tốt, tuổi hợp, đặt tên và phong thủy. Lời luận cố định (64 quẻ, 8 chủ đề, 9 bài học, lá bài, đặc điểm tướng/chỉ tay) dùng audio giọng Đạt Phi sinh sẵn đóng gói trong app, nghe offline. Riêng luận tổng hợp giải quẻ đọc bằng giọng Đạt Phi sinh sẵn đóng gói trong app: app ghép nối tiếp các đoạn Đạt Phi theo đúng quẻ chính, chủ đề, ngũ hành hai quái, hào động, quẻ biến, vận sao và kết luận của lần gieo đó, nghe offline, không dùng giọng máy của điện thoại. Các luận giải động khác theo từng người được đọc ngay bằng giọng tiếng Việt trên điện thoại, không cần mạng; nếu máy chưa có giọng tiếng Việt, hãy bật trong cài đặt điện thoại (iOS: Cài đặt → Trợ năng → Nội dung đọc → Giọng nói → Tiếng Việt; Android: Cài đặt → Văn bản thành giọng nói). Địa chỉ backend TTS bên dưới chỉ là dự phòng tùy chọn.</Text>
         <ListenButton ttsServer={ttsServer} label="Nghe thử giọng đọc luận giải trên máy" text="Xin chào. Đây là giọng đọc phần luận giải của Kinh Dịch Xem Mệnh. Mọi phần luận giải trong app đều nghe đọc được ngay trên điện thoại, không cần mạng." />
         <ListenButton audioIds={[hexAudioId(1)]} label="Nghe thử (sẵn trong app)" />
         <Text style={styles.label}>Địa chỉ máy chủ giọng đọc dự phòng (không bắt buộc, ví dụ http://192.168.1.10:8765)</Text>
