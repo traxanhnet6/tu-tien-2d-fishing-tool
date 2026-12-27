@@ -54,6 +54,25 @@ const CHITAY_CHON_KEY = 'kinhdich.chitay.chon.v1';
 const TUONGMAT_CHON_KEY = 'kinhdich.tuongmat.chon.v1';
 const UPDATE_DISMISSED_KEY = 'kinhdich.update.dismissed.v1';
 
+
+// Hàng rào lỗi cho sân khấu hình ảnh: cảnh chuyển động có lỗi thì chỉ ẩn cảnh,
+// kết quả luận giải bên dưới vẫn hiện — tuyệt đối không để app tự thoát (2.5.1).
+class SanKhauAnToan extends React.Component {
+  constructor(props) { super(props); this.state = { loi: false }; }
+  static getDerivedStateFromError() { return { loi: true }; }
+  componentDidCatch() {}
+  render() {
+    if (this.state.loi) {
+      return (
+        <View style={{ padding: 14, borderRadius: 12, backgroundColor: '#f7f3ea', marginVertical: 8 }}>
+          <Text style={{ color: '#5a4632', textAlign: 'center' }}>Cảnh chuyển động tạm không hiện được trên máy này — kết quả luận giải vẫn ở bên dưới.</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function parseDateStr(s) {
   const m = (s || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!m) return null;
@@ -419,18 +438,18 @@ function LapQueScreen({ birth, saveHistory, ttsServer, saveNhatKy }) {
       {result ? (
         <Section title={`Kết quả: Quẻ ${result.hex.name}${result.bien ? ' → biến thành ' + result.bien.name : ''}`}>
           {result.soXam ? (
-            <SanKhauXam3D key={result.time.getTime()} hex={result.hex} soXam={result.soXam} />
+            <SanKhauAnToan><SanKhauXam3D key={result.time.getTime()} hex={result.hex} soXam={result.soXam} /></SanKhauAnToan>
           ) : result.coThi ? (
-            <SanKhauThuongCo
+            <SanKhauAnToan><SanKhauThuongCo
               key={result.time.getTime()} hex={result.hex} bien={result.bien}
               lines={result.lines} dong={result.dong} values={result.values} coThi={result.coThi}
-            />
+            /></SanKhauAnToan>
           ) : (
-            <SanKhauQue
+            <SanKhauAnToan><SanKhauQue
               key={result.time.getTime()}
               hex={result.hex} bien={result.bien} lines={result.lines} dong={result.dong}
               coins={result.coins || null} gieoXu={!!result.coins}
-            />
+            /></SanKhauAnToan>
           )}
           <Text style={styles.note}>{result.cach}</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
@@ -529,7 +548,7 @@ function BoiBaiScreen({ saveNhatKy, ttsServer }) {
       </Section>
       {kq ? (
         <Section title={`Kết quả trải ${kq.loai} (${kq.bo})`}>
-          <SanKhauBai key={kq.time.getTime()} bo={kq.bo} la={kq.la} />
+          <SanKhauAnToan><SanKhauBai key={kq.time.getTime()} bo={kq.bo} la={kq.la} /></SanKhauAnToan>
           {kq.cauHoi ? <Text style={styles.body}>Câu hỏi: “{kq.cauHoi}”</Text> : null}
           {kq.la.map((c, i) => (
             <View key={i} style={{ marginVertical: 5 }}>
@@ -604,7 +623,7 @@ function TuViScreen({ birth, setBirth, ttsServer }) {
             <ListenButton ttsServer={ttsServer} label="Nghe đọc luận cung Mệnh" text={`Mệnh cung: ${ls.menhCungTen}. Thân cung đóng tại ${CHI_TUVI[ls.thanChi]}. Cục: ${ls.cucTen}. ${ls.luanMenh}`} />
           </Section>
           <Section title="Bàn Bát quái 12 cung + La bàn hoạt động thật">
-            <BanBatQuai12Cung ls={ls} />
+            <SanKhauAnToan><BanBatQuai12Cung ls={ls} /></SanKhauAnToan>
           </Section>
           <Section title="Lá số 12 cung (lưới 4x4)">
             {hang.map((row, ri) => (
@@ -940,7 +959,7 @@ function PracticeGieoXu({ ttsServer }) {
       {vals ? <Text style={styles.body}>Điểm 6 lần gieo (từ hào 1 dưới cùng lên hào 6): {vals.join(', ')}.</Text> : null}
       {res ? (
         <View>
-          <SanKhauQue key={res.time} hex={res.hex} bien={res.bien} lines={res.lines} dong={res.dong} coins={res.coins} />
+          <SanKhauAnToan><SanKhauQue key={res.time} hex={res.hex} bien={res.bien} lines={res.lines} dong={res.dong} coins={res.coins} /></SanKhauAnToan>
           <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text> — {res.hex.yNghia}.</Text>
           {res.bien ? <Text style={styles.body}>Hào động: {res.dong.join(', ')} → quẻ biến: <Text style={styles.bold}>{res.bien.name}</Text> — {res.bien.yNghia}.</Text> : <Text style={styles.body}>Không có hào động: quẻ tĩnh, đọc quẻ chính là đủ.</Text>}
           <ListenButton ttsServer={ttsServer} label="Nghe đọc luận giải quẻ thực hành" text={`Quẻ chính: ${res.hex.name}. ${res.hex.yNghia}.${res.bien ? ` Hào động: ${res.dong.join(', ')}. Quẻ biến: ${res.bien.name}. ${res.bien.yNghia}.` : ' Không có hào động, quẻ tĩnh, đọc quẻ chính là đủ.'}`} />
@@ -964,7 +983,7 @@ function PracticeDocQue({ ttsServer }) {
       <TouchableOpacity style={styles.btn} onPress={gieo}><Text style={styles.btnText}>Gieo quẻ và đọc từng bước</Text></TouchableOpacity>
       {res ? (
         <View>
-          <SanKhauQue key={res.time} hex={res.hex} bien={res.bien} lines={res.lines} dong={res.dong} coins={res.coins} />
+          <SanKhauAnToan><SanKhauQue key={res.time} hex={res.hex} bien={res.bien} lines={res.lines} dong={res.dong} coins={res.coins} /></SanKhauAnToan>
           <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text>{res.bien ? ` → biến thành ${res.bien.name}` : ' (không hào động)'}.</Text>
           {res.sd.buoc.map((b, i) => (
             <View key={i} style={{ marginVertical: 4 }}>

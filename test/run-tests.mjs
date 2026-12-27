@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.0', 'APP_VERSION = 2.5.0');
+eq(APP_VERSION, '2.5.1', 'APP_VERSION = 2.5.1');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -967,7 +967,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.0', 'package.json version 2.5.0');
+eq(pkgJson.version, '2.5.1', 'package.json version 2.5.1');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -982,6 +982,15 @@ ok(banSrc.includes('i * 45') && banSrc.includes('vongKe') && banSrc.includes('qu
   && !banSrc.includes('nhanHuongLaBan}>{h.huong}'),
   'la ban gon: so do 8 huong chinh + ke phan vong + chu son/que thang dung, bo dong huong thua');
 
+
+// Sua crash 2.5.1: lap que/boi bai app tu thoat tren may that
+const vatlySrc = fs.readFileSync(path.join(root, 'src/lib/vatly.js'), 'utf8');
+ok(vatlySrc.includes('const MOI_MAU = 8'), 'vat ly lay mau 30fps giam nut Animated native');
+const skSrc = fs.readFileSync(path.join(root, 'src/components/SanKhauQueBai.js'), 'utf8');
+ok(!skSrc.includes('skewX') && skSrc.includes('stopAnimation'), 'san khau que bai: bo skewX + dung animation khi roi canh');
+ok(appSrc2.includes('class SanKhauAnToan') && appSrc2.includes('getDerivedStateFromError')
+  && (appSrc2.match(/<SanKhauAnToan>/g) || []).length >= 6,
+  'hang rao loi boc moi san khau, loi canh khong thoat app');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

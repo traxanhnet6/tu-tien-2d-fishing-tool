@@ -173,12 +173,15 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
       Animated.timing(nhipDong, { toValue: 0.55, duration: 650, useNativeDriver: true }),
     ]));
     nhip.start();
-    return () => { huy = true; hen.forEach(clearTimeout); nhip.stop(); };
+    return () => { huy = true; hen.forEach(clearTimeout); nhip.stop();
+      xuAnim.forEach(v => v.stopAnimation()); haoAnim.forEach(v => v.stopAnimation());
+      tenAnim.stopAnimation(); nhipDong.stopAnimation(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [luot, hex && hex.n]);
 
   const boQua = () => {
     boQuaRef.current = true;
+    xuAnim.forEach(v => v.stopAnimation()); haoAnim.forEach(v => v.stopAnimation()); tenAnim.stopAnimation();
     setLuotGieo(5); setPha(6); setDangChay(false);
     xuAnim.forEach(v => v.setValue(1));
     haoAnim.forEach(v => v.setValue(1));
@@ -200,7 +203,7 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
       <View style={styles.khuXuThat}>
         {[0, 1, 2].map(j => (
           <DongXu
-            key={`${luot}-${luotGieo}-${j}`}
+            key={`${luot}-${j}`}
             mat={matXu[luotGieo][j]}
             anim={xuAnim[j]}
             lech={j - 1}
@@ -324,7 +327,7 @@ function LaBai({ bo, c, anim, nho, thuTu, tongLa }) {
       <Animated.View style={[styles.la, nho && styles.laNho, {
         transform: [
           { perspective: 850 }, { translateX: bayX }, { translateY: bayY },
-          { rotateX: ngua }, { rotateZ: lechZ }, { skewX: cong }, { scale: tiLe },
+          { rotateX: ngua }, { rotateZ: Animated.add(lechZ, cong) }, { scale: tiLe },
         ],
       }]}>
         <Animated.View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: lat }] }]}>
@@ -433,12 +436,14 @@ export function SanKhauBai({ bo, la }) {
       Animated.delay(140), chia,
     ]);
     tatCa.start(({ finished }) => { if (finished && !dungRef.current) setPha(3); });
-    return () => { dungRef.current = true; hen.forEach(clearTimeout); tatCa.stop(); };
+    return () => { dungRef.current = true; hen.forEach(clearTimeout); tatCa.stop();
+      anims.forEach(v => v.stopAnimation()); xao.stopAnimation(); cat.stopAnimation(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [luot, la.length, bo]);
 
   const boQua = () => {
     dungRef.current = true;
+    anims.forEach(v => v.stopAnimation()); xao.stopAnimation(); cat.stopAnimation();
     setPha(3);
     anims.forEach(v => v.setValue(1));
     xao.setValue(0); cat.setValue(0);

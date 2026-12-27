@@ -9,7 +9,8 @@
 // Mọi hàm đều xác định (không Math.random) để kiểm thử được và xem lại giống hệt.
 
 const DT = 1 / 240; // bước tích phân
-const MOI_MAU = 4; // lấy mẫu mỗi 4 bước = 60 fps
+const MOI_MAU = 8; // lấy mẫu mỗi 8 bước = 30 fps: Animated nội suy vẫn mượt 60fps,
+// nhưng số nút nội suy native giảm nửa — bản 2.5.0 quá nhiều nút làm app thoát trên máy thật
 
 function boLayMau(thoiLuong) {
   const moc = [];
