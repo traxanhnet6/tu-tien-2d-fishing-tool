@@ -31,7 +31,7 @@ const KEM = '#f5ecd7';
 const kep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // Lấy mẫu dãy vật lý tại tiến độ u (0..1): nội suy tuyến tính từng kênh trong JS.
-function layMau(day, u) {
+export function layMau(day, u) {
   const moc = day.moc;
   const x = kep(u, 0, 1);
   let i = 0;
@@ -51,7 +51,7 @@ function layMau(day, u) {
 
 // Đồng hồ cảnh: chạy 30fps bằng requestAnimationFrame, trả giây đã trôi.
 // Bỏ qua = nhảy tới cuối; xem lại = tăng luot để chạy lại từ đầu.
-function useDongHo(tongGiay, luot) {
+export function useDongHo(tongGiay, luot) {
   const [t, setT] = useState(0);
   const dungRef = useRef(false);
   useEffect(() => {

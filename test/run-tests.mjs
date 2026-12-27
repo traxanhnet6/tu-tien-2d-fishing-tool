@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.3', 'APP_VERSION = 2.5.3');
+eq(APP_VERSION, '2.5.4', 'APP_VERSION = 2.5.4');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -968,7 +968,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.3', 'package.json version 2.5.3');
+eq(pkgJson.version, '2.5.4', 'package.json version 2.5.4');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -1025,6 +1025,20 @@ const coSrc253 = fs.readFileSync(path.join(root, 'src/components/SanKhauThuongCo
 ok(!xamSrc253.includes('useNativeDriver: true') && !coSrc253.includes('useNativeDriver: true')
   && !banSrc.includes('useNativeDriver: true'),
   'moi san khau con lai tat native driver, tranh sap native tren iPhone');
+
+// Boc xam that + lien mach (2.5.4): ong/que anh tre that, mot truc thoi gian
+// lien tuc bang dong ho JS, khong Animated/setTimeout chia pha.
+const xamSrc254 = fs.readFileSync(path.join(root, 'src/components/SanKhauXam3D.js'), 'utf8');
+ok(xamSrc254.includes('ong-xam-that') && xamSrc254.includes('que-xam-1')
+  && xamSrc254.includes('que-xam-8') && xamSrc254.includes('nen-chua-xam-that'),
+  'boc xam: ong tre that + 8 anh que tre that + nen chua that');
+ok(!xamSrc254.includes('Animated.') && !xamSrc254.includes('Animated,') && !xamSrc254.includes('setTimeout(')
+  && xamSrc254.includes('useDongHo') && xamSrc254.includes('layMau'),
+  'boc xam lien mach: dong ho JS mot truc t, khong Animated/setTimeout chia pha');
+ok(xamSrc254.includes('-nho + roi.y') && xamSrc254.includes('T_ROI'),
+  'que chon bat ra dung tu vi tri dang nho, quy dao lien tuc khong nhay canh');
+for (const f of ['ong-xam-that.jpg','que-xam-1.jpg','que-xam-8.jpg'])
+  ok(fs.existsSync(path.join(root, 'assets', f)), 'co anh that ' + f);
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);
