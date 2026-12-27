@@ -8,7 +8,9 @@
    "package": "com.kinhdich.xemmenh",
    "permissions": [
     "android.permission.INTERNET",
-    "android.permission.REQUEST_INSTALL_PACKAGES"
+    "android.permission.REQUEST_INSTALL_PACKAGES",
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION"
    ]
   },
   "extra": {
@@ -29,7 +31,7 @@
    "resizeMode": "contain"
   },
   "userInterfaceStyle": "light",
-  "version": "2.5.5",
+  "version": "2.5.6",
   "web": {
    "favicon": "./assets/favicon.png"
   },
@@ -43,6 +45,18 @@
     {
      "photosPermission": "Kinh Dịch Xem Mệnh cần quyền truy cập ảnh để bạn chọn ảnh bàn tay/khuôn mặt xem tướng ngay trên máy. Ảnh không được tải lên đâu.",
      "cameraPermission": "Kinh Dịch Xem Mệnh cần quyền máy ảnh để bạn chụp ảnh bàn tay/khuôn mặt xem tướng ngay trên máy. Ảnh không được tải lên đâu."
+    }
+   ],
+   [
+    "expo-sensors",
+    {
+     "motionPermission": "Kinh Dịch Xem Mệnh cần quyền chuyển động để la bàn Bát quái đọc cảm biến từ trường và gia tốc, quay đĩa theo hướng thật của điện thoại."
+    }
+   ],
+   [
+    "expo-location",
+    {
+     "locationWhenInUsePermission": "Kinh Dịch Xem Mệnh cần quyền vị trí khi dùng app để la bàn Bát quái đọc hướng hệ thống của điện thoại. App chỉ đọc hướng, không lưu hay gửi vị trí của bạn."
     }
    ]
   ]

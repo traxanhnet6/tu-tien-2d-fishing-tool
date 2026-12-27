@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.5', 'APP_VERSION = 2.5.5');
+eq(APP_VERSION, '2.5.6', 'APP_VERSION = 2.5.6');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -968,7 +968,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.5', 'package.json version 2.5.5');
+eq(pkgJson.version, '2.5.6', 'package.json version 2.5.6');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -1060,6 +1060,36 @@ const appSrc255 = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
 ok((appSrc255.match(/Nghe luận tổng hợp giải quẻ \(giọng Đạt Phi/g) || []).length >= 2
   && !appSrc255.includes('Nghe toàn bộ suy diễn luận giải'),
   'App: nut luan tong hop giai que giong Dat Phi, bo nut doc suy dien bang TTS may');
+
+// La ban chay that (2.5.6): Bui phan la ban chua chay duoc. Ban cu chi doc
+// tu truong x/y khi nam ngang, cam nghieng la dung/sai; nay uu tien huong he
+// thong expo-location (bu nghieng san) + du phong tu truong/gia toc bu nghieng.
+const s45 = Math.SQRT1_2;
+eq(Math.round(LB.huongBuNghieng({x:0,y:30,z:-40},{x:0,y:0,z:-1})), 0, 'la ban bu nghieng: nam ngua chi Bac = 0');
+eq(Math.round(LB.huongBuNghieng({x:-30,y:0,z:-40},{x:0,y:0,z:-1})), 90, 'la ban bu nghieng: nam ngua chi Dong = 90');
+eq(Math.round(LB.huongBuNghieng({x:0,y:-30,z:-40},{x:0,y:0,z:-1})), 180, 'la ban bu nghieng: nam ngua chi Nam = 180');
+eq(Math.round(LB.huongBuNghieng({x:30,y:0,z:-40},{x:0,y:0,z:-1})), 270, 'la ban bu nghieng: nam ngua chi Tay = 270');
+eq(Math.round(LB.huongBuNghieng({x:0,y:-10*s45,z:-70*s45},{x:0,y:-s45,z:-s45})), 0, 'la ban bu nghieng: cam nghieng 45 do chi Bac van 0');
+eq(Math.round(LB.huongBuNghieng({x:-30,y:-40*s45,z:-40*s45},{x:0,y:-s45,z:-s45})), 90, 'la ban bu nghieng: cam nghieng 45 do chi Dong van 90');
+eq(Math.round(LB.huongBuNghieng({x:30,y:-40*s45,z:-40*s45},{x:0,y:-s45,z:-s45})), 270, 'la ban bu nghieng: cam nghieng 45 do chi Tay van 270');
+eq(LB.huongBuNghieng({x:0,y:-40,z:-30},{x:0,y:-1,z:0}), null, 'la ban bu nghieng: dung thang dung thi khong co huong');
+eq(LB.huongBuNghieng({x:0,y:30,z:-40}, null), null, 'la ban bu nghieng: thieu gia toc thi null');
+eq(LB.huongTuDinhVi({trueHeading:370, magHeading:10, accuracy:3}).huong, 10, 'huong dinh vi: uu tien trueHeading chuan hoa');
+eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:90, accuracy:2}).huong, 90, 'huong dinh vi: trueHeading -1 thi lay magHeading');
+eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:-1}), null, 'huong dinh vi: ca hai am thi null');
+eq(pkgJson.dependencies['expo-location'], '~17.0.1', 'expo-location dung ban SDK 51');
+const appJson256 = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+eq(appJson256.expo.version, '2.5.6', 'app.json version 2.5.6');
+const pluginTen = appJson256.expo.plugins.map(x => Array.isArray(x) ? x[0] : x);
+ok(pluginTen.includes('expo-location') && pluginTen.includes('expo-sensors'),
+  'app.json khai plugin expo-location + expo-sensors (quyen huong/chuyen dong iOS)');
+ok(banSrc.includes('watchHeadingAsync') && banSrc.includes('requestForegroundPermissionsAsync')
+  && banSrc.includes('huongBuNghieng') && banSrc.includes('Accelerometer')
+  && banSrc.includes('Bật lại la bàn') && banSrc.includes('khong-du-lieu')
+  && banSrc.includes('tu-choi-quyen') && banSrc.includes('quayLaBan.setValue(dich)')
+  && !banSrc.includes('Animated.spring(quayLaBan'),
+  'la ban 2.5.6: huong he thong + bu nghieng du phong + trang thai ro + nut bat lai, khong spring khoi dong lai lien tuc');
+
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

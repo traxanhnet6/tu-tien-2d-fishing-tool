@@ -11,7 +11,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ANH_CUNG_TU_VI, ANH_LA_BAN_BAT_QUAI, HAN_TU_CUNG_TU_VI, HAN_TU_CHI_TU_VI, DaiChinhTinh } from './HinhSaoTuVi';
-import { TAM_HUONG_BAT_QUAI, HAI_MUOI_BON_SON, huongTuTuTruong, lamMuotGoc, gocQuayLienTuc, huongBatQuaiTheoGoc, sonTheoGoc, danhGiaTuTruong, chuanHoaGoc } from '../lib/laban';
+import { TAM_HUONG_BAT_QUAI, HAI_MUOI_BON_SON, huongBuNghieng, huongTuDinhVi, lamMuotGoc, gocQuayLienTuc, huongBatQuaiTheoGoc, sonTheoGoc, danhGiaTuTruong, chuanHoaGoc } from '../lib/laban';
 
 // Mat dia dong that (anh giong that chup tu tren xuong): van dong, vong khac,
 // thai cuc o tam. Chu so/son/que khac ro net ve de len tren theo dung goc.
@@ -85,7 +85,10 @@ export function BanBatQuai12Cung({ ls, chiLaBan = false }) {
   const [luot, setLuot] = useState(0); // chi so trong THU_TU_CUNG dang sang
   const [tuChay, setTuChay] = useState(true);
   const [huong, setHuong] = useState(null); // goc huong la ban (do), null = chua co
-  const [camBien, setCamBien] = useState('dang-tim'); // dang-tim | that | khong-co
+  // dang-tim | dinh-vi | tu-truong | tu-choi-quyen | khong-du-lieu | khong-co
+  const [camBien, setCamBien] = useState('dang-tim');
+  const [doChinhXac, setDoChinhXac] = useState(null); // accuracy 0..3 cua huong he thong
+  const [lanThu, setLanThu] = useState(0); // bam "Bat lai la ban" tang len de doc lai cam bien
   const [tuTruong, setTuTruong] = useState(null);
   const [lechChinh, setLechChinh] = useState(0); // hieu chinh tay (do)
   const huongMuot = useRef(null);
@@ -117,46 +120,94 @@ export function BanBatQuai12Cung({ ls, chiLaBan = false }) {
     return () => clearInterval(id);
   }, [tuChay]);
 
-  // Cam bien tu truong that: doc lien tuc, lam muot goc, quay dia la ban.
+  // La ban chay that (2.5.6): uu tien huong he thong cua expo-location
+  // (watchHeadingAsync, da bu nghieng san nhu la ban cua may, can quyen vi
+  // tri khi dung app — chi doc huong, khong luu/gui vi tri). Khong duoc
+  // quyen/khong co thi lui ve tu truong + gia toc bu nghieng (cam nghieng
+  // van dung, ban cu chi doc x/y nam ngang nen cam tay la dung/sai huong).
+  // Khong nguon nao cho du lieu sau 5 giay thi bao ro + nut bat lai + keo tay.
   useEffect(() => {
-    let sub = null;
     let huy = false;
-    try {
-      const { Magnetometer } = require('expo-sensors');
-      Magnetometer.isAvailableAsync().then(co => {
+    let subHeading = null;
+    let subMag = null;
+    let subAcc = null;
+    let coDuLieu = false;
+    let giaTocMoi = null;
+    setCamBien('dang-tim');
+    const capNhatHuong = (goc, nguon) => {
+      if (huy || goc == null) return;
+      coDuLieu = true;
+      huongMuot.current = lamMuotGoc(huongMuot.current, goc, 0.25);
+      setHuong(huongMuot.current);
+      setCamBien(nguon);
+    };
+    const docTuTruong = async () => {
+      try {
+        const { Magnetometer, Accelerometer } = require('expo-sensors');
+        const co = await Magnetometer.isAvailableAsync();
         if (huy) return;
         if (!co) { setCamBien('khong-co'); return; }
-        setCamBien('that');
         Magnetometer.setUpdateInterval(100);
-        sub = Magnetometer.addListener(({ x, y, z }) => {
-          const goc = huongTuTuTruong(x, y);
-          if (goc == null) return;
-          huongMuot.current = lamMuotGoc(huongMuot.current, goc, 0.18);
-          setTuTruong(danhGiaTuTruong(x, y, z));
-          setHuong(huongMuot.current);
+        Accelerometer.setUpdateInterval(100);
+        subAcc = Accelerometer.addListener(d => { giaTocMoi = d; });
+        subMag = Magnetometer.addListener(d => {
+          setTuTruong(danhGiaTuTruong(d.x, d.y, d.z));
+          const goc = huongBuNghieng(d, giaTocMoi);
+          if (goc != null) capNhatHuong(goc, 'tu-truong');
         });
-      }).catch(() => { if (!huy) setCamBien('khong-co'); });
-    } catch (e) {
-      setCamBien('khong-co');
-    }
-    return () => { huy = true; if (sub) sub.remove(); };
-  }, []);
+      } catch (e) {
+        if (!huy) setCamBien('khong-co');
+      }
+    };
+    (async () => {
+      try {
+        const Location = require('expo-location');
+        const quyen = await Location.requestForegroundPermissionsAsync();
+        if (huy) return;
+        if (!quyen.granted) {
+          setCamBien('tu-choi-quyen');
+          docTuTruong();
+          return;
+        }
+        subHeading = await Location.watchHeadingAsync(ketQua => {
+          const chon = huongTuDinhVi(ketQua);
+          if (!chon) return;
+          setDoChinhXac(chon.accuracy);
+          capNhatHuong(chon.huong, 'dinh-vi');
+        });
+        if (huy && subHeading) subHeading.remove();
+      } catch (e) {
+        if (!huy) docTuTruong();
+      }
+    })();
+    const henGio = setTimeout(() => {
+      if (!huy && !coDuLieu) {
+        setCamBien(prev => (prev === 'tu-choi-quyen' ? prev : 'khong-du-lieu'));
+        if (!subMag) docTuTruong();
+      }
+    }, 5000);
+    return () => {
+      huy = true;
+      clearTimeout(henGio);
+      if (subHeading) subHeading.remove();
+      if (subMag) subMag.remove();
+      if (subAcc) subAcc.remove();
+    };
+  }, [lanThu]);
 
   // Dia la ban quay nguoc goc huong de chu Bac luon chi ve Bac tu truong.
   useEffect(() => {
     if (huong == null) return;
     const dich = gocQuayLienTuc(quayLaBanSo.current, -(huong + lechChinh));
     quayLaBanSo.current = dich;
-    Animated.spring(quayLaBan, {
-      toValue: dich, friction: 9, tension: 42, useNativeDriver: false,
-    }).start();
+    quayLaBan.setValue(dich);
   }, [huong, lechChinh]);
 
   // Keo tay xoay dia khi khong co cam bien (xem thu) hoac muon doi huong thu.
   const keoRef = useRef(null);
   const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => camBien !== 'that',
-    onMoveShouldSetPanResponder: () => camBien !== 'that',
+    onStartShouldSetPanResponder: () => camBien !== 'dinh-vi' && camBien !== 'tu-truong',
+    onMoveShouldSetPanResponder: () => camBien !== 'dinh-vi' && camBien !== 'tu-truong',
     onPanResponderGrant: (e) => {
       const { locationX, locationY } = e.nativeEvent;
       keoRef.current = {
@@ -249,11 +300,17 @@ export function BanBatQuai12Cung({ ls, chiLaBan = false }) {
       ) : null}
       <Text style={[st.tieuDe, { marginTop: chiLaBan ? 0 : 16 }]}>La bàn Bát quái hoạt động thật</Text>
       <Text style={st.ghiChu}>
-        {camBien === 'that'
-          ? 'La bàn đang đọc cảm biến từ trường thật của điện thoại. Đặt điện thoại nằm ngang, tránh xa kim loại và nam châm; mặt đĩa đồng xếp 3 vòng gọn gàng (ngoài số độ 8 hướng chính, giữa 24 sơn, trong 8 quẻ), chữ tự quay ngược giữ luôn thẳng đứng dễ đọc ở mọi hướng, đĩa tự quay để chữ Bắc luôn chỉ về Bắc từ trường; kim đỏ ở tâm chỉ Bắc, chỉ đỏ chữ thập và vạch mốc đỏ trên khung gỗ chỉ hướng đỉnh máy đang quay tới, sơn/quẻ đang chỉ tới sáng đỏ trên đĩa. Nếu kim lệch, cầm máy xoay hình số 8 vài vòng để hiệu chuẩn.'
-          : camBien === 'dang-tim'
-            ? 'Đang tìm cảm biến từ trường của điện thoại...'
-            : 'Bản app này chưa có cảm biến từ trường (cần bản dựng mới có expo-sensors) nên la bàn chưa tự quay theo hướng thật được. Bạn kéo tay xoay đĩa để xem thử 24 sơn và 8 quẻ; khi cài bản dựng mới, đĩa sẽ tự quay theo hướng điện thoại.'}
+        {camBien === 'dinh-vi'
+          ? `La bàn đang chạy bằng hướng hệ thống của điện thoại (đã bù nghiêng, cầm nghiêng vẫn đúng${doChinhXac != null ? `, độ chính xác mức ${doChinhXac}/3` : ''}). Đỉnh máy quay về hướng cần đo, tránh xa kim loại và nam châm; đĩa tự quay để chữ Bắc chỉ về Bắc, chữ trên đĩa luôn thẳng đứng dễ đọc, sơn/quẻ đang chỉ tới sáng đỏ trên đĩa. Nếu kim lệch, cầm máy xoay hình số 8 vài vòng để hiệu chuẩn.`
+          : camBien === 'tu-truong'
+            ? 'La bàn đang chạy bằng cảm biến từ trường + gia tốc bù nghiêng của điện thoại. Đỉnh máy quay về hướng cần đo, tránh xa kim loại và nam châm; đĩa tự quay để chữ Bắc chỉ về Bắc từ trường, sơn/quẻ đang chỉ tới sáng đỏ trên đĩa. Nếu kim lệch, cầm máy xoay hình số 8 vài vòng để hiệu chuẩn.'
+            : camBien === 'dang-tim'
+              ? 'Đang bật la bàn: app sẽ xin quyền vị trí khi dùng app để đọc hướng hệ thống (chỉ đọc hướng, không lưu hay gửi vị trí của bạn). Hãy bấm Cho phép khi máy hỏi.'
+              : camBien === 'tu-choi-quyen'
+                ? 'Bạn chưa cho quyền vị trí nên la bàn chuyển sang cảm biến từ trường bù nghiêng. Muốn hướng hệ thống chính xác hơn, bấm Bật lại la bàn rồi cho phép, hoặc vào Cài đặt của máy bật quyền vị trí cho app.'
+                : camBien === 'khong-du-lieu'
+                  ? 'Chưa nhận được dữ liệu hướng từ điện thoại. Hãy bấm Bật lại la bàn, cho phép quyền vị trí/motion khi máy hỏi, cầm máy ra chỗ thoáng tránh kim loại rồi xoay máy hình số 8. Trong lúc chờ, bạn kéo tay xoay đĩa để xem thử 24 sơn và 8 quẻ (kéo tay không phải hướng thật).'
+                  : 'Máy này không có cảm biến hướng khả dụng nên la bàn chưa tự quay theo hướng thật được. Bạn kéo tay xoay đĩa để xem thử 24 sơn và 8 quẻ (kéo tay không phải hướng thật).'}
       </Text>
       <View style={{ alignItems: 'center' }}>
         {/* Khung go vuong co dinh nhu la ban phong thuy that; dia dong quay ben trong */}
@@ -359,7 +416,10 @@ export function BanBatQuai12Cung({ ls, chiLaBan = false }) {
           {' '}Hướng là Bắc từ trường, chưa cộng độ lệch từ theo vị trí (ở Việt Nam lệch khoảng 1 độ).
         </Text>
       ) : null}
-      <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <TouchableOpacity style={[st.nutNho, { marginRight: 8 }]} onPress={() => { huongMuot.current = null; setLanThu(v => v + 1); }}>
+          <Text style={st.chuNut}>Bật lại la bàn</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={[st.nutNho, { marginRight: 8 }]} onPress={() => setLechChinh(v => v - 1)}>
           <Text style={st.chuNut}>Hiệu chỉnh −1°</Text>
         </TouchableOpacity>

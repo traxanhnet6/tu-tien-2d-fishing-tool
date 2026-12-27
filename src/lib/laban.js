@@ -79,3 +79,54 @@ export function danhGiaTuTruong(x, y, z) {
   const doLon = Math.sqrt((x || 0) ** 2 + (y || 0) ** 2 + (z || 0) ** 2);
   return { doLon, nhieu: doLon < 15 || doLon > 80 };
 }
+
+// Huong bu nghieng (tilt-compensated): dung ca khi cam may nghieng/dung,
+// khong chi khi nam ngang nhu huongTuTuTruong(x, y) cu (2.5.5 tro ve truoc:
+// cam nghieng la thanh phan ngang x/y khong con chi Bac, dia dung/sai huong).
+// Quy uoc truc dien thoai: x sang phai, y len dinh may, z ra khoi man hinh.
+// - tuTruong: vector tu truong (microtesla) theo truc may.
+// - giaToc: doc Accelerometer cua expo-sensors (don vi g, nam ngua z = -1),
+//   nen vector "len troi" trong truc may la (-x, -y, -z).
+// Cach tinh: chieu vector tu truong len mat phang ngang (vuong goc trong luc)
+// de duoc huong Bac tu trong truc may, roi do goc cua no so voi dinh may
+// trong mat phang ngang do. May dung thang dung (dinh may chi len troi) thi
+// huong dinh may khong xac dinh -> tra null de giao dien bao nam ngang hon.
+export function huongBuNghieng(tuTruong, giaToc) {
+  if (!tuTruong || !giaToc) return null;
+  const { x: mx, y: my, z: mz } = tuTruong;
+  const { x: ax, y: ay, z: az } = giaToc;
+  if (![mx, my, mz, ax, ay, az].every(Number.isFinite)) return null;
+  const aLen = Math.sqrt(ax * ax + ay * ay + az * az);
+  if (aLen < 0.5 || aLen > 1.6) return null; // dang lac/may roi, khong tin
+  const ux = -ax / aLen, uy = -ay / aLen, uz = -az / aLen; // len troi
+  // Thanh phan tu truong nam ngang = m - (m.u)u
+  const mdotu = mx * ux + my * uy + mz * uz;
+  const nx = mx - mdotu * ux, ny = my - mdotu * uy, nz = mz - mdotu * uz;
+  const nLen = Math.sqrt(nx * nx + ny * ny + nz * nz);
+  if (nLen < 3) return null; // tu truong ngang qua yeu (gan cuc/nhieu)
+  // Dinh may (0,1,0) chieu len mat phang ngang
+  const fx = -uy * ux, fy = 1 - uy * uy, fz = -uy * uz;
+  const fLen = Math.sqrt(fx * fx + fy * fy + fz * fz);
+  if (fLen < 0.25) return null; // may dung gan thang dung, huong mo ho
+  const cos = (nx * fx + ny * fy + nz * fz) / (nLen * fLen);
+  // Dau cua goc: (dinh may x Bac) . len troi > 0 nghia la Bac o ben trai
+  // dinh may (dinh may chi Dong) -> huong duong 90 do.
+  const cx = fy * nz - fz * ny, cy = fz * nx - fx * nz, cz = fx * ny - fy * nx;
+  const sin = (cx * ux + cy * uy + cz * uz) / (nLen * fLen);
+  return chuanHoaGoc(Math.atan2(sin, cos) * 180 / Math.PI);
+}
+
+// Chon huong tu ket qua watchHeadingAsync cua expo-location: uu tien huong
+// that (trueHeading >= 0), khong co thi huong tu (magHeading). accuracy
+// 0..3 (3 cao nhat); ca hai am/khong so thi null.
+export function huongTuDinhVi(ketQua) {
+  if (!ketQua) return null;
+  const { trueHeading, magHeading, accuracy } = ketQua;
+  if (Number.isFinite(trueHeading) && trueHeading >= 0) {
+    return { huong: chuanHoaGoc(trueHeading), that: true, accuracy: accuracy ?? null };
+  }
+  if (Number.isFinite(magHeading) && magHeading >= 0) {
+    return { huong: chuanHoaGoc(magHeading), that: false, accuracy: accuracy ?? null };
+  }
+  return null;
+}
