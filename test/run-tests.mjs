@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.1', 'APP_VERSION = 2.5.1');
+eq(APP_VERSION, '2.5.2', 'APP_VERSION = 2.5.2');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -967,7 +967,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.1', 'package.json version 2.5.1');
+eq(pkgJson.version, '2.5.2', 'package.json version 2.5.2');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -991,6 +991,15 @@ ok(!skSrc.includes('skewX') && skSrc.includes('stopAnimation'), 'san khau que ba
 ok(appSrc2.includes('class SanKhauAnToan') && appSrc2.includes('getDerivedStateFromError')
   && (appSrc2.match(/<SanKhauAnToan>/g) || []).length >= 6,
   'hang rao loi boc moi san khau, loi canh khong thoat app');
+
+// La ban tab rieng (2.5.2): truoc day la ban chi hien trong tab Tu vi khi da
+// co ngay sinh nen Bui khong thay; nay co tab La ban doc lap, khong can la so.
+ok(appSrc2.includes("'La bàn'") && appSrc2.includes('function LaBanScreen')
+  && appSrc2.includes('<LaBanBatQuai />') && appSrc2.includes("tab === 'La bàn'"),
+  'app co tab La ban rieng, mo la thay ngay khong can ngay sinh');
+ok(banSrc.includes('export function LaBanBatQuai') && banSrc.includes('chiLaBan')
+  && banSrc.includes('ls ? THU_TU_CUNG.map'),
+  'la ban doc lap khong can la so tu vi (ls tuy chon)');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

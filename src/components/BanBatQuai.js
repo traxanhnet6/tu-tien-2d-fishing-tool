@@ -76,7 +76,7 @@ function OCung({ cung, x, y, dangSang, huongDangChi, tre, onPress }) {
   );
 }
 
-export function BanBatQuai12Cung({ ls }) {
+export function BanBatQuai12Cung({ ls, chiLaBan = false }) {
   const S = Math.min(352, Dimensions.get('window').width - 36);
   const tam = S / 2;
   const D = S - 30; // duong kinh dia dong trong khung go
@@ -93,7 +93,7 @@ export function BanBatQuai12Cung({ ls }) {
   const quayLaBanSo = useRef(0);
 
   const cungTheoThuTu = useMemo(
-    () => THU_TU_CUNG.map(ten => ls.cungList.find(c => c.cung === ten)),
+    () => (ls ? THU_TU_CUNG.map(ten => ls.cungList.find(c => c.cung === ten)) : []),
     [ls]
   );
   const cungDangXem = cungTheoThuTu[luot];
@@ -186,6 +186,8 @@ export function BanBatQuai12Cung({ ls }) {
 
   return (
     <View>
+      {!chiLaBan && ls ? (
+      <View>
       <Text style={st.tieuDe}>Bàn Bát quái 12 cung chuyển động</Text>
       <Text style={st.ghiChu}>
         12 cung xếp quanh bàn Bát quái theo địa chi (Tý ở chính Bắc, đi theo chiều kim đồng hồ như la bàn),
@@ -243,7 +245,9 @@ export function BanBatQuai12Cung({ ls }) {
         <Text style={st.chuNut}>{tuChay ? 'Dừng vòng sáng tại cung này' : 'Chạy vòng sáng qua 12 cung'}</Text>
       </TouchableOpacity>
 
-      <Text style={[st.tieuDe, { marginTop: 16 }]}>La bàn Bát quái hoạt động thật</Text>
+      </View>
+      ) : null}
+      <Text style={[st.tieuDe, { marginTop: chiLaBan ? 0 : 16 }]}>La bàn Bát quái hoạt động thật</Text>
       <Text style={st.ghiChu}>
         {camBien === 'that'
           ? 'La bàn đang đọc cảm biến từ trường thật của điện thoại. Đặt điện thoại nằm ngang, tránh xa kim loại và nam châm; mặt đĩa đồng xếp 3 vòng gọn gàng (ngoài số độ 8 hướng chính, giữa 24 sơn, trong 8 quẻ), chữ tự quay ngược giữ luôn thẳng đứng dễ đọc ở mọi hướng, đĩa tự quay để chữ Bắc luôn chỉ về Bắc từ trường; kim đỏ ở tâm chỉ Bắc, chỉ đỏ chữ thập và vạch mốc đỏ trên khung gỗ chỉ hướng đỉnh máy đang quay tới, sơn/quẻ đang chỉ tới sáng đỏ trên đĩa. Nếu kim lệch, cầm máy xoay hình số 8 vài vòng để hiệu chuẩn.'
@@ -346,7 +350,7 @@ export function BanBatQuai12Cung({ ls }) {
       <Text style={st.docLaBan}>
         {huong == null
           ? 'Chưa có hướng: hãy đặt điện thoại nằm ngang và xoay máy, hoặc kéo tay xoay đĩa.'
-          : `Đỉnh máy đang chỉ ${huongBQ.huong} ${Math.round(huongHieu)}° — quẻ ${huongBQ.que} ${huongBQ.han}, sơn ${son.ten} ${son.han}${son.chi ? ` (địa chi ${son.chi}, trùng cung ${ls.cungList.find(c => c.chiTen === son.chi)?.cung || ''} trên bàn 12 cung)` : ''}. Sơn và quẻ đang chỉ tới sáng đỏ trên đĩa.`}
+          : `Đỉnh máy đang chỉ ${huongBQ.huong} ${Math.round(huongHieu)}° — quẻ ${huongBQ.que} ${huongBQ.han}, sơn ${son.ten} ${son.han}${son.chi ? ` (địa chi ${son.chi}${ls ? `, trùng cung ${ls.cungList.find(c => c.chiTen === son.chi)?.cung || ''} trên bàn 12 cung` : ''})` : ''}. Sơn và quẻ đang chỉ tới sáng đỏ trên đĩa.`}
       </Text>
       {tuTruong ? (
         <Text style={[st.ghiChu, tuTruong.nhieu && { color: DO }]}>
@@ -365,6 +369,11 @@ export function BanBatQuai12Cung({ ls }) {
       </View>
     </View>
   );
+}
+
+// La ban doc lap cho tab rieng: khong can ngay sinh/la so tu vi van mo duoc ngay.
+export function LaBanBatQuai() {
+  return <BanBatQuai12Cung chiLaBan />;
 }
 
 const st = StyleSheet.create({

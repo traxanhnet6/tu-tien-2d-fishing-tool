@@ -30,7 +30,7 @@ import { SanKhauThuongCo } from './src/components/SanKhauThuongCo';
 import { DAY_DE_HIEU } from './src/data/dayDeHieu';
 import { HinhTrucQuan } from './src/components/HinhTrucQuan';
 import { VongHoangDao, DongHanhTinh, DaiChinhTinh, DongCungTuVi, ANH_HANH_TINH, ANH_LA_SO_CO, ANH_LA_BAN_BAT_QUAI, HAN_TU_CUNG_TU_VI, HAN_TU_CHI_TU_VI } from './src/components/HinhSaoTuVi';
-import { BanBatQuai12Cung } from './src/components/BanBatQuai';
+import { BanBatQuai12Cung, LaBanBatQuai } from './src/components/BanBatQuai';
 
 // Ảnh thật cho từng tab (nền chân thật như gieo xu/rút bài).
 const ANH_TAB = {
@@ -42,6 +42,7 @@ const ANH_TAB = {
   'Xem sao': require('./assets/nen-troi-sao-that.jpg'),
   'Bát tự': require('./assets/nen-la-ban-that.jpg'),
   'Tử vi': require('./assets/tuvi-trung-hoa/nen-kinh-dich-tu-vi.jpg'),
+  'La bàn': require('./assets/nen-la-ban-that.jpg'),
   'Lịch sử': require('./assets/nen-dan-da-thuong-co.jpg'),
   'Thêm': require('./assets/nen-chua-xam-that.jpg'),
 };
@@ -591,6 +592,18 @@ function BoiBaiScreen({ saveNhatKy, ttsServer }) {
           <TouchableOpacity style={styles.btn} onPress={saveToJournal}><Text style={styles.btnText}>Lưu vào Nhật ký vận mệnh</Text></TouchableOpacity>
         </Section>
       ) : null}
+    </ScrollView>
+  );
+}
+
+function LaBanScreen() {
+  return (
+    <ScrollView style={styles.screen}>
+      <Section title="La bàn Bát quái · 羅盤 — hoạt động thật">
+        <Text style={styles.note}>Đặt điện thoại nằm ngang, đỉnh máy quay về hướng cần đo. Đĩa đồng tự quay theo cảm biến từ trường thật: vạch mốc đỏ trên khung gỗ chỉ hướng đỉnh máy đang quay tới, ô đọc nhanh dưới đĩa cho độ + hướng, quẻ Bát quái và sơn trong 24 sơn. Không cần nhập ngày sinh.</Text>
+        <SanKhauAnToan><LaBanBatQuai /></SanKhauAnToan>
+        <Text style={styles.note}>Bàn Bát quái 12 cung chuyển động nằm trong tab Tử vi (sau khi nhập ngày sinh để lập lá số); la bàn ở tab này dùng độc lập bất cứ lúc nào.</Text>
+      </Section>
     </ScrollView>
   );
 }
@@ -1930,7 +1943,7 @@ export default function App() {
     try { await AsyncStorage.setItem(TTS_SERVER_KEY, url); } catch (e) {}
     Alert.alert('Đã lưu', url ? `Máy chủ giọng đọc: ${url}` : 'Đã xóa địa chỉ máy chủ giọng đọc.');
   }
-  const tabs = ['Lập quẻ', 'Bói bài', 'Xem tướng', 'Tra cứu', 'Học', 'Xem sao', 'Bát tự', 'Tử vi', 'Lịch sử', 'Thêm'];
+  const tabs = ['Lập quẻ', 'Bói bài', 'Xem tướng', 'Tra cứu', 'Học', 'Xem sao', 'Bát tự', 'Tử vi', 'La bàn', 'Lịch sử', 'Thêm'];
   return (
     <View style={{ flex: 1, backgroundColor: '#f7f3ea' }}>
       <StatusBar style="dark" />
@@ -1959,6 +1972,7 @@ export default function App() {
         {tab === 'Xem sao' ? <XemSaoScreen birth={birth} setBirth={updateBirth} ttsServer={ttsServer} /> : null}
         {tab === 'Bát tự' ? <BatTuScreen birth={birth} setBirth={updateBirth} ttsServer={ttsServer} /> : null}
         {tab === 'Tử vi' ? <TuViScreen birth={birth} setBirth={updateBirth} ttsServer={ttsServer} /> : null}
+        {tab === 'La bàn' ? <LaBanScreen /> : null}
         {tab === 'Lịch sử' ? <LichSuScreen history={history} setHistory={setHistory} ttsServer={ttsServer} nhatKy={nhatKy} setNhatKy={setNhatKy} /> : null}
         {tab === 'Thêm' ? <ThemScreen birth={birth} updateInfo={updateInfo} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} onOpenUpdate={openUpdate} onTaiVaCai={taiVaCaiBanMoi} downloadState={downloadState} ttsServer={ttsServer} onSaveTtsServer={saveTtsServer} /> : null}
       </View>
