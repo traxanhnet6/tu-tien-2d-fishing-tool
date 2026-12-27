@@ -96,15 +96,21 @@ export function batTu(date, hour) {
 }
 
 // ---------- Lập quẻ ----------
+export function gieoBaXuChiTiet(rng = Math.random) {
+  // Như gieoBaXu nhưng giữ mặt từng đồng xu để sân khấu hình ảnh tung xu đúng mặt thật.
+  // Trả về { values: [tổng 6..9 theo hào 1..6], coins: [[mặt 3 xu hào 1], ...] } (ngửa=3, sấp=2).
+  const coins = [];
+  const values = [];
+  for (let i = 0; i < 6; i++) {
+    const ba = [0, 1, 2].map(() => (rng() < 0.5 ? 3 : 2));
+    coins.push(ba);
+    values.push(ba[0] + ba[1] + ba[2]);
+  }
+  return { values, coins };
+}
 export function gieoBaXu() {
   // 3 đồng xu: mặt ngửa (dương)=3, mặt sấp=2; tổng 6=lão âm (động), 7=thiếu dương, 8=thiếu âm, 9=lão dương (động)
-  const lines = [];
-  for (let i = 0; i < 6; i++) {
-    let sum = 0;
-    for (let c = 0; c < 3; c++) sum += Math.random() < 0.5 ? 3 : 2;
-    lines.push(sum);
-  }
-  return lines; // [hào1..hào6] giá trị 6/7/8/9
+  return gieoBaXuChiTiet().values; // [hào1..hào6] giá trị 6/7/8/9
 }
 export function linesToHex(values) {
   const lines = values.map(v => (v === 7 || v === 9) ? 1 : 0);
@@ -147,6 +153,51 @@ export function maiHoaTheoSo(a, b) {
 }
 export function maiHoaTheoVat(soLuong, soNet) {
   return maiHoaTheoSo(soLuong, soNet);
+}
+export function bocXam(rng = Math.random) {
+  // Bốc xăm ở chùa: lắc ống, một que rơi ra mang số 1..64 ứng với quẻ cùng số.
+  const soXam = 1 + Math.floor(rng() * 64);
+  const hex = hexagramByNumber(soXam);
+  return { hex, bien: null, dong: [], lines: [...hex.lines], bienLines: [...hex.lines], soXam,
+    cach: `Bốc xăm ở chùa: lắc ống xăm, que số ${soXam} rơi ra — ứng với Quẻ ${hex.n}: ${hex.name}.` };
+}
+// Gieo quẻ đời thượng cổ bằng cỏ thi (蓍草) — phép Đại Diễn trong Hệ Từ:
+// "Đại Diễn chi số ngũ thập, kỳ dụng tứ thập hữu cửu" — 50 thẻ, gác 1 thẻ Thái Cực
+// không dùng, còn 49 thẻ. Mỗi hào làm 3 biến (tam biến thành hào):
+//   phân nhị: chia 49 thẻ thành 2 phần tượng trời/đất;
+//   quải nhất: treo 1 thẻ ở tay trái tượng tam tài (trời-đất-người);
+//   lặc tứ: đếm từng phần theo 4 thẻ một lượt tượng bốn mùa;
+//   quy kỳ: gộp số dư hai phần + thẻ treo bỏ đi.
+// Biến 1 bỏ 5 hoặc 9 thẻ, biến 2-3 bỏ 4 hoặc 8 thẻ; sau 3 biến còn 24/28/32/36 thẻ,
+// chia 4 được 6 (lão âm động), 7 (thiếu dương), 8 (thiếu âm), 9 (lão dương động).
+// Xác suất gần cổ pháp: 6 ≈ 1/16, 7 ≈ 5/16, 8 ≈ 7/16, 9 ≈ 3/16 (khác gieo xu đều 2/8 mỗi loại).
+export function gieoCoThi(rng = Math.random) {
+  const values = [];
+  const chiTiet = []; // theo hào 1..6: 3 biến, mỗi biến ghi số thẻ từng bước cho sân khấu diễn lại
+  for (let hao = 0; hao < 6; hao++) {
+    let con = 49;
+    const cacBien = [];
+    for (let bien = 0; bien < 3; bien++) {
+      // Chia ngẫu nhiên nhưng tránh phần quá ít thẻ (tay người chia không bao giờ 1-2 thẻ).
+      const trai = 2 + Math.floor(rng() * (con - 4));
+      const phaiTruoc = con - trai;
+      const phai = phaiTruoc - 1; // quải nhất: treo 1 thẻ từ phần phải
+      const duTrai = trai % 4 === 0 ? 4 : trai % 4; // lặc tứ: dư 1..4
+      const duPhai = phai % 4 === 0 ? 4 : phai % 4;
+      const boDi = 1 + duTrai + duPhai; // quy kỳ
+      con -= boDi;
+      cacBien.push({ trai, phai: phaiTruoc, treo: 1, duTrai, duPhai, boDi, conLai: con });
+    }
+    values.push(con / 4);
+    chiTiet.push(cacBien);
+  }
+  const r = linesToHex(values);
+  return {
+    ...r, values, coThi: chiTiet,
+    cach: 'Gieo quẻ đời thượng cổ bằng cỏ thi (Đại Diễn): 50 thẻ gác 1 thẻ Thái Cực, dùng 49 thẻ; '
+      + 'mỗi hào qua 3 biến phân nhị – quải nhất – lặc tứ – quy kỳ, còn 24/28/32/36 thẻ chia 4 thành hào 6/7/8/9. '
+      + `Sáu hào được: ${values.join(', ')} (6 = lão âm động, 9 = lão dương động).`,
+  };
 }
 export function nhapTay(lines, dong) {
   const bienLines = lines.map((l, i) => dong.includes(i + 1) ? 1 - l : l);

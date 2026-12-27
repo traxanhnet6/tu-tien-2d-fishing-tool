@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '1.4.1', 'APP_VERSION = 1.4.1');
+eq(APP_VERSION, '2.5.0', 'APP_VERSION = 2.5.0');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -747,6 +747,241 @@ ok(['thuong-dinh-chi-tiet','chan-toc-ba-mau','may-bay-mau-moc-34','an-duong-hai-
 ok(huongDanTuongByMa('may-bay-mau-moc-34').noiDung.includes('34'), 'may moc 34 co trong huong dan');
 ok(huongDanTuongByMa('tay-trai-minh-duong-bat-quai').noiDung.includes('Minh Đường'), 'minh duong co trong huong dan');
 eq(huongDanTuongByMa('khong-co'), null, 'huong dan ma la -> null');
+
+// San khau hinh anh que/bai (1.5.0): gieo xu chi tiet giu mat tung dong xu
+let seed = 0.12345;
+const rngCoDinh = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+const gct = C.gieoBaXuChiTiet(rngCoDinh);
+eq(gct.coins.length, 6, 'gieo chi tiet du 6 hao');
+ok(gct.coins.every(ba => ba.length === 3 && ba.every(m => m === 2 || m === 3)), 'moi hao du 3 dong xu mat 2/3');
+ok(gct.values.every((v, i) => v === gct.coins[i][0] + gct.coins[i][1] + gct.coins[i][2]), 'tong hao khop mat xu');
+ok(gct.values.every(v => [6,7,8,9].includes(v)), 'tong hao trong 6..9');
+const rct = C.linesToHex(gct.values);
+ok(rct.hex && rct.lines.length === 6, 'gieo chi tiet lap duoc que');
+const sanKhau = fs.readFileSync(path.join(root, 'src/components/SanKhauQueBai.js'), 'utf8');
+ok(sanKhau.includes('SanKhauQue') && sanKhau.includes('SanKhauBai'), 'co san khau que + bai');
+const appJs = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+ok(appJs.includes('<SanKhauQue') && appJs.includes('<SanKhauBai'), 'App gan san khau que + bai');
+// Boc xam o chua 3D + xao rut bai 3D (1.6.0)
+const bx1 = C.bocXam(() => 0);
+eq(bx1.soXam, 1, 'boc xam rng 0 -> que so 1');
+eq(bx1.hex.n, 1, 'xam so 1 ung que 1');
+const bx64 = C.bocXam(() => 0.99999);
+eq(bx64.soXam, 64, 'boc xam rng max -> que so 64');
+eq(bx64.hex.n, 64, 'xam so 64 ung que 64');
+ok(bx64.lines.length === 6 && bx64.dong.length === 0 && bx64.bien === null, 'boc xam du 6 hao, khong hao dong');
+ok(Array.from({length:64},(_,i)=>C.bocXam(()=>i/64).soXam).every((v,i)=>v===i+1), 'boc xam phu du 1..64');
+const xam3d = fs.readFileSync(path.join(root, 'src/components/SanKhauXam3D.js'), 'utf8');
+ok(xam3d.includes('SanKhauXam3D') && xam3d.includes('perspective'), 'co san khau boc xam 3D');
+ok(appJs.includes('<SanKhauXam3D') && appJs.includes('Bốc xăm ở chùa'), 'App gan boc xam o chua');
+ok(sanKhau.includes('NuaBoBai') && sanKhau.includes('XÀO BÀI'), 'xao rut bai riffle');
+
+// Gieo que thuong co co thi Dai Dien + chuyen dong vat ly giong that (2.0.0)
+let seedCt = 1234567;
+const rngCt = () => { seedCt = (seedCt * 9301 + 49297) % 233280; return seedCt / 233280; };
+const ct = C.gieoCoThi(rngCt);
+ok(ct.values.length === 6 && ct.values.every(v => [6, 7, 8, 9].includes(v)), 'co thi du 6 hao 6..9');
+ok(ct.coThi.length === 6 && ct.coThi.every(b => b.length === 3), 'co thi moi hao tam bien');
+ok(ct.coThi.every(b => [5, 9].includes(b[0].boDi) && [4, 8].includes(b[1].boDi) && [4, 8].includes(b[2].boDi)),
+  'co thi bien 1 bo 5/9, bien 2-3 bo 4/8');
+ok(ct.coThi.every((b, i) => b[2].conLai === ct.values[i] * 4), 'co thi con lai chia 4 thanh hao');
+ok(ct.coThi.every(b => b.every(x => x.trai + x.phai === (x === b[0] ? 49 : b[b.indexOf(x) - 1].conLai))),
+  'co thi phan nhi du tong the');
+ok(ct.hex && ct.lines.length === 6, 'co thi lap duoc que');
+const demCt = { 6: 0, 7: 0, 8: 0, 9: 0 };
+for (let i = 0; i < 3000; i++) C.gieoCoThi(rngCt).values.forEach(v => demCt[v]++);
+ok(demCt[6] / 18000 > 0.03 && demCt[6] / 18000 < 0.1, 'co thi xac suat lao am gan 1/16');
+ok(demCt[8] > demCt[7] && demCt[7] > demCt[9] && demCt[9] > demCt[6], 'co thi thu tu xac suat 8>7>9>6');
+const thuongCo = fs.readFileSync(path.join(root, 'src/components/SanKhauThuongCo.js'), 'utf8');
+ok(thuongCo.includes('SanKhauThuongCo') && thuongCo.includes('Phân nhị'), 'co san khau thuong co');
+ok(appJs.includes('<SanKhauThuongCo') && appJs.includes('Thượng cổ cỏ thi'), 'App gan gieo co thi');
+// Vat ly: kiem tinh chat that, khong chi kiem co mat
+const vatLySrc = fs.readFileSync(path.join(root, 'src/lib/vatly.js'), 'utf8');
+const tmpVatLy = path.join(root, 'test/.vatly-test.mjs');
+fs.writeFileSync(tmpVatLy, vatLySrc);
+const V = await import(tmpVatLy);
+const lacDay = V.lacOngXam();
+ok(Math.max(...lacDay.goc) > 10 && Math.max(...lacDay.goc) < 24, 'lac ong bien do that 10-24 do');
+ok(Math.abs(lacDay.goc[10]) < Math.abs(lacDay.goc[90]), 'lac ong vao nhip dan, khong manh ngay');
+const nhoDay = V.queNhoLen(lacDay, 3.6);
+ok(nhoDay.cao[nhoDay.cao.length - 1] >= 95, 'que chon nho han len cuoi canh lac');
+let coTruot = false;
+for (let i = 30; i < nhoDay.cao.length - 30; i++) if (nhoDay.cao[i] - Math.min(...nhoDay.cao.slice(i, i + 14)) > 1.2) coTruot = true;
+ok(coTruot, 'que nho co truot xuong giua cac nhip xoc');
+const roiDay = V.queRoiXuongBan();
+const dinhNay = [];
+for (let i = 2; i < roiDay.y.length - 2; i++) {
+  if (roiDay.y[i] < roiDay.y[i - 1] && roiDay.y[i] <= roiDay.y[i + 1] && roiDay.y[i] > 60) dinhNay.push(roiDay.y[i]);
+}
+ok(Math.max(...roiDay.y) <= 128.5 && Math.abs(roiDay.goc[roiDay.goc.length - 1] - 84) < 3,
+  'que roi nam tren ban, goc nam yen');
+const xuDay = V.xuTungLen({ lech: 1, hat: 3 });
+ok(Math.min(...xuDay.y) < -38, 'xu bay len cao that');
+ok(Math.abs(xuDay.lat[xuDay.lat.length - 1] % 360) < 12 || Math.abs(xuDay.lat[xuDay.lat.length - 1] % 360 - 360) < 12,
+  'xu nam phang mat sau lac lu');
+const laDay = V.laBaiBay({ huong: 1, hat: 2 });
+ok(laDay.lat[laDay.lat.length - 1] > 168, 'la bai lat han sang mat truoc');
+ok(Math.abs(laDay.x[laDay.x.length - 1]) < 14, 'la bai ha dung vi tri trai');
+const xaoDay = V.xaoRiffle({ trai: true });
+ok(Math.min(...xaoDay.goc) < -30 && Math.abs(xaoDay.goc[xaoDay.goc.length - 1]) < 6,
+  'riffle tach nghieng roi gop yen');
+ok(Math.max(...xaoDay.la0Y) > 18, 'la mong tuoc xuong chong giua');
+const queXocDay = V.queXocTheoOng(lacDay, 3.6, { doCung: 120, giam: 8, heSo: 7 });
+ok(Math.max(...queXocDay.map(Math.abs)) > 4, 'que trong ong xoc theo quan tinh');
+fs.unlinkSync(tmpVatLy);
+ok(sanKhau.includes("from '../lib/vatly'") && xam3d.includes("from '../lib/vatly'"),
+  'san khau xu/bai/xam dung vat ly chung');
+
+// Gieo xu giong doi thuong + nen ban that (2.0.0)
+for (const mat of [3, 2]) for (const lech of [-1, 0, 1]) for (let hat = 1; hat < 12; hat++) {
+  const d = V.xuGieoThat({ mat, lech, hat });
+  const latCuoi = d.lat[d.lat.length - 1];
+  const nuaVong = Math.round((latCuoi - 58) / 180);
+  ok((nuaVong % 2 === 0) === (mat === 3) && Math.abs(latCuoi - (58 + nuaVong * 180)) < 14,
+    `xu nam dung mat that mat=${mat} lech=${lech} hat=${hat}`);
+  ok(Math.abs(d.x[d.x.length - 1] - lech * 88) < 16, 'xu nam dung vi tri tren khan');
+}
+const xuXoc = V.xuGieoThat({ mat: 3, lech: -1, hat: 4 });
+ok(Math.abs(xuXoc.x[8]) < 34, 'luc xoc ba dong chum giua trong tay');
+ok(Math.min(...xuXoc.y) < -120, 'xu hat len cao roi moi roi xuong ban');
+let soNay = 0;
+for (let i = 30; i < xuXoc.y.length - 4; i++) {
+  if (xuXoc.y[i] > 10 && xuXoc.y[i] >= xuXoc.y[i - 1] && xuXoc.y[i + 3] < xuXoc.y[i] - 4) soNay++;
+}
+ok(soNay >= 1, 'xu cham khan nay len that');
+ok(sanKhau.includes('nen-ban-gieo-xu') && sanKhau.includes('xu-mat-chu') && sanKhau.includes('xu-mat-sau'),
+  'san khau gieo xu dung anh nen ban + mat xu that');
+ok(fs.existsSync(path.join(root, 'assets/nen-ban-gieo-xu.jpg'))
+  && fs.existsSync(path.join(root, 'assets/xu-mat-chu.png'))
+  && fs.existsSync(path.join(root, 'assets/xu-mat-sau.png')), 'anh nen/xu co trong assets');
+
+// Rut bai giong that + thuong co giong that (2.0.0)
+for (const tuX of [-220, -80, 0, 80, 220]) for (let hat = 1; hat < 9; hat++) {
+  const d = V.laBaiRutThat({ tuX, hat });
+  const n = d.moc.length;
+  ok(Math.abs(d.x[0] - tuX) < 1 && Math.abs(d.x[n - 1]) < 6, `la rut tu bo ve dung o tuX=${tuX} hat=${hat}`);
+  ok(Math.abs(d.lat[n - 1] - 180) < 4 && Math.abs(d.y[n - 1]) < 3, 'la nam ngua dung mat tren khan');
+  ok(d.lat[10] < 3, 'luc truot ra khoi bo la van up mat');
+  ok(Math.min(...d.bong) < 0.55 && d.bong[n - 1] > 0.9, 'bong la nho khi bay cao, dam khi cham ban');
+  ok(Math.abs(d.lechZ[n - 1]) < 5, 'la nam lech tu nhien it do');
+}
+ok(sanKhau.includes('bai-lung-that') && sanKhau.includes('bai-mat-giay-that') && sanKhau.includes('laBaiRutThat'),
+  'san khau bai dung anh lung/mat giay that + vat ly rut that');
+ok(fs.existsSync(path.join(root, 'assets/bai-lung-that.jpg'))
+  && fs.existsSync(path.join(root, 'assets/bai-mat-giay-that.jpg')), 'anh bai that co trong assets');
+const thuongCoSrc = fs.readFileSync(path.join(root, 'src/components/SanKhauThuongCo.js'), 'utf8');
+ok(thuongCoSrc.includes('nen-dan-da-thuong-co') && thuongCoSrc.includes('the-co-thi-1'),
+  'san khau thuong co dung nen dan da + the co thi that');
+ok(fs.existsSync(path.join(root, 'assets/nen-dan-da-thuong-co.jpg'))
+  && [1,2,3,4,5,6].every(i => fs.existsSync(path.join(root, `assets/the-co-thi-${i}.jpg`))),
+  'anh dan da + 6 the co thi co trong assets');
+
+// Giong that het app + day de hieu + hinh truc quan (2.0.0)
+const appSrc2 = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+ok(appSrc2.includes('ANH_TAB') && appSrc2.includes('nen-troi-sao-that') && appSrc2.includes('nen-ban-tay-that')
+  && appSrc2.includes('nen-la-ban-that') && appSrc2.includes('nen-chua-xam-that'), 'moi tab co anh that');
+const xamSrc = fs.readFileSync(path.join(root, 'src/components/SanKhauXam3D.js'), 'utf8');
+ok(xamSrc.includes('nen-chua-xam-that'), 'boc xam dung nen chua that');
+for (const f of ['nen-chua-xam-that.jpg','nen-troi-sao-that.jpg','nen-la-ban-that.jpg','nen-ban-tay-that.jpg'])
+  ok(fs.existsSync(path.join(root, 'assets', f)), 'anh that co trong assets: ' + f);
+const daySrc = fs.readFileSync(path.join(root, 'src/data/dayDeHieu.js'), 'utf8');
+for (const id of ['am-duong','bat-quai','ngu-hanh','hao-va-que','gieo-ba-xu','doc-que','mai-hoa','luc-hao','bat-tu'])
+  ok(daySrc.includes(`'${id}'`), 'day de hieu co bai ' + id);
+ok(appSrc.includes('Hiểu trong 1 câu') && appSrc.includes('Ví dụ đời thường') && appSrc.includes('Từ khó nói dễ')
+  && appSrc.includes('tungY'), 'hoc: 1 cau + vi du + tu kho + doc tung y');
+const hinhSrc = fs.readFileSync(path.join(root, 'src/components/HinhTrucQuan.js'), 'utf8');
+for (const id of ['am-duong','bat-quai','ngu-hanh','hao-va-que','gieo-ba-xu','doc-que','mai-hoa','luc-hao','bat-tu'])
+  ok(hinhSrc.includes(`lessonId === '${id}'`), 'hinh truc quan co bai ' + id);
+ok(appSrc2.includes('HinhTrucQuan'), 'app gan hinh truc quan vao bai hoc');
+
+
+// Xem sao + Tu vi hinh Kinh Dich Trung Hoa chan that (2.2.0)
+const hinhSaoSrc = fs.readFileSync(path.join(root, 'src/components/HinhSaoTuVi.js'), 'utf8');
+for (const ten of ['Mặt Trời','Mặt Trăng','Sao Thủy','Sao Kim','Sao Hỏa','Sao Mộc','Sao Thổ','Cung Mọc'])
+  ok(hinhSaoSrc.includes(`'${ten}': require`), 'anh hanh tinh that: ' + ten);
+for (const f of ['mat-troi','mat-trang','sao-thuy','sao-kim','sao-hoa','sao-moc','sao-tho','cung-moc'])
+  ok(fs.existsSync(path.join(root, 'assets/sao', f + '.jpg')), 'anh sao co trong assets: ' + f);
+for (const f of ['bach-duong','kim-nguu','song-tu','cu-giai','su-tu','xu-nu','thien-binh','bo-cap','nhan-ma','ma-ket','bao-binh','song-ngu'])
+  ok(fs.existsSync(path.join(root, 'assets/cung-hoang-dao', f + '.jpg')), 'anh chom sao co trong assets: ' + f);
+for (const f of ['menh','phu-mau','phuc-duc','dien-trach','quan-loc','no-boc','thien-di','tat-ach','tai-bach','tu-tuc','phu-the','huynh-de'])
+  ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/cung', f + '.jpg')), 'anh cung tu vi Trung Hoa co trong assets: ' + f);
+for (const f of ['tu-vi','thien-co','thai-duong','vu-khuc','thien-dong','liem-trinh','thien-phu','thai-am','tham-lang','cu-mon','thien-tuong','thien-luong','that-sat','pha-quan'])
+  ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/sao', f + '.jpg')), 'anh chinh tinh Trung Hoa co trong assets: ' + f);
+for (const f of ['nen-kinh-dich-tu-vi.jpg','la-ban-bat-quai.jpg'])
+  ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa', f)), 'anh Kinh Dich Trung Hoa co trong assets: ' + f);
+ok(hinhSaoSrc.includes('VongHoangDao') && hinhSaoSrc.includes('viTriTrenVong')
+  && hinhSaoSrc.includes('DongHanhTinh') && hinhSaoSrc.includes('DongCungTuVi')
+  && hinhSaoSrc.includes('DaiChinhTinh'), 'component hinh sao/tu vi du vong + dong hanh tinh + dong cung');
+ok(appSrc2.includes('VongHoangDao chart={chart}') && appSrc2.includes('DongCungTuVi')
+  && appSrc2.includes('ANH_LA_SO_CO') && appSrc2.includes('ANH_LA_BAN_BAT_QUAI')
+  && appSrc2.includes('紫微斗數') && appSrc2.includes('hình Kinh Dịch Trung Hoa')
+  && appSrc2.includes('Logic an sao vẫn là Tử Vi Đẩu Số'), 'app gan vong hoang dao + tu vi Kinh Dich Trung Hoa + la ban Bat quai');
+ok(hinhSaoSrc.includes('HAN_TU_CUNG_TU_VI') && hinhSaoSrc.includes('HAN_TU_CHINH_TINH')
+  && hinhSaoSrc.includes('HAN_TU_CHI_TU_VI') && hinhSaoSrc.includes('命宮')
+  && hinhSaoSrc.includes('紫微') && hinhSaoSrc.includes('nguoi that co trang Trung Hoa'),
+  'tu vi co Han tu cung/sao/chi va anh nguoi that co trang Trung Hoa');
+ok(hinhSaoSrc.includes('không phải ảnh chụp'), 'khai ro anh minh hoa giong that, khong phai anh chup luc sinh');
+
+// Ban Bat quai 12 cung chuyen dong + La ban Bat quai hoat dong that (2.4.0)
+const LB = await import(path.join(root, 'src/lib/laban.js'));
+// Huong tu tu truong: dinh may chi Bac/Dong/Nam/Tay
+eq(Math.round(LB.huongTuTuTruong(0, 30)), 0, 'la ban: dinh may chi Bac = 0 do');
+eq(Math.round(LB.huongTuTuTruong(-30, 0)), 90, 'la ban: dinh may chi Dong = 90 do');
+eq(Math.round(LB.huongTuTuTruong(0, -30)), 180, 'la ban: dinh may chi Nam = 180 do');
+eq(Math.round(LB.huongTuTuTruong(30, 0)), 270, 'la ban: dinh may chi Tay = 270 do');
+eq(Math.round(LB.huongTuTuTruong(-21.2, 21.2)), 45, 'la ban: Dong Bac = 45 do');
+eq(LB.huongTuTuTruong(0, 0), null, 'la ban: tu truong 0 thi khong co huong');
+// Lam muot qua moc 0/360 di duong ngan nhat
+ok(Math.abs(LB.lamMuotGoc(359, 1, 0.5) - 0) < 0.01, 'la ban: lam muot 359->1 qua 0');
+ok(Math.abs(LB.lamMuotGoc(1, 359, 0.5) - 0) < 0.01, 'la ban: lam muot 1->359 qua 0');
+eq(LB.gocQuayLienTuc(350, 10), 370, 'la ban: quay lien tuc qua moc 360');
+eq(LB.gocQuayLienTuc(10, 350), -10, 'la ban: quay lien tuc nguoc qua moc 0');
+// 8 huong Bat quai Hau Thien
+eq(LB.TAM_HUONG_BAT_QUAI.length, 8, 'la ban: du 8 huong Bat quai');
+eq(LB.huongBatQuaiTheoGoc(0).que, 'Khảm', 'la ban: Bac = Kham');
+eq(LB.huongBatQuaiTheoGoc(90).que, 'Chấn', 'la ban: Dong = Chan');
+eq(LB.huongBatQuaiTheoGoc(180).que, 'Ly', 'la ban: Nam = Ly');
+eq(LB.huongBatQuaiTheoGoc(270).que, 'Đoài', 'la ban: Tay = Doai');
+eq(LB.huongBatQuaiTheoGoc(315).que, 'Càn', 'la ban: Tay Bac = Can');
+eq(LB.huongBatQuaiTheoGoc(359).huong, 'Bắc', 'la ban: 359 do van la Bac');
+ok(LB.TAM_HUONG_BAT_QUAI.every(h => h.hao.length === 3), 'la ban: moi que du 3 hao');
+// 24 son
+eq(LB.HAI_MUOI_BON_SON.length, 24, 'la ban: du 24 son');
+eq(LB.sonTheoGoc(0).ten, 'Tý', 'la ban: son chinh Bac la Ty');
+eq(LB.sonTheoGoc(90).ten, 'Mão', 'la ban: son chinh Dong la Mao');
+eq(LB.sonTheoGoc(180).ten, 'Ngọ', 'la ban: son chinh Nam la Ngo');
+eq(LB.sonTheoGoc(270).chi, 'Dậu', 'la ban: son Tay la dia chi Dau');
+eq(LB.HAI_MUOI_BON_SON.filter(x => x.chi).length, 12, 'la ban: 12 son la dia chi de doi chieu 12 cung');
+// Danh gia nhieu tu truong
+ok(!LB.danhGiaTuTruong(0, 30, 20).nhieu, 'la ban: tu truong Trai Dat khong nhieu');
+ok(LB.danhGiaTuTruong(0, 200, 0).nhieu, 'la ban: tu truong manh bat thuong la nhieu');
+const banSrc = fs.readFileSync(path.join(root, 'src/components/BanBatQuai.js'), 'utf8');
+ok(banSrc.includes('BanBatQuai12Cung') && banSrc.includes('Magnetometer')
+  && banSrc.includes("require('expo-sensors')") && banSrc.includes('isAvailableAsync')
+  && banSrc.includes('addListener') && banSrc.includes('PanResponder'),
+  'ban Bat quai: 12 cung + cam bien tu truong that + keo tay du phong');
+ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
+  && banSrc.includes('Animated.loop') && banSrc.includes('HAI_MUOI_BON_SON')
+  && banSrc.includes('TAM_HUONG_BAT_QUAI'),
+  'ban Bat quai: vong sang 12 cung + dia quay + 24 son + 8 que');
+ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
+const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
+eq(pkgJson.version, '2.5.0', 'package.json version 2.5.0');
+// Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
+ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
+ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
+  && banSrc.includes('chiDoNgang') && banSrc.includes('kimNamCham') && banSrc.includes('bongKinh')
+  && banSrc.includes('VACH_DO') && banSrc.includes('SO_DO') && banSrc.includes('mocDinh')
+  && banSrc.includes('hangChip'), 'la ban: khung go + dia dong + vach do + kim + chi do + bong kinh + chip doc huong');
+ok(banSrc.includes('羅盤') && banSrc.includes('sáng đỏ trên đĩa'), 'la ban: Han tu tren khung go + son/que dang chi sang do');
+// Chu va que xep gon de nhin (2.5.0): 3 vong rieng, chu thang dung khong xoay nguoc
+ok(banSrc.includes('i * 45') && banSrc.includes('vongKe') && banSrc.includes('quayNguocDeg') && banSrc.includes('luôn thẳng đứng dễ đọc')
+  && !banSrc.includes("transform: [{ rotate: `${sonx.goc}deg` }]")
+  && !banSrc.includes("transform: [{ rotate: `${h.goc}deg` }]")
+  && !banSrc.includes('nhanHuongLaBan}>{h.huong}'),
+  'la ban gon: so do 8 huong chinh + ke phan vong + chu son/que thang dung, bo dong huong thua');
+
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

@@ -24,6 +24,27 @@ import { DIEM_MOC_TAM_DINH, chuanHoaDiem, tinhTamDinh } from './src/lib/tamdinh'
 import { nhanDienChiTay } from './src/lib/palmDetect';
 import { nhanDienKhuonMat } from './src/lib/faceDetect';
 import { tongHopMotNguoi } from './src/lib/tonghopnguoi';
+import { SanKhauQue, SanKhauBai } from './src/components/SanKhauQueBai';
+import { SanKhauXam3D } from './src/components/SanKhauXam3D';
+import { SanKhauThuongCo } from './src/components/SanKhauThuongCo';
+import { DAY_DE_HIEU } from './src/data/dayDeHieu';
+import { HinhTrucQuan } from './src/components/HinhTrucQuan';
+import { VongHoangDao, DongHanhTinh, DaiChinhTinh, DongCungTuVi, ANH_HANH_TINH, ANH_LA_SO_CO, ANH_LA_BAN_BAT_QUAI, HAN_TU_CUNG_TU_VI, HAN_TU_CHI_TU_VI } from './src/components/HinhSaoTuVi';
+import { BanBatQuai12Cung } from './src/components/BanBatQuai';
+
+// Ảnh thật cho từng tab (nền chân thật như gieo xu/rút bài).
+const ANH_TAB = {
+  'Lập quẻ': require('./assets/nen-ban-gieo-xu.jpg'),
+  'Bói bài': require('./assets/bai-lung-that.jpg'),
+  'Xem tướng': require('./assets/nen-ban-tay-that.jpg'),
+  'Tra cứu': require('./assets/nen-la-ban-that.jpg'),
+  'Học': require('./assets/nen-la-ban-that.jpg'),
+  'Xem sao': require('./assets/nen-troi-sao-that.jpg'),
+  'Bát tự': require('./assets/nen-la-ban-that.jpg'),
+  'Tử vi': require('./assets/tuvi-trung-hoa/nen-kinh-dich-tu-vi.jpg'),
+  'Lịch sử': require('./assets/nen-dan-da-thuong-co.jpg'),
+  'Thêm': require('./assets/nen-chua-xam-that.jpg'),
+};
 
 const HISTORY_KEY = 'kinhdich.history.v1';
 const BIRTH_KEY = 'kinhdich.birth.v1';
@@ -301,8 +322,14 @@ function LapQueScreen({ birth, saveHistory, ttsServer, saveNhatKy }) {
   function cast() {
     let r = null;
     if (method === 'Gieo 3 đồng xu') {
-      r = C.linesToHex(C.gieoBaXu());
+      const g = C.gieoBaXuChiTiet();
+      r = C.linesToHex(g.values);
+      r.coins = g.coins;
       r.cach = 'Gieo 3 đồng xu 6 lần (mỗi lần được 1 hào, từ dưới lên). Tổng 6 hoặc 9 là hào động (hào sẽ thay đổi).';
+    } else if (method === 'Thượng cổ cỏ thi') {
+      r = C.gieoCoThi();
+    } else if (method === 'Bốc xăm ở chùa') {
+      r = C.bocXam();
     } else if (method === 'Mai Hoa theo giờ') {
       r = C.maiHoaTheoGio(new Date());
     } else if (method === 'Mai Hoa theo số') {
@@ -351,8 +378,10 @@ function LapQueScreen({ birth, saveHistory, ttsServer, saveNhatKy }) {
         <Text style={styles.note}>Mẹo: hỏi 1 việc rõ ràng, thành tâm, không hỏi đi hỏi lại cùng 1 việc trong ngày.</Text>
       </Section>
       <Section title="2. Cách lập quẻ">
-        <Chips options={['Gieo 3 đồng xu', 'Mai Hoa theo giờ', 'Mai Hoa theo số', 'Mai Hoa theo vật', 'Nhập quẻ tay']} value={method} onChange={setMethod} />
+        <Chips options={['Gieo 3 đồng xu', 'Thượng cổ cỏ thi', 'Bốc xăm ở chùa', 'Mai Hoa theo giờ', 'Mai Hoa theo số', 'Mai Hoa theo vật', 'Nhập quẻ tay']} value={method} onChange={setMethod} />
         {method === 'Gieo 3 đồng xu' ? <Text style={styles.note}>Cách cổ điển nhất: gieo 3 đồng xu 6 lần để được 6 hào. Hào động là hào sẽ biến đổi, cho biết điểm thay đổi của việc.</Text> : null}
+        {method === 'Thượng cổ cỏ thi' ? <Text style={styles.note}>Phép gieo quẻ đời thượng cổ (Đại Diễn): 50 thẻ cỏ thi gác 1 thẻ Thái Cực, dùng 49 thẻ; mỗi hào qua 3 biến phân nhị – quải nhất – lặc tứ – quy kỳ. Đây là cách gieo gốc của Kinh Dịch, trước cả gieo xu.</Text> : null}
+        {method === 'Bốc xăm ở chùa' ? <Text style={styles.note}>Như đi chùa xin xăm: thành tâm khấn nguyện, lắc ống xăm, que nào rơi ra thì đọc quẻ theo số trên que (1–64).</Text> : null}
         {method === 'Mai Hoa theo giờ' ? <Text style={styles.note}>Mai Hoa Dịch Số: lập quẻ từ năm, tháng, ngày, giờ hiện tại. Không cần gieo, hợp khi muốn xem nhanh.</Text> : null}
         {method === 'Mai Hoa theo số' ? (
           <View>
@@ -389,6 +418,20 @@ function LapQueScreen({ birth, saveHistory, ttsServer, saveNhatKy }) {
       </Section>
       {result ? (
         <Section title={`Kết quả: Quẻ ${result.hex.name}${result.bien ? ' → biến thành ' + result.bien.name : ''}`}>
+          {result.soXam ? (
+            <SanKhauXam3D key={result.time.getTime()} hex={result.hex} soXam={result.soXam} />
+          ) : result.coThi ? (
+            <SanKhauThuongCo
+              key={result.time.getTime()} hex={result.hex} bien={result.bien}
+              lines={result.lines} dong={result.dong} values={result.values} coThi={result.coThi}
+            />
+          ) : (
+            <SanKhauQue
+              key={result.time.getTime()}
+              hex={result.hex} bien={result.bien} lines={result.lines} dong={result.dong}
+              coins={result.coins || null} gieoXu={!!result.coins}
+            />
+          )}
           <Text style={styles.note}>{result.cach}</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
             <View style={{ alignItems: 'center' }}>
@@ -486,6 +529,7 @@ function BoiBaiScreen({ saveNhatKy, ttsServer }) {
       </Section>
       {kq ? (
         <Section title={`Kết quả trải ${kq.loai} (${kq.bo})`}>
+          <SanKhauBai key={kq.time.getTime()} bo={kq.bo} la={kq.la} />
           {kq.cauHoi ? <Text style={styles.body}>Câu hỏi: “{kq.cauHoi}”</Text> : null}
           {kq.la.map((c, i) => (
             <View key={i} style={{ marginVertical: 5 }}>
@@ -539,17 +583,28 @@ function TuViScreen({ birth, setBirth, ttsServer }) {
   const hang = [[5, 6, 7, 8], [4, null, null, 9], [3, null, null, 10], [2, 1, 0, 11]];
   return (
     <ScrollView style={styles.screen}>
-      <Section title="Tử vi đẩu số cơ bản (an sao 12 cung)">
+      <Section title="Tử vi Đẩu Số · 紫微斗數 — hình Kinh Dịch Trung Hoa">
         <BirthInputs birth={birth} setBirth={setBirth} />
-        <Text style={styles.note}>App tự đổi dương lịch sang âm lịch Việt Nam trong máy (không cần mạng), an Mệnh cung, Thân cung, Cục và 14 chính tinh theo quy tắc rút gọn. Đây là bản cơ bản để tham khảo, chưa an phụ tinh, Tuần/Triệt và đại hạn.</Text>
+        <Image source={ANH_LA_SO_CO} style={styles.tuviHero} resizeMode="cover" />
+        <Text style={styles.note}>Hình ảnh theo Kinh Dịch Trung Hoa: Âm dương, Bát quái, hào quẻ, la bàn, cỏ thi và tiền xu lỗ vuông; 12 cung cùng 14 chính tinh đều là ảnh người thật cổ trang Trung Hoa kèm Hán tự. Logic an sao vẫn là Tử Vi Đẩu Số: app tự đổi dương lịch sang âm lịch Việt Nam trong máy (không cần mạng), an Mệnh cung, Thân cung, Cục và 14 chính tinh theo quy tắc rút gọn. Đây là bản cơ bản để tham khảo, chưa an phụ tinh, Tuần/Triệt và đại hạn; chính tinh là sao biểu tượng, ảnh chỉ minh họa tính chất sao.</Text>
       </Section>
       {ls ? (
         <View>
           <Section title="Thông tin lá số">
             <Text style={styles.body}>Ngày sinh âm lịch: {ls.amLich.ngay}/{ls.amLich.thang}{ls.amLich.nhuan ? ' (nhuận)' : ''}/{ls.amLich.nam}, giờ {ls.gioChi}.</Text>
             <Text style={styles.body}>Mệnh cung: {ls.menhCungTen}. Thân cung đóng tại {CHI_TUVI[ls.thanChi]}. Cục: {ls.cucTen}.</Text>
+            <View style={{ flexDirection: 'row', marginVertical: 5 }}>
+              <Image source={ANH_LA_SO_CO} style={{ width: 84, height: 112, borderRadius: 10, marginRight: 9 }} resizeMode="cover" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.note}>Bàn đồ Âm dương – Bát quái Kinh Dịch Trung Hoa. Sao ở cung Mệnh của bạn:</Text>
+                <DaiChinhTinh saoList={ls.cungList[ls.menhChi].sao} />
+              </View>
+            </View>
             <Text style={styles.body}>{ls.luanMenh}</Text>
             <ListenButton ttsServer={ttsServer} label="Nghe đọc luận cung Mệnh" text={`Mệnh cung: ${ls.menhCungTen}. Thân cung đóng tại ${CHI_TUVI[ls.thanChi]}. Cục: ${ls.cucTen}. ${ls.luanMenh}`} />
+          </Section>
+          <Section title="Bàn Bát quái 12 cung + La bàn hoạt động thật">
+            <BanBatQuai12Cung ls={ls} />
           </Section>
           <Section title="Lá số 12 cung (lưới 4x4)">
             {hang.map((row, ri) => (
@@ -558,7 +613,9 @@ function TuViScreen({ birth, setBirth, ttsServer }) {
                   if (chi === null) {
                     return ri === 1 && ci === 1 ? (
                       <View key={ci} style={[styles.tuviCell, { flex: 2, alignItems: 'center', justifyContent: 'center' }]}>
-                        <Text style={styles.bold}>Lá số cơ bản</Text>
+                        <Image source={ANH_LA_BAN_BAT_QUAI} style={{ width: 64, height: 64, borderRadius: 32, marginBottom: 3, borderWidth: 1.5, borderColor: '#b8862f' }} resizeMode="cover" />
+                        <Text style={styles.bold}>紫微斗數</Text>
+                        <Text style={styles.note}>Âm dương · Bát quái</Text>
                         <Text style={styles.note}>Mệnh {ls.menhCungTen}</Text>
                         <Text style={styles.note}>{ls.cucTen}</Text>
                       </View>
@@ -568,6 +625,7 @@ function TuViScreen({ birth, setBirth, ttsServer }) {
                   return (
                     <View key={ci} style={[styles.tuviCell, c.laMenh && styles.tuviMenh]}>
                       <Text style={styles.tuviCung}>{c.cung}{c.laThan ? ' (Thân)' : ''}</Text>
+                      <Text style={styles.tuviHanTu}>{HAN_TU_CUNG_TU_VI[c.cung]} · {HAN_TU_CHI_TU_VI[c.chiTen]}</Text>
                       <Text style={styles.note}>{c.chiTen}</Text>
                       <Text style={styles.tuviSao}>{c.sao.length ? c.sao.join(', ') : '—'}</Text>
                     </View>
@@ -578,7 +636,9 @@ function TuViScreen({ birth, setBirth, ttsServer }) {
           </Section>
           <Section title="Luận ngắn từng cung">
             {ls.cungList.map(c => (
-              <Text key={c.chi} style={styles.body}><Text style={styles.bold}>{c.cung} ({c.chiTen}){c.laMenh ? ' [Mệnh]' : ''}{c.laThan ? ' [Thân]' : ''}:</Text> {c.luan}</Text>
+              <DongCungTuVi key={c.chi} cung={c}
+                tieuDe={`${c.cung} (${c.chiTen})${c.laMenh ? ' [Mệnh]' : ''}${c.laThan ? ' [Thân]' : ''}:`}
+                luan={c.luan} />
             ))}
             <Text style={styles.note}>{ls.ghiChu}</Text>
             <ListenButton ttsServer={ttsServer} label="Nghe đọc luận từng cung" text={ls.cungList.map(c => `Cung ${c.cung}, ${c.chiTen}${c.laMenh ? ', là cung Mệnh' : ''}${c.laThan ? ', có Thân cung đóng' : ''}: ${c.luan}`).join(' ')} />
@@ -670,15 +730,27 @@ function XemSaoScreen({ birth, setBirth, ttsServer }) {
       {!bd ? <Section title="Chưa có ngày sinh"><Text style={styles.body}>Hãy nhập ngày sinh ở trên để xem bản đồ sao, vận hôm nay, vận hạn năm và thần số học.</Text></Section> : (
         <View>
           <Section title="1. Bản đồ sao cá nhân (vị trí các hành tinh lúc bạn sinh)">
-            <Text style={styles.body}>Cung Mọc (điểm mọc lên ở chân trời lúc sinh, nói về vẻ ngoài và cách bạn bước vào cuộc sống): {chart.asc.cung} — {C.luanCung(chart.asc.cung)}.</Text>
+            <VongHoangDao chart={chart} />
+            <DongHanhTinh ten="Cung Mọc" cung={chart.asc.cung}
+              dongChu={`Cung Mọc (điểm mọc lên ở chân trời lúc sinh, nói về vẻ ngoài và cách bạn bước vào cuộc sống): ${chart.asc.cung} — ${C.luanCung(chart.asc.cung)}.`} />
             {chart.rows.map(r => (
-              <Text key={r.ten} style={styles.body}>{r.ten} ở cung {r.cung} (nhà {r.nha}) — {C.luanCung(r.cung)}.</Text>
+              <DongHanhTinh key={r.ten} ten={r.ten} cung={r.cung}
+                dongChu={`${r.ten} ở cung ${r.cung} ${r.do}° (nhà ${r.nha}, kinh độ ${r.kinhDo}°) — ${C.luanCung(r.cung)}.`} />
             ))}
             <Text style={styles.note}>Vị trí hành tinh tính gần đúng theo công thức thiên văn cơ bản, chỉ để tham khảo.</Text>
             <ListenButton ttsServer={ttsServer} label="Nghe đọc luận bản đồ sao" text={`Cung Mọc: ${chart.asc.cung}. ${C.luanCung(chart.asc.cung)}. ${chart.rows.map(r => `${r.ten} ở cung ${r.cung}, nhà ${r.nha}. ${C.luanCung(r.cung)}.`).join(' ')}`} />
           </Section>
           <Section title="2. Vận mệnh hôm nay (theo hành tinh đang di chuyển hôm nay)">
             <Text style={styles.body}>Cung Mặt Trời lúc sinh: {van.cungMatTroi}.</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginVertical: 4 }}>
+              {['Mặt Trời','Mặt Trăng','Sao Thủy','Sao Kim','Sao Hỏa','Sao Mộc','Sao Thổ'].map(t => (
+                <View key={t} style={{ alignItems: 'center', marginRight: 8, marginBottom: 6 }}>
+                  <Image source={ANH_HANH_TINH[t]} style={{ width: 46, height: 46, borderRadius: 23 }} resizeMode="cover" />
+                  <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#333' }}>{t}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.note}>Ảnh thật của 7 thiên thể đang di chuyển trên trời hôm nay, app xét góc của chúng với Mặt Trời lúc sinh để luận vận hôm nay.</Text>
             {Object.entries(van.diemChuDe).map(([k, v]) => (
               <Text key={k} style={styles.body}>{k}: {v > 0 ? 'thuận lợi' : v < 0 ? 'cần cẩn thận' : 'bình thường'} (điểm {v})</Text>
             ))}
@@ -857,9 +929,9 @@ function PracticeGieoXu({ ttsServer }) {
   const [vals, setVals] = useState(null);
   const [res, setRes] = useState(null);
   function gieo() {
-    const v = C.gieoBaXu();
-    setVals(v);
-    setRes(C.linesToHex(v));
+    const g = C.gieoBaXuChiTiet();
+    setVals(g.values);
+    setRes({ ...C.linesToHex(g.values), coins: g.coins, time: Date.now() });
   }
   return (
     <View>
@@ -868,8 +940,8 @@ function PracticeGieoXu({ ttsServer }) {
       {vals ? <Text style={styles.body}>Điểm 6 lần gieo (từ hào 1 dưới cùng lên hào 6): {vals.join(', ')}.</Text> : null}
       {res ? (
         <View>
+          <SanKhauQue key={res.time} hex={res.hex} bien={res.bien} lines={res.lines} dong={res.dong} coins={res.coins} />
           <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text> — {res.hex.yNghia}.</Text>
-          <HexagramView lines={res.lines} dong={res.dong} size={0.85} />
           {res.bien ? <Text style={styles.body}>Hào động: {res.dong.join(', ')} → quẻ biến: <Text style={styles.bold}>{res.bien.name}</Text> — {res.bien.yNghia}.</Text> : <Text style={styles.body}>Không có hào động: quẻ tĩnh, đọc quẻ chính là đủ.</Text>}
           <ListenButton ttsServer={ttsServer} label="Nghe đọc luận giải quẻ thực hành" text={`Quẻ chính: ${res.hex.name}. ${res.hex.yNghia}.${res.bien ? ` Hào động: ${res.dong.join(', ')}. Quẻ biến: ${res.bien.name}. ${res.bien.yNghia}.` : ' Không có hào động, quẻ tĩnh, đọc quẻ chính là đủ.'}`} />
         </View>
@@ -881,9 +953,10 @@ function PracticeGieoXu({ ttsServer }) {
 function PracticeDocQue({ ttsServer }) {
   const [res, setRes] = useState(null);
   function gieo() {
-    const r = C.linesToHex(C.gieoBaXu());
+    const g = C.gieoBaXuChiTiet();
+    const r = C.linesToHex(g.values);
     const sd = C.suyDien({ hex: r.hex, dong: r.dong, bien: r.bien, topic: 'Tổng quan', question: '', ngaySinh: null });
-    setRes({ ...r, sd });
+    setRes({ ...r, coins: g.coins, time: Date.now(), sd });
   }
   return (
     <View>
@@ -891,8 +964,8 @@ function PracticeDocQue({ ttsServer }) {
       <TouchableOpacity style={styles.btn} onPress={gieo}><Text style={styles.btnText}>Gieo quẻ và đọc từng bước</Text></TouchableOpacity>
       {res ? (
         <View>
+          <SanKhauQue key={res.time} hex={res.hex} bien={res.bien} lines={res.lines} dong={res.dong} coins={res.coins} />
           <Text style={styles.body}>Quẻ chính: <Text style={styles.bold}>{res.hex.name}</Text>{res.bien ? ` → biến thành ${res.bien.name}` : ' (không hào động)'}.</Text>
-          <HexagramView lines={res.lines} dong={res.dong} size={0.85} />
           {res.sd.buoc.map((b, i) => (
             <View key={i} style={{ marginVertical: 4 }}>
               <Text style={styles.bold}>{b.tieuDe}</Text>
@@ -982,6 +1055,7 @@ function QuizBlock({ lesson, saved, onSave }) {
 
 function HocScreen({ lessonProgress, setLessonProgress, ttsServer }) {
   const [sel, setSel] = useState(null);
+  const [tungY, setTungY] = useState(true); // dạy dễ hiểu: mặc định chia từng ý nhỏ
   async function saveProgress(next) {
     setLessonProgress(next);
     try { await AsyncStorage.setItem(LESSONS_KEY, JSON.stringify(next)); } catch (e) {}
@@ -1008,10 +1082,32 @@ function HocScreen({ lessonProgress, setLessonProgress, ttsServer }) {
             label="Nghe bài học (sẵn trong app)"
           />
           <Text style={styles.body}>{lesson.gioiThieu}</Text>
+          {DAY_DE_HIEU[lesson.id] ? (
+            <View style={{ backgroundColor: '#fdf6e3', borderRadius: 8, padding: 10, marginVertical: 6 }}>
+              <Text style={styles.bold}>Hiểu trong 1 câu</Text>
+              <Text style={styles.body}>{DAY_DE_HIEU[lesson.id].motCau}</Text>
+              <Text style={styles.bold}>Ví dụ đời thường</Text>
+              <Text style={styles.body}>{DAY_DE_HIEU[lesson.id].viDu}</Text>
+              <Text style={styles.bold}>Mẹo nhớ nhanh</Text>
+              <Text style={styles.body}>{DAY_DE_HIEU[lesson.id].nho}</Text>
+              <Text style={styles.bold}>Từ khó nói dễ</Text>
+              {DAY_DE_HIEU[lesson.id].tuKho.map(([t, g], i) => (
+                <Text key={i} style={styles.body}>• {t}: {g}.</Text>
+              ))}
+            </View>
+          ) : null}
+          <HinhTrucQuan lessonId={lesson.id} />
+          <TouchableOpacity style={styles.btn2} onPress={() => setTungY(!tungY)}>
+            <Text style={styles.btn2Text}>{tungY ? 'Đang đọc từng ý nhỏ — bấm để đọc đoạn dài' : 'Đang đọc đoạn dài — bấm để chia từng ý nhỏ'}</Text>
+          </TouchableOpacity>
           {lesson.muc.map((m, i) => (
             <View key={i} style={{ marginVertical: 4 }}>
-              <Text style={styles.bold}>{m.tieuDe}</Text>
-              <Text style={styles.body}>{m.noiDung}</Text>
+              <Text style={styles.bold}>{i + 1}. {m.tieuDe}</Text>
+              {tungY
+                ? m.noiDung.split(/(?<=\.)\s+/).filter(Boolean).map((cau, j) => (
+                    <Text key={j} style={styles.body}>• {cau}</Text>
+                  ))
+                : <Text style={styles.body}>{m.noiDung}</Text>}
             </View>
           ))}
           {lesson.thucHanh === 'gieo-xu' ? <PracticeGieoXu ttsServer={ttsServer} /> : null}
@@ -1834,6 +1930,7 @@ export default function App() {
           </Text>
         </TouchableOpacity>
       ) : null}
+      <Image source={ANH_TAB[tab]} style={{ width: '100%', height: 84 }} resizeMode="cover" />
       <View style={{ flex: 1 }}>
         {tab === 'Lập quẻ' ? <LapQueScreen birth={birth} saveHistory={saveHistory} ttsServer={ttsServer} saveNhatKy={saveNhatKy} /> : null}
         {tab === 'Bói bài' ? <BoiBaiScreen saveNhatKy={saveNhatKy} ttsServer={ttsServer} /> : null}
@@ -1885,9 +1982,11 @@ const styles = StyleSheet.create({
   tabBar: { flexDirection: 'row', paddingBottom: 18, paddingTop: 8, paddingHorizontal: 4 },
   tabBtn: { alignItems: 'center', paddingHorizontal: 12 },
   tabText: { fontSize: 13, color: '#888' },
-  tuviCell: { flex: 1, borderWidth: 1, borderColor: '#d8cbb8', backgroundColor: '#fffdf7', padding: 5, minHeight: 64 },
-  tuviMenh: { backgroundColor: '#f7e3e3', borderColor: '#8b1a1a' },
+  tuviHero: { width: '100%', height: 230, borderRadius: 12, marginVertical: 6, borderWidth: 1.5, borderColor: '#b8862f', backgroundColor: '#171126' },
+  tuviCell: { flex: 1, borderWidth: 1, borderColor: '#c9a45c', backgroundColor: '#fff8e8', padding: 5, minHeight: 72 },
+  tuviMenh: { backgroundColor: '#f7e3e3', borderColor: '#8b1a1a', borderWidth: 1.5 },
   tuviCung: { fontSize: 11, fontWeight: 'bold', color: '#8b1a1a' },
+  tuviHanTu: { fontSize: 11, fontWeight: 'bold', color: '#6b4a12', marginTop: 1 },
   tuviSao: { fontSize: 11, color: '#222', lineHeight: 15 },
   tabTextOn: { color: '#8b1a1a', fontWeight: 'bold' },
   updateBanner: { backgroundColor: '#1e7d32', paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center' },
