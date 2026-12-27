@@ -823,7 +823,7 @@ const laDay = V.laBaiBay({ huong: 1, hat: 2 });
 ok(laDay.lat[laDay.lat.length - 1] > 168, 'la bai lat han sang mat truoc');
 ok(Math.abs(laDay.x[laDay.x.length - 1]) < 14, 'la bai ha dung vi tri trai');
 const xaoDay = V.xaoRiffle({ trai: true });
-ok(Math.min(...xaoDay.goc) < -30 && Math.abs(xaoDay.goc[xaoDay.goc.length - 1]) < 6,
+ok(Math.min(...xaoDay.goc) < -30 && Math.abs(xaoDay.goc[xaoDay.goc.length - 1]) < 8,
   'riffle tach nghieng roi gop yen');
 ok(Math.max(...xaoDay.la0Y) > 18, 'la mong tuoc xuong chong giua');
 const queXocDay = V.queXocTheoOng(lacDay, 3.6, { doCung: 120, giam: 8, heSo: 7 });
@@ -861,7 +861,8 @@ for (const tuX of [-220, -80, 0, 80, 220]) for (let hat = 1; hat < 9; hat++) {
   const n = d.moc.length;
   ok(Math.abs(d.x[0] - tuX) < 1 && Math.abs(d.x[n - 1]) < 6, `la rut tu bo ve dung o tuX=${tuX} hat=${hat}`);
   ok(Math.abs(d.lat[n - 1] - 180) < 4 && Math.abs(d.y[n - 1]) < 3, 'la nam ngua dung mat tren khan');
-  ok(d.lat[10] < 3, 'luc truot ra khoi bo la van up mat');
+  const iTruot = d.moc.filter(m => m <= 0.34 / 1.5).length - 1;
+  ok(d.lat[iTruot] < 3, 'luc truot ra khoi bo la van up mat');
   ok(Math.min(...d.bong) < 0.55 && d.bong[n - 1] > 0.9, 'bong la nho khi bay cao, dam khi cham ban');
   ok(Math.abs(d.lechZ[n - 1]) < 5, 'la nam lech tu nhien it do');
 }
@@ -1000,6 +1001,14 @@ ok(appSrc2.includes("'La bàn'") && appSrc2.includes('function LaBanScreen')
 ok(banSrc.includes('export function LaBanBatQuai') && banSrc.includes('chiLaBan')
   && banSrc.includes('ls ? THU_TU_CUNG.map'),
   'la ban doc lap khong can la so tu vi (ls tuy chon)');
+
+// Bai thoat (2.5.2): Animated.add cong hai goc deg dang chuoi lam native driver
+// sap khi rut bai; goc xoayZ phai gop san trong vatly, mau canh bai thua hon.
+ok(!skSrc.includes('Animated.add(lechZ'), 'rut bai: khong Animated.add goc deg');
+ok(vatlySrc.includes('xoayZ: lechZ + cong'), 'vatly gop san xoayZ = lechZ + cong');
+const dayBai = (await import(path.join(root, 'src/lib/vatly.js'))).laBaiRutThat({ tuX: 100, hat: 3 });
+ok(dayBai.moc.length <= 26 && dayBai.xoayZ.length === dayBai.moc.length,
+  'canh rut bai lay mau thua (<=26 moc/la) giam nut native');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

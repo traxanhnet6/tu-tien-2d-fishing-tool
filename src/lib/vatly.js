@@ -12,13 +12,13 @@ const DT = 1 / 240; // bước tích phân
 const MOI_MAU = 8; // lấy mẫu mỗi 8 bước = 30 fps: Animated nội suy vẫn mượt 60fps,
 // nhưng số nút nội suy native giảm nửa — bản 2.5.0 quá nhiều nút làm app thoát trên máy thật
 
-function boLayMau(thoiLuong) {
+function boLayMau(thoiLuong, moiMau = MOI_MAU) {
   const moc = [];
   const cacDay = {};
   let buoc = 0;
   return {
     ghi(t, giaTri) {
-      if (buoc % MOI_MAU === 0 || t >= thoiLuong) {
+      if (buoc % moiMau === 0 || t >= thoiLuong) {
         moc.push(Math.min(1, t / thoiLuong));
         for (const k of Object.keys(giaTri)) {
           if (!cacDay[k]) cacDay[k] = [];
@@ -252,7 +252,7 @@ export function laBaiBay({ thoiLuong = 1.15, huong = 1, hat = 3 } = {}) {
 // Xào riffle một nửa bộ bài: tách ra nghiêng, từng lá mỏng tuột xuống theo trọng lực
 // vào chồng giữa (thời điểm tuột không đều, hai nửa lệch nhau), rồi gộp lại.
 export function xaoRiffle({ thoiLuong = 1.05, trai = true, hat = 11 } = {}) {
-  const mau = boLayMau(thoiLuong);
+  const mau = boLayMau(thoiLuong, 16); // 15fps: xao bai nhieu la cung luc, giam nut native
   const rng = rngHat(hat * 31 + (trai ? 3 : 17));
   const dau = trai ? -1 : 1;
   const SO_LA = 7;
@@ -421,7 +421,7 @@ export function xuGieoThat({ mat = 3, lech = 0, hat = 7, thoiLuong = 1.9 } = {})
 // lá ở cao, đậm và rõ khi chạm bàn; ánh sáng quét qua mặt giấy theo góc lật.
 // tuX: độ lệch ngang từ bộ bài (giữa sân khấu) tới ô trải của lá này (px).
 export function laBaiRutThat({ tuX = 0, hat = 3, thoiLuong = 1.5 } = {}) {
-  const mau = boLayMau(thoiLuong);
+  const mau = boLayMau(thoiLuong, 16); // 15fps: toi 10 la cung bay, giam nut native chong thoat app
   const rng = rngHat(hat * 2246822519 + 19);
   const TRUOT = 0.34; // giây lá trượt ra khỏi bộ trước khi nhấc
   const dichZ = (rng() - 0.5) * 7; // nằm lệch tự nhiên, không thẳng hàng máy móc
@@ -434,14 +434,15 @@ export function laBaiRutThat({ tuX = 0, hat = 3, thoiLuong = 1.5 } = {}) {
   const phaPhap = rng() * Math.PI * 2;
   for (let t = 0; t <= thoiLuong + 1e-9; t += DT) {
     const caoTrenBan = Math.max(0, -y);
+    const cong = daNhat && !nam ? Math.sin(t * 13 + phaPhap) * 4.5 * Math.exp(-2.2 * Math.max(0, t - TRUOT)) : 0;
     mau.ghi(t, {
-      x, y, lat, ngua, lechZ,
+      x, y, lat, ngua, lechZ, xoayZ: lechZ + cong,
       tiLe: 0.8 + 0.2 * muot(0, 0.85, t / thoiLuong),
       bong: kep(1 - caoTrenBan / 320, 0.18, 1),
       bongX: x + 8 + caoTrenBan * 0.08,
       bongY: 58,
       sang: Math.max(0, Math.sin((lat * Math.PI) / 180)) * 0.5,
-      cong: daNhat && !nam ? Math.sin(t * 13 + phaPhap) * 4.5 * Math.exp(-2.2 * Math.max(0, t - TRUOT)) : 0,
+      cong,
     });
     if (t < TRUOT) {
       // Trượt ra khỏi bộ: lá dưới cùng bị kéo xuống một đoạn, hơi xiên, vẫn úp mặt.

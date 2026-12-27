@@ -309,9 +309,9 @@ function LaBai({ bo, c, anim, nho, thuTu, tongLa }) {
   });
   const lat = noi(day.lat, true);
   const latTruoc = anim.interpolate({ inputRange: day.moc, outputRange: day.lat.map(g => `${g + 180}deg`) });
-  const ngua = noi(day.ngua, true); const lechZ = noi(day.lechZ, true);
+  const ngua = noi(day.ngua, true); const xoayZ = noi(day.xoayZ, true);
   const bayY = noi(day.y); const bayX = noi(day.x);
-  const tiLe = noi(day.tiLe); const cong = noi(day.cong, true);
+  const tiLe = noi(day.tiLe);
   const bong = noi(day.bong); const bongX = noi(day.bongX);
   const sang = anim.interpolate({ inputRange: day.moc, outputRange: day.sang.map(v => v * 0.35) });
   const mau = mauLa(bo, c);
@@ -327,7 +327,7 @@ function LaBai({ bo, c, anim, nho, thuTu, tongLa }) {
       <Animated.View style={[styles.la, nho && styles.laNho, {
         transform: [
           { perspective: 850 }, { translateX: bayX }, { translateY: bayY },
-          { rotateX: ngua }, { rotateZ: Animated.add(lechZ, cong) }, { scale: tiLe },
+          { rotateX: ngua }, { rotateZ: xoayZ }, { scale: tiLe },
         ],
       }]}>
         <Animated.View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: lat }] }]}>
