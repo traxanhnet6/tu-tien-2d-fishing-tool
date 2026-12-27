@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.62
+// @version      2.1.63
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,21 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// ============ v2.1.63 (sửa kẹt 3 khung Altare tối 27/12/2026) ============
+// Nguyên nhân gốc: MultiView tiêm tool ở cả dom-ready lẫn did-finish-load
+// (race async, cả hai cùng thấy chưa tiêm) nên một trang có HAI phiên bản
+// tool cùng chạy; từ v2.1.62 bỏ mã khoá + buildPanel thấy bảng cũ vẫn gọi
+// toolAutoOnAtOpen của phiên thứ hai -> hai vòng Lịch trình tranh nhau,
+// log nhân đôi, CPU 0,50 vCPU bão hoà, client không nạp nổi thế giới
+// (màn hình đen, vị trí mặc định (0,0), HP 100/100, Linh Lực 0/0) mà
+// inGameNow() cũ coi (0,0) là đã vào game nên tool cứ A*/tap/Phi Hành
+// thử lại vô hạn càng làm client không hồi được.
+// Sửa: (1) singleton __ttpxToolBooted — tiêm trùng bỏ qua ngay;
+// (2) worldReady(): vị trí thật khác (0,0) + màn hình tải map đã ẩn mới
+// coi là vào game; ensureInGame chờ thế giới nạp với nhịp thưa + log
+// thưa, không khởi động vòng di chuyển khi còn (0,0);
+// (3) buildPanel thấy bảng cũ không tự bật lại Lịch trình nữa.
+// Luật cứng giữ nguyên.
 // ============ v2.1.62 (Bui lệnh 19:59 ngày 2026-12-27: "Xoá yêu cầu
 // mã khoá trong tools") ============
 // Gỡ hẳn cổng mã khoá 6 ký tự mỗi ngày: mở tool là Lịch trình/tính năng
@@ -267,6 +282,17 @@
 
 (function () {
   'use strict';
+  // v2.1.63: chống tiêm trùng — MultiView tiêm ở dom-ready + did-finish-load
+  // có thể chạy hai phiên tool trên cùng trang (hai vòng Lịch trình tranh
+  // nhau, log nhân đôi, bão hoà CPU). Phiên thứ hai bỏ qua ngay.
+  try {
+    var _ttpxPw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+    if (_ttpxPw.__ttpxToolBooted) {
+      try { console.log('[TTPX] tool đã chạy trên trang này — bỏ qua lần tiêm trùng'); } catch (e) {}
+      return;
+    }
+    _ttpxPw.__ttpxToolBooted = true;
+  } catch (e) {}
 
   // Phiên bản tool — NGUỒN DUY NHẤT cho mọi chỗ hiển thị phiên bản (tiêu đề bảng,
   // nhật ký bắt đầu). Ưu tiên đọc @version qua GM_info của Tampermonkey; nhúng qua
@@ -277,7 +303,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.62';
+    return '2.1.63';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -2549,7 +2575,20 @@ var ITEM_SLOT = {};
       return true;
     } catch (e) { return false; }
   }
-  function inGameNow() { try { return readPos() != null; } catch (e) { return false; } }
+  // v2.1.63: thế giới sẵn sàng thật — HUD hiện vị trí mặc định (0,0) và
+  // HP 100/100, Linh Lực 0/0 khi client chưa nạp xong map/nhân vật (màn
+  // hình đen sau khi tải lại khung). (0,0) KHÔNG phải đã vào game: coi là
+  // đang tải, chờ thưa, tuyệt đối không khởi động vòng di chuyển/A*.
+  function worldReady() {
+    try {
+      var p = readPos();
+      if (!p || (p.x === 0 && p.y === 0)) return false;
+      var ml = $('#map-loading');
+      if (ml && elShown(ml) && !ml.classList.contains('hidden')) return false;
+      return true;
+    } catch (e) { return false; }
+  }
+  function inGameNow() { return worldReady(); }
   // Bỏ qua thẻ hướng dẫn tân thủ (#tut-card) bằng nút "Bỏ qua" của game.
   function skipTutorialCard() {
     var card = $('#tut-card');
@@ -2598,7 +2637,7 @@ var ITEM_SLOT = {};
     _ensureInGameP = (async function () {
       try {
         log('Chưa vào game — tự thao tác: bấm ô Vào game, bỏ qua giới thiệu (Tiền Truyện + hướng dẫn tân thủ)…');
-        var deadline = Date.now() + 180000;
+        var deadline = Date.now() + 900000; // v2.1.63: chờ thế giới nạp tới 15 phút nhịp thưa (máy yếu 0,50 vCPU tải lại 3 khung cùng lúc), không spam vòng việc
         var escTries = 0, nameWarned = false, enterTries = 0;
         while (alive(runId) && Date.now() < deadline) {
           if (inGameNow()) {
@@ -2623,6 +2662,19 @@ var ITEM_SLOT = {};
             await sleep(1500);
             continue;
           }
+          var posNow = readPos();
+          if (posNow && posNow.x === 0 && posNow.y === 0) {
+            // v2.1.63: HUD đã hiện nhưng thế giới chưa nạp (màn hình đen
+            // (0,0)) — chờ thưa 5s/lần, log thưa 30s/lần, không bấm gì thêm
+            // để client có CPU nạp map/nhân vật.
+            if (!ensureInGame._waitLogAt || Date.now() - ensureInGame._waitLogAt > 30000) {
+              ensureInGame._waitLogAt = Date.now();
+              log('Thế giới chưa nạp xong (vị trí (0,0), màn hình đen) — chờ client tải map/nhân vật, chưa chạy việc/di chuyển');
+              setStatus('Đang chờ thế giới game nạp…');
+            }
+            await sleep(5000);
+            continue;
+          }
           var loading = $('#map-loading');
           if (gameCanvas() && !elShown(loading) && escTries < 40) {
             escTries++;
@@ -2634,7 +2686,7 @@ var ITEM_SLOT = {};
           await sleep(1000);
         }
         if (inGameNow()) { skipTutorialCard(); return true; }
-        log('Chưa vào được game sau 3 phút — kiểm tra màn hình đăng nhập/tạo nhân vật');
+        log('Chưa vào được game sau 15 phút chờ — kiểm tra màn hình đăng nhập/tạo nhân vật/thế giới chưa nạp');
         return false;
       } finally { _ensureInGameP = null; }
     })();
@@ -22370,6 +22422,7 @@ var ITEM_SLOT = {};
   // Nhịp nền 5s suốt phiên chạy: thống kê + việc nhà nền + canh giờ boss nền.
   function bgTick() {
     if (!S.running) return;
+    if (!worldReady()) return; // v2.1.63: thế giới chưa nạp (0,0) — nhịp nền đứng yên, nhường CPU cho client tải
     if (S.kyNgoBusy || kyNgoInMap()) return; // v2.1.48: đang chơi Kỳ Ngộ 5 phút — nhịp nền không chen
     try { updateStatsLine(); } catch (e) {}
     // v2.1.43: Vận Tiêu chọn tay độc quyền — nhịp nền không chen: không
@@ -22438,6 +22491,7 @@ var ITEM_SLOT = {};
     S.mapAutoTimer = setInterval(function () {
       try {
         if (!alive(runId) || !S.running) return;
+        if (!worldReady()) return; // v2.1.63: chưa nạp thế giới thì không bật Auto/tap gì
         var m = readMapId();
         if (m && m !== S.lastMapSeen) {
           S.lastMapSeen = m;
@@ -27990,7 +28044,14 @@ function runSchedule(runId) {
       // v2.0.17 (Bui 10:03): mọi chế độ đều tự vào game trước (bấm ô Vào game +
       // bỏ qua giới thiệu) — promise dùng chung với runMainQuest/runCayCap nên
       // không chạy trùng. Chưa vào được thì vẫn để chế độ chính tự quyết dừng.
-      try { await ensureInGame(runId); } catch (e) { if (!alive(runId)) throw e; }
+      // v2.1.63: chỉ vào việc chính khi thế giới nạp thật (vị trí khác
+      // (0,0)); chưa nạp thì chờ thưa trong ensureInGame, không chạy vòng
+      // di chuyển/A*/mở túi tranh CPU với client đang tải.
+      while (alive(runId) && !worldReady()) {
+        try { await ensureInGame(runId); } catch (e) { if (!alive(runId)) throw e; }
+        if (!alive(runId) || worldReady()) break;
+        await sleep(10000);
+      }
       if (!alive(runId)) return;
       // v1.42 (Bui 04:22): chuỗi cày cấp bỏ mặc đồ ở preflight — nhiệm vụ chính phải là
       // việc đầu tiên (mặc đồ vẫn chạy sau trận nhiệm vụ + sau farm gỡ chặn trong chuỗi).
@@ -38253,7 +38314,7 @@ function runSchedule(runId) {
   // buildPanel). keyState() ở API cuối tệp luôn trả unlocked:true để app
   // cũ còn đọc/áp mã không bị chặn.
   function buildPanel() {
-    if ($('#ttpx-panel')) { toolAutoOnAtOpen(); return; }
+    if ($('#ttpx-panel')) { return; } // v2.1.63: bảng đã có = phiên tool đã chạy, không tự bật lại Lịch trình (chống hai vòng tranh nhau)
     var reachTanVien = reachableFrom('tan_vien');
     var opts = FARM_MAPS.map(function (id) { return '<option value="' + id + '"' + (id === 'thanh_truc_lam' ? ' selected' : '') + '>' + MAPS[id].name + (reachTanVien[id] ? '' : ' (vào qua NPC)') + '</option>'; }).join('');
     var zoneOpts = '<option value="">Giữ nguyên khu</option>' + Array.from({ length: 20 }, function (_, i) { return '<option value="' + (i + 1) + '">Khu ' + (i + 1) + '</option>'; }).join('');
@@ -39495,7 +39556,7 @@ function runSchedule(runId) {
     seed: readSeedState,
     destinations: destinationsFor,
     calibrate: function () { S.running = true; var id = ++S.runId; return calibrate(id).then(function () { return { pxX: S.pxX, pxY: S.pxY, ok: S.calibOk, pos: readPos() }; }); },
-    state: function () { return { running: S.running, mode: S.mode, status: S.status, pos: readPos(), map: readMapId(), hp: readHpPct(), autoSig: autoSig(), calibOk: S.calibOk, calibDone: S.calibDone, steerMethod: S.steerMethod, flyingBelief: S.flyingBelief, runState: readRunState(), zone: readCurrentZone(), fishing: fishingActive(), dailyChecked: S.dailyChecked, keyUnlocked: true, mainRunning: !!S.htMainRunning, resumeMode: S.resumeMode || null }; }, // v2.1.11: app phân biệt được phiên đang chạy thật / đang chờ
+    state: function () { return { running: S.running, mode: S.mode, status: S.status, pos: readPos(), map: readMapId(), hp: readHpPct(), autoSig: autoSig(), calibOk: S.calibOk, calibDone: S.calibDone, steerMethod: S.steerMethod, flyingBelief: S.flyingBelief, runState: readRunState(), zone: readCurrentZone(), fishing: fishingActive(), dailyChecked: S.dailyChecked, keyUnlocked: true, worldReady: worldReady(), mainRunning: !!S.htMainRunning, resumeMode: S.resumeMode || null }; }, // v2.1.11: app phân biệt được phiên đang chạy thật / đang chờ
     keyState: function () { return { unlocked: true, removed: true }; }, // v2.1.62: đã xoá mã khoá — luôn mở, app cũ áp mã là thừa
     fly: function () { manualFlyToggle(); return S.flyingBelief; },
     tap: function (dx, dy) { return tapCanvas(dx, dy); },
