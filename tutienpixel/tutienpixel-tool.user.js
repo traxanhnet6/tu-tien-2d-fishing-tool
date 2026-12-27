@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.60
+// @version      2.1.61
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,19 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// ============ v2.1.61 (Bui lệnh 19:32 ngày 2026-12-27: "Thêm tự tích hôn
+// chiến kết minh luôn") ============
+// Tứ Minh: tới lượt 20:45 Chủ Nhật (trước mở vào 20:50) tool tự mở bảng
+// Tông Môn (#btn-sect) -> tab Minh (button.tm-tab title "Liên Minh Tông"):
+// có lời mời (.tm-minh-moi nút "Nhận") thì tự Nhận kết minh; là Trung Lưu
+// Tông Môn chưa đủ minh thì bấm "Mời kết minh" rồi tự bấm "Mời" tối đa 2
+// Tiểu Tông trong danh sách game hiện; đã có minh/khoá/Đại Tông/chưa có
+// lời mời thì log nguyên văn trạng thái game ghi. -> tab Người (title
+// "Thành viên"): tự tick nút .tm-hon "Hỗn chiến" cho chính mình (hàng
+// .tm-row.la-toi) nếu chưa tick; client chỉ cho Tông Chủ tick (quyền
+// doi_hon bậc 3) nên tick không ăn thì log rõ lý do đó. Mọi nhánh đều log,
+// không im lặng; đang có nút Vào trận/banner bật thì bỏ qua chuẩn bị để
+// không lỡ suất. Chưa kiểm acc thật — 20:50 tối nay là lần đầu.
 // ============ v2.1.60 (Bui lệnh 19:24-19:27 ngày 2026-12-27: "Nghiên cứu
 // không thêm" / "Làm luôn đi" — client mới game.cd494e4f4f3b.js) ============
 // (1) Tam Lộ CHỈ còn Thứ Tư 21:00 (client LICH_MO=[{thu:3,gio:21}], bỏ Chủ
@@ -24,8 +37,7 @@
 // tự bấm banner .dc-hud.dc-moi "Vào Tranh Mạch" hoặc nút .dc-go "Vào trận"
 // trong bảng .dc-box khi game mở suất; "Chưa có suất" thì log nguyên văn lý
 // do game ghi rồi bỏ suất (suất chỉ cho 4 liên minh bán kết Tông Môn Chiến
-// Thứ Bảy, người tick "Hỗn chiến" vào trước — tool KHÔNG tự tick Hỗn chiến/
-// kết minh thay Tông Chủ, không cướp xe/Thiên Đạo Ấn của người khác). Trong
+// Thứ Bảy, người tick "Hỗn chiến" vào trước — tool tự tick Hỗn chiến + tự kết minh từ v2.1.61 theo lệnh Bui, không cướp xe/Thiên Đạo Ấn của người khác). Trong
 // trận đi bộ Chạy+Auto (cấm bay khi mang Ấn/bị đánh) tới cứ điểm Linh Mạch
 // gần nhất giữ vòng, Khí Huyết <35% lùi doanh trại nhà hồi máu. KHÔNG khóa
 // cứng (khóa cứng chỉ Côn Bằng/Vận Tiêu/Đại Hội theo luật Bui). Chưa kiểm
@@ -256,7 +268,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.60';
+    return '2.1.61';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -23145,7 +23157,7 @@ var ITEM_SLOT = {};
     { id: 'cauhotaylk', ten: 'Câu Hồ Tây tới đủ cá (Luyện Khí)', lich: 'trong lịch Luyện Khí — farm ở Dược max trần Linh Thạch từ quái xong thì sang Hồ Tây câu tới khi game báo đủ cá trong ngày (cần Luyện Khí Tầng 7+)', hasReg: false },
     { id: 'phaquanlk', ten: 'Vườn + Phá quan (Luyện Khí)', lich: 'trong lịch Luyện Khí — tự lấy nguyên liệu đan cửa quan (đổi hạt, gieo/tưới/hái ở Vườn Cá Nhân, farm Dược Linh Thú lấy Linh Thúy) + luyện đan; đủ Đạo Hạnh + đủ đan thì tự phá quan. LK7–12 (v1.86): làm xong Dược Công là đổi hạt Phá Cảnh Đan ngay, thiếu Đạo Hạnh farm quái chọn khu vắng', hasReg: false },
     { id: 'tamlo', ten: 'Tam Lộ Tranh Phong', lich: '21:00 Thứ Tư (mở sổ 21:00, chốt sổ 21:16; v2.1.60 client mới bỏ suất Chủ Nhật) — tự ghi danh, canh nút Chấp Nhận liên tục bấm CHƠI LUÔN ngay khi hiện (cửa 20 giây, v2.0.41), chọn đường đẩy theo minimap + kiểm lính tank trụ + thủ nhà + phiếu đầu hàng (v2.0.80), ăn bãi rừng/Rồng/Baron, đánh trụ vòng quanh ra khỏi bệ đá (v2.0.40)', hasReg: true },
-    { id: 'tuminh', ten: 'Tứ Minh Tranh Mạch', lich: 'Chủ Nhật mở vào 20:50, khai chiến 21:00–21:25, 4 liên minh tranh Cổ Linh Mạch — tự bấm Vào Tranh Mạch/Vào trận, trong trận Chạy+Auto đi bộ theo cứ điểm Linh Mạch gần nhất (suất chỉ cho 4 liên minh bán kết Tông Môn Chiến Thứ Bảy; không có suất tool log lý do game ghi rồi bỏ suất, không tự tick Hỗn chiến/kết minh)', hasReg: true },
+    { id: 'tuminh', ten: 'Tứ Minh Tranh Mạch', lich: 'Chủ Nhật mở vào 20:50, khai chiến 21:00–21:25, 4 liên minh tranh Cổ Linh Mạch — tự bấm Vào Tranh Mạch/Vào trận, trong trận Chạy+Auto đi bộ theo cứ điểm Linh Mạch gần nhất (suất chỉ cho 4 liên minh bán kết Tông Môn Chiến Thứ Bảy; không có suất tool log lý do game ghi rồi bỏ suất, tự tick Hỗn chiến + tự kết minh trước giờ vào)', hasReg: true },
     { id: 'tranhbia', ten: 'Tranh Bia Phong Địa', lich: '21:00–21:30 Thứ Năm — tool chưa có chế độ tự làm', noteOnly: true },
     { id: 'vantieu', ten: 'Vận Tiêu', lich: 'SỰ KIỆN KHÓA CỨNG (v2.0.56, luật Bui 12:50 ngày 2026-12-01): luôn bật, khung cố định 12:00–12:45 mỗi ngày — đúng 12:00 tự nhận chuyến 1 rồi chạy vòng ĐỦ 6 chuyến trong khung (Bui chốt 12:51 ngày 2026-12-01), lỗi tạm thời thử lại trong khung, tới giờ Côn Bằng/Đại Hội thì nhường ngay rồi quay lại đi tiếp; quá 12:45 dừng Vận Tiêu chuyển việc khác (cướp tiêu nhiều từ 12:30), từ 12:30 thấy đông cướp tiêu/Kiếp Tặc (ngưỡng tạm 2 sự kiện) thì dừng sớm ngay; chuyến đang dở giao nốt rồi dừng; không còn suất vét 18:00, muốn Vận Tiêu ngoài khung thì bấm tay nút Vận Tiêu; chỉ Trúc Cơ trở lên (game nhận tiêu 11:00–22:00)', hasReg: false },
     { id: 'pkchinhma', ten: 'PK Chính Ma 11h–12h (Trúc Cơ)', lich: '11:00–12:00 mỗi ngày (khung giờ game ChinhDao GIO_MO=11/GIO_DONG=12) — LUÔN BẬT với acc Trúc Cơ trở lên (v2.0.23, không tắt tay được): farm Phong Địa với đủ Auto+Chạy+Phi Hành, Auto của game tự đánh trả người phe đối nghịch khi giao chiến (acc đã chọn hệ Chính/Ma mang Kiếm Hạp/Quỷ Phiên); chết trong khung bấm về làng ngay (không hồi sinh tại chỗ); 12:00 làm Vận Tiêu', hasReg: false },
@@ -34266,9 +34278,8 @@ function runSchedule(runId) {
   // trận HUD .dc-hud (.dc-gio, .dc-diem), rời .dc-go.dc-leave (tool không
   // tự rời). DaiChienUI trong closure __ns_ — chỉ lái DOM. Suất chỉ cho 4
   // liên minh bán kết Tông Môn Chiến Thứ Bảy (tông chủ 30 + tông viên
-  // 10x2), người tick "Hỗn chiến" vào trước — tool KHÔNG tự tick Hỗn
-  // chiến/kết minh thay Tông Chủ, không cướp xe/Thiên Đạo Ấn của người
-  // khác: trong trận giữ vòng cứ điểm Linh Mạch gần nhất, đi bộ Chạy+Auto
+  // 10x2), người tick "Hỗn chiến" vào trước — từ v2.1.61 tool tự tick Hỗn
+  // chiến + tự kết minh lúc 20:45 theo lệnh Bui, không cướp xe/Ấn người khác: trong trận giữ vòng cứ điểm Linh Mạch gần nhất, đi bộ Chạy+Auto
   // (cấm bay khi mang Ấn/bị đánh), Khí Huyết <35% lùi doanh trại nhà.
   var TUMINH = {
     W: 640, H: 512,
@@ -34307,6 +34318,135 @@ function runSchedule(runId) {
     if (/Rời/.test(t)) return 'leave';
     return 'unknown';
   }
+
+  // v2.1.61: phân loại trạng thái tab Minh từ chữ game vẽ (hàm thuần để test).
+  function tmMinhState(panelText, hasInviteBtn, hasAcceptBtn) {
+    var t = String(panelText || '').replace(/\s+/g, ' ');
+    if (hasAcceptBtn) return 'accept';
+    if (/Khoá kết minh tới|Đang khoá/.test(t)) return 'locked';
+    if (/Rời Minh|Giải Tán Minh|Chủ minh/.test(t)) return 'in';
+    if (hasInviteBtn) return 'invite';
+    if (/Đại Tông Môn không kết/.test(t)) return 'dai';
+    if (/Chưa có lời mời|Chưa có Liên Minh/.test(t)) return 'none';
+    return 'unknown';
+  }
+  // v2.1.61 (Bui lệnh 19:32 27/12: tự tick Hỗn chiến + kết minh luôn).
+  // DOM thật trích bundle game.cd494e4f4f3b.js: #btn-sect mở bảng Tông Môn,
+  // tab button.tm-tab (title "Liên Minh Tông"/"Thành viên"), lời mời
+  // .tm-minh-moi nút "Nhận" (sect.minh.traLoi), nút "Mời kết minh" mở hộp
+  // thoại danh sách Tiểu Tông nút "Mời" (sect.minh.moi), hàng người
+  // .tm-row.tv (.la-toi = mình) nút .tm-hon "Hỗn chiến" (sect.doiHon, chỉ
+  // Tông Chủ quyền doi_hon bậc 3 tick được). Mọi nhánh log rõ, có trần giờ.
+  function tmAutoHonMinh(runId, deadlineMs) {
+    function txt(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
+    function shown(el) { return !!(el && elShown(el)); }
+    function btnByText(root, label) {
+      if (!root) return null;
+      var bs = root.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        if (txt(bs[i]) === label && shown(bs[i])) return bs[i];
+      }
+      return null;
+    }
+    function tabBtn(title) {
+      var bs = document.querySelectorAll('button.tm-tab');
+      for (var i = 0; i < bs.length; i++) if (bs[i].title === title && shown(bs[i])) return bs[i];
+      return null;
+    }
+    function panel() { return document.querySelector('.tm-panel.tm-tong'); }
+    async function waitPanel(ms) {
+      var t0 = Date.now();
+      while (alive(runId) && Date.now() - t0 < ms && Date.now() < deadlineMs) {
+        if (shown(panel()) && tabBtn('Liên Minh Tông')) return true;
+        await sleep(400);
+      }
+      return false;
+    }
+    return (async function () {
+      try {
+        log('Tứ Minh chuẩn bị: tự tick Hỗn chiến + tự kết minh (lệnh Bui 19:32) — mở bảng Tông Môn');
+        if (!shown(panel())) {
+          var sectBtn = document.querySelector('#btn-sect');
+          if (!shown(sectBtn)) { log('Tứ Minh chuẩn bị: không thấy nút Tông Môn (#btn-sect) — acc chưa vào tông môn hoặc HUD chưa nạp, bỏ bước tick/kết minh'); return; }
+          pressDom(sectBtn);
+        }
+        if (!(await waitPanel(8000))) { log('Tứ Minh chuẩn bị: bấm nút Tông Môn mà bảng không hiện (tab Minh không thấy) — bỏ bước tick/kết minh, vẫn canh vào trận'); return; }
+        // ---- Kết minh (tab Minh) ----
+        var minhTab = tabBtn('Liên Minh Tông');
+        if (minhTab && minhTab.className.indexOf(' on') < 0) { pressDom(minhTab); await sleep(900); }
+        var p = panel();
+        var acceptBtn = null;
+        var moiRows = p ? p.querySelectorAll('.tm-minh-moi .tm-row') : [];
+        for (var mi = 0; mi < moiRows.length; mi++) {
+          var nb = btnByText(moiRows[mi], 'Nhận');
+          if (nb && !nb.disabled) { acceptBtn = nb; break; }
+        }
+        var inviteBtn = btnByText(p, 'Mời kết minh');
+        var state = tmMinhState(txt(p), !!(inviteBtn && !inviteBtn.disabled), !!acceptBtn);
+        if (state === 'accept') {
+          var chuTen = txt(acceptBtn.closest('.tm-row') && acceptBtn.closest('.tm-row').querySelector('b')) || '?';
+          pressDom(acceptBtn);
+          log('Tứ Minh kết minh: có lời mời từ "' + chuTen + '" — đã bấm "Nhận" tự kết minh');
+          await sleep(1500);
+          log('Tứ Minh kết minh: sau khi Nhận, tab Minh hiện "' + txt(panel()).slice(0, 180) + '"');
+        } else if (state === 'invite') {
+          var invited = 0;
+          while (alive(runId) && invited < 2 && Date.now() < deadlineMs) {
+            var ib = btnByText(panel(), 'Mời kết minh');
+            if (!ib || ib.disabled) break;
+            pressDom(ib);
+            await sleep(1400);
+            var rows = document.querySelectorAll('.tm-panel .tm-list .tm-row');
+            var target = null, targetTen = '';
+            for (var ri = 0; ri < rows.length; ri++) {
+              var mb = btnByText(rows[ri], 'Mời');
+              if (mb && !mb.disabled) { target = mb; targetTen = txt(rows[ri].querySelector('b')) || '?'; break; }
+            }
+            if (!target) {
+              log('Tứ Minh kết minh: hộp thoại Mời kết minh hiện "' + txt(document.querySelector('.tm-panel')).slice(0, 180) + '" — không có Tiểu Tông nào mời được');
+              var back0 = btnByText(document, 'Quay lại');
+              if (back0) { pressDom(back0); await sleep(800); }
+              break;
+            }
+            pressDom(target);
+            invited++;
+            log('Tứ Minh kết minh: đã bấm "Mời" kết minh với Tiểu Tông "' + targetTen + '" (lời mời ' + invited + '/2, chờ tông ấy Nhận)');
+            await sleep(1600);
+            var back = btnByText(document, 'Quay lại');
+            if (back) { pressDom(back); await sleep(900); }
+            if (!(await waitPanel(5000))) break;
+            var mt = tabBtn('Liên Minh Tông');
+            if (mt && mt.className.indexOf(' on') < 0) { pressDom(mt); await sleep(800); }
+          }
+          if (!invited) log('Tứ Minh kết minh: nút "Mời kết minh" có nhưng không gửi được lời mời nào — tab Minh hiện "' + txt(panel()).slice(0, 180) + '"');
+        } else {
+          log('Tứ Minh kết minh: trạng thái tab Minh = ' + state + ' — game ghi "' + txt(p).slice(0, 220) + '" (đã có minh thì giữ nguyên, khoá/Đại Tông/chưa lời mời thì không kết được lúc này)');
+        }
+        // ---- Tick Hỗn chiến cho chính mình (tab Người) ----
+        if (!(await waitPanel(5000))) { log('Tứ Minh Hỗn chiến: bảng Tông Môn đã đóng sau bước kết minh — không tick được'); return; }
+        var nguoiTab = tabBtn('Thành viên');
+        if (!nguoiTab) { log('Tứ Minh Hỗn chiến: không thấy tab Người (Thành viên) trong bảng Tông Môn — không tick được'); return; }
+        if (nguoiTab.className.indexOf(' on') < 0) { pressDom(nguoiTab); await sleep(900); }
+        function selfHonBtn() {
+          var row = document.querySelector('.tm-row.la-toi');
+          return row ? row.querySelector('button.tm-hon') : null;
+        }
+        var hb = selfHonBtn();
+        if (!hb || !shown(hb)) { log('Tứ Minh Hỗn chiến: tab Người không thấy hàng của mình/nút Hỗn chiến — bảng hiện "' + txt(panel()).slice(0, 180) + '"'); return; }
+        if (hb.className.indexOf(' on') >= 0) { log('Tứ Minh Hỗn chiến: mình đã trong đội hỗn chiến rồi (nút Hỗn chiến đang bật)'); return; }
+        pressDom(hb);
+        await sleep(1600);
+        var hb2 = selfHonBtn();
+        if (hb2 && hb2.className.indexOf(' on') >= 0) log('Tứ Minh Hỗn chiến: đã tự tick Hỗn chiến cho mình — nút đang bật, có chỗ trước ở Tứ Minh');
+        else log('Tứ Minh Hỗn chiến: bấm tick mà nút chưa bật — client chỉ cho Tông Chủ tick (quyền doi_hon), acc này không phải Tông Chủ hoặc đội đã đủ người; game ghi "' + txt(panel()).slice(0, 160) + '"');
+      } catch (e) {
+        log('Tứ Minh chuẩn bị tick/kết minh lỗi: ' + ((e && e.message) || e) + ' — vẫn canh vào trận như cũ');
+      } finally {
+        try { closeDialogIfOpen(); } catch (e2) {}
+        await sleep(500);
+      }
+    })();
+  }
   function runTuMinh(runId, opts) {
     opts = opts || {};
     var schedStop = function (r) { if (opts.schedule) return r; stopToolRun(runId, r); return r; };
@@ -34325,7 +34465,16 @@ function runSchedule(runId) {
           log('Tứ Minh: chưa tới giờ mở vào — suất kế Chủ Nhật mở vào 20:50, khai chiến 21:00' + (startMs ? ' (' + fmtTime(startMs) + ')' : '') + '; Lịch trình sẽ tự tới lượt 20:45 Chủ Nhật');
           return schedStop('chưa tới giờ Tứ Minh');
         }
-        log('Tứ Minh Tranh Mạch: suất Chủ Nhật mở vào 20:50, khai chiến 21:00–21:25 — canh banner "Vào Tranh Mạch"/nút "Vào trận" tới 21:00 (suất do game quyết: 4 liên minh bán kết Tông Môn Chiến, người tick Hỗn chiến vào trước; tool không tự tick/kết minh)');
+        // v2.1.61: chuẩn bị tự tick Hỗn chiến + kết minh trước giờ vào;
+        // nút Vào trận/banner đã bật thì bỏ qua để không lỡ suất.
+        var goNow = document.querySelector('.dc-box .dc-go') || document.querySelector('.dc-go:not(.dc-leave)');
+        var bannerNow = document.querySelector('.dc-hud.dc-moi');
+        var enterNow = (tmShown(bannerNow) && /Vào Tranh Mạch/.test(tmText(bannerNow))) ||
+          (tmShown(goNow) && tmGoState(tmText(goNow), !!goNow.disabled) === 'enter');
+        if (enterNow) log('Tứ Minh: nút vào trận đã bật — bỏ qua bước tick/kết minh để không lỡ suất');
+        else await tmAutoHonMinh(runId, Math.min(startMs - 30000, Date.now() + 4 * 60000));
+        if (!alive(runId)) return 'đã dừng';
+        log('Tứ Minh Tranh Mạch: suất Chủ Nhật mở vào 20:50, khai chiến 21:00–21:25 — canh banner "Vào Tranh Mạch"/nút "Vào trận" tới 21:00 (suất do game quyết: 4 liên minh bán kết Tông Môn Chiến, người tick Hỗn chiến vào trước; tool tự tick Hỗn chiến + tự kết minh lúc 20:45)');
         var entered = false, lastBannerPress = 0, lastGoPress = 0, lastWaitLog = 0, lastSayLog = '';
         while (alive(runId) && Date.now() < startMs) {
           if (readMapId() === 'dai_chien') { entered = true; break; }
@@ -34361,7 +34510,7 @@ function runSchedule(runId) {
               continue;
             }
             if (gState === 'noslot') {
-              log('Tứ Minh: game báo "' + gTxt + '"' + (notice ? ' — lý do: "' + notice.slice(0, 200) + '"' : ' (không ghi lý do)') + ' — bỏ suất này, không tự tick Hỗn chiến/kết minh thay Tông Chủ');
+              log('Tứ Minh: game báo "' + gTxt + '"' + (notice ? ' — lý do: "' + notice.slice(0, 200) + '"' : ' (không ghi lý do)') + ' — bỏ suất này (đã thử tự tick Hỗn chiến/kết minh ở bước chuẩn bị 20:45, xem log trên)');
               return schedStop('chưa đủ điều kiện ghi danh Tứ Minh: ' + (notice || gTxt));
             }
             if (gState === 'locked') {
@@ -39473,7 +39622,7 @@ function runSchedule(runId) {
     resumeCmdCheck: resumeCmdCheck, // v2.1.11: xong khóa cứng quay lại chức năng lệnh cứng đang chờ
     tlTankAction: tlTankAction, // v2.1.2: trần chờ lính tank trụ Tam Lộ
     startTuMinh: function () { startTool('tuminh', { manual: true, app: true }); }, // v2.1.60
-    TUMINH: TUMINH, tmPickSite: tmPickSite, tmGoState: tmGoState, tmNearestCamp: tmNearestCamp, // v2.1.60: hàm thuần Tứ Minh để test
+    TUMINH: TUMINH, tmPickSite: tmPickSite, tmGoState: tmGoState, tmNearestCamp: tmNearestCamp, tmMinhState: tmMinhState, tmAutoHonMinh: tmAutoHonMinh, // v2.1.60: hàm thuần Tứ Minh để test
     PHAP_BAO_TU_KICH: PHAP_BAO_TU_KICH, phapBaoBagState: phapBaoBagState, lsEggState: lsEggState, // v2.1.60: nhận diện pháp bảo/trứng để test
     hardNextLeadMs: hardNextLeadMs,
     evResultClass: evResultClass,
