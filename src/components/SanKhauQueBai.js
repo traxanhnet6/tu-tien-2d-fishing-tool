@@ -1,17 +1,25 @@
-// Sân khấu hình ảnh cho Lập quẻ + Bói bài — dựng như cảnh game 2D:
-// nền trời đêm thủy mặc (trăng, sao, sương trôi, núi), thái cực xoay chậm,
-// 3 đồng xu tung nảy có bóng đổ, hào vẽ dần từ dưới lên, hào động phát sáng,
-// bài xào rồi chia + lật từng lá. Chỉ dùng Animated có sẵn của React Native,
-// không thêm thư viện, chạy được cả Android/iOS, không cần mạng.
+// Sân khấu hình ảnh cho Lập quẻ + Bói bài — cảnh bàn gỗ khăn đỏ, ảnh thật,
+// chuyển động theo dãy vật lý (src/lib/vatly.js).
+//
+// SỬA CRASH 2.5.3 (video Bui gửi 27/12/2026, iPhone v2.5.2): gieo xu hiện
+// "Cảnh chuyển động tạm không hiện được" (hàng rào lỗi bắt được), rút bài
+// thoát hẳn ra màn hình chính. Cả hai cảnh đều dựng hàng chục nút nội suy
+// Animated native-driver (58 mốc/xu, rotateX/rotateY lồng 2 lớp + perspective).
+// Bản này BỎ HẲN Animated khỏi sân khấu quẻ/bài: đồng hồ JS 30fps tính thẳng
+// transform từng khung từ dãy vật lý — không còn đồ thị animation native để sập,
+// transform tĩnh từng khung iOS/Android đều vẽ bình thường.
+//
+// XU 3D THẬT: đồng xu là khối có độ dày — 9 lớp vòng cạnh đồng xếp dọc trục
+// pháp tuyến của mặt xu (lệch theo sin góc lật), hai mặt ảnh thật lật rotateX,
+// viền đồng + tối mặt theo góc nghiêng, bóng trên khăn theo độ cao. Khi xu
+// dựng đứng, cạnh đồng lộ thành thanh dày; khi nằm, vành cạnh hiện dưới mặt xu.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { xuGieoThat, laBaiRutThat, xaoRiffle } from '../lib/vatly';
 
-// Ảnh thật: nền bàn gỗ + khăn đỏ trong nhà, mặt chữ / mặt sau đồng xu cổ lỗ vuông.
 const NEN_BAN = require('../../assets/nen-ban-gieo-xu.jpg');
 const XU_MAT_CHU = require('../../assets/xu-mat-chu.png');
 const XU_MAT_SAU = require('../../assets/xu-mat-sau.png');
-// Ảnh thật: lưng bài đỏ hoa văn vàng, mặt giấy ngà viền vàng.
 const BAI_LUNG = require('../../assets/bai-lung-that.jpg');
 const BAI_MAT_GIAY = require('../../assets/bai-mat-giay-that.jpg');
 
@@ -20,121 +28,124 @@ const VANG_DAM = '#b8862e';
 const DO = '#e4573d';
 const KEM = '#f5ecd7';
 
-const SAO = [
-  [8, 6], [18, 14], [30, 5], [44, 11], [58, 6], [70, 15], [82, 7], [92, 13],
-  [13, 24], [88, 26], [36, 20], [64, 22], [50, 16], [24, 30], [76, 31],
-];
+const kep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-function NenTroi({ children, cao }) {
-  const xoay = useRef(new Animated.Value(0)).current;
-  const suong = useRef(new Animated.Value(0)).current;
-  const nhapNhay = useRef(new Animated.Value(0.35)).current;
-  useEffect(() => {
-    const a1 = Animated.loop(Animated.timing(xoay, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: true }));
-    const a2 = Animated.loop(Animated.sequence([
-      Animated.timing(suong, { toValue: 1, duration: 5200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      Animated.timing(suong, { toValue: 0, duration: 5200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-    ]));
-    const a3 = Animated.loop(Animated.sequence([
-      Animated.timing(nhapNhay, { toValue: 1, duration: 1400, useNativeDriver: true }),
-      Animated.timing(nhapNhay, { toValue: 0.35, duration: 1400, useNativeDriver: true }),
-    ]));
-    a1.start(); a2.start(); a3.start();
-    return () => { a1.stop(); a2.stop(); a3.stop(); };
-  }, [xoay, suong, nhapNhay]);
-  const goc = xoay.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const suongX = suong.interpolate({ inputRange: [0, 1], outputRange: [-26, 26] });
-  return (
-    <View style={[styles.sanKhau, { minHeight: cao }]}>
-      {/* trăng + quầng sáng */}
-      <View style={styles.quangTrang} />
-      <View style={styles.trang} />
-      {SAO.map(([x, y], i) => (
-        <Animated.View key={i} style={[styles.sao, { left: `${x}%`, top: `${y}%`, opacity: i % 2 ? nhapNhay : 0.75 }]} />
-      ))}
-      {/* thái cực xoay chậm sau lưng quẻ/bài */}
-      <Animated.View style={[styles.thaiCuc, { transform: [{ rotate: goc }] }]}>
-        <View style={styles.thaiCucNuaDen} />
-        <View style={[styles.thaiCucCham, { top: 16, backgroundColor: '#10151f' }]} />
-        <View style={[styles.thaiCucCham, { bottom: 16, backgroundColor: KEM }]} />
-      </Animated.View>
-      {/* núi xa + sương trôi */}
-      <View style={[styles.nui, { left: -40, bottom: 26 }]} />
-      <View style={[styles.nui, { right: -50, bottom: 40, transform: [{ rotate: '45deg' }, { scale: 1.25 }] }]} />
-      <Animated.View style={[styles.suong, { bottom: 54, transform: [{ translateX: suongX }] }]} />
-      <Animated.View style={[styles.suong, { bottom: 18, opacity: 0.16, transform: [{ translateX: Animated.multiply(suongX, -1) }] }]} />
-      {children}
-    </View>
-  );
+// Lấy mẫu dãy vật lý tại tiến độ u (0..1): nội suy tuyến tính từng kênh trong JS.
+function layMau(day, u) {
+  const moc = day.moc;
+  const x = kep(u, 0, 1);
+  let i = 0;
+  while (i < moc.length - 2 && moc[i + 1] < x) i += 1;
+  const a = moc[i]; const b = moc[i + 1] != null ? moc[i + 1] : a;
+  const f = b > a ? kep((x - a) / (b - a), 0, 1) : 0;
+  const ra = {};
+  for (const k of Object.keys(day)) {
+    if (k === 'moc') continue;
+    const arr = day[k];
+    const v0 = arr[i] != null ? arr[i] : 0;
+    const v1 = arr[i + 1] != null ? arr[i + 1] : v0;
+    ra[k] = v0 + (v1 - v0) * f;
+  }
+  return ra;
 }
 
-function DongXu({ mat, anim, lech, hat }) {
-  // Đồng xu cổ thật hai mặt: mặt chữ 乾隆通寶 (ngửa = 3), mặt sau trơn (sấp = 2).
-  // Xóc chụm trong tay -> hất xuống khăn -> nảy, trượt, lắc nằm đúng mặt đã gieo
-  // (dãy vật lý xuGieoThat: số nửa vòng lật chẵn/lẻ chốt mặt cuối).
+// Đồng hồ cảnh: chạy 30fps bằng requestAnimationFrame, trả giây đã trôi.
+// Bỏ qua = nhảy tới cuối; xem lại = tăng luot để chạy lại từ đầu.
+function useDongHo(tongGiay, luot) {
+  const [t, setT] = useState(0);
+  const dungRef = useRef(false);
+  useEffect(() => {
+    dungRef.current = false;
+    setT(0);
+    let raf = 0;
+    let batDau = null;
+    let khungTruoc = 0;
+    const buoc = (now) => {
+      if (dungRef.current) return;
+      if (batDau == null) batDau = now;
+      if (now - khungTruoc >= 33) {
+        khungTruoc = now;
+        const giay = (now - batDau) / 1000;
+        setT(Math.min(giay, tongGiay));
+        if (giay >= tongGiay) return;
+      }
+      raf = requestAnimationFrame(buoc);
+    };
+    raf = requestAnimationFrame(buoc);
+    return () => { dungRef.current = true; cancelAnimationFrame(raf); };
+  }, [tongGiay, luot]);
+  const boQua = () => { dungRef.current = true; setT(tongGiay); };
+  return [t, boQua];
+}
+
+const MAU_CANH_XU = ['#4a3013', '#5c3d1a', '#6e4a22', '#7d5628', '#8a6130', '#7d5628', '#6e4a22', '#5c3d1a', '#4a3013'];
+
+function DongXu3D({ mat, lech, hat, u }) {
   const day = useMemo(() => xuGieoThat({ mat, lech, hat }), [mat, lech, hat]);
-  const noi = (arr, deg) => anim.interpolate({
-    inputRange: day.moc, outputRange: deg ? arr.map(g => `${g}deg`) : arr,
-  });
-  const x = noi(day.x); const y = noi(day.y);
-  const lat = noi(day.lat, true);
-  const latSau = anim.interpolate({ inputRange: day.moc, outputRange: day.lat.map(g => `${g + 180}deg`) });
-  const xoay = noi(day.xoay, true); const lechZ = noi(day.lechZ, true);
-  const tiLe = noi(day.tiLe);
-  const bong = noi(day.bong); const bongX = noi(day.bongX); const bongY = noi(day.bongY);
-  const sang = anim.interpolate({ inputRange: day.moc, outputRange: day.sang.map(v => v * 0.22) });
-  const dayCanh = noi(day.day);
+  const s = layMau(day, u);
+  const latRad = (s.lat * Math.PI) / 180;
+  const doDay = 11; // độ dày khối xu (px trên màn hình)
+  const lechPhapTuyen = Math.sin(latRad); // trục dày chiếu xuống mặt bàn
+  const depMat = Math.max(0.05, Math.abs(Math.cos(latRad))); // độ dẹt của vành cạnh
+  const toi = 0.3 * (1 - Math.abs(Math.cos(((s.lat - 58) * Math.PI) / 180)));
   const dichX = lech * 88; const dichY = -lech * 24;
-  const nhan = anim.interpolate({ inputRange: [0, 0.84, 0.94, 1], outputRange: [0, 0, 1, 1] });
+  const nhan = kep((u - 0.88) / 0.08, 0, 1);
+  const matXu = (anh, gocLat) => (
+    <View style={[styles.xuMatThat, { transform: [{ perspective: 700 }, { rotateX: `${gocLat}deg` }, { rotateZ: `${s.xoay}deg` }] }]}>
+      <Image source={anh} style={styles.xuAnh} resizeMode="contain" />
+      <View style={[styles.xuToiMat, { opacity: toi }]} />
+      <View style={[styles.xuSang, { opacity: s.sang * 0.2 }]} />
+      <View style={styles.xuVienMat} />
+    </View>
+  );
   return (
     <View style={styles.xuLop} pointerEvents="none">
-      {/* bóng đổ trên khăn: càng bay cao bóng càng nhỏ, mờ và lệch theo sáng cửa sổ */}
-      <Animated.View style={[styles.xuBongThat, {
-        opacity: anim.interpolate({ inputRange: day.moc, outputRange: day.bong.map(v => v * 0.62) }),
-        transform: [{ translateX: bongX }, { translateY: bongY }, { scaleX: bong }, { scaleY: bong }],
+      <View style={[styles.xuBongThat, {
+        opacity: s.bong * 0.62,
+        transform: [{ translateX: s.bongX }, { translateY: s.bongY }, { scaleX: s.bong }, { scaleY: s.bong }],
       }]} />
-      {/* cạnh đồng xu lộ ra khi xu dựng đứng giữa vòng lật */}
-      <Animated.View style={[styles.xuCanh, {
-        opacity: dayCanh,
-        transform: [{ translateX: x }, { translateY: y }, { rotateZ: lechZ }, { scale: tiLe }],
-      }]} />
-      <Animated.View style={[styles.xuThat, {
+      {MAU_CANH_XU.map((mau, i) => {
+        const frac = (i - (MAU_CANH_XU.length - 1) / 2) / ((MAU_CANH_XU.length - 1) / 2);
+        return (
+          <View key={i} style={[styles.xuLopCanh, {
+            borderColor: mau,
+            transform: [
+              { translateX: s.x },
+              { translateY: s.y + frac * (doDay / 2) * lechPhapTuyen },
+              { rotateZ: `${s.lechZ}deg` },
+              { scale: s.tiLe },
+              { scaleY: depMat },
+            ],
+          }]} />
+        );
+      })}
+      <View style={[styles.xuThat, {
         transform: [
-          { perspective: 700 }, { translateX: x }, { translateY: y },
-          { rotateZ: lechZ }, { scale: tiLe },
+          { perspective: 700 }, { translateX: s.x }, { translateY: s.y },
+          { rotateZ: `${s.lechZ}deg` }, { scale: s.tiLe },
         ],
       }]}>
-        <Animated.View style={[styles.xuMatThat, { transform: [{ perspective: 700 }, { rotateX: lat }, { rotateZ: xoay }] }]}>
-          <Image source={XU_MAT_CHU} style={styles.xuAnh} resizeMode="contain" />
-          <Animated.View style={[styles.xuSang, { opacity: sang }]} />
-        </Animated.View>
-        <Animated.View style={[styles.xuMatThat, { transform: [{ perspective: 700 }, { rotateX: latSau }, { rotateZ: xoay }] }]}>
-          <Image source={XU_MAT_SAU} style={styles.xuAnh} resizeMode="contain" />
-          <Animated.View style={[styles.xuSang, { opacity: sang }]} />
-        </Animated.View>
-      </Animated.View>
-      <Animated.View style={[styles.xuNhan, {
+        {matXu(XU_MAT_CHU, s.lat)}
+        {matXu(XU_MAT_SAU, s.lat + 180)}
+      </View>
+      <View style={[styles.xuNhan, {
         opacity: nhan,
         transform: [{ translateX: dichX }, { translateY: dichY + 56 }],
       }]}>
         <Text style={styles.xuNhanChu}>{mat === 3 ? 'NGỬA · 3' : 'SẤP · 2'}</Text>
-      </Animated.View>
+      </View>
     </View>
   );
 }
 
 const TEN_TONG = { 6: 'lão âm — hào âm ĐỘNG', 7: 'thiếu dương', 8: 'thiếu âm', 9: 'lão dương — hào dương ĐỘNG' };
+const BAT_DAU = 0.35;
+const MOI_LUOT = 2.24;
 
 export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu = true }) {
   const [luot, setLuot] = useState(0);
-  const [pha, setPha] = useState(0); // 0..6: số hào đã hiện
-  const [luotGieo, setLuotGieo] = useState(0); // hào đang gieo (mặt xu theo lượt này)
-  const [dangChay, setDangChay] = useState(true);
-  const xuAnim = useRef([new Animated.Value(1), new Animated.Value(1), new Animated.Value(1)]).current;
-  const haoAnim = useRef(lines.map(() => new Animated.Value(0))).current;
-  const tenAnim = useRef(new Animated.Value(0)).current;
-  const nhipDong = useRef(new Animated.Value(0.55)).current;
-  const boQuaRef = useRef(false);
+  const tongGiay = BAT_DAU + 6 * MOI_LUOT + 0.4;
+  const [t, boQua] = useDongHo(tongGiay, luot);
 
   const matXu = useMemo(() => {
     if (coins && coins.length === 6) return coins;
@@ -142,51 +153,12 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
   }, [coins, lines]);
   const tong = matXu.map(c => c.reduce((a, b) => a + b, 0));
 
-  useEffect(() => {
-    boQuaRef.current = false;
-    setPha(0); setLuotGieo(0); setDangChay(true);
-    haoAnim.forEach(v => v.setValue(0));
-    tenAnim.setValue(0);
-    let huy = false;
-    const hen = [];
-    for (let i = 0; i < 6; i++) {
-      hen.push(setTimeout(() => {
-        if (huy || boQuaRef.current) return;
-        setLuotGieo(i);
-        xuAnim.forEach((v, j) => {
-          v.setValue(0);
-          Animated.timing(v, { toValue: 1, duration: 1900, delay: j * 70, easing: Easing.linear, useNativeDriver: true }).start();
-        });
-        hen.push(setTimeout(() => {
-          if (huy || boQuaRef.current) return;
-          setPha(i + 1);
-          Animated.spring(haoAnim[i], { toValue: 1, friction: 6, tension: 90, useNativeDriver: true }).start();
-          if (i === 5) {
-            setDangChay(false);
-            Animated.spring(tenAnim, { toValue: 1, friction: 5, tension: 60, delay: 260, useNativeDriver: true }).start();
-          }
-        }, 1980));
-      }, 350 + i * 2240));
-    }
-    const nhip = Animated.loop(Animated.sequence([
-      Animated.timing(nhipDong, { toValue: 1, duration: 650, useNativeDriver: true }),
-      Animated.timing(nhipDong, { toValue: 0.55, duration: 650, useNativeDriver: true }),
-    ]));
-    nhip.start();
-    return () => { huy = true; hen.forEach(clearTimeout); nhip.stop();
-      xuAnim.forEach(v => v.stopAnimation()); haoAnim.forEach(v => v.stopAnimation());
-      tenAnim.stopAnimation(); nhipDong.stopAnimation(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [luot, hex && hex.n]);
-
-  const boQua = () => {
-    boQuaRef.current = true;
-    xuAnim.forEach(v => v.stopAnimation()); haoAnim.forEach(v => v.stopAnimation()); tenAnim.stopAnimation();
-    setLuotGieo(5); setPha(6); setDangChay(false);
-    xuAnim.forEach(v => v.setValue(1));
-    haoAnim.forEach(v => v.setValue(1));
-    tenAnim.setValue(1);
-  };
+  const luotGieo = kep(Math.floor((t - BAT_DAU) / MOI_LUOT), 0, 5);
+  let pha = 0;
+  for (let i = 0; i < 6; i++) if (t >= BAT_DAU + i * MOI_LUOT + 1.98) pha = i + 1;
+  const dangChay = pha < 6;
+  const nhipDong = 0.55 + 0.45 * Math.abs(Math.sin(t * 4.8));
+  const tenP = kep((t - (BAT_DAU + 5 * MOI_LUOT + 2.24)) / 0.4, 0, 1);
 
   const dangGieo = Math.min(pha + 1, 6);
   const trangThai = pha >= 6
@@ -202,10 +174,10 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
       <Text style={styles.tieuDeBan}>{gieoXu ? 'GIEO BA ĐỒNG XU' : 'KẾT QUẺ'}</Text>
       <View style={styles.khuXuThat}>
         {[0, 1, 2].map(j => (
-          <DongXu
+          <DongXu3D
             key={`${luot}-${j}`}
             mat={matXu[luotGieo][j]}
-            anim={xuAnim[j]}
+            u={kep((t - BAT_DAU - luotGieo * MOI_LUOT - j * 0.07) / 1.9, 0, 1)}
             lech={j - 1}
             hat={luotGieo * 3 + j + 1}
           />
@@ -218,6 +190,7 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
             const pos = i + 1;
             const laDong = dong.includes(pos);
             const mau = laDong ? DO : VANG;
+            const p = kep((t - (BAT_DAU + i * MOI_LUOT + 1.98)) / 0.35, 0, 1);
             const vach = l === 1
               ? <View style={[styles.vach, { backgroundColor: mau }]} />
               : (
@@ -227,33 +200,24 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
                 </View>
               );
             return (
-              <Animated.View
+              <View
                 key={pos}
-                style={[
-                  styles.hangHao,
-                  {
-                    opacity: haoAnim[i],
-                    transform: [
-                      { translateY: haoAnim[i].interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
-                      { scaleX: haoAnim[i].interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) },
-                    ],
-                  },
-                ]}
+                style={[styles.hangHao, {
+                  opacity: p,
+                  transform: [{ translateY: 16 * (1 - p) }, { scaleX: 0.4 + 0.6 * p }],
+                }]}
               >
                 {vach}
-                {laDong ? <Animated.View style={[styles.chamDong, { opacity: nhipDong }]} /> : null}
+                {laDong ? <View style={[styles.chamDong, { opacity: nhipDong }]} /> : null}
                 <Text style={[styles.nhanHao, laDong && { color: DO }]}>{laDong ? `hào ${pos} động` : `hào ${pos}`}</Text>
-              </Animated.View>
+              </View>
             );
           })}
         </View>
-        <Animated.View style={{
-          alignItems: 'center', opacity: tenAnim,
-          transform: [{ scale: tenAnim.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }],
-        }}>
+        <View style={{ alignItems: 'center', opacity: tenP, transform: [{ scale: 0.7 + 0.3 * tenP }] }}>
           <Text style={styles.tenQue}>{hex.han}  Quẻ {hex.n}: {hex.name}{bien ? `  →  ${bien.name}` : ''}</Text>
           <Text style={styles.nghiaQue}>{hex.yNghia}</Text>
-        </Animated.View>
+        </View>
         <View style={styles.hangNutBan}>
           {dangChay ? (
             <TouchableOpacity style={styles.nutBan} onPress={boQua}>
@@ -299,42 +263,32 @@ function hangLa(bo, c) {
   return { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.so] || String(c.so);
 }
 
-function LaBai({ bo, c, anim, nho, thuTu, tongLa }) {
-  // Rút như ngoài đời: lá trượt ra khỏi bộ, nhấc lên bay vòng cung, lật mặt
-  // giữa đường, chạm khăn nảy thấp rồi nằm lệch tự nhiên (vatly.laBaiRutThat).
+
+function LaBai({ bo, c, u, nho, thuTu, tongLa }) {
   const tuX = Math.max(-230, Math.min(230, ((tongLa - 1) / 2 - thuTu) * (nho ? 80 : 112)));
   const day = useMemo(() => laBaiRutThat({ tuX, hat: thuTu + 1 }), [tuX, thuTu]);
-  const noi = (arr, deg) => anim.interpolate({
-    inputRange: day.moc, outputRange: deg ? arr.map(g => `${g}deg`) : arr,
-  });
-  const lat = noi(day.lat, true);
-  const latTruoc = anim.interpolate({ inputRange: day.moc, outputRange: day.lat.map(g => `${g + 180}deg`) });
-  const ngua = noi(day.ngua, true); const xoayZ = noi(day.xoayZ, true);
-  const bayY = noi(day.y); const bayX = noi(day.x);
-  const tiLe = noi(day.tiLe);
-  const bong = noi(day.bong); const bongX = noi(day.bongX);
-  const sang = anim.interpolate({ inputRange: day.moc, outputRange: day.sang.map(v => v * 0.35) });
+  const s = layMau(day, u);
   const mau = mauLa(bo, c);
   const bieu = bieuTuongLa(bo, c);
   const hang = hangLa(bo, c);
   const pips = bo === 'Bài Tây' && c.so <= 10 ? PIP_VI_TRI[c.so] : null;
   return (
     <View style={[styles.laO, nho && styles.laONho]}>
-      <Animated.View style={[styles.laBongThat, nho && styles.laBongNho, {
-        opacity: anim.interpolate({ inputRange: day.moc, outputRange: day.bong.map(v => v * 0.55) }),
-        transform: [{ translateX: bongX }, { scaleX: bong }, { scaleY: bong }],
+      <View style={[styles.laBongThat, nho && styles.laBongNho, {
+        opacity: s.bong * 0.55,
+        transform: [{ translateX: s.bongX }, { scaleX: s.bong }, { scaleY: s.bong }],
       }]} />
-      <Animated.View style={[styles.la, nho && styles.laNho, {
+      <View style={[styles.la, nho && styles.laNho, {
         transform: [
-          { perspective: 850 }, { translateX: bayX }, { translateY: bayY },
-          { rotateX: ngua }, { rotateZ: xoayZ }, { scale: tiLe },
+          { perspective: 850 }, { translateX: s.x }, { translateY: s.y },
+          { rotateX: `${s.ngua}deg` }, { rotateZ: `${s.xoayZ}deg` }, { scale: s.tiLe },
         ],
       }]}>
-        <Animated.View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: lat }] }]}>
+        <View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: `${s.lat}deg` }] }]}>
           <Image source={BAI_LUNG} style={styles.laAnhThat} resizeMode="cover" />
-          <Animated.View style={[styles.laSang, { opacity: sang }]} />
-        </Animated.View>
-        <Animated.View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: latTruoc }] }]}>
+          <View style={[styles.laSang, { opacity: s.sang * 0.35 }]} />
+        </View>
+        <View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: `${s.lat + 180}deg` }] }]}>
           <Image source={BAI_MAT_GIAY} style={styles.laAnhThat} resizeMode="cover" />
           <View style={[styles.laNoiDung, c.nguoc && { transform: [{ rotate: '180deg' }] }]}>
             {hang ? (
@@ -366,91 +320,45 @@ function LaBai({ bo, c, anim, nho, thuTu, tongLa }) {
             </View>
           </View>
           {c.nguoc ? <Text style={styles.laNguoc}>NGƯỢC</Text> : null}
-          <Animated.View style={[styles.laSang, { opacity: sang }]} />
-        </Animated.View>
-      </Animated.View>
+          <View style={[styles.laSang, { opacity: s.sang * 0.35 }]} />
+        </View>
+      </View>
       <Text style={[styles.laViTri, nho && { fontSize: 9 }]} numberOfLines={2}>{c.viTri}</Text>
     </View>
   );
 }
 
-// Nửa bộ bài khi xào riffle: chồng lá nghiêng 3D, các lá mỏng đổ xuống xen kẽ.
-function NuaBoBai({ trai, xao }) {
-  // Riffle vật lý: nửa bộ tách nghiêng có lò xo, từng lá tuột xuống theo trọng lực
-  // (thời điểm tuột không đều, hai nửa lệch nhau), rồi ép gộp lại.
+function NuaBoBai({ trai, u }) {
   const day = useMemo(() => xaoRiffle({ trai, hat: trai ? 11 : 29 }), [trai]);
-  const nghieng = xao.interpolate({ inputRange: day.moc, outputRange: day.goc.map(g => `${g}deg`) });
-  const tach = xao.interpolate({ inputRange: day.moc, outputRange: day.tach });
-  const nang = xao.interpolate({ inputRange: day.moc, outputRange: day.nang });
+  const s = layMau(day, u);
   return (
-    <Animated.View style={[styles.nuaBo, {
-      transform: [{ perspective: 700 }, { translateX: tach }, { translateY: nang }, { rotateY: nghieng }, { rotateX: '18deg' }],
+    <View style={[styles.nuaBo, {
+      transform: [{ perspective: 700 }, { translateX: s.tach }, { translateY: s.nang }, { rotateY: `${s.goc}deg` }, { rotateX: '18deg' }],
     }]}>
-      {[0, 1, 2, 3, 4, 5, 6].map(i => {
-        const doXuong = xao.interpolate({ inputRange: day.moc, outputRange: day[`la${i}Y`] });
-        const xoayLa = xao.interpolate({ inputRange: day.moc, outputRange: day[`la${i}G`].map(g => `${g}deg`) });
-        return (
-          <Animated.View key={i} style={[styles.laMong, {
-            left: i * 1.8, top: -i * 1.8,
-            transform: [{ translateY: doXuong }, { rotate: xoayLa }],
-          }]}>
-            <Image source={BAI_LUNG} style={styles.laMongAnh} resizeMode="cover" />
-          </Animated.View>
-        );
-      })}
-    </Animated.View>
+      {[0, 1, 2, 3, 4, 5, 6].map(i => (
+        <View key={i} style={[styles.laMong, {
+          left: i * 1.8, top: -i * 1.8,
+          transform: [{ translateY: s[`la${i}Y`] }, { rotate: `${s[`la${i}G`]}deg` }],
+        }]}>
+          <Image source={BAI_LUNG} style={styles.laMongAnh} resizeMode="cover" />
+        </View>
+      ))}
+    </View>
   );
 }
 
 export function SanKhauBai({ bo, la }) {
   const [luot, setLuot] = useState(0);
-  const [pha, setPha] = useState(0); // 0 xào, 1 cắt bài, 2 rút lật, 3 xong
-  const anims = useRef(la.map(() => new Animated.Value(0))).current;
-  const xao = useRef(new Animated.Value(0)).current;
-  const cat = useRef(new Animated.Value(0)).current;
-  const dungRef = useRef(false);
   const nho = la.length > 5;
+  const RUT_BAT_DAU = 3.12;
+  const tongGiay = RUT_BAT_DAU + Math.max(0, la.length - 1) * 0.52 + 1.5 + 0.2;
+  const [t, boQua] = useDongHo(tongGiay, luot);
 
-  useEffect(() => {
-    dungRef.current = false;
-    setPha(0);
-    anims.forEach(v => v.setValue(0));
-    xao.setValue(0); cat.setValue(0);
-    const hen = [
-      setTimeout(() => { if (!dungRef.current) setPha(1); }, 2320),
-      setTimeout(() => { if (!dungRef.current) setPha(2); }, 3080),
-    ];
-    // Xào riffle 2 lượt trên khăn đỏ, cắt bài, rồi rút từng lá như ngoài đời.
-    const motLuotXao = Animated.sequence([
-      Animated.timing(xao, { toValue: 1, duration: 1050, easing: Easing.linear, useNativeDriver: true }),
-      Animated.timing(xao, { toValue: 0, duration: 0, useNativeDriver: true }),
-    ]);
-    const chia = Animated.stagger(520, anims.map(v =>
-      Animated.timing(v, { toValue: 1, duration: 1500, easing: Easing.linear, useNativeDriver: true })));
-    const tatCa = Animated.sequence([
-      motLuotXao, Animated.delay(120), motLuotXao,
-      Animated.sequence([
-        Animated.spring(cat, { toValue: 1, friction: 7, tension: 80, useNativeDriver: true }),
-        Animated.spring(cat, { toValue: 0, friction: 8, tension: 70, useNativeDriver: true }),
-      ]),
-      Animated.delay(140), chia,
-    ]);
-    tatCa.start(({ finished }) => { if (finished && !dungRef.current) setPha(3); });
-    return () => { dungRef.current = true; hen.forEach(clearTimeout); tatCa.stop();
-      anims.forEach(v => v.stopAnimation()); xao.stopAnimation(); cat.stopAnimation(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [luot, la.length, bo]);
-
-  const boQua = () => {
-    dungRef.current = true;
-    anims.forEach(v => v.stopAnimation()); xao.stopAnimation(); cat.stopAnimation();
-    setPha(3);
-    anims.forEach(v => v.setValue(1));
-    xao.setValue(0); cat.setValue(0);
-  };
-
-  const catX = cat.interpolate({ inputRange: [0, 1], outputRange: [0, 58] });
-  const catY = cat.interpolate({ inputRange: [0, 1], outputRange: [0, -20] });
+  const xaoU = t < 1.05 ? t / 1.05 : t < 1.17 ? 0 : t < 2.22 ? (t - 1.17) / 1.05 : 0;
+  const catP = kep((t - 2.22) / 0.76, 0, 1);
+  const catX = 58 * Math.sin(Math.PI * catP);
+  const catY = -20 * Math.sin(Math.PI * catP);
+  const pha = t < 2.22 ? 0 : t < RUT_BAT_DAU ? 1 : t < tongGiay - 0.2 ? 2 : 3;
   const trangThai = [
     'Đang xào bài trên khăn — tách đôi, lá đổ xen kẽ…',
     'Cắt bài…',
@@ -464,13 +372,16 @@ export function SanKhauBai({ bo, la }) {
       <Text style={styles.tieuDeBan}>XÀO BÀI — RÚT {bo.toUpperCase()}</Text>
       <View style={styles.khuBoBai}>
         <View style={styles.boBaiBong} />
-        <NuaBoBai trai xao={xao} />
-        <Animated.View style={{ transform: [{ translateX: catX }, { translateY: catY }] }}>
-          <NuaBoBai xao={xao} />
-        </Animated.View>
+        <NuaBoBai trai u={xaoU} />
+        <View style={{ transform: [{ translateX: catX }, { translateY: catY }] }}>
+          <NuaBoBai u={xaoU} />
+        </View>
       </View>
       <View style={styles.hangBai}>
-        {la.map((c, i) => <LaBai key={i} bo={bo} c={c} anim={anims[i]} nho={nho} thuTu={i} tongLa={la.length} />)}
+        {la.map((c, i) => (
+          <LaBai key={i} bo={bo} c={c} nho={nho} thuTu={i} tongLa={la.length}
+            u={kep((t - RUT_BAT_DAU - i * 0.52) / 1.5, 0, 1)} />
+        ))}
       </View>
       <View style={styles.bangBaiBan}>
         <Text style={styles.trangThaiBan}>{trangThai}</Text>
@@ -646,4 +557,16 @@ const styles = StyleSheet.create({
   laPip: { position: 'absolute', width: '18%', textAlign: 'center' },
   laTrungTam: { position: 'absolute', left: 0, right: 0, top: '26%', alignItems: 'center' },
   laTenBang: { position: 'absolute', left: 8, right: 8, bottom: 9, alignItems: 'center' },
+  xuLopCanh: {
+    position: 'absolute', left: -44, top: -44, width: 88, height: 88, borderRadius: 44,
+    borderWidth: 7, backgroundColor: 'transparent',
+  },
+  xuVienMat: {
+    position: 'absolute', left: 1, right: 1, top: 1, bottom: 1, borderRadius: 43,
+    borderWidth: 2.5, borderColor: 'rgba(122,82,38,0.9)',
+  },
+  xuToiMat: {
+    position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: 42,
+    backgroundColor: '#1c0f04',
+  },
 });

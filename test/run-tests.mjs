@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.2', 'APP_VERSION = 2.5.2');
+eq(APP_VERSION, '2.5.3', 'APP_VERSION = 2.5.3');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -968,7 +968,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.2', 'package.json version 2.5.2');
+eq(pkgJson.version, '2.5.3', 'package.json version 2.5.3');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -988,7 +988,7 @@ ok(banSrc.includes('i * 45') && banSrc.includes('vongKe') && banSrc.includes('qu
 const vatlySrc = fs.readFileSync(path.join(root, 'src/lib/vatly.js'), 'utf8');
 ok(vatlySrc.includes('const MOI_MAU = 8'), 'vat ly lay mau 30fps giam nut Animated native');
 const skSrc = fs.readFileSync(path.join(root, 'src/components/SanKhauQueBai.js'), 'utf8');
-ok(!skSrc.includes('skewX') && skSrc.includes('stopAnimation'), 'san khau que bai: bo skewX + dung animation khi roi canh');
+ok(!skSrc.includes('skewX') && !skSrc.includes('Animated.'), 'san khau que bai 2.5.3: bo han Animated (dong ho JS), khong con do thi native de sap');
 ok(appSrc2.includes('class SanKhauAnToan') && appSrc2.includes('getDerivedStateFromError')
   && (appSrc2.match(/<SanKhauAnToan>/g) || []).length >= 6,
   'hang rao loi boc moi san khau, loi canh khong thoat app');
@@ -1004,11 +1004,27 @@ ok(banSrc.includes('export function LaBanBatQuai') && banSrc.includes('chiLaBan'
 
 // Bai thoat (2.5.2): Animated.add cong hai goc deg dang chuoi lam native driver
 // sap khi rut bai; goc xoayZ phai gop san trong vatly, mau canh bai thua hon.
-ok(!skSrc.includes('Animated.add(lechZ'), 'rut bai: khong Animated.add goc deg');
+ok(!skSrc.includes('Animated.add'), 'rut bai: khong Animated.add goc deg');
 ok(vatlySrc.includes('xoayZ: lechZ + cong'), 'vatly gop san xoayZ = lechZ + cong');
 const dayBai = (await import(path.join(root, 'src/lib/vatly.js'))).laBaiRutThat({ tuX: 100, hat: 3 });
 ok(dayBai.moc.length <= 26 && dayBai.xoayZ.length === dayBai.moc.length,
   'canh rut bai lay mau thua (<=26 moc/la) giam nut native');
+
+// Sua crash video 27/12/2026 (2.5.3): iPhone v2.5.2 gieo xu bao loi canh,
+// rut bai thoat han. San khau que/bai bo han Animated native-driver, dung
+// dong ho JS lay mau vat ly tung khung; xu la khoi 3D nhieu lop canh dong.
+ok(skSrc.includes('function useDongHo') && skSrc.includes('requestAnimationFrame')
+  && skSrc.includes('function layMau') && !skSrc.includes('useNativeDriver'),
+  'san khau que bai: dong ho JS 30fps + lay mau vat ly, khong native driver');
+ok(skSrc.includes('function DongXu3D') && skSrc.includes('MAU_CANH_XU')
+  && skSrc.includes('xuLopCanh') && skSrc.includes('doDay')
+  && skSrc.includes('lechPhapTuyen'),
+  'xu 3D that: khoi co do day, 9 lop canh dong xep theo phap tuyen mat xu');
+const xamSrc253 = fs.readFileSync(path.join(root, 'src/components/SanKhauXam3D.js'), 'utf8');
+const coSrc253 = fs.readFileSync(path.join(root, 'src/components/SanKhauThuongCo.js'), 'utf8');
+ok(!xamSrc253.includes('useNativeDriver: true') && !coSrc253.includes('useNativeDriver: true')
+  && !banSrc.includes('useNativeDriver: true'),
+  'moi san khau con lai tat native driver, tranh sap native tren iPhone');
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

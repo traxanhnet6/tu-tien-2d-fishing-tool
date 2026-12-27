@@ -87,8 +87,8 @@ export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) 
     haoAnim.forEach(v => v.setValue(0));
     tenAnim.setValue(0);
     const khoiAnim = Animated.loop(Animated.sequence([
-      Animated.timing(khoi, { toValue: 1, duration: 4200, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.timing(khoi, { toValue: 0, duration: 0, useNativeDriver: true }),
+      Animated.timing(khoi, { toValue: 1, duration: 4200, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+      Animated.timing(khoi, { toValue: 0, duration: 0, useNativeDriver: false }),
     ]));
     khoiAnim.start();
     const hen = [];
@@ -96,29 +96,29 @@ export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) 
       if (dungRef.current) return;
       if (b >= 18) {
         setBuoc(18);
-        Animated.spring(tenAnim, { toValue: 1, friction: 5, tension: 55, useNativeDriver: true }).start();
+        Animated.spring(tenAnim, { toValue: 1, friction: 5, tension: 55, useNativeDriver: false }).start();
         return;
       }
       setBuoc(b); setPhaCon(0);
       tach.setValue(0); dem.setValue(0); treo.setValue(0);
       // Phân nhị: hai tay tách chồng thẻ, lò xo vượt đà nhẹ rồi yên.
-      Animated.spring(tach, { toValue: 1, friction: 7.5, tension: 62, useNativeDriver: true }).start();
-      Animated.spring(treo, { toValue: 1, friction: 6, tension: 70, delay: 140, useNativeDriver: true }).start();
+      Animated.spring(tach, { toValue: 1, friction: 7.5, tension: 62, useNativeDriver: false }).start();
+      Animated.spring(treo, { toValue: 1, friction: 6, tension: 70, delay: 140, useNativeDriver: false }).start();
       hen.push(setTimeout(() => {
         if (dungRef.current) return;
         setPhaCon(1);
         // Lặc tứ: quét đếm theo 4, nhanh dần về cuối như tay đã quen nhịp.
-        Animated.timing(dem, { toValue: 1, duration: 300, easing: Easing.in(Easing.quad), useNativeDriver: true }).start();
+        Animated.timing(dem, { toValue: 1, duration: 300, easing: Easing.in(Easing.quad), useNativeDriver: false }).start();
       }, 250));
       hen.push(setTimeout(() => {
         if (dungRef.current) return;
         setPhaCon(2);
         // Quy kỳ: gộp hai phần lại, số dư bỏ sang khay.
-        Animated.spring(tach, { toValue: 0, friction: 8, tension: 66, useNativeDriver: true }).start();
-        Animated.timing(treo, { toValue: 0, duration: 220, useNativeDriver: true }).start();
+        Animated.spring(tach, { toValue: 0, friction: 8, tension: 66, useNativeDriver: false }).start();
+        Animated.timing(treo, { toValue: 0, duration: 220, useNativeDriver: false }).start();
         if ((b + 1) % 3 === 0) {
           const hao = (b + 1) / 3 - 1;
-          Animated.spring(haoAnim[hao], { toValue: 1, friction: 6, tension: 85, delay: 120, useNativeDriver: true }).start();
+          Animated.spring(haoAnim[hao], { toValue: 1, friction: 6, tension: 85, delay: 120, useNativeDriver: false }).start();
         }
       }, 560));
       hen.push(setTimeout(() => chayBien(b + 1), NHIP_BIEN));

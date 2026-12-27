@@ -55,7 +55,7 @@ function HaoQue({ hao, mau, rong = 22 }) {
 function OCung({ cung, x, y, dangSang, huongDangChi, tre, onPress }) {
   const nay = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.spring(nay, { toValue: 1, friction: 6, tension: 60, delay: tre, useNativeDriver: true }).start();
+    Animated.spring(nay, { toValue: 1, friction: 6, tension: 60, delay: tre, useNativeDriver: false }).start();
   }, []);
   const scale = nay.interpolate({ inputRange: [0, 1], outputRange: [0.3, dangSang ? 1.22 : 1] });
   return (
@@ -104,7 +104,7 @@ export function BanBatQuai12Cung({ ls, chiLaBan = false }) {
   // Dia Bat quai o giua quay cham mot vong 90 giay, khong dung.
   useEffect(() => {
     const anim = Animated.loop(Animated.timing(quayDia, {
-      toValue: 1, duration: 90000, easing: Easing.linear, useNativeDriver: true,
+      toValue: 1, duration: 90000, easing: Easing.linear, useNativeDriver: false,
     }));
     anim.start();
     return () => anim.stop();
@@ -148,7 +148,7 @@ export function BanBatQuai12Cung({ ls, chiLaBan = false }) {
     const dich = gocQuayLienTuc(quayLaBanSo.current, -(huong + lechChinh));
     quayLaBanSo.current = dich;
     Animated.spring(quayLaBan, {
-      toValue: dich, friction: 9, tension: 42, useNativeDriver: true,
+      toValue: dich, friction: 9, tension: 42, useNativeDriver: false,
     }).start();
   }, [huong, lechChinh]);
 

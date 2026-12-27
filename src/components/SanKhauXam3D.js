@@ -86,16 +86,16 @@ export function SanKhauXam3D({ hex, soXam }) {
     lac.setValue(0); nho.setValue(0); roi.setValue(0); hien.setValue(0);
     den.setValue(0);
     const denAnim = Animated.loop(Animated.timing(den, {
-      toValue: 1, duration: 12000, easing: Easing.linear, useNativeDriver: true,
+      toValue: 1, duration: 12000, easing: Easing.linear, useNativeDriver: false,
     }));
     const khoiAnim = khoi.map((v, i) => Animated.loop(Animated.sequence([
       Animated.delay(i * 900),
-      Animated.timing(v, { toValue: 1, duration: 3400, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
+      Animated.timing(v, { toValue: 1, duration: 3400, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+      Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: false }),
     ])));
     nen.setValue(0);
     const nenAnim = Animated.loop(Animated.timing(nen, {
-      toValue: 1, duration: 3600, easing: Easing.linear, useNativeDriver: true,
+      toValue: 1, duration: 3600, easing: Easing.linear, useNativeDriver: false,
     }));
     denAnim.start(); khoiAnim.forEach(a => a.start()); nenAnim.start();
 
@@ -109,9 +109,9 @@ export function SanKhauXam3D({ hex, soXam }) {
     ];
     const chinh = Animated.sequence([
       Animated.delay(900),
-      Animated.timing(lac, { toValue: 1, duration: TG_LAC * 1000, easing: Easing.linear, useNativeDriver: true }),
-      Animated.timing(roi, { toValue: 1, duration: 1950, easing: Easing.linear, useNativeDriver: true }),
-      Animated.spring(hien, { toValue: 1, friction: 5, tension: 55, useNativeDriver: true }),
+      Animated.timing(lac, { toValue: 1, duration: TG_LAC * 1000, easing: Easing.linear, useNativeDriver: false }),
+      Animated.timing(roi, { toValue: 1, duration: 1950, easing: Easing.linear, useNativeDriver: false }),
+      Animated.spring(hien, { toValue: 1, friction: 5, tension: 55, useNativeDriver: false }),
     ]);
     chinh.start();
     return () => {
