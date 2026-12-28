@@ -71,6 +71,9 @@ const easeOutBack = (x) => {
 };
 
 export function SanKhauXam3D({ hex, soXam }) {
+  // Chuẩn hóa props (2.5.8): hex/soXam thiếu hoặc xấu không làm sập cảnh.
+  const hexAnToan = hex && hex.name ? hex : { han: '', n: '', name: '', yNghia: '' };
+  const soXamAnToan = Number.isFinite(soXam) ? Math.max(1, Math.min(64, Math.round(soXam))) : 1;
   const [luot, setLuot] = useState(0);
   const [t, boQua] = useDongHo(TONG, luot);
 
@@ -109,7 +112,7 @@ export function SanKhauXam3D({ hex, soXam }) {
     'Đang lắc ống xăm — xóc đều tay…',
     'Một que xăm đang nhô dần lên…',
     'Que xăm rơi xuống bàn thờ!',
-    `Xăm số ${soXam} — Quẻ ${hex.name}`,
+    `Xăm số ${soXamAnToan} — Quẻ ${hexAnToan.name}`,
   ][pha];
 
   // Ánh nến hắt lên ống: sáng tối theo nhịp lắc + lửa chập chờn nhẹ.
@@ -173,9 +176,9 @@ export function SanKhauXam3D({ hex, soXam }) {
             { rotate: `${gocQue}deg` },
           ],
         }]}>
-          <Image source={QUE_ANH[(soXam - 1) % QUE_ANH.length]} style={styles.queAnh} resizeMode="cover" />
+          <Image source={QUE_ANH[(soXamAnToan - 1) % QUE_ANH.length]} style={styles.queAnh} resizeMode="cover" />
           <View style={styles.queChonSoBang}>
-            <Text style={styles.queChonSo}>{soXam}</Text>
+            <Text style={styles.queChonSo}>{soXamAnToan}</Text>
           </View>
         </View>
         {/* bóng que chọn khi đã rời ống */}
@@ -209,9 +212,9 @@ export function SanKhauXam3D({ hex, soXam }) {
           { scale: 0.6 + 0.4 * theP },
         ],
       }]}>
-        <Text style={styles.theXamSo}>XĂM SỐ {soXam}</Text>
-        <Text style={styles.theXamQue}>{hex.han}  Quẻ {hex.n}: {hex.name}</Text>
-        <Text style={styles.theXamNghia}>{hex.yNghia}</Text>
+        <Text style={styles.theXamSo}>XĂM SỐ {soXamAnToan}</Text>
+        <Text style={styles.theXamQue}>{hexAnToan.han}  Quẻ {hexAnToan.n}: {hexAnToan.name}</Text>
+        <Text style={styles.theXamNghia}>{hexAnToan.yNghia}</Text>
       </View>
 
       <View style={styles.hangNut}>

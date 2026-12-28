@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.7', 'APP_VERSION = 2.5.7');
+eq(APP_VERSION, '2.5.8', 'APP_VERSION = 2.5.8');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -968,7 +968,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.7', 'package.json version 2.5.7');
+eq(pkgJson.version, '2.5.8', 'package.json version 2.5.8');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -1079,7 +1079,7 @@ eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:90, accuracy:2}).huong, 90, 'huo
 eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:-1}), null, 'huong dinh vi: ca hai am thi null');
 eq(pkgJson.dependencies['expo-location'], '~17.0.1', 'expo-location dung ban SDK 51');
 const appJson256 = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-eq(appJson256.expo.version, '2.5.7', 'app.json version 2.5.7');
+eq(appJson256.expo.version, '2.5.8', 'app.json version 2.5.8');
 const pluginTen = appJson256.expo.plugins.map(x => Array.isArray(x) ? x[0] : x);
 ok(pluginTen.includes('expo-location') && pluginTen.includes('expo-sensors'),
   'app.json khai plugin expo-location + expo-sensors (quyen huong/chuyen dong iOS)');
@@ -1115,8 +1115,31 @@ ok(appSrc257.includes('Thử hiện lại cảnh') && appSrc257.includes('thongD
   ok(dungMat, 'xu nghi dung mat da gieo (ngura 3 / sap 2) moi hat giong, khong NaN');
 }
 const pkg257 = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-ok(pkg257.version === '2.5.7', 'version 2.5.7');
+ok(pkg257.version === '2.5.8', 'version 2.5.8');
 
+
+// Loi "Property 'l' doesn't exist" tren iPhone v2.5.7 (anh Bui 19:44
+// 28/12/2026, que Dai Qua bien Nhu): hang hao dung bien l cua map truoc
+// trong map sau (ngoai pham vi). Cam mau loi nay o moi component, bat buoc
+// lay l thang tu linesAnToan[i]; chuan hoa props bai/xam/co thi nhu que.
+{
+  const compDir = path.join(root, 'src/components');
+  let mauLoi = false;
+  for (const f of fs.readdirSync(compDir)) {
+    const src = fs.readFileSync(path.join(compDir, f), 'utf8');
+    if (/\.map\(\(l, i\) => i\)\.reverse\(\)\.map\(i =>/.test(src)) mauLoi = true;
+  }
+  ok(!mauLoi, "2.5.8: khong con mau loi bien l ngoai pham vi o bat ky canh nao");
+  const sk258 = fs.readFileSync(path.join(compDir, 'SanKhauQueBai.js'), 'utf8');
+  const tc258 = fs.readFileSync(path.join(compDir, 'SanKhauThuongCo.js'), 'utf8');
+  const xam258 = fs.readFileSync(path.join(compDir, 'SanKhauXam3D.js'), 'utf8');
+  ok(sk258.includes('const l = linesAnToan[i];') && tc258.includes('const l = linesAnToan[i];'),
+    '2.5.8: hang hao que + co thi lay l thang tu linesAnToan[i]');
+  ok(sk258.includes('laAnToan') && sk258.includes('boAnToan')
+    && xam258.includes('soXamAnToan') && xam258.includes('hexAnToan')
+    && tc258.includes('coThiAnToan') && tc258.includes('valuesAnToan'),
+    '2.5.8: canh bai/xam/co thi chuan hoa props, du lieu xau khong sap canh');
+}
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);

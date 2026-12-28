@@ -65,20 +65,30 @@ function ChongCoThi({ soThe, du, dem, huong, hat }) {
 }
 
 export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) {
+  // Chuẩn hóa props như sân khấu quẻ (2.5.8): dữ liệu thiếu/xấu không sập cảnh.
+  const hexAnToan = hex && hex.name ? hex : { han: '', n: '', name: '', yNghia: '' };
+  const linesAnToan = Array.isArray(lines) && lines.length === 6 ? lines : [1, 1, 1, 0, 0, 0];
+  const dongAnToan = Array.isArray(dong) ? dong : [];
+  const valuesAnToan = Array.isArray(values) && values.length === 6 ? values : linesAnToan.map(l => (l === 1 ? 7 : 8));
+  const chiTietMacDinh = { trai: 24, phai: 25, duTrai: 0, duPhai: 0, boDi: 5, conLai: 44 };
+  const coThiAnToan = Array.isArray(coThi) && coThi.length === 6
+    && coThi.every(h => Array.isArray(h) && h.length === 3 && h.every(b => b && typeof b === 'object'))
+    ? coThi
+    : Array.from({ length: 6 }, () => [chiTietMacDinh, chiTietMacDinh, chiTietMacDinh]);
   const [luot, setLuot] = useState(0);
   const [buoc, setBuoc] = useState(-1); // -1 khấn, 0..17 biến, 18 xong
   const [phaCon, setPhaCon] = useState(0); // 0 phân nhị, 1 lặc tứ, 2 quy kỳ
   const tach = useRef(new Animated.Value(0)).current;
   const dem = useRef(new Animated.Value(0)).current;
   const treo = useRef(new Animated.Value(0)).current;
-  const haoAnim = useRef(lines.map(() => new Animated.Value(0))).current;
+  const haoAnim = useRef(linesAnToan.map(() => new Animated.Value(0))).current;
   const tenAnim = useRef(new Animated.Value(0)).current;
   const khoi = useRef(new Animated.Value(0)).current;
   const dungRef = useRef(false);
 
   const haoHienTai = buoc < 0 ? 0 : Math.min(5, Math.floor(buoc / 3));
   const bienHienTai = buoc < 0 ? 0 : buoc % 3;
-  const chiTiet = coThi[haoHienTai][bienHienTai];
+  const chiTiet = coThiAnToan[haoHienTai][bienHienTai];
   const haoDaXong = buoc < 0 ? 0 : Math.min(6, Math.floor((buoc + (phaCon === 2 ? 1 : 0)) / 3));
 
   useEffect(() => {
@@ -126,7 +136,7 @@ export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) 
     hen.push(setTimeout(() => chayBien(0), 850));
     return () => { dungRef.current = true; hen.forEach(clearTimeout); khoiAnim.stop(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [luot, hex && hex.n]);
+  }, [luot, hexAnToan.n]);
 
   function boQua() {
     dungRef.current = true;
@@ -139,12 +149,12 @@ export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) 
   const trangThai = buoc < 0
     ? 'Đàn đá đêm trăng — gác 1 thẻ Thái Cực, cầm 49 thẻ cỏ thi, thành tâm nghĩ việc muốn hỏi…'
     : buoc >= 18
-      ? (dong.length ? `Hào động: ${dong.join(', ')} — quẻ biến thành ${bien ? bien.name : ''}` : 'Quẻ tĩnh — không có hào động')
+      ? (dongAnToan.length ? `Hào động: ${dongAnToan.join(', ')} — quẻ biến thành ${bien ? bien.name : ''}` : 'Quẻ tĩnh — không có hào động')
       : phaCon === 0
         ? `Hào ${haoHienTai + 1}/6 · Biến ${bienHienTai + 1}/3 — Phân nhị: trái ${chiTiet.trai} thẻ (trời), phải ${chiTiet.phai} thẻ (đất); quải nhất treo 1 thẻ`
         : phaCon === 1
           ? `Lặc tứ đếm theo 4 — dư trái ${chiTiet.duTrai}, dư phải ${chiTiet.duPhai}`
-          : `Quy kỳ: bỏ đi ${chiTiet.boDi} thẻ, còn ${chiTiet.conLai} thẻ${bienHienTai === 2 ? ` → chia 4 được ${values[haoHienTai]} (${TEN_HAO[values[haoHienTai]]})` : ''}`;
+          : `Quy kỳ: bỏ đi ${chiTiet.boDi} thẻ, còn ${chiTiet.conLai} thẻ${bienHienTai === 2 ? ` → chia 4 được ${valuesAnToan[haoHienTai]} (${TEN_HAO[valuesAnToan[haoHienTai]]})` : ''}`;
 
   const tachTrai = tach.interpolate({ inputRange: [0, 1], outputRange: [-34, -88] });
   const tachPhai = tach.interpolate({ inputRange: [0, 1], outputRange: [34, 88] });
@@ -189,9 +199,10 @@ export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) 
 
       {/* hào vẽ dần từ dưới lên */}
       <View style={styles.queVe}>
-        {[...lines].map((l, i) => i).reverse().map(i => {
+        {[5, 4, 3, 2, 1, 0].map(i => {
+          const l = linesAnToan[i];
           const pos = i + 1;
-          const laDong = dong.includes(pos);
+          const laDong = dongAnToan.includes(pos);
           const mau = laDong ? DO : VANG;
           return (
             <Animated.View key={pos} style={[styles.hangHao, {
@@ -210,7 +221,7 @@ export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) 
                   </View>
                 )}
               <Text style={[styles.nhanHao, laDong && { color: DO }]}>
-                {haoDaXong > i || buoc >= 18 ? `${values[i]} · hào ${pos}${laDong ? ' động' : ''}` : ''}
+                {haoDaXong > i || buoc >= 18 ? `${valuesAnToan[i]} · hào ${pos}${laDong ? ' động' : ''}` : ''}
               </Text>
             </Animated.View>
           );
@@ -221,8 +232,8 @@ export function SanKhauThuongCo({ hex, bien, lines, dong = [], values, coThi }) 
         alignItems: 'center', opacity: tenAnim,
         transform: [{ scale: tenAnim.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) }],
       }}>
-        <Text style={styles.tenQue}>{hex.han}  Quẻ {hex.n}: {hex.name}{bien ? `  →  ${bien.name}` : ''}</Text>
-        <Text style={styles.nghiaQue}>{hex.yNghia}</Text>
+        <Text style={styles.tenQue}>{hexAnToan.han}  Quẻ {hexAnToan.n}: {hexAnToan.name}{bien ? `  →  ${bien.name}` : ''}</Text>
+        <Text style={styles.nghiaQue}>{hexAnToan.yNghia}</Text>
       </Animated.View>
 
       <View style={styles.hangNut}>

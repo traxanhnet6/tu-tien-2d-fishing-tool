@@ -19,6 +19,16 @@
 // 2 lớp vành cạnh đồng cho độ dày, tối mặt theo góc, bóng theo độ cao.
 // Đồng hồ đổi sang setInterval 33ms, mọi số qua chốt hữu hạn, props được
 // chuẩn hóa trước khi vẽ — dữ liệu xấu cũng không làm sập cảnh.
+//
+// SỬA 2.5.8 (ảnh iPhone Bui 19:44 28/12/2026, v2.5.7 hộp lỗi
+// "Property 'l' doesn't exist" — chữ L thường, Hermes báo biến chưa khai báo):
+// hàng hào vẽ bằng [...lines].map((l,i)=>i).reverse().map(i=>...) rồi dùng
+// `l` trong map thứ hai, mà `l` chỉ sống trong map thứ nhất — lỗi phạm vi
+// thật, không phải transform/Hermes. Test logic cũ không render component nên
+// không bắt được. Nay lấy thẳng `const l = linesAnToan[i]` trong map vẽ, và
+// sửa cùng mẫu lỗi ở SanKhauThuongCo (cảnh cỏ thi). Harness render thật mọi
+// cảnh (quẻ 64/64, bài, xăm, cỏ thi, la bàn) trong Node + mock react-native
+// tái hiện đúng lỗi trước sửa và xanh sau sửa.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { xuGieoThat, laBaiRutThat, xaoRiffle } from '../lib/vatly';
@@ -182,7 +192,8 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
       <View style={styles.bangQueBan}>
         <Text style={styles.trangThaiBan}>{trangThai}</Text>
         <View style={styles.queVe}>
-          {[...linesAnToan].map((l, i) => i).reverse().map(i => {
+          {[5, 4, 3, 2, 1, 0].map(i => {
+            const l = linesAnToan[i];
             const pos = i + 1;
             const laDong = dongAnToan.includes(pos);
             const mau = laDong ? DO : VANG;
@@ -347,10 +358,15 @@ function NuaBoBai({ trai, u }) {
 }
 
 export function SanKhauBai({ bo, la }) {
+  // Chuẩn hóa props (2.5.8): la/bo thiếu hoặc xấu không làm sập cảnh.
+  const boAnToan = typeof bo === 'string' && bo ? bo : 'Tarot';
+  const laAnToan = (Array.isArray(la) ? la : [])
+    .filter(c => c && typeof c === 'object')
+    .map(c => ({ ten: '', viTri: '', ...c }));
   const [luot, setLuot] = useState(0);
-  const nho = la.length > 5;
+  const nho = laAnToan.length > 5;
   const RUT_BAT_DAU = 3.12;
-  const tongGiay = RUT_BAT_DAU + Math.max(0, la.length - 1) * 0.52 + 1.5 + 0.2;
+  const tongGiay = RUT_BAT_DAU + Math.max(0, laAnToan.length - 1) * 0.52 + 1.5 + 0.2;
   const [t, boQua] = useDongHo(tongGiay, luot);
 
   const xaoU = t < 1.05 ? t / 1.05 : t < 1.17 ? 0 : t < 2.22 ? (t - 1.17) / 1.05 : 0;
@@ -368,7 +384,7 @@ export function SanKhauBai({ bo, la }) {
     <View style={styles.sanBanThat}>
       <Image source={NEN_BAN} style={styles.nenBanAnh} resizeMode="cover" />
       <View style={styles.nenBanPhu} />
-      <Text style={styles.tieuDeBan}>XÀO BÀI — RÚT {bo.toUpperCase()}</Text>
+      <Text style={styles.tieuDeBan}>XÀO BÀI — RÚT {boAnToan.toUpperCase()}</Text>
       <View style={styles.khuBoBai}>
         <View style={styles.boBaiBong} />
         <NuaBoBai trai u={xaoU} />
@@ -377,8 +393,8 @@ export function SanKhauBai({ bo, la }) {
         </View>
       </View>
       <View style={styles.hangBai}>
-        {la.map((c, i) => (
-          <LaBai key={i} bo={bo} c={c} nho={nho} thuTu={i} tongLa={la.length}
+        {laAnToan.map((c, i) => (
+          <LaBai key={i} bo={boAnToan} c={c} nho={nho} thuTu={i} tongLa={laAnToan.length}
             u={kep((t - RUT_BAT_DAU - i * 0.52) / 1.5, 0, 1)} />
         ))}
       </View>
