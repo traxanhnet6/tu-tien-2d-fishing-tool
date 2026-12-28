@@ -9,10 +9,16 @@
 // transform từng khung từ dãy vật lý — không còn đồ thị animation native để sập,
 // transform tĩnh từng khung iOS/Android đều vẽ bình thường.
 //
-// XU 3D THẬT: đồng xu là khối có độ dày — 9 lớp vòng cạnh đồng xếp dọc trục
-// pháp tuyến của mặt xu (lệch theo sin góc lật), hai mặt ảnh thật lật rotateX,
-// viền đồng + tối mặt theo góc nghiêng, bóng trên khăn theo độ cao. Khi xu
-// dựng đứng, cạnh đồng lộ thành thanh dày; khi nằm, vành cạnh hiện dưới mặt xu.
+// SỬA 2.5.7 (ảnh iPhone Bui 28/12/2026, v2.5.6 vẫn hiện hộp lỗi cảnh gieo xu):
+// bản 2.5.3 tuy bỏ Animated nhưng vẫn giữ transform 3D lồng nhau
+// (perspective + rotateX góc lật tích lũy tới >1600 độ + backfaceVisibility,
+// 9 lớp cạnh/xu) — iOS thật vẫn sập cảnh, hàng rào lỗi nuốt mất sân khấu.
+// Bản này bỏ HẲN perspective/rotateX/rotateY/backfaceVisibility khỏi quẻ+bài:
+// xu lật 2.5D nhẹ — mặt hiện chọn theo cos(góc lật) nên nghỉ đúng mặt đã gieo,
+// độ dẹt scaleY = |cos(góc lật)| (nằm xiên thành elip, dựng đứng thành cạnh),
+// 2 lớp vành cạnh đồng cho độ dày, tối mặt theo góc, bóng theo độ cao.
+// Đồng hồ đổi sang setInterval 33ms, mọi số qua chốt hữu hạn, props được
+// chuẩn hóa trước khi vẽ — dữ liệu xấu cũng không làm sập cảnh.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { xuGieoThat, laBaiRutThat, xaoRiffle } from '../lib/vatly';
@@ -44,12 +50,13 @@ export function layMau(day, u) {
     const arr = day[k];
     const v0 = arr[i] != null ? arr[i] : 0;
     const v1 = arr[i + 1] != null ? arr[i + 1] : v0;
-    ra[k] = v0 + (v1 - v0) * f;
+    const v = v0 + (v1 - v0) * f;
+    ra[k] = Number.isFinite(v) ? v : 0;
   }
   return ra;
 }
 
-// Đồng hồ cảnh: chạy 30fps bằng requestAnimationFrame, trả giây đã trôi.
+// Đồng hồ cảnh: chạy 30fps bằng setInterval, trả giây đã trôi.
 // Bỏ qua = nhảy tới cuối; xem lại = tăng luot để chạy lại từ đầu.
 export function useDongHo(tongGiay, luot) {
   const [t, setT] = useState(0);
@@ -57,76 +64,60 @@ export function useDongHo(tongGiay, luot) {
   useEffect(() => {
     dungRef.current = false;
     setT(0);
-    let raf = 0;
-    let batDau = null;
-    let khungTruoc = 0;
-    const buoc = (now) => {
+    const batDau = Date.now();
+    const id = setInterval(() => {
       if (dungRef.current) return;
-      if (batDau == null) batDau = now;
-      if (now - khungTruoc >= 33) {
-        khungTruoc = now;
-        const giay = (now - batDau) / 1000;
-        setT(Math.min(giay, tongGiay));
-        if (giay >= tongGiay) return;
-      }
-      raf = requestAnimationFrame(buoc);
-    };
-    raf = requestAnimationFrame(buoc);
-    return () => { dungRef.current = true; cancelAnimationFrame(raf); };
+      const giay = (Date.now() - batDau) / 1000;
+      setT(Math.min(giay, tongGiay));
+      if (giay >= tongGiay) clearInterval(id);
+    }, 33);
+    return () => { dungRef.current = true; clearInterval(id); };
   }, [tongGiay, luot]);
   const boQua = () => { dungRef.current = true; setT(tongGiay); };
   return [t, boQua];
 }
 
-const MAU_CANH_XU = ['#4a3013', '#5c3d1a', '#6e4a22', '#7d5628', '#8a6130', '#7d5628', '#6e4a22', '#5c3d1a', '#4a3013'];
+const MAU_CANH_XU = ['#5c3d1a', '#7d5628'];
 
 function DongXu3D({ mat, lech, hat, u }) {
   const day = useMemo(() => xuGieoThat({ mat, lech, hat }), [mat, lech, hat]);
   const s = layMau(day, u);
   const latRad = (s.lat * Math.PI) / 180;
-  const doDay = 11; // độ dày khối xu (px trên màn hình)
-  const lechPhapTuyen = Math.sin(latRad); // trục dày chiếu xuống mặt bàn
-  const depMat = Math.max(0.05, Math.abs(Math.cos(latRad))); // độ dẹt của vành cạnh
+  const cosLat = Math.cos(latRad);
+  // Mặt chữ hiện khi cos(góc lật) >= 0; nghỉ ở 58 độ (ngửa=3) hoặc 238 độ
+  // (sấp=2) nên mặt nghỉ luôn đúng mặt đã gieo.
+  const anhMat = cosLat >= 0 ? XU_MAT_CHU : XU_MAT_SAU;
+  const depMat = Math.max(0.06, Math.abs(cosLat)); // nằm xiên elip, dựng đứng cạnh mỏng
+  const doDay = 3 + 8 * Math.abs(Math.sin(latRad)); // cạnh đồng lộ khi dựng đứng
   const toi = 0.3 * (1 - Math.abs(Math.cos(((s.lat - 58) * Math.PI) / 180)));
   const dichX = lech * 88; const dichY = -lech * 24;
   const nhan = kep((u - 0.88) / 0.08, 0, 1);
-  const matXu = (anh, gocLat) => (
-    <View style={[styles.xuMatThat, { transform: [{ perspective: 700 }, { rotateX: `${gocLat}deg` }, { rotateZ: `${s.xoay}deg` }] }]}>
-      <Image source={anh} style={styles.xuAnh} resizeMode="contain" />
-      <View style={[styles.xuToiMat, { opacity: toi }]} />
-      <View style={[styles.xuSang, { opacity: s.sang * 0.2 }]} />
-      <View style={styles.xuVienMat} />
-    </View>
-  );
   return (
     <View style={styles.xuLop} pointerEvents="none">
       <View style={[styles.xuBongThat, {
         opacity: s.bong * 0.62,
         transform: [{ translateX: s.bongX }, { translateY: s.bongY }, { scaleX: s.bong }, { scaleY: s.bong }],
       }]} />
-      {MAU_CANH_XU.map((mau, i) => {
-        const frac = (i - (MAU_CANH_XU.length - 1) / 2) / ((MAU_CANH_XU.length - 1) / 2);
-        return (
-          <View key={i} style={[styles.xuLopCanh, {
-            borderColor: mau,
-            transform: [
-              { translateX: s.x },
-              { translateY: s.y + frac * (doDay / 2) * lechPhapTuyen },
-              { rotateZ: `${s.lechZ}deg` },
-              { scale: s.tiLe },
-              { scaleY: depMat },
-            ],
-          }]} />
-        );
-      })}
       <View style={[styles.xuThat, {
         transform: [
-          { perspective: 700 }, { translateX: s.x }, { translateY: s.y },
+          { translateX: s.x }, { translateY: s.y },
           { rotateZ: `${s.lechZ}deg` }, { scale: s.tiLe },
         ],
       }]}>
-        {matXu(XU_MAT_CHU, s.lat)}
-        {matXu(XU_MAT_SAU, s.lat + 180)}
+        {MAU_CANH_XU.map((mau, i) => (
+          <View key={i} style={[styles.xuLopCanh, {
+            borderColor: mau,
+            transform: [{ translateY: (i + 1) * doDay * 0.45 }, { scaleY: depMat }],
+          }]} />
+        ))}
+        <View style={[styles.xuMatThat, { transform: [{ scaleY: depMat }] }]}>
+          <View style={[styles.xuXoayMat, { transform: [{ rotateZ: `${s.xoay}deg` }] }]}>
+            <Image source={anhMat} style={styles.xuAnh} resizeMode="contain" />
+          </View>
+          <View style={[styles.xuToiMat, { opacity: toi }]} />
+          <View style={[styles.xuSang, { opacity: s.sang * 0.2 }]} />
+          <View style={styles.xuVienMat} />
+        </View>
       </View>
       <View style={[styles.xuNhan, {
         opacity: nhan,
@@ -143,14 +134,19 @@ const BAT_DAU = 0.35;
 const MOI_LUOT = 2.24;
 
 export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu = true }) {
+  const hexAnToan = hex && hex.name ? hex : { han: '', n: '', name: '', yNghia: '' };
+  const linesAnToan = Array.isArray(lines) && lines.length === 6 ? lines : [1, 1, 1, 0, 0, 0];
+  const dongAnToan = Array.isArray(dong) ? dong : [];
   const [luot, setLuot] = useState(0);
   const tongGiay = BAT_DAU + 6 * MOI_LUOT + 0.4;
   const [t, boQua] = useDongHo(tongGiay, luot);
 
   const matXu = useMemo(() => {
-    if (coins && coins.length === 6) return coins;
-    return lines.map(l => (l === 1 ? [3, 3, 2] : [2, 2, 3]));
-  }, [coins, lines]);
+    const hopLe = Array.isArray(coins) && coins.length === 6
+      && coins.every(c => Array.isArray(c) && c.length === 3 && c.every(m => m === 2 || m === 3));
+    if (hopLe) return coins;
+    return linesAnToan.map(l => (l === 1 ? [3, 3, 2] : [2, 2, 3]));
+  }, [coins, linesAnToan]);
   const tong = matXu.map(c => c.reduce((a, b) => a + b, 0));
 
   const luotGieo = kep(Math.floor((t - BAT_DAU) / MOI_LUOT), 0, 5);
@@ -162,7 +158,7 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
 
   const dangGieo = Math.min(pha + 1, 6);
   const trangThai = pha >= 6
-    ? (dong.length ? `Hào động: ${dong.join(', ')} — quẻ biến thành ${bien ? bien.name : ''}` : 'Quẻ tĩnh — không có hào động')
+    ? (dongAnToan.length ? `Hào động: ${dongAnToan.join(', ')} — quẻ biến thành ${bien ? bien.name : ''}` : 'Quẻ tĩnh — không có hào động')
     : gieoXu
       ? `Xóc ba đồng xu, gieo hào ${dangGieo}/6${pha > 0 ? ` — hào ${pha}: tổng ${tong[pha - 1]} (${TEN_TONG[tong[pha - 1]]})` : '…'}`
       : `Khí tượng đang kết thành hào ${dangGieo}/6…`;
@@ -186,9 +182,9 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
       <View style={styles.bangQueBan}>
         <Text style={styles.trangThaiBan}>{trangThai}</Text>
         <View style={styles.queVe}>
-          {[...lines].map((l, i) => i).reverse().map(i => {
+          {[...linesAnToan].map((l, i) => i).reverse().map(i => {
             const pos = i + 1;
-            const laDong = dong.includes(pos);
+            const laDong = dongAnToan.includes(pos);
             const mau = laDong ? DO : VANG;
             const p = kep((t - (BAT_DAU + i * MOI_LUOT + 1.98)) / 0.35, 0, 1);
             const vach = l === 1
@@ -215,8 +211,8 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
           })}
         </View>
         <View style={{ alignItems: 'center', opacity: tenP, transform: [{ scale: 0.7 + 0.3 * tenP }] }}>
-          <Text style={styles.tenQue}>{hex.han}  Quẻ {hex.n}: {hex.name}{bien ? `  →  ${bien.name}` : ''}</Text>
-          <Text style={styles.nghiaQue}>{hex.yNghia}</Text>
+          <Text style={styles.tenQue}>{hexAnToan.han}  Quẻ {hexAnToan.n}: {hexAnToan.name}{bien ? `  →  ${bien.name}` : ''}</Text>
+          <Text style={styles.nghiaQue}>{hexAnToan.yNghia}</Text>
         </View>
         <View style={styles.hangNutBan}>
           {dangChay ? (
@@ -280,15 +276,17 @@ function LaBai({ bo, c, u, nho, thuTu, tongLa }) {
       }]} />
       <View style={[styles.la, nho && styles.laNho, {
         transform: [
-          { perspective: 850 }, { translateX: s.x }, { translateY: s.y },
-          { rotateX: `${s.ngua}deg` }, { rotateZ: `${s.xoayZ}deg` }, { scale: s.tiLe },
+          { translateX: s.x }, { translateY: s.y },
+          { rotateZ: `${s.xoayZ}deg` }, { scale: s.tiLe },
         ],
       }]}>
-        <View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: `${s.lat}deg` }] }]}>
+        {Math.cos((s.lat * Math.PI) / 180) >= 0 ? (
+        <View style={[styles.matLaThat, { transform: [{ scaleX: Math.max(0.06, Math.abs(Math.cos((s.lat * Math.PI) / 180))) }] }]}>
           <Image source={BAI_LUNG} style={styles.laAnhThat} resizeMode="cover" />
           <View style={[styles.laSang, { opacity: s.sang * 0.35 }]} />
         </View>
-        <View style={[styles.matLaThat, { transform: [{ perspective: 850 }, { rotateY: `${s.lat + 180}deg` }] }]}>
+        ) : (
+        <View style={[styles.matLaThat, { transform: [{ scaleX: Math.max(0.06, Math.abs(Math.cos((s.lat * Math.PI) / 180))) }] }]}>
           <Image source={BAI_MAT_GIAY} style={styles.laAnhThat} resizeMode="cover" />
           <View style={[styles.laNoiDung, c.nguoc && { transform: [{ rotate: '180deg' }] }]}>
             {hang ? (
@@ -322,6 +320,7 @@ function LaBai({ bo, c, u, nho, thuTu, tongLa }) {
           {c.nguoc ? <Text style={styles.laNguoc}>NGƯỢC</Text> : null}
           <View style={[styles.laSang, { opacity: s.sang * 0.35 }]} />
         </View>
+        )}
       </View>
       <Text style={[styles.laViTri, nho && { fontSize: 9 }]} numberOfLines={2}>{c.viTri}</Text>
     </View>
@@ -333,7 +332,7 @@ function NuaBoBai({ trai, u }) {
   const s = layMau(day, u);
   return (
     <View style={[styles.nuaBo, {
-      transform: [{ perspective: 700 }, { translateX: s.tach }, { translateY: s.nang }, { rotateY: `${s.goc}deg` }, { rotateX: '18deg' }],
+      transform: [{ translateX: s.tach }, { translateY: s.nang }, { rotateZ: `${s.goc * 0.35}deg` }, { scaleX: Math.max(0.35, Math.abs(Math.cos((s.goc * Math.PI) / 180))) }],
     }]}>
       {[0, 1, 2, 3, 4, 5, 6].map(i => (
         <View key={i} style={[styles.laMong, {
@@ -405,12 +404,11 @@ const styles = StyleSheet.create({
     borderRadius: 18, borderWidth: 1, borderColor: '#5a3a22', marginVertical: 10,
     overflow: 'hidden', alignItems: 'center', paddingTop: 14, paddingBottom: 12,
   },
-  nenBanAnh: { position: 'absolute', left: 0, right: 0, top: -86, width: '100%', height: '118%' },
+  nenBanAnh: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   nenBanPhu: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(24,12,6,0.14)' },
   tieuDeBan: {
     color: '#ffe9b8', fontSize: 15, fontWeight: '800', letterSpacing: 3,
     backgroundColor: 'rgba(30,16,8,0.62)', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 6,
-    overflow: 'hidden',
   },
   khuXuThat: { height: 272, width: '100%', alignItems: 'center', justifyContent: 'center' },
   xuLop: { position: 'absolute', left: '50%', top: '50%', width: 0, height: 0 },
@@ -425,8 +423,9 @@ const styles = StyleSheet.create({
   xuThat: { position: 'absolute', left: -44, top: -44, width: 88, height: 88 },
   xuMatThat: {
     position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
-    backfaceVisibility: 'hidden', alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center',
   },
+  xuXoayMat: { width: 88, height: 88, alignItems: 'center', justifyContent: 'center' },
   xuAnh: { width: 88, height: 88 },
   xuSang: {
     position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 44,
@@ -520,7 +519,7 @@ const styles = StyleSheet.create({
   laNho: { width: 66, height: 99 },
   matLa: {
     position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center', padding: 6, backfaceVisibility: 'hidden',
+    alignItems: 'center', justifyContent: 'center', padding: 6,
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 6, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
   lungLa: { backgroundColor: '#5e1f1f', borderWidth: 2, borderColor: VANG },
@@ -544,7 +543,7 @@ const styles = StyleSheet.create({
   },
   matLaThat: {
     position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10,
-    overflow: 'hidden', backfaceVisibility: 'hidden', backgroundColor: '#f5ecd7',
+    overflow: 'hidden', backgroundColor: '#f5ecd7',
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 6, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
   laAnhThat: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' },

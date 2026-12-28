@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.6', 'APP_VERSION = 2.5.6');
+eq(APP_VERSION, '2.5.7', 'APP_VERSION = 2.5.7');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -968,7 +968,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.6', 'package.json version 2.5.6');
+eq(pkgJson.version, '2.5.7', 'package.json version 2.5.7');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -1013,13 +1013,13 @@ ok(dayBai.moc.length <= 26 && dayBai.xoayZ.length === dayBai.moc.length,
 // Sua crash video 27/12/2026 (2.5.3): iPhone v2.5.2 gieo xu bao loi canh,
 // rut bai thoat han. San khau que/bai bo han Animated native-driver, dung
 // dong ho JS lay mau vat ly tung khung; xu la khoi 3D nhieu lop canh dong.
-ok(skSrc.includes('function useDongHo') && skSrc.includes('requestAnimationFrame')
+ok(skSrc.includes('function useDongHo') && skSrc.includes('setInterval')
   && skSrc.includes('function layMau') && !skSrc.includes('useNativeDriver'),
   'san khau que bai: dong ho JS 30fps + lay mau vat ly, khong native driver');
 ok(skSrc.includes('function DongXu3D') && skSrc.includes('MAU_CANH_XU')
   && skSrc.includes('xuLopCanh') && skSrc.includes('doDay')
-  && skSrc.includes('lechPhapTuyen'),
-  'xu 3D that: khoi co do day, 9 lop canh dong xep theo phap tuyen mat xu');
+  && skSrc.includes('cosLat >= 0 ? XU_MAT_CHU : XU_MAT_SAU'),
+  'xu 2.5D nhe: 2 lop canh dong cho do day, mat hien theo cos goc lat');
 const xamSrc253 = fs.readFileSync(path.join(root, 'src/components/SanKhauXam3D.js'), 'utf8');
 const coSrc253 = fs.readFileSync(path.join(root, 'src/components/SanKhauThuongCo.js'), 'utf8');
 ok(!xamSrc253.includes('useNativeDriver: true') && !coSrc253.includes('useNativeDriver: true')
@@ -1079,7 +1079,7 @@ eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:90, accuracy:2}).huong, 90, 'huo
 eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:-1}), null, 'huong dinh vi: ca hai am thi null');
 eq(pkgJson.dependencies['expo-location'], '~17.0.1', 'expo-location dung ban SDK 51');
 const appJson256 = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-eq(appJson256.expo.version, '2.5.6', 'app.json version 2.5.6');
+eq(appJson256.expo.version, '2.5.7', 'app.json version 2.5.7');
 const pluginTen = appJson256.expo.plugins.map(x => Array.isArray(x) ? x[0] : x);
 ok(pluginTen.includes('expo-location') && pluginTen.includes('expo-sensors'),
   'app.json khai plugin expo-location + expo-sensors (quyen huong/chuyen dong iOS)');
@@ -1089,6 +1089,33 @@ ok(banSrc.includes('watchHeadingAsync') && banSrc.includes('requestForegroundPer
   && banSrc.includes('tu-choi-quyen') && banSrc.includes('quayLaBan.setValue(dich)')
   && !banSrc.includes('Animated.spring(quayLaBan'),
   'la ban 2.5.6: huong he thong + bu nghieng du phong + trang thai ro + nut bat lai, khong spring khoi dong lai lien tuc');
+
+
+// Canh gieo xu khong hien tren iPhone v2.5.6 (anh Bui 28/12/2026): bo han
+// transform 3D long nhau khoi san khau que/bai, xu lat 2.5D nhe, mat nghi
+// dung mat da gieo, props chuan hoa, hang rao loi hien thong diep + thu lai.
+ok(!skSrc.includes('{ perspective') && !skSrc.includes('rotateX:') && !skSrc.includes('rotateY:')
+  && !skSrc.includes("backfaceVisibility: 'hidden'") && !skSrc.includes('requestAnimationFrame'),
+  'san khau que bai 2.5.7: khong perspective/rotateX/rotateY/backface/raf long nhau tren iOS');
+ok(skSrc.includes('linesAnToan') && skSrc.includes('hexAnToan') && skSrc.includes('Number.isFinite(v) ? v : 0'),
+  'san khau que chuan hoa props + chot huu han, du lieu xau khong sap canh');
+const appSrc257 = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+ok(appSrc257.includes('Thử hiện lại cảnh') && appSrc257.includes('thongDiep'),
+  'hang rao loi hien thong diep loi that + nut thu hien lai canh');
+{
+  const vatly257 = await import(path.join(root, 'src/lib/vatly.js'));
+  let dungMat = true;
+  for (const mat of [2, 3]) for (const lech of [-1, 0, 1]) for (let hat = 1; hat <= 30; hat++) {
+    const d = vatly257.xuGieoThat({ mat, lech, hat });
+    const latCuoi = d.lat[d.lat.length - 1];
+    const matHien = Math.cos((latCuoi * Math.PI) / 180) >= 0 ? 3 : 2;
+    if (matHien !== mat) dungMat = false;
+    for (const k of Object.keys(d)) if (d[k].some(v => !Number.isFinite(v))) dungMat = false;
+  }
+  ok(dungMat, 'xu nghi dung mat da gieo (ngura 3 / sap 2) moi hat giong, khong NaN');
+}
+const pkg257 = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+ok(pkg257.version === '2.5.7', 'version 2.5.7');
 
 
 fs.unlinkSync(tmpCore);

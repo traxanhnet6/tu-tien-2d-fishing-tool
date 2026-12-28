@@ -59,14 +59,21 @@ const UPDATE_DISMISSED_KEY = 'kinhdich.update.dismissed.v1';
 // Hàng rào lỗi cho sân khấu hình ảnh: cảnh chuyển động có lỗi thì chỉ ẩn cảnh,
 // kết quả luận giải bên dưới vẫn hiện — tuyệt đối không để app tự thoát (2.5.1).
 class SanKhauAnToan extends React.Component {
-  constructor(props) { super(props); this.state = { loi: false }; }
-  static getDerivedStateFromError() { return { loi: true }; }
+  constructor(props) { super(props); this.state = { loi: false, thongDiep: '' }; }
+  static getDerivedStateFromError(e) { return { loi: true, thongDiep: e && e.message ? String(e.message) : '' }; }
   componentDidCatch() {}
   render() {
     if (this.state.loi) {
       return (
-        <View style={{ padding: 14, borderRadius: 12, backgroundColor: '#f7f3ea', marginVertical: 8 }}>
+        <View style={{ padding: 14, borderRadius: 12, backgroundColor: '#f7f3ea', marginVertical: 8, alignItems: 'center' }}>
           <Text style={{ color: '#5a4632', textAlign: 'center' }}>Cảnh chuyển động tạm không hiện được trên máy này — kết quả luận giải vẫn ở bên dưới.</Text>
+          {this.state.thongDiep ? <Text style={{ color: '#8a7a5c', fontSize: 11, textAlign: 'center', marginTop: 6 }}>{this.state.thongDiep}</Text> : null}
+          <TouchableOpacity
+            style={{ marginTop: 10, borderWidth: 1, borderColor: '#b8862e', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}
+            onPress={() => this.setState({ loi: false, thongDiep: '' })}
+          >
+            <Text style={{ color: '#7a4a12', fontWeight: '700', fontSize: 12.5 }}>Thử hiện lại cảnh</Text>
+          </TouchableOpacity>
         </View>
       );
     }
