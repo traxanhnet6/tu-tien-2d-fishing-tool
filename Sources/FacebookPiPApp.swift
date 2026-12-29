@@ -666,11 +666,12 @@ enum HostFilter {
 // Original artwork/text only — no Facebook logo or assets.
 
 private enum FeedTab: Int, CaseIterable {
-    case home, reels, marketplace, dating, notifications, menu
+    case home, reels, history, marketplace, dating, notifications, menu
     var icon: String {
         switch self {
         case .home: return "house.fill"
         case .reels: return "play.rectangle.fill"
+        case .history: return "clock.arrow.circlepath"
         case .marketplace: return "storefront.fill"
         case .dating: return "heart.fill"
         case .notifications: return "bell.fill"
@@ -681,6 +682,7 @@ private enum FeedTab: Int, CaseIterable {
         switch self {
         case .home: return "Trang chủ"
         case .reels: return "Reels"
+        case .history: return "Lịch sử"
         case .marketplace: return "Marketplace"
         case .dating: return "Hẹn hò"
         case .notifications: return "Thông báo"
@@ -694,7 +696,7 @@ private enum FeedTab: Int, CaseIterable {
         case .marketplace: return "https://www.facebook.com/marketplace/"
         case .dating: return "https://www.facebook.com/dating/"
         case .notifications: return "https://www.facebook.com/notifications/"
-        case .menu: return nil
+        case .history, .menu: return nil
         }
     }
 }
@@ -748,7 +750,9 @@ struct ContentView: View {
                     .frame(maxHeight: .infinity)
                 tabBar
             } else {
-            if tab == .menu {
+            if tab == .history {
+                historyGridView
+            } else if tab == .menu {
                 ScrollView {
                     VStack(spacing: 10) {
                         if menuSection == "history" {
@@ -815,7 +819,10 @@ struct ContentView: View {
             }
         }
         .onChange(of: tab) { newTab in
-            if newTab == .reels {
+            if newTab == .history {
+                history = HistoryStore.load()
+                Task { await backfillThumbnails() }
+            } else if newTab == .reels {
                 webModel.navigateReels()
             } else if let path = newTab.facebookPath {
                 webModel.navigate(to: path)
@@ -1440,6 +1447,122 @@ struct ContentView: View {
         }
     }
 
+    // v2.2: dedicated History tab — thumbnail grid of watched Reels.
+    private var historyGridView: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Lịch sử đã xem").font(.title3.bold())
+                Spacer()
+                Text("\(history.count) Reel").font(.caption).foregroundStyle(.secondary)
+                if !history.isEmpty {
+                    Button("Xoá hết", role: .destructive) {
+                        history = []; HistoryStore.save(history)
+                    }.font(.caption.weight(.semibold))
+                }
+            }.padding(.horizontal, 14).padding(.vertical, 10)
+            if history.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 44)).foregroundStyle(.secondary)
+                    Text("Chưa xem Reel nào").font(.headline)
+                    Text("Reel bạn xem trong tab Reels sẽ hiện thumbnail tại đây để mở lại.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Xem Reels") { tab = .reels }
+                        .buttonStyle(.borderedProminent)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 3),
+                                        GridItem(.flexible(), spacing: 3),
+                                        GridItem(.flexible(), spacing: 3)], spacing: 3) {
+                        ForEach(history) { item in historyThumbCell(item) }
+                    }
+                }
+            }
+        }
+        .background(Color.white)
+        .onAppear {
+            history = HistoryStore.load()
+            Task { await backfillThumbnails() }
+        }
+    }
+
+    private func historyThumbCell(_ item: HistoryItem) -> some View {
+        Button { openHistoryItem(item) } label: {
+            ZStack(alignment: .bottomLeading) {
+                Rectangle().fill(LinearGradient(colors: [Color.black.opacity(0.85), feedBlue.opacity(0.7)],
+                                                startPoint: .top, endPoint: .bottom))
+                if let thumb = item.thumbnailURL, !thumb.isEmpty, let url = URL(string: thumb) {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        } else {
+                            Color.clear
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 26)).foregroundStyle(.white).shadow(radius: 4)
+                    if let author = item.author, !author.isEmpty {
+                        Text(author).font(.caption2.weight(.bold)).foregroundStyle(.white)
+                            .lineLimit(1).shadow(radius: 3)
+                    }
+                    Text(item.title).font(.caption2).foregroundStyle(.white)
+                        .lineLimit(2).shadow(radius: 3)
+                    if let pos = item.position, pos > 1 {
+                        if let dur = item.duration, dur > 0 {
+                            ProgressView(value: min(pos, dur), total: dur).tint(.red)
+                        }
+                        Text("Đã xem \(formatTime(pos))").font(.caption2).foregroundStyle(.white.opacity(0.9))
+                    }
+                }.padding(6)
+            }
+            .aspectRatio(9.0/16.0, contentMode: .fill)
+            .clipped()
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button { openHistoryItem(item) } label: { Label("Mở lại Reel", systemImage: "play.rectangle.fill") }
+            Button {
+                linkText = item.url
+                tab = .reels
+                Task { await resolveAndPlay(item.url, startAt: item.position ?? 0) }
+            } label: { Label("Xem tiếp PiP", systemImage: "pip.enter") }
+            Button(role: .destructive) {
+                history.removeAll { $0.url == item.url }
+                HistoryStore.save(history)
+            } label: { Label("Xoá khỏi lịch sử", systemImage: "trash") }
+        }
+    }
+
+    // Fill missing thumbnails from each Reel page's og:image (public pages).
+    @MainActor
+    private func backfillThumbnails() async {
+        let missing = history.filter { ($0.thumbnailURL ?? "").isEmpty }
+        guard !missing.isEmpty else { return }
+        for item in missing.prefix(30) {
+            guard let url = URL(string: item.url) else { continue }
+            var req = URLRequest(url: url)
+            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+                         forHTTPHeaderField: "User-Agent")
+            guard let (data, _) = try? await URLSession.shared.data(for: req),
+                  let html = String(data: data, encoding: .utf8) else { continue }
+            if let range = html.range(of: "og:image"),
+               let start = html.range(of: "content=\"", range: range.upperBound..<html.endIndex),
+               let end = html.range(of: "\"", range: start.upperBound..<html.endIndex) {
+                let thumb = String(html[start.upperBound..<end.lowerBound])
+                    .replacingOccurrences(of: "&amp;", with: "&")
+                if thumb.hasPrefix("http"),
+                   let idx = history.firstIndex(where: { $0.url == item.url }) {
+                    history[idx].thumbnailURL = thumb
+                    HistoryStore.save(history)
+                }
+            }
+        }
+    }
+
     private func historyPostCard(_ item: HistoryItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             postHeader(name: (item.author?.isEmpty == false) ? item.author! : "Reel Facebook",
@@ -1921,8 +2044,11 @@ final class FacebookWebModel: NSObject, ObservableObject {
       function reelInfo(v){
         // v2.1 watched history: find this reel's own /reel/<id> link,
         // caption and author from the card around the playing video.
-        var info = {page: location.href, title: document.title || '', author: ''};
+        var info = {page: location.href, title: document.title || '', author: '', thumb: ''};
         try {
+          var og = document.querySelector('meta[property="og:image"]');
+          if (og && og.content) info.thumb = og.content;
+          if (v && v.poster) info.thumb = v.poster;
           if (/\\/reel\\//.test(location.pathname)) return info;
           var n = v;
           for (var d=0; d<9 && n && n !== document.body; d++) {
@@ -1946,6 +2072,13 @@ final class FacebookWebModel: NSObject, ObservableObject {
               });
               texts.sort(function(a,b){ return b.length - a.length; });
               if (texts.length) info.title = texts[0];
+              if (!info.thumb) {
+                var imgs = n.querySelectorAll('img[src]');
+                for (var j=0;j<imgs.length;j++) {
+                  var isrc = imgs[j].currentSrc || imgs[j].src || '';
+                  if (isrc.indexOf('http')===0 && imgs[j].clientWidth>=80) { info.thumb = isrc; break; }
+                }
+              }
               var prof = n.querySelector('a[href*="facebook.com/"][role="link"]');
               if (prof) {
                 var pt = (prof.textContent || '').replace(/\\s+/g,' ').trim();
@@ -1975,7 +2108,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
             time: v ? (v.currentTime || 0) : 0,
             playing: v ? (!v.paused && !v.ended) : false,
             duration: v && isFinite(v.duration) ? v.duration : 0,
-            thumbnail: v ? (v.poster || '') : '',
+            thumbnail: (v && v.poster) ? v.poster : (info.thumb || ''),
             author: info.author || ''
           });
         } catch(e) {}

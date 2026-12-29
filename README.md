@@ -25,3 +25,5 @@ v1.9.0: PiP/mini-player xem toàn màn hình — nút phóng toàn màn hình �
 v2.0.0: sửa trang đen/trắng chỉ còn nút PiP/Tải — nguyên nhân bộ chặn quảng cáo ẩn nhầm container feed/Reels lớn (data-pagelet/article không kiểm kích thước). Nay chỉ ẩn thẻ nhỏ 1 video/1 bài, không ẩn container lớn/nhiều video/nav/root, không ẩn nội dung duy nhất đang hiện, watchdog tự khôi phục + tắt ẩn quảng cáo nếu trang trống, inject chỉ main frame, quét giãn 700ms/1,5s. PiP toàn màn hình/tải/Open app giữ nguyên.
 
 v2.1.0: Reels + lịch sử đã xem — Reel đang phát trong tab Reels web tự lưu (link /reel/ riêng, tiêu đề/tác giả, ảnh poster, mốc đã xem/thời lượng, tối đa 100 mục); Menu "Lịch sử đã xem" mở lại Reel trong web, xem tiếp PiP từ mốc đã xem, xoá từng mục hoặc xoá hết. Chặn quảng cáo Ad/PiP/tải/toàn màn hình/sửa trang đen giữ nguyên như v2.0.
+
+- v2.2.0: tab Lịch sử riêng, lưới thumbnail Reel đã xem (ảnh/tên/tác giả/tiến độ), chạm mở lại, giữ lâu xem tiếp PiP/xoá; thumbnail lấy poster/og:image/ảnh thẻ Reel, tự bổ sung og:image cho mục cũ thiếu ảnh.
