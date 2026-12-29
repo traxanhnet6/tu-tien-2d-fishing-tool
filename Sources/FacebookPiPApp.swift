@@ -4,6 +4,7 @@ import AVFoundation
 import AVKit
 import MediaPlayer
 import WebKit
+import Photos
 
 // MARK: - App entry
 
@@ -200,6 +201,8 @@ final class PlayerController: NSObject, ObservableObject {
     private weak var playerLayer: AVPlayerLayer?
     private var timeObserver: Any?
     private var currentSource: URL?
+    @Published var currentStreamURL: URL?
+    @Published var currentSourceURL: URL?
 
     override init() {
         super.init()
@@ -220,6 +223,8 @@ final class PlayerController: NSObject, ObservableObject {
         AudioSessionManager.activate()
         title = video.title
         currentSource = video.sourceURL
+        currentStreamURL = video.streamURL
+        currentSourceURL = video.sourceURL
         let item = AVPlayerItem(url: video.streamURL)
         player.replaceCurrentItem(with: item)
         player.play()
@@ -619,23 +624,35 @@ enum HostFilter {
 // Original artwork/text only — no Facebook logo or assets.
 
 private enum FeedTab: Int, CaseIterable {
-    case home, facebook, video, history, settings
+    case home, reels, marketplace, dating, notifications, menu
     var icon: String {
         switch self {
         case .home: return "house.fill"
-        case .facebook: return "person.crop.circle.fill"
-        case .video: return "play.rectangle.fill"
-        case .history: return "clock.arrow.circlepath"
-        case .settings: return "line.3.horizontal"
+        case .reels: return "play.rectangle.fill"
+        case .marketplace: return "storefront.fill"
+        case .dating: return "heart.fill"
+        case .notifications: return "bell.fill"
+        case .menu: return "line.3.horizontal"
         }
     }
     var label: String {
         switch self {
         case .home: return "Trang chủ"
-        case .facebook: return "Đăng nhập"
-        case .video: return "Reels"
-        case .history: return "Đã phát"
-        case .settings: return "Cài đặt"
+        case .reels: return "Reels"
+        case .marketplace: return "Marketplace"
+        case .dating: return "Hẹn hò"
+        case .notifications: return "Thông báo"
+        case .menu: return "Menu"
+        }
+    }
+    var facebookPath: String? {
+        switch self {
+        case .home: return "https://www.facebook.com/"
+        case .reels: return nil
+        case .marketplace: return "https://www.facebook.com/marketplace/"
+        case .dating: return "https://www.facebook.com/dating/"
+        case .notifications: return "https://www.facebook.com/notifications/"
+        case .menu: return nil
         }
     }
 }
@@ -645,7 +662,7 @@ private let feedGray = Color(red: 0.94, green: 0.95, blue: 0.97)
 
 struct ContentView: View {
     @StateObject private var controller = PlayerController()
-    @State private var tab: FeedTab = .home
+    @State private var tab: FeedTab = .reels
     @State private var linkText: String = ""
     @State private var isResolving = false
     @State private var errorMessage: String = ""
@@ -664,62 +681,79 @@ struct ContentView: View {
     @State private var showComments = false
     @State private var commentText: String = ""
     @State private var localComments: [String] = []
+    @State private var isDownloading = false
+    @State private var downloadMessage: String = ""
+    @State private var showDownloadAlert = false
+    @State private var menuSection: String = "menu"
 
     var body: some View {
         VStack(spacing: 0) {
-            if tab == .video {
+            if tab == .reels {
                 reelsView
+                tabBar
             } else {
             header
-            ScrollView {
-                VStack(spacing: 10) {
-                    switch tab {
-                    case .home:
-                        composerCard
-                        if hasVideo { currentPostCard }
-                        if !errorMessage.isEmpty { errorCard }
-                        ForEach(history) { item in historyPostCard(item) }
-                        if history.isEmpty && !hasVideo { emptyCard }
-                    case .facebook:
-                        facebookCard
-                    case .video:
-                        if hasVideo { currentPostCard } else { emptyCard }
-                        composerCard
-                    case .history:
-                        if history.isEmpty { emptyCard }
-                        ForEach(history) { item in historyPostCard(item) }
-                        if !history.isEmpty {
-                            Button("Xoá hết lịch sử", role: .destructive) {
-                                history = []; HistoryStore.save(history)
-                            }.padding(.vertical, 8)
+            if tab == .menu {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        if menuSection == "history" {
+                            if history.isEmpty { emptyCard }
+                            ForEach(history) { item in historyPostCard(item) }
+                            if !history.isEmpty {
+                                Button("Xoá hết lịch sử", role: .destructive) {
+                                    history = []; HistoryStore.save(history)
+                                }.padding(.vertical, 8)
+                            }
+                            Button("Quay lại Menu") { menuSection = "menu" }
+                        } else if menuSection == "settings" {
+                            settingsCard
+                            Button("Quay lại Menu") { menuSection = "menu" }
+                        } else {
+                            menuCard
+                            composerCard
+                            if hasVideo { currentPostCard }
+                            if !errorMessage.isEmpty { errorCard }
                         }
-                    case .settings:
-                        settingsCard
+                        Text("Chỉ tải/phát video công khai hoặc link .mp4/.m3u8 trực tiếp. PiP tự bật khi vuốt về màn hình chính lúc đang phát, khóa màn hình vẫn nghe tiếng.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .padding(.horizontal, 16).padding(.vertical, 12)
                     }
-                    Text("Chỉ phát video công khai hoặc link .mp4/.m3u8 trực tiếp. PiP tự bật khi vuốt về màn hình chính lúc đang phát, khóa màn hình vẫn nghe tiếng.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .padding(.horizontal, 16).padding(.vertical, 12)
+                    .padding(.vertical, 10)
                 }
-                .padding(.vertical, 10)
+                .background(feedGray)
+            } else {
+                facebookCard
+                    .frame(maxHeight: .infinity)
             }
-            .background(feedGray)
             tabBar
             }
         }
-        .background(tab == .video ? Color.black : Color.white)
+        .background(tab == .reels ? Color.black : Color.white)
         .sheet(isPresented: $showComments) { commentsSheet }
         .onOpenURL { url in
             if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
                let value = components.queryItems?.first(where: { $0.name == "url" })?.value {
                 linkText = value
-                tab = .video
+                tab = .reels
                 Task { await resolveAndPlay(value) }
             }
         }
         .onChange(of: tab) { newTab in
-            if newTab == .video && !hasVideo, let first = history.first {
+            if newTab == .reels && !hasVideo, let first = history.first {
                 reelsIndex = 0
                 Task { await resolveAndPlay(first.url) }
+            }
+            if let path = newTab.facebookPath {
+                webModel.navigate(to: path)
+            }
+        }
+        .alert("Tải video", isPresented: $showDownloadAlert) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(downloadMessage) }
+        .task {
+            if let first = history.first {
+                reelsIndex = 0
+                await resolveAndPlay(first.url)
             }
         }
     }
@@ -778,7 +812,7 @@ struct ContentView: View {
                     }
                     Text("Reels").font(.title2.bold())
                     Spacer()
-                    Button { tab = .facebook } label: { Image(systemName: "camera.fill").font(.title3) }
+                    Button { tab = .home } label: { Image(systemName: "camera.fill").font(.title3) }
                     Button { tab = .home } label: { Image(systemName: "magnifyingglass").font(.title3.weight(.semibold)) }
                 }
                 .foregroundStyle(.white).shadow(radius: 4)
@@ -795,9 +829,11 @@ struct ContentView: View {
                                 avatar("V", size: 36)
                                     .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
                                 Text("Video Facebook").font(.subheadline.weight(.bold))
-                                Text("Theo dõi").font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10).padding(.vertical, 5)
-                                    .overlay(Capsule().stroke(Color.white.opacity(0.8)))
+                                Button { savedReels.insert(currentURL); UserDefaults.standard.set(Array(savedReels), forKey: "fbpip.savedreels") } label: {
+                                    Text(savedReels.contains(currentURL) ? "Đã theo dõi" : "Theo dõi").font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .overlay(Capsule().stroke(Color.white.opacity(0.8)))
+                                }
                             }
                             if !currentTitle.isEmpty {
                                 Text(currentTitle).font(.subheadline).lineLimit(2)
@@ -832,6 +868,8 @@ struct ContentView: View {
                                 else { savedReels.insert(currentURL) }
                                 UserDefaults.standard.set(Array(savedReels), forKey: "fbpip.savedreels")
                             }
+                            railButton(icon: isDownloading ? "arrow.down.circle.fill" : "arrow.down.to.line",
+                                       label: isDownloading ? "Đang tải" : "Tải xuống") { downloadCurrentVideo() }
                             railButton(icon: "pip.enter", label: "PiP") { controller.startPiP() }
                             avatar("V", size: 38)
                                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white, lineWidth: 1.5))
@@ -842,9 +880,9 @@ struct ContentView: View {
             }
         }
         .gesture(
-            DragGesture(minimumDistance: 60).onEnded { value in
-                if value.translation.height < -60 { stepReel(1) }
-                else if value.translation.height > 60 { stepReel(-1) }
+            DragGesture(minimumDistance: 40).onEnded { value in
+                if value.translation.height < -40 { stepReel(1) }
+                else if value.translation.height > 40 { stepReel(-1) }
             }
         )
     }
@@ -909,9 +947,9 @@ struct ContentView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Capsule().fill(feedGray))
-            .onTapGesture { tab = .home }
-            circleButton("plus") { tab = .home }
-            circleButton("bell.fill") { tab = .history }
+            .onTapGesture { tab = .menu; menuSection = "menu" }
+            circleButton("plus") { tab = .menu; menuSection = "menu" }
+            circleButton("bell.fill") { tab = .notifications }
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 4)
         .background(Color.white)
@@ -984,7 +1022,7 @@ struct ContentView: View {
                     webModel.captureVideo { urlString in
                         if let urlString, !urlString.isEmpty {
                             linkText = urlString
-                            tab = .video
+                            tab = .reels
                             Task { await resolveAndPlay(urlString) }
                         } else {
                             errorMessage = "Chưa bắt được luồng video trên trang này. Hãy mở Reel/video, bấm phát trong Facebook rồi thử lại nút Lấy video PiP. Video blob/DRM Facebook có thể không cho phát PiP riêng."
@@ -994,10 +1032,14 @@ struct ContentView: View {
                 } label: { Label("Lấy video PiP", systemImage: "pip.enter").font(.subheadline.weight(.semibold)) }
                 .foregroundStyle(.white).padding(.horizontal,12).padding(.vertical,8)
                 .background(Capsule().fill(feedBlue))
+                Button { downloadCurrentVideo() } label: {
+                    Label(isDownloading ? "Đang tải" : "Tải xuống", systemImage: "arrow.down.to.line")
+                        .font(.subheadline.weight(.semibold))
+                }.disabled(isDownloading)
             }.padding(.horizontal,12).padding(.bottom,10)
             if webModel.isLoading { ProgressView().padding(.bottom,8) }
             FacebookWebView(model: webModel)
-                .frame(height: 620)
+                .frame(maxHeight: .infinity)
             HStack(spacing: 12) {
                 Button("Đăng nhập / Mở Facebook") { webModel.goHome() }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
@@ -1030,9 +1072,9 @@ struct ContentView: View {
             }
             Divider()
             HStack(spacing: 0) {
-                composerAction("video.fill", "Reel", .red)
-                composerAction("photo.fill", "Ảnh", .green)
-                composerAction("pip.enter", "PiP nổi", feedBlue)
+                Button { tab = .reels } label: { composerAction("video.fill", "Reel", .red) }
+                Button { tab = .home } label: { composerAction("photo.fill", "Ảnh", .green) }
+                Button { controller.startPiP() } label: { composerAction("pip.enter", "PiP nổi", feedBlue) }
             }
             Button { Task { await resolveAndPlay(linkText) } } label: {
                 if isResolving {
@@ -1138,8 +1180,14 @@ struct ContentView: View {
                 }
             }
             Spacer()
-            Image(systemName: "ellipsis").foregroundStyle(.secondary)
-            Image(systemName: "xmark").foregroundStyle(.secondary).padding(.leading, 6)
+            Menu {
+                Button { downloadCurrentVideo() } label: { Label("Tải xuống video", systemImage: "arrow.down.to.line") }
+                Button { controller.startPiP() } label: { Label("Xem nổi PiP", systemImage: "pip.enter") }
+                Button { showComments = true } label: { Label("Bình luận", systemImage: "bubble.right") }
+            } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).padding(6) }
+            Button { hasVideo = false; controller.player.pause() } label: {
+                Image(systemName: "xmark").foregroundStyle(.secondary).padding(.leading, 6)
+            }
         }
         .padding(12)
     }
@@ -1163,7 +1211,7 @@ struct ContentView: View {
                         .foregroundStyle(liked ? feedBlue : .secondary)
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
-                Button { tab = .home } label: {
+                Button { showComments = true } label: {
                     Label("Bình luận", systemImage: "bubble.right")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -1179,6 +1227,11 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
+                Button { downloadCurrentVideo() } label: {
+                    Label(isDownloading ? "Đang tải" : "Tải", systemImage: "arrow.down.to.line")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                }.disabled(isDownloading)
             }
             .font(.subheadline.weight(.medium))
         }
@@ -1192,7 +1245,7 @@ struct ContentView: View {
                 .padding(.horizontal, 12).padding(.bottom, 8)
             Button {
                 linkText = item.url
-                tab = .video
+                tab = .reels
                 Task { await resolveAndPlay(item.url) }
             } label: {
                 ZStack {
@@ -1218,7 +1271,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.3.0 • Reels toàn màn hình + đăng nhập Facebook").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.4.0 • Reels + tải video + đăng nhập Facebook").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1247,6 +1300,91 @@ struct ContentView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(14).background(Color.white)
+    }
+
+    private var menuCard: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                avatar("PiP")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Menu").font(.headline)
+                    Text(webModel.isLoggedIn ? "Đã đăng nhập Facebook" : "Chưa đăng nhập Facebook")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }.padding(12)
+            Divider()
+            menuRow("person.crop.circle.fill", "Đăng nhập / Mở Facebook") { tab = .home }
+            menuRow("play.rectangle.fill", "Reels") { tab = .reels }
+            menuRow("storefront.fill", "Marketplace") { tab = .marketplace }
+            menuRow("heart.fill", "Hẹn hò") { tab = .dating }
+            menuRow("bell.fill", "Thông báo") { tab = .notifications }
+            menuRow("clock.arrow.circlepath", "Đã phát") { menuSection = "history" }
+            menuRow("arrow.down.to.line", isDownloading ? "Đang tải video…" : "Tải xuống video hiện tại") { downloadCurrentVideo() }
+            menuRow("pip.enter", "Xem nổi PiP") { controller.startPiP() }
+            menuRow("gearshape.fill", "Cài đặt lọc quảng cáo") { menuSection = "settings" }
+            menuRow("rectangle.portrait.and.arrow.right", "Đăng xuất Facebook") { webModel.logout(); tab = .home }
+        }.background(Color.white)
+    }
+    private func menuRow(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.title3).foregroundStyle(feedBlue).frame(width: 30)
+                Text(title).foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }.padding(.horizontal, 14).padding(.vertical, 12)
+        }
+    }
+
+    @MainActor
+    private func downloadCurrentVideo() {
+        guard !isDownloading else { return }
+        // If nothing resolved yet, resolve the pasted/current link first.
+        if controller.currentStreamURL == nil {
+            let raw = !currentURL.isEmpty ? currentURL : linkText
+            guard !raw.isEmpty else {
+                downloadMessage = "Chưa có video nào để tải. Hãy phát một Reel/video công khai trước, rồi bấm Tải xuống."
+                showDownloadAlert = true
+                return
+            }
+            isDownloading = true
+            Task {
+                do {
+                    let video = try await FacebookResolver.resolve(raw)
+                    controller.currentStreamURL = video.streamURL
+                    controller.currentSourceURL = video.sourceURL
+                    currentTitle = video.title
+                    await performDownload(streamURL: video.streamURL)
+                } catch {
+                    isDownloading = false
+                    downloadMessage = error.localizedDescription
+                    showDownloadAlert = true
+                }
+            }
+            return
+        }
+        guard let stream = controller.currentStreamURL else { return }
+        isDownloading = true
+        Task { await performDownload(streamURL: stream) }
+    }
+
+    @MainActor
+    private func performDownload(streamURL: URL) async {
+        defer { isDownloading = false }
+        if HostFilter.isBlocked(streamURL) {
+            downloadMessage = "Luồng video nằm trên host quảng cáo/tracker nên đã bị chặn tải."
+            showDownloadAlert = true
+            return
+        }
+        do {
+            let localURL = try await VideoDownloader.download(streamURL: streamURL)
+            try await VideoDownloader.saveToPhotoLibrary(localURL)
+            downloadMessage = "Đã tải video vào Thư viện ảnh."
+        } catch {
+            downloadMessage = error.localizedDescription
+        }
+        showDownloadAlert = true
     }
 
     @MainActor
@@ -1279,6 +1417,51 @@ struct ContentView: View {
 }
 
 
+// MARK: - Video download to Photo Library (v1.4)
+// Only the public stream the app already resolved. mp4/mov download
+// directly; HLS (.m3u8) is exported to mp4 with AVAssetExportSession.
+
+enum VideoDownloader {
+    static func download(streamURL: URL) async throws -> URL {
+        let lower = streamURL.absoluteString.lowercased()
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fbpip-\(UUID().uuidString).mp4")
+        if lower.contains(".m3u8") {
+            let asset = AVURLAsset(url: streamURL)
+            guard let session = AVAssetExportSession(asset: asset,
+                                                     presetName: AVAssetExportPresetPassthrough) else {
+                throw ResolveError.network("Không xuất được luồng HLS này thành file để tải.")
+            }
+            session.outputURL = tmp
+            session.outputFileType = .mp4
+            await session.export()
+            if session.status == .completed { return tmp }
+            throw ResolveError.network(session.error?.localizedDescription ?? "Xuất video HLS thất bại.")
+        }
+        var request = URLRequest(url: streamURL)
+        request.timeoutInterval = 120
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                         forHTTPHeaderField: "User-Agent")
+        let (downloaded, response) = try await URLSession.shared.download(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+            throw ResolveError.network("Máy chủ trả lỗi \(http.statusCode) khi tải video.")
+        }
+        try? FileManager.default.removeItem(at: tmp)
+        try FileManager.default.moveItem(at: downloaded, to: tmp)
+        return tmp
+    }
+
+    static func saveToPhotoLibrary(_ fileURL: URL) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            throw ResolveError.network("Chưa được phép lưu vào Thư viện ảnh. Vào Cài đặt iPhone > Facebook PiP > Ảnh và bật quyền thêm ảnh.")
+        }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
+        }
+    }
+}
+
 // MARK: - Facebook login web view (v1.2)
 // Official facebook.com in WKWebView with persistent cookie store.
 // The user enters credentials on Facebook's own page; this app never
@@ -1292,6 +1475,11 @@ final class FacebookWebModel: NSObject, ObservableObject {
     @Published var isLoggedIn = false
     weak var webView: WKWebView?
 
+    func navigate(to urlString: String) {
+        guard let url = URL(string: urlString) else { return }
+        if webView?.url?.absoluteString == urlString { return }
+        webView?.load(URLRequest(url: url))
+    }
     func goHome() {
         webView?.load(URLRequest(url: URL(string: "https://www.facebook.com/")!))
     }

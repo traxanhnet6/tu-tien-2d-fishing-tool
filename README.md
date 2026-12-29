@@ -9,3 +9,5 @@ v1.1.0: giao diện feed (header, tab Trang chủ/Video/Đã phát/Cài đặt, 
 v1.2.0: tab Đăng nhập mở facebook.com chính thức trong WKWebView, Bui tự nhập, app không lưu mật khẩu, cookie phiên giữ lại, nút Lấy video PiP, đăng xuất xoá dữ liệu Facebook.
 
 v1.3.0: tab Reels dọc toàn màn hình, vuốt lên/xuống chuyển video trong lịch sử, overlay tên/caption/âm thanh dưới trái, tim/bình luận/chia sẻ/lưu/PiP bên phải, chạm video tạm dừng/phát. Bình luận/lưu chỉ trên máy. PiP/nền/lọc host/đăng nhập giữ nguyên.
+
+v1.4.0: mở app vào thẳng Reels, bỏ ô mở app; tab dưới Trang chủ/Reels/Marketplace/Hẹn hò/Thông báo/Menu đều mở đúng trang Facebook trong app hoặc Menu thật; Thích/Bình luận/Chia sẻ/Lưu/PiP dùng được; vuốt lên chuyển video khác, vuốt xuống video trước; nút Tải xuống lưu video công khai (mp4/mov trực tiếp, HLS xuất mp4) vào Thư viện ảnh, xin quyền Ảnh. PiP/nền/đăng nhập/lọc host giữ nguyên.
