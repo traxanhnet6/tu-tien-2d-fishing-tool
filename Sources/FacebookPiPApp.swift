@@ -335,6 +335,7 @@ extension PlayerController: AVPictureInPictureControllerDelegate {
 
 struct PlayerLayerView: UIViewRepresentable {
     let controller: PlayerController
+    var fill: Bool = false
 
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -345,7 +346,7 @@ struct PlayerLayerView: UIViewRepresentable {
         let view = LayerView()
         view.backgroundColor = .black
         view.playerLayer.player = controller.player
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         DispatchQueue.main.async { controller.attach(layer: view.playerLayer) }
         return view
     }
@@ -354,6 +355,7 @@ struct PlayerLayerView: UIViewRepresentable {
         if uiView.playerLayer.player !== controller.player {
             uiView.playerLayer.player = controller.player
         }
+        uiView.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
     }
 }
 
@@ -631,7 +633,7 @@ private enum FeedTab: Int, CaseIterable {
         switch self {
         case .home: return "Trang chủ"
         case .facebook: return "Đăng nhập"
-        case .video: return "Video"
+        case .video: return "Reels"
         case .history: return "Đã phát"
         case .settings: return "Cài đặt"
         }
@@ -656,11 +658,19 @@ struct ContentView: View {
     @State private var customHostText: String = ""
     @State private var customHosts: [String] = HostFilter.customHosts
     @StateObject private var webModel = FacebookWebModel()
+    @State private var reelsIndex: Int = 0
+    @State private var savedReels: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "fbpip.savedreels") ?? [])
+    @State private var likedReels: Set<String> = []
+    @State private var showComments = false
+    @State private var commentText: String = ""
+    @State private var localComments: [String] = []
 
     var body: some View {
         VStack(spacing: 0) {
+            if tab == .video {
+                reelsView
+            } else {
             header
-            tabBar
             ScrollView {
                 VStack(spacing: 10) {
                     switch tab {
@@ -693,15 +703,197 @@ struct ContentView: View {
                 .padding(.vertical, 10)
             }
             .background(feedGray)
+            tabBar
+            }
         }
-        .background(Color.white)
+        .background(tab == .video ? Color.black : Color.white)
+        .sheet(isPresented: $showComments) { commentsSheet }
         .onOpenURL { url in
             if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
                let value = components.queryItems?.first(where: { $0.name == "url" })?.value {
                 linkText = value
+                tab = .video
                 Task { await resolveAndPlay(value) }
             }
         }
+        .onChange(of: tab) { newTab in
+            if newTab == .video && !hasVideo, let first = history.first {
+                reelsIndex = 0
+                Task { await resolveAndPlay(first.url) }
+            }
+        }
+    }
+
+    // MARK: Reels full-screen (v1.3)
+    private var reelsView: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if hasVideo {
+                PlayerLayerView(controller: controller, fill: true)
+                    .ignoresSafeArea()
+                    .onTapGesture { controller.togglePlay() }
+                if !controller.isPlaying {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 72)).foregroundStyle(.white.opacity(0.9))
+                        .shadow(radius: 8)
+                        .allowsHitTesting(false)
+                }
+            } else {
+                VStack(spacing: 14) {
+                    Image(systemName: "play.rectangle.fill").font(.system(size: 56)).foregroundStyle(.white)
+                    Text("Reels").font(.title.bold()).foregroundStyle(.white)
+                    Text("Dán link Reel/video công khai để xem dọc toàn màn hình, vuốt lên/xuống chuyển video trong lịch sử.")
+                        .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                        .multilineTextAlignment(.center).padding(.horizontal, 28)
+                    HStack(spacing: 10) {
+                        TextField("Dán link Reel…", text: $linkText)
+                            .autocapitalization(.none).autocorrectionDisabled().keyboardType(.URL)
+                            .padding(.horizontal, 14).padding(.vertical, 11)
+                            .background(Capsule().fill(Color.white.opacity(0.15)))
+                            .foregroundStyle(.white)
+                        Button("Dán") {
+                            if let pasted = UIPasteboard.general.string {
+                                linkText = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        }.font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    }.padding(.horizontal, 20)
+                    Button { Task { await resolveAndPlay(linkText) } } label: {
+                        if isResolving { ProgressView().tint(.white) }
+                        else { Label("Phát Reel", systemImage: "play.fill").font(.headline) }
+                    }
+                    .foregroundStyle(.white).padding(.horizontal, 22).padding(.vertical, 12)
+                    .background(Capsule().fill(feedBlue))
+                    .disabled(isResolving || linkText.isEmpty)
+                    if !errorMessage.isEmpty {
+                        Text(errorMessage).font(.footnote).foregroundStyle(.orange)
+                            .multilineTextAlignment(.center).padding(.horizontal, 24)
+                    }
+                }
+            }
+            // Top bar
+            VStack {
+                HStack(spacing: 16) {
+                    Button { tab = .home } label: {
+                        Image(systemName: "chevron.left").font(.title3.weight(.semibold))
+                    }
+                    Text("Reels").font(.title2.bold())
+                    Spacer()
+                    Button { tab = .facebook } label: { Image(systemName: "camera.fill").font(.title3) }
+                    Button { tab = .home } label: { Image(systemName: "magnifyingglass").font(.title3.weight(.semibold)) }
+                }
+                .foregroundStyle(.white).shadow(radius: 4)
+                .padding(.horizontal, 16).padding(.top, 8)
+                Spacer()
+            }
+            // Bottom-left name/caption + right action rail
+            if hasVideo {
+                VStack {
+                    Spacer()
+                    HStack(alignment: .bottom, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 10) {
+                                avatar("V", size: 36)
+                                    .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                                Text("Video Facebook").font(.subheadline.weight(.bold))
+                                Text("Theo dõi").font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10).padding(.vertical, 5)
+                                    .overlay(Capsule().stroke(Color.white.opacity(0.8)))
+                            }
+                            if !currentTitle.isEmpty {
+                                Text(currentTitle).font(.subheadline).lineLimit(2)
+                            }
+                            HStack(spacing: 6) {
+                                Image(systemName: "music.note").font(.caption)
+                                Text("Âm thanh gốc • Facebook PiP").font(.caption)
+                            }
+                            if !history.isEmpty {
+                                Text("Vuốt lên/xuống • \(min(reelsIndex + 1, history.count))/\(history.count)")
+                                    .font(.caption2).foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
+                        .foregroundStyle(.white).shadow(radius: 4)
+                        Spacer()
+                        VStack(spacing: 20) {
+                            railButton(icon: likedReels.contains(currentURL) ? "heart.fill" : "heart",
+                                       label: likedReels.contains(currentURL) ? "Đã thích" : "Thích",
+                                       tint: likedReels.contains(currentURL) ? .red : .white) {
+                                if likedReels.contains(currentURL) { likedReels.remove(currentURL) }
+                                else { likedReels.insert(currentURL) }
+                            }
+                            railButton(icon: "bubble.right.fill", label: "Bình luận") { showComments = true }
+                            if let url = URL(string: currentURL), !currentURL.isEmpty {
+                                ShareLink(item: url) {
+                                    railLabel(icon: "arrowshape.turn.up.right.fill", label: "Chia sẻ")
+                                }
+                            }
+                            railButton(icon: savedReels.contains(currentURL) ? "bookmark.fill" : "bookmark",
+                                       label: savedReels.contains(currentURL) ? "Đã lưu" : "Lưu") {
+                                if savedReels.contains(currentURL) { savedReels.remove(currentURL) }
+                                else { savedReels.insert(currentURL) }
+                                UserDefaults.standard.set(Array(savedReels), forKey: "fbpip.savedreels")
+                            }
+                            railButton(icon: "pip.enter", label: "PiP") { controller.startPiP() }
+                            avatar("V", size: 38)
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white, lineWidth: 1.5))
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.bottom, 14)
+                }
+            }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 60).onEnded { value in
+                if value.translation.height < -60 { stepReel(1) }
+                else if value.translation.height > 60 { stepReel(-1) }
+            }
+        )
+    }
+
+    private func railLabel(icon: String, label: String, tint: Color = .white) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 30)).foregroundStyle(tint).shadow(radius: 4)
+            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(.white).shadow(radius: 3)
+        }
+    }
+    private func railButton(icon: String, label: String, tint: Color = .white,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) { railLabel(icon: icon, label: label, tint: tint) }
+    }
+    private func stepReel(_ delta: Int) {
+        guard !history.isEmpty else { return }
+        let next = reelsIndex + delta
+        guard next >= 0 && next < history.count else { return }
+        reelsIndex = next
+        Task { await resolveAndPlay(history[next].url) }
+    }
+    private var commentsSheet: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                if localComments.isEmpty {
+                    Spacer()
+                    Text("Chưa có bình luận trong app").foregroundStyle(.secondary)
+                    Text("Bình luận tại đây chỉ lưu trên máy, không đăng lên Facebook.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                } else {
+                    List(localComments, id: \.self) { Text($0) }
+                }
+                HStack(spacing: 10) {
+                    avatar("PiP", size: 34)
+                    TextField("Viết bình luận…", text: $commentText)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(Capsule().fill(feedGray))
+                    Button("Gửi") {
+                        let text = commentText.trimmingCharacters(in: .whitespaces)
+                        if !text.isEmpty { localComments.append(text); commentText = "" }
+                    }.font(.subheadline.weight(.semibold)).foregroundStyle(feedBlue)
+                }.padding(12)
+            }
+            .navigationTitle("Bình luận")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Đóng") { showComments = false } }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     // Header: wordmark (original text), search pill, round icon buttons.
@@ -1026,7 +1218,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.2.0 • đăng nhập Facebook + feed").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.3.0 • Reels toàn màn hình + đăng nhập Facebook").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1071,8 +1263,13 @@ struct ContentView: View {
             try? await Task.sleep(nanoseconds: 300_000_000)
             controller.load(video)
             let item = HistoryItem(url: currentURL, title: video.title, date: Date())
-            history.removeAll { $0.url == item.url }
-            history.insert(item, at: 0)
+            if let idx = history.firstIndex(where: { $0.url == item.url }) {
+                history[idx] = item
+                reelsIndex = idx
+            } else {
+                history.insert(item, at: 0)
+                reelsIndex = 0
+            }
             history = Array(history.prefix(30))
             HistoryStore.save(history)
         } catch {
