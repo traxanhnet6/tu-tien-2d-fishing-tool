@@ -21,6 +21,7 @@ jobs:
             Sources/FacebookPiPApp.swift \
             -framework SwiftUI -framework UIKit -framework AVFoundation \
             -framework AVKit -framework MediaPlayer 2>&1 | tee compile.log
+          test -f Payload/FacebookPiP.app/FacebookPiP || { echo COMPILE_FAILED; exit 1; }
           cp Info.plist Payload/FacebookPiP.app/Info.plist
           cp AppIcon60x60@2x.png AppIcon60x60@3x.png Payload/FacebookPiP.app/
           printf 'APPL????' > Payload/FacebookPiP.app/PkgInfo
