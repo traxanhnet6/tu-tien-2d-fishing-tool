@@ -1454,7 +1454,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.9.0 • PiP xem toàn màn hình ngang/dọc + web Facebook + chặn quảng cáo/Open app").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 2.0.0 • sửa trang đen/trắng, PiP toàn màn hình + web Facebook + chặn quảng cáo/Open app").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1883,40 +1883,158 @@ final class FacebookWebModel: NSObject, ObservableObject {
         hideAds();
       }
 
+      var hiddenEls = [];
+      var adOff = false;
+      var blankStrikes = 0;
+      function rectOf(el){
+        try { return el.getBoundingClientRect(); } catch(e) { return null; }
+      }
+      function isVisibleRect(r){
+        return !!r && r.width > 0 && r.height > 0 && r.bottom > 0 &&
+               r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+      }
+      function trackHide(el){
+        // v2.0: every cosmetic hide is tracked so the watchdog can
+        // restore the page if hiding ever blanks it (v1.8/v1.9 bug:
+        // a feed/Reels container was hidden, leaving black/white).
+        if (!el || el === document.body || el === document.documentElement) return false;
+        if (el.dataset && el.dataset.fbpipHidden) return true;
+        try {
+          hiddenEls.push(el);
+          if (el.dataset) el.dataset.fbpipHidden = '1';
+          el.style.setProperty('display','none','important');
+          return true;
+        } catch(e) { return false; }
+      }
+      function restoreHidden(){
+        hiddenEls.forEach(function(el){
+          try {
+            el.style.removeProperty('display');
+            if (el.dataset) {
+              delete el.dataset.fbpipHidden;
+              delete el.dataset.fbpipAd;
+              delete el.dataset.fbpipOpen;
+            }
+          } catch(e) {}
+        });
+        hiddenEls = [];
+      }
+      function otherVisibleContent(exclude){
+        var nodes = document.querySelectorAll('video,img,[role="article"]');
+        for (var i=0;i<nodes.length;i++) {
+          var el = nodes[i];
+          if (exclude && (el === exclude || exclude.contains(el))) continue;
+          var r = rectOf(el);
+          if (isVisibleRect(r) && r.width >= 80 && r.height >= 60) return true;
+        }
+        return false;
+      }
+      function visibleTextLen(){
+        try {
+          if (!document.body) return 999;
+          var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          var total = 0, node;
+          while ((node = walker.nextNode())) {
+            var t = (node.nodeValue || '').trim();
+            if (t.length < 2) continue;
+            var p = node.parentElement;
+            if (!p || p.id === 'fbpip-fixed' || p.id === 'fbpip-fixed-download') continue;
+            if (isVisibleRect(rectOf(p))) {
+              total += t.length;
+              if (total > 80) break;
+            }
+          }
+          return total;
+        } catch(e) { return 999; }
+      }
+      function watchdog(){
+        // Self-recovery: if we hid something and the viewport now has
+        // no visible media/article and almost no visible text, we
+        // hid the page itself. Restore everything and stop cosmetic
+        // hiding for this page; PiP/download buttons stay.
+        try {
+          if (!hiddenEls.length) { blankStrikes = 0; return; }
+          if (document.readyState !== 'complete') return;
+          if (!otherVisibleContent(null) && visibleTextLen() < 40) {
+            blankStrikes++;
+          } else {
+            blankStrikes = 0;
+          }
+          if (blankStrikes >= 2) {
+            restoreHidden();
+            adOff = true;
+            blankStrikes = 0;
+          }
+        } catch(e) {}
+      }
+      function safeCard(el){
+        // v2.0 root-cause fix: v1.7-v1.9 returned the first ancestor
+        // with role=article or data-pagelet WITHOUT a size check.
+        // On feed/Reels that ancestor is the whole list container,
+        // so hiding one ad hid the entire page. Now a card must be
+        // small, single-video, single-article and nav-free; anything
+        // bigger is never hidden (return null, hide label only).
+        var n = el;
+        for (var d=0; d<10 && n && n !== document.body && n !== document.documentElement; d++) {
+          n = n.parentElement;
+          if (!n || n === document.body || n === document.documentElement) break;
+          var role = (n.getAttribute && n.getAttribute('role')) || '';
+          if (role === 'main' || role === 'feed' || role === 'navigation' || role === 'banner') return null;
+          if (n.id === 'root' || n.id === 'mount_0_0' || n.id === 'screen-root') return null;
+          var r = rectOf(n);
+          if (!r) continue;
+          if (r.width > window.innerWidth + 4 || r.height > window.innerHeight * 1.15) {
+            if (d >= 2) return null;
+            continue;
+          }
+          if (r.width < 200 || r.height < 100) continue;
+          if (!n.querySelectorAll) continue;
+          if (n.querySelectorAll('video').length > 1) return null;
+          if (n.querySelectorAll('[role="article"]').length > 1) return null;
+          if (n.querySelectorAll('*').length > 600) return null;
+          if (n.querySelector('nav,header,form,[role="navigation"],[role="banner"]')) return null;
+          var hasMedia = n.querySelector('video,img');
+          var hasAction = n.querySelector('[role="button"],a[href*="/reel/"],a[href*="/videos/"],a[href*="/posts/"]');
+          if (hasMedia && (hasAction || role === 'article')) return n;
+        }
+        return null;
+      }
       function hideOpenApp(){
+        if (adOff) return;
         try {
           var texts = ['Open app','Open in app','Use app','Get app',
-                       'M\\u1edf \\u1ee9ng d\\u1ee5ng','D\\u00f9ng \\u1ee9ng d\\u1ee5ng',
-                       'T\\u1ea3i \\u1ee9ng d\\u1ee5ng'];
-          document.querySelectorAll('a,button,div,span').forEach(function(el){
+                       'Mở ứng dụng','Dùng ứng dụng','Tải ứng dụng'];
+          document.querySelectorAll('a,button').forEach(function(el){
             if (el.dataset && el.dataset.fbpipOpen) return;
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
             var deep = /^(fb:|fbapi|intent:|itms-apps:|market:)/i.test(href) ||
                        /apps\\.apple\\.com|play\\.google\\.com\\/store/i.test(href);
             var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
-            var match = deep;
-            if (!match && t.length <= 24 && (!el.children || el.children.length <= 2)) {
-              for (var i=0;i<texts.length;i++) if (t === texts[i]) { match = true; break; }
-            }
-            if (!match) return;
+            if (!deep && texts.indexOf(t) < 0) return;
+            var r = rectOf(el);
+            if (!r || r.width > window.innerWidth || r.height > 120) return;
             if (el.dataset) el.dataset.fbpipOpen = '1';
+            // Climb at most 2 levels, only into a small banner bar
+            // whose whole text is short and holds no nav/video/form.
             var n = el;
-            for (var d=0; d<5 && n.parentElement && n.parentElement !== document.body; d++) {
-              var pr = n.parentElement.getBoundingClientRect
-                ? n.parentElement.getBoundingClientRect() : null;
-              if (!pr || pr.height > 220) break;
+            for (var d=0; d<2 && n.parentElement && n.parentElement !== document.body; d++) {
+              var pr = rectOf(n.parentElement);
+              if (!pr || pr.height > 90 || pr.width > window.innerWidth + 4) break;
+              if (n.parentElement.querySelector &&
+                  n.parentElement.querySelector('video,nav,header,form')) break;
+              var pt = (n.parentElement.textContent || '').replace(/\\s+/g,' ').trim();
+              if (pt.length > 60) break;
               n = n.parentElement;
             }
-            n.style.setProperty('display','none','important');
+            trackHide(n);
           });
         } catch(e) {}
       }
       function hideAds(){
-        // v1.7 strong cosmetic blocking. Facebook obfuscates the
-        // "Sponsored" label (split spans, aria-labels, /ads/about links),
-        // so exact-text matching in v1.6 missed most ads. Match label
-        // fragments + ad links, then hide the nearest post/reel card
-        // only (bounded size, never the page root / normal posts).
+        // v2.0 conservative cosmetic blocking: bounded small cards
+        // only (safeCard), label-only fallback, max 4 hides per run,
+        // never hide the only visible content, watchdog restores.
+        if (adOff) return;
         try {
           hideOpenApp();
           if (!document.getElementById('fbpip-adcss')) {
@@ -1924,10 +2042,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
             st.id = 'fbpip-adcss';
             st.textContent =
               'iframe[src*="doubleclick"],iframe[src*="googlesyndication"],' +
-              'iframe[src*="adsystem"],iframe[src*="/ads/"],' +
-              'a[href*="/ads/about"],a[href*="facebook.com/ads"],' +
-              '[data-testid*="sponsored" i],[aria-label="Sponsored"],' +
-              '[aria-label="\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3"]' +
+              'iframe[src*="adsystem"],iframe[src*="/ads/"]' +
               '{display:none!important}';
             (document.head || document.documentElement).appendChild(st);
           }
@@ -1935,96 +2050,85 @@ final class FacebookWebModel: NSObject, ObservableObject {
             var src = (fr.src || '').toLowerCase();
             if (/doubleclick|googlesyndication|adsystem|adservice|\\/ads\\/|ads\\.|adnxs|criteo|taboola|outbrain/.test(src)) fr.remove();
           });
-          var labels = ['\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3','Sponsored','Qu\\u1ea3ng c\\u00e1o','Ad'];
+          var labels = ['Được tài trợ','Sponsored','Quảng cáo','Ad'];
           function isAdLabel(el){
+            var r = rectOf(el);
+            if (!r || r.width > 320 || r.height > 100) return false;
             var aria = (el.getAttribute && (el.getAttribute('aria-label') || '')) || '';
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
-            if (/\\/ads\\/about|facebook\\.com\\/ads|l\\.facebook\\.com\\/l\\.php\\?u=.*(doubleclick|adsystem)/i.test(href)) return true;
+            if (/\\/ads\\/about/i.test(href)) return true;
             for (var i=0;i<labels.length;i++) {
-              if (aria === labels[i] || aria.indexOf(labels[i] + ' ') === 0 ||
-                  aria.indexOf(labels[i] + '\\u00b7') === 0) {
-                if (labels[i] !== 'Ad') return true;
-                var ar = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-                if (ar && ar.width <= 200 && ar.height <= 80) return true;
+              if (labels[i] === 'Ad') {
+                if (aria === 'Ad') return true;
+              } else if (aria === labels[i] || aria.indexOf(labels[i] + ' ') === 0 ||
+                         aria.indexOf(labels[i] + '·') === 0) {
+                return true;
               }
             }
-            // Leaf-ish element whose whole text is the label (allows
-            // nested spans / trailing separators Facebook adds).
             var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
             if (t.length > 40) return false;
             for (var j=0;j<labels.length;j++) {
-              if (t === labels[j] || t.indexOf(labels[j] + ' ') === 0 ||
-                  t.indexOf(labels[j] + '\\u00b7') === 0 || t.indexOf(labels[j] + '.') === 0) {
-                if (labels[j] === 'Ad') {
-                  if (el.children && el.children.length > 2) return false;
-                  var rr = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-                  if (!rr || rr.width > 220 || rr.height > 90) return false;
-                }
+              if (labels[j] === 'Ad') {
+                if (t === 'Ad' && (!el.children || el.children.length <= 2)) return true;
+              } else if (t === labels[j] || t.indexOf(labels[j] + ' ') === 0 ||
+                         t.indexOf(labels[j] + '·') === 0 || t.indexOf(labels[j] + '.') === 0) {
                 return true;
               }
             }
             return false;
           }
-          function cardOf(el){
-            var n = el;
-            for (var d=0; d<14 && n && n !== document.body; d++) {
-              n = n.parentElement; if (!n) break;
-              var role = n.getAttribute && n.getAttribute('role');
-              var pagelet = n.getAttribute && n.getAttribute('data-pagelet');
-              if (role === 'article' || pagelet) return n;
-              // Reel/feed card: contains a video or image, reasonably
-              // sized, but not a page-wide container.
-              var r = n.getBoundingClientRect ? n.getBoundingClientRect() : null;
-              if (r && r.width >= 200 && r.width <= window.innerWidth + 4 &&
-                  r.height >= 120 && r.height <= window.innerHeight * 1.6 &&
-                  n.querySelector && n.querySelector('video,img')) {
-                // Stop at the smallest such ancestor that also holds
-                // an action row / header, i.e. a real card.
-                if (n.querySelector('[role="button"],a[href*="/reel/"],a[href*="/videos/"]')) return n;
-              }
-            }
-            return null;
-          }
+          var acted = 0;
           document.querySelectorAll('a,span,div,[aria-label]').forEach(function(el){
+            if (acted >= 4) return;
             if (el.dataset && el.dataset.fbpipAd) return;
             if (!isAdLabel(el)) return;
             if (el.dataset) el.dataset.fbpipAd = '1';
-            var card = cardOf(el);
-            if (card && card !== document.body && card !== document.documentElement) {
-              card.querySelectorAll('video').forEach(function(v){ try{v.pause();}catch(e){} });
-              var cr = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
-              var inReels = /\\/reels?\\//.test(location.pathname) || location.pathname.indexOf('/reel') === 0;
-              if (inReels && cr && cr.height >= window.innerHeight * 0.55 &&
-                  cr.bottom > 0 && cr.top < window.innerHeight) {
-                var now = Date.now();
-                if (!window.__fbpipSkipAt || now - window.__fbpipSkipAt > 1400) {
-                  window.__fbpipSkipAt = now;
-                  var sc = card.parentElement, done = false;
-                  while (sc && sc !== document.body) {
-                    if (sc.scrollHeight > sc.clientHeight + 40) {
-                      sc.scrollBy({top: window.innerHeight, behavior: 'smooth'});
-                      done = true; break;
-                    }
-                    sc = sc.parentElement;
+            acted++;
+            var card = safeCard(el);
+            if (!card) { trackHide(el); return; }
+            card.querySelectorAll('video').forEach(function(v){ try{v.pause();}catch(e){} });
+            var cr = rectOf(card);
+            var inReels = /\\/reels?\\//.test(location.pathname) || location.pathname.indexOf('/reel') === 0;
+            if (inReels && isVisibleRect(cr) && cr.height >= window.innerHeight * 0.55) {
+              var now = Date.now();
+              if (!window.__fbpipSkipAt || now - window.__fbpipSkipAt > 1400) {
+                window.__fbpipSkipAt = now;
+                var sc = card.parentElement, done = false;
+                while (sc && sc !== document.body) {
+                  if (sc.scrollHeight > sc.clientHeight + 40) {
+                    sc.scrollBy({top: window.innerHeight, behavior: 'smooth'});
+                    done = true; break;
                   }
-                  if (!done) window.scrollBy({top: window.innerHeight, behavior: 'smooth'});
+                  sc = sc.parentElement;
                 }
-                setTimeout(function(){
-                  card.style.setProperty('display','none','important');
-                }, 650);
-              } else {
-                card.style.setProperty('display','none','important');
+                if (!done) window.scrollBy({top: window.innerHeight, behavior: 'smooth'});
               }
+              setTimeout(function(){
+                // Hide only once another reel is visible; if the
+                // scroll did not move, leave it (no black page).
+                if (otherVisibleContent(card)) trackHide(card);
+              }, 800);
+            } else if (isVisibleRect(cr) && cr.height > window.innerHeight * 0.6 &&
+                       !otherVisibleContent(card)) {
+              // Only visible content: hiding it would blank the
+              // page. Leave it; watchdog is the second line.
+              return;
             } else {
-              el.style.setProperty('display','none','important');
+              trackHide(card);
             }
           });
         } catch(e) {}
       }
+      var scanTimer = null;
+      function scheduleScan(){
+        if (scanTimer) return;
+        scanTimer = setTimeout(function(){ scanTimer = null; scan(); }, 700);
+      }
       scan();
-      new MutationObserver(scan).observe(document.documentElement, {childList:true, subtree:true});
-      setInterval(hideAds, 500);
-      setInterval(function(){ scan(); var v = largestVideo(true); if (v) post('state', v); }, 2000);
+      new MutationObserver(scheduleScan).observe(document.documentElement, {childList:true, subtree:true});
+      setInterval(hideAds, 1500);
+      setInterval(watchdog, 1500);
+      setInterval(function(){ scheduleScan(); var v = largestVideo(true); if (v) post('state', v); }, 2000);
     })();
     """
 }
@@ -2068,7 +2172,7 @@ struct FacebookWebView: UIViewRepresentable {
         config.userContentController.add(model, name: "fbpip")
         config.userContentController.addUserScript(
             WKUserScript(source: FacebookWebModel.injectJS,
-                         injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+                         injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
