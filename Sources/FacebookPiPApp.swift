@@ -497,7 +497,7 @@ struct ContentView: View {
 
                     Divider()
                     Toggle("Lọc host quảng cáo/tracker", isOn: $filterEnabled)
-                        .onChange(of: filterEnabled) { _, value in HostFilter.enabled = value }
+                        .onChange(of: filterEnabled) { value in HostFilter.enabled = value }
                     HStack {
                         TextField("Thêm host chặn, vd: ads.example.com", text: $customHostText)
                             .textFieldStyle(.roundedBorder)
