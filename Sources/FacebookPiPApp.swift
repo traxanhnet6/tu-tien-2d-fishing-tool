@@ -219,7 +219,7 @@ final class PlayerController: NSObject, ObservableObject {
         }
     }
 
-    func load(_ video: ResolvedVideo) {
+    func load(_ video: ResolvedVideo, startAt: Double = 0) {
         AudioSessionManager.activate()
         title = video.title
         currentSource = video.sourceURL
@@ -227,6 +227,7 @@ final class PlayerController: NSObject, ObservableObject {
         currentSourceURL = video.sourceURL
         let item = AVPlayerItem(url: video.streamURL)
         player.replaceCurrentItem(with: item)
+        if startAt > 1 { player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) }
         player.play()
         isPlaying = true
         statusMessage = "Đang phát. Bấm PiP hoặc vuốt về màn hình chính để xem nổi."
@@ -258,10 +259,21 @@ final class PlayerController: NSObject, ObservableObject {
         }
         if pipController.isPictureInPictureActive {
             pipController.stopPictureInPicture()
-        } else if pipController.isPictureInPicturePossible {
-            pipController.startPictureInPicture()
         } else {
-            statusMessage = "PiP chưa sẵn sàng, chờ video tải thêm rồi thử lại."
+            startPiPWhenReady()
+        }
+    }
+    func startPiPWhenReady(attempt: Int = 0) {
+        guard let pipController else { return }
+        if pipController.isPictureInPictureActive { return }
+        if pipController.isPictureInPicturePossible {
+            pipController.startPictureInPicture()
+        } else if attempt < 10 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.startPiPWhenReady(attempt: attempt + 1)
+            }
+        } else {
+            statusMessage = "PiP chưa sẵn sàng, chờ video tải thêm rồi bấm PiP lại."
         }
     }
 
@@ -685,6 +697,11 @@ struct ContentView: View {
     @State private var downloadMessage: String = ""
     @State private var showDownloadAlert = false
     @State private var menuSection: String = "menu"
+    @State private var showDownloadChoice = false
+    @State private var showMiniPlayer = false
+    @State private var audioShareURL: URL?
+    @State private var showAudioShare = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(spacing: 0) {
@@ -747,7 +764,29 @@ struct ContentView: View {
                 webModel.navigate(to: path)
             }
         }
-        .alert("Tải video", isPresented: $showDownloadAlert) {
+        .confirmationDialog("Tải xuống", isPresented: $showDownloadChoice, titleVisibility: .visible) {
+            Button("Video vào Thư viện ảnh") { performDownloadChoice(audioOnly: false) }
+            Button("Âm thanh MP3/M4A") { performDownloadChoice(audioOnly: true) }
+            Button("Huỷ", role: .cancel) {}
+        } message: {
+            Text("Video lưu vào Ảnh. Âm thanh xuất file .m4a (iOS không có bộ mã hoá MP3 gốc) để lưu vào Files/chia sẻ.")
+        }
+        .sheet(isPresented: $showAudioShare) {
+            if let audioShareURL { ShareSheet(items: [audioShareURL]) }
+        }
+        .onAppear { webModel.onVideoAction = { action in handleWebVideo(action) } }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active {
+                if controller.isPlaying {
+                    controller.startPiPWhenReady()
+                } else if webModel.lastWebPlaying, let src = webModel.lastWebSrc, !src.isEmpty {
+                    handleWebVideo(WebVideoAction(kind: "pip", src: src, page: webModel.lastWebPage,
+                                                  title: webModel.lastWebTitle,
+                                                  time: webModel.lastWebTime, playing: true))
+                }
+            }
+        }
+        .alert("Facebook PiP", isPresented: $showDownloadAlert) {
             Button("OK", role: .cancel) {}
         } message: { Text(downloadMessage) }
         .task {
@@ -1038,8 +1077,33 @@ struct ContentView: View {
                 }.disabled(isDownloading)
             }.padding(.horizontal,12).padding(.bottom,10)
             if webModel.isLoading { ProgressView().padding(.bottom,8) }
-            FacebookWebView(model: webModel)
-                .frame(maxHeight: .infinity)
+            ZStack(alignment: .bottomTrailing) {
+                FacebookWebView(model: webModel)
+                if showMiniPlayer && hasVideo {
+                    VStack(spacing: 6) {
+                        PlayerLayerView(controller: controller, fill: true)
+                            .frame(width: 150, height: 230)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .onTapGesture { controller.togglePlay() }
+                        HStack(spacing: 8) {
+                            Button { controller.startPiP() } label: {
+                                Label("PiP", systemImage: "pip.enter").font(.caption.weight(.bold))
+                            }
+                            Button { showDownloadChoice = true } label: {
+                                Image(systemName: "arrow.down.to.line").font(.caption.weight(.bold))
+                            }
+                            Button { showMiniPlayer = false; controller.player.pause(); controller.isPlaying = false } label: {
+                                Image(systemName: "xmark").font(.caption.weight(.bold))
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Capsule().fill(Color.black.opacity(0.65)))
+                    }
+                    .padding(10).shadow(radius: 8)
+                }
+            }
+            .frame(maxHeight: .infinity)
             HStack(spacing: 12) {
                 Button("Đăng nhập / Mở Facebook") { webModel.goHome() }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
@@ -1271,7 +1335,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.4.0 • Reels + tải video + đăng nhập Facebook").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.5.0 • PiP nhúng web + Reels + tải video/âm thanh").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1338,53 +1402,79 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func downloadCurrentVideo() {
+    private func downloadCurrentVideo() { showDownloadChoice = true }
+
+    @MainActor
+    private func performDownloadChoice(audioOnly: Bool) {
         guard !isDownloading else { return }
-        // If nothing resolved yet, resolve the pasted/current link first.
-        if controller.currentStreamURL == nil {
-            let raw = !currentURL.isEmpty ? currentURL : linkText
-            guard !raw.isEmpty else {
-                downloadMessage = "Chưa có video nào để tải. Hãy phát một Reel/video công khai trước, rồi bấm Tải xuống."
-                showDownloadAlert = true
-                return
-            }
-            isDownloading = true
-            Task {
-                do {
-                    let video = try await FacebookResolver.resolve(raw)
-                    controller.currentStreamURL = video.streamURL
-                    controller.currentSourceURL = video.sourceURL
-                    currentTitle = video.title
-                    await performDownload(streamURL: video.streamURL)
-                } catch {
-                    isDownloading = false
-                    downloadMessage = error.localizedDescription
+        isDownloading = true
+        Task {
+            defer { isDownloading = false }
+            do {
+                let stream = try await ensureStreamURL()
+                if HostFilter.isBlocked(stream) {
+                    throw ResolveError.network("Luồng video nằm trên host quảng cáo/tracker nên đã bị chặn tải.")
+                }
+                let local = try await VideoDownloader.download(streamURL: stream)
+                if audioOnly {
+                    audioShareURL = try await VideoDownloader.exportAudio(from: local)
+                    showAudioShare = true
+                } else {
+                    try await VideoDownloader.saveToPhotoLibrary(local)
+                    downloadMessage = "Đã tải video vào Thư viện ảnh."
                     showDownloadAlert = true
                 }
+            } catch {
+                downloadMessage = error.localizedDescription
+                showDownloadAlert = true
             }
-            return
         }
-        guard let stream = controller.currentStreamURL else { return }
-        isDownloading = true
-        Task { await performDownload(streamURL: stream) }
     }
 
     @MainActor
-    private func performDownload(streamURL: URL) async {
-        defer { isDownloading = false }
-        if HostFilter.isBlocked(streamURL) {
-            downloadMessage = "Luồng video nằm trên host quảng cáo/tracker nên đã bị chặn tải."
+    private func ensureStreamURL() async throws -> URL {
+        if let stream = controller.currentStreamURL { return stream }
+        if let src = webModel.lastWebSrc, let url = URL(string: src),
+           url.scheme?.hasPrefix("http") == true { return url }
+        if let captured = await webModel.captureVideoAsync(),
+           let url = URL(string: captured), url.scheme?.hasPrefix("http") == true { return url }
+        let raw = !currentURL.isEmpty ? currentURL : linkText
+        guard !raw.isEmpty else {
+            throw ResolveError.network("Chưa có video nào để tải. Hãy mở/phát một Reel/video công khai trước, rồi bấm Tải xuống.")
+        }
+        let video = try await FacebookResolver.resolve(raw)
+        controller.currentStreamURL = video.streamURL
+        controller.currentSourceURL = video.sourceURL
+        currentTitle = video.title
+        return video.streamURL
+    }
+
+    @MainActor
+    private func handleWebVideo(_ action: WebVideoAction) {
+        guard let url = URL(string: action.src), url.scheme?.hasPrefix("http") == true else {
+            downloadMessage = "Video trên trang này dùng luồng blob/DRM nên app không lấy được để PiP riêng. Hãy mở Reel/video công khai hoặc dán link trực tiếp."
             showDownloadAlert = true
             return
         }
-        do {
-            let localURL = try await VideoDownloader.download(streamURL: streamURL)
-            try await VideoDownloader.saveToPhotoLibrary(localURL)
-            downloadMessage = "Đã tải video vào Thư viện ảnh."
-        } catch {
-            downloadMessage = error.localizedDescription
+        if HostFilter.isBlocked(url) {
+            downloadMessage = "Luồng video nằm trên host quảng cáo/tracker nên đã bị chặn."
+            showDownloadAlert = true
+            return
         }
-        showDownloadAlert = true
+        webModel.pauseWebVideos()
+        hasVideo = true
+        showMiniPlayer = true
+        currentTitle = action.title.isEmpty ? "Video Facebook" : action.title
+        currentURL = action.page.isEmpty ? action.src : action.page
+        let video = ResolvedVideo(streamURL: url, title: currentTitle, thumbnailURL: nil,
+                                  sourceURL: URL(string: currentURL) ?? url)
+        controller.load(video, startAt: action.time)
+        let item = HistoryItem(url: currentURL, title: currentTitle, date: Date())
+        history.removeAll { $0.url == item.url }
+        history.insert(item, at: 0)
+        history = Array(history.prefix(30))
+        HistoryStore.save(history)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { controller.startPiPWhenReady() }
     }
 
     @MainActor
@@ -1451,6 +1541,20 @@ enum VideoDownloader {
         return tmp
     }
 
+    static func exportAudio(from fileURL: URL) async throws -> URL {
+        let asset = AVURLAsset(url: fileURL)
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+            throw ResolveError.network("Không tách được âm thanh từ video này.")
+        }
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("facebook-audio-\(UUID().uuidString).m4a")
+        session.outputURL = out
+        session.outputFileType = .m4a
+        await session.export()
+        if session.status == .completed { return out }
+        throw ResolveError.network(session.error?.localizedDescription ?? "Tách âm thanh thất bại.")
+    }
+
     static func saveToPhotoLibrary(_ fileURL: URL) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
@@ -1462,10 +1566,29 @@ enum VideoDownloader {
     }
 }
 
-// MARK: - Facebook login web view (v1.2)
+// MARK: - Facebook login web view (v1.2) + embedded PiP (v1.5)
 // Official facebook.com in WKWebView with persistent cookie store.
 // The user enters credentials on Facebook's own page; this app never
 // reads, stores, or transmits the password. Logout clears website data.
+// v1.5 injects a floating PiP button on web videos; tapping it posts the
+// stream URL to native code, which plays it in AVPlayer PiP/background.
+
+struct WebVideoAction {
+    let kind: String
+    let src: String
+    let page: String
+    let title: String
+    let time: Double
+    let playing: Bool
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
 
 @MainActor
 final class FacebookWebModel: NSObject, ObservableObject {
@@ -1474,18 +1597,26 @@ final class FacebookWebModel: NSObject, ObservableObject {
     @Published var canGoForward = false
     @Published var isLoggedIn = false
     weak var webView: WKWebView?
+    var onVideoAction: ((WebVideoAction) -> Void)?
+    var lastWebSrc: String?
+    var lastWebPage: String = ""
+    var lastWebTitle: String = ""
+    var lastWebTime: Double = 0
+    var lastWebPlaying = false
 
     func navigate(to urlString: String) {
         guard let url = URL(string: urlString) else { return }
         if webView?.url?.absoluteString == urlString { return }
         webView?.load(URLRequest(url: url))
     }
-    func goHome() {
-        webView?.load(URLRequest(url: URL(string: "https://www.facebook.com/")!))
-    }
+    func goHome() { webView?.load(URLRequest(url: URL(string: "https://www.facebook.com/")!)) }
     func goBack() { webView?.goBack() }
     func goForward() { webView?.goForward() }
     func reload() { webView?.reload() }
+    func pauseWebVideos() {
+        webView?.evaluateJavaScript("document.querySelectorAll('video').forEach(function(v){v.pause()})",
+                                    completionHandler: nil)
+    }
     func logout() {
         let store = WKWebsiteDataStore.default()
         store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
@@ -1496,26 +1627,10 @@ final class FacebookWebModel: NSObject, ObservableObject {
         }
     }
     func captureVideo(completion: @escaping (String?) -> Void) {
-        let js = """
-        (function(){
-          var vids=[].slice.call(document.querySelectorAll('video'));
-          vids.sort(function(a,b){return (b.clientWidth*b.clientHeight)-(a.clientWidth*a.clientHeight)});
-          for (var i=0;i<vids.length;i++){
-            var v=vids[i];
-            var src=v.currentSrc||v.src||'';
-            if(src && src.indexOf('blob:')!==0) return src;
-            var s=v.querySelector('source');
-            if(s && s.src && s.src.indexOf('blob:')!==0) return s.src;
-          }
-          var html=document.documentElement.innerHTML;
-          var m=html.match(/"playable_url(?:_quality_hd)?"\\s*:\\s*"([^"]+)"/);
-          if(m) return m[1].replace(/\\\\\\//g,'/').replace(/\\\\u0026/g,'&');
-          return '';
-        })()
-        """
-        webView?.evaluateJavaScript(js) { result, _ in
-            completion(result as? String)
-        }
+        webView?.evaluateJavaScript(Self.captureJS) { result, _ in completion(result as? String) }
+    }
+    func captureVideoAsync() async -> String? {
+        await withCheckedContinuation { cont in captureVideo { cont.resume(returning: $0) } }
     }
     func refreshState() {
         canGoBack = webView?.canGoBack ?? false
@@ -1525,6 +1640,118 @@ final class FacebookWebModel: NSObject, ObservableObject {
             isLoggedIn = url.contains("facebook.com") && !url.contains("/login") && !url.contains("checkpoint")
         }
     }
+
+    static let captureJS = """
+    (function(){
+      var vids=[].slice.call(document.querySelectorAll('video'));
+      vids.sort(function(a,b){return (b.clientWidth*b.clientHeight)-(a.clientWidth*a.clientHeight)});
+      for (var i=0;i<vids.length;i++){
+        var v=vids[i];
+        var src=v.currentSrc||v.src||'';
+        if(src && src.indexOf('blob:')!==0) return src;
+        var s=v.querySelector('source');
+        if(s && s.src && s.src.indexOf('blob:')!==0) return s.src;
+      }
+      var html=document.documentElement.innerHTML;
+      var m=html.match(/"playable_url(?:_quality_hd)?"\\s*:\\s*"([^"]+)"/);
+      if(m) return m[1].replace(/\\\\\\//g,'/').replace(/\\\\u0026/g,'&');
+      return '';
+    })()
+    """
+
+    static let injectJS = """
+    (function(){
+      if (window.__fbpip) return; window.__fbpip = true;
+      function post(kind, v){
+        var src = '';
+        if (v) {
+          src = v.currentSrc || v.src || '';
+          if (!src || src.indexOf('blob:') === 0) {
+            var html = document.documentElement.innerHTML;
+            var m = html.match(/"playable_url(?:_quality_hd)?"\\s*:\\s*"([^"]+)"/);
+            src = m ? m[1].replace(/\\\\\\//g,'/').replace(/\\\\u0026/g,'&') : src;
+          }
+        }
+        try {
+          window.webkit.messageHandlers.fbpip.postMessage({
+            kind: kind, src: src || '', page: location.href,
+            title: document.title || '',
+            time: v ? (v.currentTime || 0) : 0,
+            playing: v ? (!v.paused && !v.ended) : false
+          });
+        } catch(e) {}
+      }
+      function largestVideo(playingOnly){
+        var vids = [].slice.call(document.querySelectorAll('video'));
+        if (playingOnly) vids = vids.filter(function(v){ return !v.paused && !v.ended; });
+        vids.sort(function(a,b){ return (b.clientWidth*b.clientHeight)-(a.clientWidth*a.clientHeight); });
+        return vids[0] || null;
+      }
+      function makeBtn(label){
+        var b = document.createElement('button');
+        b.textContent = label;
+        b.style.cssText = 'background:rgba(0,0,0,.68);color:#fff;border:1px solid rgba(255,255,255,.7);' +
+          'border-radius:999px;padding:7px 14px;font-size:14px;font-weight:700;z-index:2147483647;cursor:pointer;';
+        return b;
+      }
+      function scan(){
+        document.querySelectorAll('video').forEach(function(v){
+          if (v.dataset.fbpip) return; v.dataset.fbpip = '1';
+          var parent = v.parentElement;
+          if (!parent) return;
+          if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+          var b = makeBtn('\\u29c9 PiP');
+          b.style.position = 'absolute'; b.style.top = '10px'; b.style.right = '10px';
+          b.addEventListener('click', function(e){
+            e.preventDefault(); e.stopPropagation();
+            post('pip', v); v.pause();
+          }, true);
+          parent.appendChild(b);
+        });
+        if (!document.getElementById('fbpip-fixed')) {
+          var f = makeBtn('\\u29c9 PiP');
+          f.id = 'fbpip-fixed';
+          f.style.position = 'fixed'; f.style.right = '14px'; f.style.bottom = '96px';
+          f.addEventListener('click', function(e){
+            e.preventDefault(); e.stopPropagation();
+            var v = largestVideo(true) || largestVideo(false);
+            post('pip', v); if (v) v.pause();
+          }, true);
+          document.body.appendChild(f);
+        }
+      }
+      scan();
+      new MutationObserver(scan).observe(document.documentElement, {childList:true, subtree:true});
+      setInterval(function(){ scan(); var v = largestVideo(true); if (v) post('state', v); }, 2000);
+    })();
+    """
+}
+
+extension FacebookWebModel: WKScriptMessageHandler {
+    nonisolated func userContentController(_ userContentController: WKUserContentController,
+                                           didReceive message: WKScriptMessage) {
+        guard message.name == "fbpip",
+              let body = message.body as? [String: Any] else { return }
+        let action = WebVideoAction(
+            kind: body["kind"] as? String ?? "",
+            src: body["src"] as? String ?? "",
+            page: body["page"] as? String ?? "",
+            title: body["title"] as? String ?? "",
+            time: (body["time"] as? NSNumber)?.doubleValue ?? 0,
+            playing: (body["playing"] as? NSNumber)?.boolValue ?? false)
+        Task { @MainActor in
+            if action.kind == "state" {
+                self.lastWebSrc = action.src
+                self.lastWebPage = action.page
+                self.lastWebTitle = action.title
+                self.lastWebTime = action.time
+                self.lastWebPlaying = action.playing
+            } else if action.kind == "pip" {
+                self.lastWebPlaying = false
+                self.onVideoAction?(action)
+            }
+        }
+    }
 }
 
 struct FacebookWebView: UIViewRepresentable {
@@ -1532,10 +1759,14 @@ struct FacebookWebView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default() // persistent cookies/session
+        config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.userContentController.add(model, name: "fbpip")
+        config.userContentController.addUserScript(
+            WKUserScript(source: FacebookWebModel.injectJS,
+                         injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
@@ -1546,6 +1777,9 @@ struct FacebookWebView: UIViewRepresentable {
         return webView
     }
     func updateUIView(_ uiView: WKWebView, context: Context) { model.webView = uiView }
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "fbpip")
+    }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let model: FacebookWebModel

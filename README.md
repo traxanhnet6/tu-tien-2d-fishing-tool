@@ -11,3 +11,5 @@ v1.2.0: tab Đăng nhập mở facebook.com chính thức trong WKWebView, Bui t
 v1.3.0: tab Reels dọc toàn màn hình, vuốt lên/xuống chuyển video trong lịch sử, overlay tên/caption/âm thanh dưới trái, tim/bình luận/chia sẻ/lưu/PiP bên phải, chạm video tạm dừng/phát. Bình luận/lưu chỉ trên máy. PiP/nền/lọc host/đăng nhập giữ nguyên.
 
 v1.4.0: mở app vào thẳng Reels, bỏ ô mở app; tab dưới Trang chủ/Reels/Marketplace/Hẹn hò/Thông báo/Menu đều mở đúng trang Facebook trong app hoặc Menu thật; Thích/Bình luận/Chia sẻ/Lưu/PiP dùng được; vuốt lên chuyển video khác, vuốt xuống video trước; nút Tải xuống lưu video công khai (mp4/mov trực tiếp, HLS xuất mp4) vào Thư viện ảnh, xin quyền Ảnh. PiP/nền/đăng nhập/lọc host giữ nguyên.
+
+v1.5.0: nhúng PiP vào giao diện web — inject JS nút PiP nổi trên từng video Facebook + nút PiP cố định, bấm lấy luồng phát AVPlayer mini-player trong web rồi PiP/nền, tự PiP khi rời app nếu video web/AVPlayer đang phát, tải xuống chọn Video (Thư viện ảnh) hoặc Âm thanh MP3/M4A (xuất .m4a, iOS không có bộ mã hoá MP3 gốc) qua chia sẻ/Files. Mọi nút/vuốt Reels giữ nguyên.
