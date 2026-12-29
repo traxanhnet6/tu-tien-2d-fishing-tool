@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile Swift app (unsigned)
         run: |
-          set -euo pipefail
+          set -o pipefail
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           echo "SDK: $SDK"
           mkdir -p Payload/FacebookPiP.app
@@ -20,7 +20,7 @@ jobs:
             -o Payload/FacebookPiP.app/FacebookPiP \
             Sources/FacebookPiPApp.swift \
             -framework SwiftUI -framework UIKit -framework AVFoundation \
-            -framework AVKit -framework MediaPlayer
+            -framework AVKit -framework MediaPlayer 2>&1 | tee compile.log
           cp Info.plist Payload/FacebookPiP.app/Info.plist
           cp AppIcon60x60@2x.png AppIcon60x60@3x.png Payload/FacebookPiP.app/
           printf 'APPL????' > Payload/FacebookPiP.app/PkgInfo
@@ -48,3 +48,11 @@ jobs:
           tag_name: fb-pip-ios-v1-${{ github.run_number }}
           name: Facebook PiP iOS unsigned IPA (run ${{ github.run_number }})
           files: FacebookPiP-unsigned.ipa
+      - name: Publish log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fb-pip-ios-log-${{ github.run_number }}
+          name: Facebook PiP build log (run ${{ github.run_number }})
+          fail_on_unmatched_files: false
+          files: compile.log
