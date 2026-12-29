@@ -381,7 +381,7 @@ enum HistoryStore {
 
 // MARK: - UI
 
-struct ContentView: View {
+struct LegacyContentView: View {
     @StateObject private var controller = PlayerController()
     @State private var linkText: String = ""
     @State private var isResolving = false
@@ -606,5 +606,418 @@ enum HostFilter {
         }
         if components.queryItems?.isEmpty == true { components.queryItems = nil }
         return components.string ?? raw
+    }
+}
+
+
+// MARK: - Feed-style UI (v1.1)
+// Social-feed look: header, tab bar, composer card, post cards with
+// avatar/name/time/caption/video and like/comment/share actions.
+// Original artwork/text only — no Facebook logo or assets.
+
+private enum FeedTab: Int, CaseIterable {
+    case home, video, history, settings
+    var icon: String {
+        switch self {
+        case .home: return "house.fill"
+        case .video: return "play.rectangle.fill"
+        case .history: return "clock.arrow.circlepath"
+        case .settings: return "line.3.horizontal"
+        }
+    }
+    var label: String {
+        switch self {
+        case .home: return "Trang chủ"
+        case .video: return "Video"
+        case .history: return "Đã phát"
+        case .settings: return "Cài đặt"
+        }
+    }
+}
+
+private let feedBlue = Color(red: 0.03, green: 0.47, blue: 1.0)
+private let feedGray = Color(red: 0.94, green: 0.95, blue: 0.97)
+
+struct ContentView: View {
+    @StateObject private var controller = PlayerController()
+    @State private var tab: FeedTab = .home
+    @State private var linkText: String = ""
+    @State private var isResolving = false
+    @State private var errorMessage: String = ""
+    @State private var history: [HistoryItem] = HistoryStore.load()
+    @State private var hasVideo = false
+    @State private var currentTitle: String = ""
+    @State private var currentURL: String = ""
+    @State private var liked = false
+    @State private var filterEnabled: Bool = HostFilter.enabled
+    @State private var customHostText: String = ""
+    @State private var customHosts: [String] = HostFilter.customHosts
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            tabBar
+            ScrollView {
+                VStack(spacing: 10) {
+                    switch tab {
+                    case .home:
+                        composerCard
+                        if hasVideo { currentPostCard }
+                        if !errorMessage.isEmpty { errorCard }
+                        ForEach(history) { item in historyPostCard(item) }
+                        if history.isEmpty && !hasVideo { emptyCard }
+                    case .video:
+                        if hasVideo { currentPostCard } else { emptyCard }
+                        composerCard
+                    case .history:
+                        if history.isEmpty { emptyCard }
+                        ForEach(history) { item in historyPostCard(item) }
+                        if !history.isEmpty {
+                            Button("Xoá hết lịch sử", role: .destructive) {
+                                history = []; HistoryStore.save(history)
+                            }.padding(.vertical, 8)
+                        }
+                    case .settings:
+                        settingsCard
+                    }
+                    Text("Chỉ phát video công khai hoặc link .mp4/.m3u8 trực tiếp. PiP tự bật khi vuốt về màn hình chính lúc đang phát, khóa màn hình vẫn nghe tiếng.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                }
+                .padding(.vertical, 10)
+            }
+            .background(feedGray)
+        }
+        .background(Color.white)
+        .onOpenURL { url in
+            if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+               let value = components.queryItems?.first(where: { $0.name == "url" })?.value {
+                linkText = value
+                Task { await resolveAndPlay(value) }
+            }
+        }
+    }
+
+    // Header: wordmark (original text), search pill, round icon buttons.
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("fb pip")
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .foregroundStyle(feedBlue)
+            Spacer()
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Text("Tìm video").foregroundStyle(.secondary).font(.subheadline)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Capsule().fill(feedGray))
+            .onTapGesture { tab = .home }
+            circleButton("plus") { tab = .home }
+            circleButton("bell.fill") { tab = .history }
+        }
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 4)
+        .background(Color.white)
+    }
+
+    private func circleButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(feedGray))
+        }
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(FeedTab.allCases, id: \.rawValue) { item in
+                Button { tab = item } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 21))
+                            .foregroundStyle(tab == item ? feedBlue : .secondary)
+                        Text(item.label).font(.caption2)
+                            .foregroundStyle(tab == item ? feedBlue : .secondary)
+                        Rectangle()
+                            .fill(tab == item ? feedBlue : Color.clear)
+                            .frame(height: 3)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                }
+            }
+        }
+        .background(Color.white)
+        .overlay(Rectangle().fill(Color.black.opacity(0.08)).frame(height: 1), alignment: .bottom)
+    }
+
+    private func avatar(_ initials: String, size: CGFloat = 42) -> some View {
+        ZStack {
+            Circle().fill(LinearGradient(colors: [feedBlue, Color(red: 0.35, green: 0.2, blue: 0.9)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            Text(initials).font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(.white)
+        }
+        .frame(width: size, height: size)
+    }
+
+    // Composer: avatar + rounded link field, like a "what's on your mind" box.
+    private var composerCard: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                avatar("PiP")
+                TextField("Dán link Reel/video công khai…", text: $linkText)
+                    .autocapitalization(.none).autocorrectionDisabled().keyboardType(.URL)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Capsule().stroke(Color.black.opacity(0.15)))
+                Button("Dán") {
+                    if let pasted = UIPasteboard.general.string {
+                        linkText = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(feedBlue)
+            }
+            Divider()
+            HStack(spacing: 0) {
+                composerAction("video.fill", "Reel", .red)
+                composerAction("photo.fill", "Ảnh", .green)
+                composerAction("pip.enter", "PiP nổi", feedBlue)
+            }
+            Button { Task { await resolveAndPlay(linkText) } } label: {
+                if isResolving {
+                    HStack { ProgressView().tint(.white); Text("Đang lấy luồng phát…") }
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                } else {
+                    Label("Phát video", systemImage: "play.fill")
+                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 11)
+                }
+            }
+            .foregroundStyle(.white)
+            .background(RoundedRectangle(cornerRadius: 8).fill(feedBlue))
+            .disabled(isResolving || linkText.isEmpty)
+            .opacity(linkText.isEmpty && !isResolving ? 0.5 : 1)
+        }
+        .padding(12)
+        .background(Color.white)
+    }
+
+    private func composerAction(_ icon: String, _ label: String, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).foregroundStyle(color)
+            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 4)
+    }
+
+    private var errorCard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(errorMessage).font(.footnote)
+            Spacer()
+        }
+        .padding(12).background(Color.white)
+    }
+
+    private var emptyCard: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "play.rectangle.on.rectangle")
+                .font(.system(size: 40)).foregroundStyle(.secondary)
+            Text("Chưa có video nào").font(.headline)
+            Text("Dán link Reel/video Facebook công khai ở ô trên, video sẽ hiện như một bài viết tại đây.")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(24).background(Color.white)
+    }
+
+    // The playing video as a feed post.
+    private var currentPostCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            postHeader(name: "Video Facebook", time: "Vừa xong")
+            if !currentTitle.isEmpty {
+                Text(currentTitle).font(.body).padding(.horizontal, 12).padding(.bottom, 10)
+            }
+            ZStack {
+                PlayerLayerView(controller: controller)
+                    .aspectRatio(9 / 16, contentMode: .fit)
+                    .frame(maxHeight: 560)
+                    .background(Color.black)
+                if !controller.isPlaying {
+                    Button { controller.togglePlay() } label: {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 64)).foregroundStyle(.white.opacity(0.92))
+                            .shadow(radius: 6)
+                    }
+                }
+            }
+            if !controller.statusMessage.isEmpty {
+                Text(controller.statusMessage).font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 12).padding(.top, 8)
+            }
+            HStack(spacing: 18) {
+                Button { controller.seek(by: -15) } label: { Image(systemName: "gobackward.15") }
+                Button { controller.togglePlay() } label: {
+                    Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
+                }
+                Button { controller.seek(by: 15) } label: { Image(systemName: "goforward.15") }
+                Spacer()
+                Button { controller.startPiP() } label: {
+                    Label("Xem nổi PiP", systemImage: "pip.enter").font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Capsule().fill(feedBlue))
+            }
+            .font(.title3).foregroundStyle(.primary)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            actionBar(shareURL: currentURL)
+        }
+        .background(Color.white)
+    }
+
+    private func postHeader(name: String, time: String) -> some View {
+        HStack(spacing: 10) {
+            avatar("V")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.subheadline.weight(.semibold))
+                HStack(spacing: 4) {
+                    Text(time).font(.caption).foregroundStyle(.secondary)
+                    Text("•").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "globe").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Image(systemName: "ellipsis").foregroundStyle(.secondary)
+            Image(systemName: "xmark").foregroundStyle(.secondary).padding(.leading, 6)
+        }
+        .padding(12)
+    }
+
+    private func actionBar(shareURL: String) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                HStack(spacing: 4) {
+                    Image(systemName: "hand.thumbsup.circle.fill").foregroundStyle(feedBlue)
+                    Text(liked ? "Bạn và 128 người" : "128")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text("12 bình luận • 3 chia sẻ").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            Divider().padding(.horizontal, 12)
+            HStack(spacing: 0) {
+                Button { liked.toggle() } label: {
+                    Label("Thích", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        .foregroundStyle(liked ? feedBlue : .secondary)
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                }
+                Button { tab = .home } label: {
+                    Label("Bình luận", systemImage: "bubble.right")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                }
+                if let url = URL(string: shareURL), !shareURL.isEmpty {
+                    ShareLink(item: url) {
+                        Label("Chia sẻ", systemImage: "arrowshape.turn.up.right")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    }
+                } else {
+                    Label("Chia sẻ", systemImage: "arrowshape.turn.up.right")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                }
+            }
+            .font(.subheadline.weight(.medium))
+        }
+    }
+
+    private func historyPostCard(_ item: HistoryItem) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            postHeader(name: "Video Facebook",
+                       time: item.date.formatted(date: .abbreviated, time: .shortened))
+            Text(item.title).font(.body).lineLimit(3)
+                .padding(.horizontal, 12).padding(.bottom, 8)
+            Button {
+                linkText = item.url
+                tab = .video
+                Task { await resolveAndPlay(item.url) }
+            } label: {
+                ZStack {
+                    Rectangle().fill(Color.black)
+                    VStack(spacing: 8) {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 52)).foregroundStyle(.white)
+                        Text("Chạm để phát PiP / nền").font(.caption).foregroundStyle(.white.opacity(0.85))
+                    }
+                }
+                .frame(height: 210)
+            }
+            Text(item.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .padding(.horizontal, 12).padding(.top, 8)
+            actionBar(shareURL: item.url)
+        }
+        .background(Color.white)
+    }
+
+    private var settingsCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                avatar("PiP")
+                VStack(alignment: .leading) {
+                    Text("Facebook PiP").font(.headline)
+                    Text("Phiên bản 1.1.0 • giao diện feed").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            Toggle("Lọc host quảng cáo/tracker", isOn: $filterEnabled)
+                .onChange(of: filterEnabled) { value in HostFilter.enabled = value }
+            HStack {
+                TextField("Thêm host chặn, vd: ads.example.com", text: $customHostText)
+                    .autocapitalization(.none).autocorrectionDisabled()
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(Capsule().stroke(Color.black.opacity(0.15)))
+                Button("Chặn") {
+                    let host = customHostText.trimmingCharacters(in: .whitespaces).lowercased()
+                    if !host.isEmpty && !customHosts.contains(host) {
+                        customHosts.append(host)
+                        HostFilter.customHosts = customHosts
+                    }
+                    customHostText = ""
+                }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(feedBlue)
+            }
+            if !customHosts.isEmpty {
+                Text("Host tự chặn: " + customHosts.joined(separator: ", "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Bộ lọc chặn host quảng cáo/tracker cho link dán và luồng phát trong app, đồng thời xoá tham số fbclid/utm. Không can thiệp app Facebook chính thức.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14).background(Color.white)
+    }
+
+    @MainActor
+    private func resolveAndPlay(_ raw: String) async {
+        errorMessage = ""
+        isResolving = true
+        defer { isResolving = false }
+        do {
+            let video = try await FacebookResolver.resolve(raw)
+            hasVideo = true
+            currentTitle = video.title
+            currentURL = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            liked = false
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            controller.load(video)
+            let item = HistoryItem(url: currentURL, title: video.title, date: Date())
+            history.removeAll { $0.url == item.url }
+            history.insert(item, at: 0)
+            history = Array(history.prefix(30))
+            HistoryStore.save(history)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
