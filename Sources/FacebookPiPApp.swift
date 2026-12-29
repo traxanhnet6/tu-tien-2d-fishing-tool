@@ -22,6 +22,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         AudioSessionManager.activate()
         return true
     }
+    // v1.9: allow landscape for full-screen video (portrait + landscape).
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        .allButUpsideDown
+    }
 }
 
 enum AudioSessionManager {
@@ -195,6 +200,8 @@ final class PlayerController: NSObject, ObservableObject {
     @Published var isPlaying = false
     @Published var title: String = ""
     @Published var statusMessage: String = ""
+    @Published var currentTimeSec: Double = 0
+    @Published var durationSec: Double = 0
 
     let player = AVPlayer()
     private var pipController: AVPictureInPictureController?
@@ -228,9 +235,11 @@ final class PlayerController: NSObject, ObservableObject {
         let item = AVPlayerItem(url: video.streamURL)
         player.replaceCurrentItem(with: item)
         if startAt > 1 { player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) }
+        currentTimeSec = startAt
+        durationSec = 0
         player.play()
         isPlaying = true
-        statusMessage = "Đang phát. Bấm PiP hoặc vuốt về màn hình chính để xem nổi."
+        statusMessage = "Đang phát. Bấm PiP, toàn màn hình, hoặc vuốt về màn hình chính để xem nổi."
         updateNowPlaying(elapsed: 0)
         observeTime()
     }
@@ -249,7 +258,13 @@ final class PlayerController: NSObject, ObservableObject {
 
     func seek(by seconds: Double) {
         let target = CMTimeGetSeconds(player.currentTime()) + seconds
-        player.seek(to: CMTime(seconds: max(0, target), preferredTimescale: 600))
+        seek(toSeconds: max(0, target))
+    }
+    func seek(toSeconds seconds: Double) {
+        let clamped = durationSec > 0 ? min(max(0, seconds), durationSec) : max(0, seconds)
+        currentTimeSec = clamped
+        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func startPiP() {
@@ -285,6 +300,10 @@ final class PlayerController: NSObject, ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.isPlaying = self.player.rate > 0
+                if time.seconds.isFinite { self.currentTimeSec = time.seconds }
+                if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 {
+                    self.durationSec = d
+                }
                 self.updateNowPlaying(elapsed: time.seconds)
             }
         }
@@ -353,6 +372,10 @@ extension PlayerController: AVPictureInPictureControllerDelegate {
 struct PlayerLayerView: UIViewRepresentable {
     let controller: PlayerController
     var fill: Bool = false
+    // v1.9: full-screen layer must NOT steal the PiP controller from the
+    // mini-player layer underneath, so PiP still works from full screen
+    // and shrinking back to mini keeps PiP bound to a live layer.
+    var attachPiP: Bool = true
 
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -364,7 +387,9 @@ struct PlayerLayerView: UIViewRepresentable {
         view.backgroundColor = .black
         view.playerLayer.player = controller.player
         view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
-        DispatchQueue.main.async { controller.attach(layer: view.playerLayer) }
+        if attachPiP {
+            DispatchQueue.main.async { controller.attach(layer: view.playerLayer) }
+        }
         return view
     }
 
@@ -699,11 +724,16 @@ struct ContentView: View {
     @State private var menuSection: String = "menu"
     @State private var showDownloadChoice = false
     @State private var showMiniPlayer = false
+    @State private var showFullScreenPlayer = false
+    @State private var showFullControls = true
+    @State private var isScrubbing = false
+    @State private var scrubValue: Double = 0
     @State private var audioShareURL: URL?
     @State private var showAudioShare = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        ZStack {
         VStack(spacing: 0) {
             if tab == .reels {
                 // v1.6: Reels is the real Facebook web reels feed (same
@@ -749,6 +779,13 @@ struct ContentView: View {
             }
         }
         .background(tab == .reels ? Color.black : Color.white)
+        if showFullScreenPlayer && hasVideo {
+            fullScreenPlayerView
+                .transition(.opacity)
+                .zIndex(10)
+        }
+        }
+        .animation(.easeInOut(duration: 0.2), value: showFullScreenPlayer)
         .sheet(isPresented: $showComments) { commentsSheet }
         .onOpenURL { url in
             if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -911,6 +948,7 @@ struct ContentView: View {
                             }
                             railButton(icon: isDownloading ? "arrow.down.circle.fill" : "arrow.down.to.line",
                                        label: isDownloading ? "Đang tải" : "Tải xuống") { downloadCurrentVideo() }
+                            railButton(icon: "arrow.up.left.and.arrow.down.right", label: "Toàn màn hình") { openFullScreenPlayer() }
                             railButton(icon: "pip.enter", label: "PiP") { controller.startPiP() }
                             avatar("V", size: 38)
                                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white, lineWidth: 1.5))
@@ -1034,6 +1072,11 @@ struct ContentView: View {
                         Button { controller.startPiP() } label: {
                             Label("PiP", systemImage: "pip.enter").font(.caption.weight(.bold))
                         }
+                        Button { openFullScreenPlayer() } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.caption.weight(.bold))
+                        }
+                        .accessibilityLabel("Xem toàn màn hình")
                         Button { showDownloadChoice = true } label: {
                             Image(systemName: "arrow.down.to.line").font(.caption.weight(.bold))
                         }
@@ -1050,6 +1093,143 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.white)
+    }
+
+
+    // MARK: Full-screen player (v1.9)
+    // PiP/mini-player can expand to full screen (portrait or landscape),
+    // shrink back to the mini-player, or jump straight into system PiP.
+    // The full-screen layer shares the same AVPlayer and does not steal
+    // the PiP controller from the mini layer underneath (attachPiP:false).
+    private func openFullScreenPlayer() {
+        showMiniPlayer = true
+        showFullControls = true
+        showFullScreenPlayer = true
+    }
+    private func closeFullScreenPlayer() {
+        showFullScreenPlayer = false
+        showMiniPlayer = true
+        requestOrientation(.portrait)
+    }
+    private func requestOrientation(_ orientations: UIInterfaceOrientationMask) {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
+    }
+    private func toggleOrientation() {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first
+        if scene?.interfaceOrientation.isLandscape == true {
+            requestOrientation(.portrait)
+        } else {
+            requestOrientation(.landscapeRight)
+        }
+    }
+    private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds)
+        let h = total / 3600, m = (total % 3600) / 60, sec = total % 60
+        if h > 0 { return String(format: "%d:%02d:%02d", h, m, sec) }
+        return String(format: "%d:%02d", m, sec)
+    }
+    private func fullControlButton(_ icon: String, _ label: String,
+                                   action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(label, systemImage: icon)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Capsule().fill(Color.black.opacity(0.55)))
+        }
+    }
+    private var fullScreenPlayerView: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            PlayerLayerView(controller: controller, fill: false, attachPiP: false)
+                .ignoresSafeArea()
+                .onTapGesture { showFullControls.toggle() }
+                .gesture(
+                    DragGesture(minimumDistance: 60).onEnded { value in
+                        if value.translation.height > 80 { closeFullScreenPlayer() }
+                    }
+                )
+            if showFullControls || !controller.isPlaying {
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        fullControlButton("chevron.down", "Thu nhỏ") { closeFullScreenPlayer() }
+                        Text(currentTitle.isEmpty ? "Video Facebook" : currentTitle)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .lineLimit(1).shadow(radius: 4)
+                        Spacer()
+                        fullControlButton("pip.enter", "PiP") {
+                            controller.startPiP()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                showFullScreenPlayer = false
+                                showMiniPlayer = true
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.top, 10)
+                    Spacer()
+                    HStack(spacing: 44) {
+                        Button { controller.seek(by: -15) } label: {
+                            Image(systemName: "gobackward.15")
+                                .font(.system(size: 34)).foregroundStyle(.white).shadow(radius: 6)
+                        }
+                        Button { controller.togglePlay() } label: {
+                            Image(systemName: controller.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 72)).foregroundStyle(.white).shadow(radius: 8)
+                        }
+                        Button { controller.seek(by: 15) } label: {
+                            Image(systemName: "goforward.15")
+                                .font(.system(size: 34)).foregroundStyle(.white).shadow(radius: 6)
+                        }
+                    }
+                    Spacer()
+                    VStack(spacing: 10) {
+                        HStack(spacing: 10) {
+                            Text(formatTime(isScrubbing ? scrubValue : controller.currentTimeSec))
+                                .font(.caption.monospacedDigit()).foregroundStyle(.white)
+                            Slider(
+                                value: Binding(
+                                    get: { isScrubbing ? scrubValue : min(controller.currentTimeSec, max(controller.durationSec, 1)) },
+                                    set: { scrubValue = $0 }
+                                ),
+                                in: 0...max(controller.durationSec, 1),
+                                onEditingChanged: { editing in
+                                    if editing {
+                                        scrubValue = controller.currentTimeSec
+                                        isScrubbing = true
+                                    } else {
+                                        controller.seek(toSeconds: scrubValue)
+                                        isScrubbing = false
+                                    }
+                                }
+                            )
+                            .tint(.white)
+                            Text(formatTime(controller.durationSec))
+                                .font(.caption.monospacedDigit()).foregroundStyle(.white)
+                        }
+                        HStack(spacing: 8) {
+                            fullControlButton("arrow.down.right.and.arrow.up.left", "Thu nhỏ PiP") {
+                                closeFullScreenPlayer()
+                            }
+                            fullControlButton("iphone.landscape", "Xoay ngang/dọc") { toggleOrientation() }
+                            fullControlButton("arrow.down.to.line", "Tải xuống") { showDownloadChoice = true }
+                            Spacer()
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.bottom, 14)
+                    .background(
+                        LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.65)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .ignoresSafeArea(edges: .bottom)
+                    )
+                }
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .statusBarHidden(true)
     }
 
     // Composer: avatar + rounded link field, like a "what's on your mind" box.
@@ -1152,6 +1332,11 @@ struct ContentView: View {
                 }
                 Button { controller.seek(by: 15) } label: { Image(systemName: "goforward.15") }
                 Spacer()
+                Button { openFullScreenPlayer() } label: {
+                    Label("Toàn màn hình", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(feedBlue)
                 Button { controller.startPiP() } label: {
                     Label("Xem nổi PiP", systemImage: "pip.enter").font(.subheadline.weight(.semibold))
                 }
@@ -1269,7 +1454,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.8.0 • Web Facebook toàn màn hình + PiP/tải nhúng web + tự bỏ qua Reel quảng cáo").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.9.0 • PiP xem toàn màn hình ngang/dọc + web Facebook + chặn quảng cáo/Open app").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1319,6 +1504,9 @@ struct ContentView: View {
             menuRow("clock.arrow.circlepath", "Đã phát") { menuSection = "history" }
             menuRow("arrow.down.to.line", isDownloading ? "Đang tải video…" : "Tải xuống video hiện tại") { downloadCurrentVideo() }
             menuRow("pip.enter", "Xem nổi PiP") { controller.startPiP() }
+            if hasVideo {
+                menuRow("arrow.up.left.and.arrow.down.right", "Xem toàn màn hình") { openFullScreenPlayer() }
+            }
             menuRow("gearshape.fill", "Cài đặt lọc quảng cáo") { menuSection = "settings" }
         }.background(Color.white)
     }

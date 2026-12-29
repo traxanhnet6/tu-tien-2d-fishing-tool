@@ -19,3 +19,5 @@ v1.6.0: tab Reels mở trang Reels web Facebook thật (facebook.com/reels) tron
 v1.7.0: chặn quảng cáo mạnh — CSS ẩn iframe/link quảng cáo, quét 500ms + MutationObserver nhận diện nhãn Được tài trợ/Sponsored/Quảng cáo kể cả tách span/aria-label/link /ads/about, ẩn thẻ bài/Reels quảng cáo gần nhất (không ẩn bài thường/root), tạm dừng video quảng cáo; Reels web/PiP/tải/tự PiP giữ nguyên.
 
 v1.8.0: web Facebook toàn màn hình — xoá header "fb pip", xoá nút Đăng nhập/Đăng xuất và thanh công cụ thừa, ẩn banner "Open app"/link mở app trên web; tự bỏ qua Reel quảng cáo nhãn Ad/Sponsored/Được tài trợ (tạm dừng + cuộn sang Reel thường, không để trang đen), ẩn bài tài trợ trên feed; PiP/tải/chặn quảng cáo giữ nguyên.
+
+v1.9.0: PiP/mini-player xem toàn màn hình — nút phóng toàn màn hình ở mini-player/thẻ bài viết/Reels/Menu, video hết màn hình dọc hoặc xoay ngang, điều khiển play/tua ±15 giây/thanh tua, nút Thu nhỏ về mini-player (vuốt xuống cũng thu), nút PiP từ toàn màn hình ra PiP hệ thống, tải xuống ngay trong toàn màn hình; chặn quảng cáo Ad/Open app, tự PiP khi rời app giữ nguyên.
