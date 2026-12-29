@@ -713,7 +713,6 @@ struct ContentView: View {
                     .frame(maxHeight: .infinity)
                 tabBar
             } else {
-            header
             if tab == .menu {
                 ScrollView {
                     VStack(spacing: 10) {
@@ -976,37 +975,6 @@ struct ContentView: View {
         .presentationDetents([.medium, .large])
     }
 
-    // Header: wordmark (original text), search pill, round icon buttons.
-    private var header: some View {
-        HStack(spacing: 10) {
-            Text("fb pip")
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                .foregroundStyle(feedBlue)
-            Spacer()
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                Text("Tìm video").foregroundStyle(.secondary).font(.subheadline)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Capsule().fill(feedGray))
-            .onTapGesture { tab = .menu; menuSection = "menu" }
-            circleButton("plus") { tab = .menu; menuSection = "menu" }
-            circleButton("bell.fill") { tab = .notifications }
-        }
-        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 4)
-        .background(Color.white)
-    }
-
-    private func circleButton(_ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 38, height: 38)
-                .background(Circle().fill(feedGray))
-        }
-    }
-
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(FeedTab.allCases, id: \.rawValue) { item in
@@ -1044,81 +1012,44 @@ struct ContentView: View {
     // directly on facebook.com; app never sees or stores the password.
     // Cookies persist in WKWebsiteDataStore.default() between launches.
     private var facebookCard: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                avatar("f")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(webModel.isLoggedIn ? "Đã đăng nhập Facebook" : "Đăng nhập Facebook").font(.headline)
-                    Text(webModel.isLoggedIn ? "Feed Facebook trong app, phiên được giữ lại." : "Nhập trực tiếp trên trang facebook.com chính thức. App không lưu mật khẩu.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }.padding(12)
-            HStack(spacing: 14) {
-                Button { webModel.goBack() } label: { Image(systemName: "chevron.left") }.disabled(!webModel.canGoBack)
-                Button { webModel.goForward() } label: { Image(systemName: "chevron.right") }.disabled(!webModel.canGoForward)
-                Button { webModel.reload() } label: { Image(systemName: "arrow.clockwise") }
-                Button { webModel.goHome() } label: { Image(systemName: "house.fill") }
-                Spacer()
-                Button {
-                    webModel.captureVideo { urlString in
-                        if let urlString, !urlString.isEmpty {
-                            linkText = urlString
-                            tab = .reels
-                            Task { await resolveAndPlay(urlString) }
-                        } else {
-                            errorMessage = "Chưa bắt được luồng video trên trang này. Hãy mở Reel/video, bấm phát trong Facebook rồi thử lại nút Lấy video PiP. Video blob/DRM Facebook có thể không cho phát PiP riêng."
-                            tab = .home
-                        }
-                    }
-                } label: { Label("Lấy video PiP", systemImage: "pip.enter").font(.subheadline.weight(.semibold)) }
-                .foregroundStyle(.white).padding(.horizontal,12).padding(.vertical,8)
-                .background(Capsule().fill(feedBlue))
-                Button { downloadCurrentVideo() } label: {
-                    Label(isDownloading ? "Đang tải" : "Tải xuống", systemImage: "arrow.down.to.line")
-                        .font(.subheadline.weight(.semibold))
-                }.disabled(isDownloading)
-            }.padding(.horizontal,12).padding(.bottom,10)
-            if webModel.isLoading { ProgressView().padding(.bottom,8) }
-            ZStack(alignment: .bottomTrailing) {
-                FacebookWebView(model: webModel)
-                if showMiniPlayer && hasVideo {
-                    VStack(spacing: 6) {
-                        PlayerLayerView(controller: controller, fill: true)
-                            .frame(width: 150, height: 230)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .onTapGesture { controller.togglePlay() }
-                        HStack(spacing: 8) {
-                            Button { controller.startPiP() } label: {
-                                Label("PiP", systemImage: "pip.enter").font(.caption.weight(.bold))
-                            }
-                            Button { showDownloadChoice = true } label: {
-                                Image(systemName: "arrow.down.to.line").font(.caption.weight(.bold))
-                            }
-                            Button { showMiniPlayer = false; controller.player.pause(); controller.isPlaying = false } label: {
-                                Image(systemName: "xmark").font(.caption.weight(.bold))
-                            }
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Capsule().fill(Color.black.opacity(0.65)))
-                    }
-                    .padding(10).shadow(radius: 8)
-                }
+        // v1.8: web Facebook toan man hinh. Khong header "fb pip",
+        // khong nut Dang nhap/Dang xuat, khong thanh cong cu thua.
+        // Nut PiP/Tai nam ngay tren video web (inject JS), dang nhap
+        // thuc hien tren trang facebook.com chinh thuc khi chua co phien.
+        ZStack(alignment: .bottomTrailing) {
+            FacebookWebView(model: webModel)
+            if webModel.isLoading {
+                VStack { ProgressView(); Spacer() }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
             }
-            .frame(maxHeight: .infinity)
-            HStack(spacing: 12) {
-                Button("Đăng nhập / Mở Facebook") { webModel.goHome() }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal,14).padding(.vertical,10)
-                    .background(RoundedRectangle(cornerRadius:8).fill(feedBlue))
-                Button("Đăng xuất", role: .destructive) { webModel.logout() }
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-            }.padding(12)
-            Text("Lọc host quảng cáo/tracker áp dụng cho điều hướng trong khung Facebook này. Ra ngoài app: video bắt được phát PiP/nền; video phát trực tiếp trong web có thể bị iOS tạm dừng khi khóa màn hình.")
-                .font(.caption).foregroundStyle(.secondary).padding(.horizontal,12).padding(.bottom,12)
-        }.background(Color.white)
+            if showMiniPlayer && hasVideo {
+                VStack(spacing: 6) {
+                    PlayerLayerView(controller: controller, fill: true)
+                        .frame(width: 150, height: 230)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .onTapGesture { controller.togglePlay() }
+                    HStack(spacing: 8) {
+                        Button { controller.startPiP() } label: {
+                            Label("PiP", systemImage: "pip.enter").font(.caption.weight(.bold))
+                        }
+                        Button { showDownloadChoice = true } label: {
+                            Image(systemName: "arrow.down.to.line").font(.caption.weight(.bold))
+                        }
+                        Button { showMiniPlayer = false; controller.player.pause(); controller.isPlaying = false } label: {
+                            Image(systemName: "xmark").font(.caption.weight(.bold))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Capsule().fill(Color.black.opacity(0.65)))
+                }
+                .padding(10).shadow(radius: 8)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white)
     }
 
     // Composer: avatar + rounded link field, like a "what's on your mind" box.
@@ -1338,7 +1269,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.7.0 • Reels web Facebook thật + PiP/tải nhúng web + chặn quảng cáo mạnh").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.8.0 • Web Facebook toàn màn hình + PiP/tải nhúng web + tự bỏ qua Reel quảng cáo").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1375,13 +1306,12 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Menu").font(.headline)
-                    Text(webModel.isLoggedIn ? "Đã đăng nhập Facebook" : "Chưa đăng nhập Facebook")
+                    Text("Reels web + PiP/tải/chặn quảng cáo")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
             }.padding(12)
             Divider()
-            menuRow("person.crop.circle.fill", "Đăng nhập / Mở Facebook") { tab = .home }
             menuRow("play.rectangle.fill", "Reels") { tab = .reels; webModel.navigateReels() }
             menuRow("storefront.fill", "Marketplace") { tab = .marketplace }
             menuRow("heart.fill", "Hẹn hò") { tab = .dating }
@@ -1390,7 +1320,6 @@ struct ContentView: View {
             menuRow("arrow.down.to.line", isDownloading ? "Đang tải video…" : "Tải xuống video hiện tại") { downloadCurrentVideo() }
             menuRow("pip.enter", "Xem nổi PiP") { controller.startPiP() }
             menuRow("gearshape.fill", "Cài đặt lọc quảng cáo") { menuSection = "settings" }
-            menuRow("rectangle.portrait.and.arrow.right", "Đăng xuất Facebook") { webModel.logout(); tab = .home }
         }.background(Color.white)
     }
     private func menuRow(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
@@ -1765,6 +1694,35 @@ final class FacebookWebModel: NSObject, ObservableObject {
         }
         hideAds();
       }
+
+      function hideOpenApp(){
+        try {
+          var texts = ['Open app','Open in app','Use app','Get app',
+                       'M\\u1edf \\u1ee9ng d\\u1ee5ng','D\\u00f9ng \\u1ee9ng d\\u1ee5ng',
+                       'T\\u1ea3i \\u1ee9ng d\\u1ee5ng'];
+          document.querySelectorAll('a,button,div,span').forEach(function(el){
+            if (el.dataset && el.dataset.fbpipOpen) return;
+            var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
+            var deep = /^(fb:|fbapi|intent:|itms-apps:|market:)/i.test(href) ||
+                       /apps\\.apple\\.com|play\\.google\\.com\\/store/i.test(href);
+            var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
+            var match = deep;
+            if (!match && t.length <= 24 && (!el.children || el.children.length <= 2)) {
+              for (var i=0;i<texts.length;i++) if (t === texts[i]) { match = true; break; }
+            }
+            if (!match) return;
+            if (el.dataset) el.dataset.fbpipOpen = '1';
+            var n = el;
+            for (var d=0; d<5 && n.parentElement && n.parentElement !== document.body; d++) {
+              var pr = n.parentElement.getBoundingClientRect
+                ? n.parentElement.getBoundingClientRect() : null;
+              if (!pr || pr.height > 220) break;
+              n = n.parentElement;
+            }
+            n.style.setProperty('display','none','important');
+          });
+        } catch(e) {}
+      }
       function hideAds(){
         // v1.7 strong cosmetic blocking. Facebook obfuscates the
         // "Sponsored" label (split spans, aria-labels, /ads/about links),
@@ -1772,6 +1730,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
         // fragments + ad links, then hide the nearest post/reel card
         // only (bounded size, never the page root / normal posts).
         try {
+          hideOpenApp();
           if (!document.getElementById('fbpip-adcss')) {
             var st = document.createElement('style');
             st.id = 'fbpip-adcss';
@@ -1788,19 +1747,33 @@ final class FacebookWebModel: NSObject, ObservableObject {
             var src = (fr.src || '').toLowerCase();
             if (/doubleclick|googlesyndication|adsystem|adservice|\\/ads\\/|ads\\.|adnxs|criteo|taboola|outbrain/.test(src)) fr.remove();
           });
-          var labels = ['\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3','Sponsored','Qu\\u1ea3ng c\\u00e1o'];
+          var labels = ['\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3','Sponsored','Qu\\u1ea3ng c\\u00e1o','Ad'];
           function isAdLabel(el){
             var aria = (el.getAttribute && (el.getAttribute('aria-label') || '')) || '';
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
             if (/\\/ads\\/about|facebook\\.com\\/ads|l\\.facebook\\.com\\/l\\.php\\?u=.*(doubleclick|adsystem)/i.test(href)) return true;
-            for (var i=0;i<labels.length;i++) if (aria === labels[i]) return true;
+            for (var i=0;i<labels.length;i++) {
+              if (aria === labels[i] || aria.indexOf(labels[i] + ' ') === 0 ||
+                  aria.indexOf(labels[i] + '\\u00b7') === 0) {
+                if (labels[i] !== 'Ad') return true;
+                var ar = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                if (ar && ar.width <= 200 && ar.height <= 80) return true;
+              }
+            }
             // Leaf-ish element whose whole text is the label (allows
             // nested spans / trailing separators Facebook adds).
             var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
             if (t.length > 40) return false;
             for (var j=0;j<labels.length;j++) {
               if (t === labels[j] || t.indexOf(labels[j] + ' ') === 0 ||
-                  t.indexOf(labels[j] + '\\u00b7') === 0 || t.indexOf(labels[j] + '.') === 0) return true;
+                  t.indexOf(labels[j] + '\\u00b7') === 0 || t.indexOf(labels[j] + '.') === 0) {
+                if (labels[j] === 'Ad') {
+                  if (el.children && el.children.length > 2) return false;
+                  var rr = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                  if (!rr || rr.width > 220 || rr.height > 90) return false;
+                }
+                return true;
+              }
             }
             return false;
           }
@@ -1830,8 +1803,30 @@ final class FacebookWebModel: NSObject, ObservableObject {
             if (el.dataset) el.dataset.fbpipAd = '1';
             var card = cardOf(el);
             if (card && card !== document.body && card !== document.documentElement) {
-              card.style.setProperty('display','none','important');
               card.querySelectorAll('video').forEach(function(v){ try{v.pause();}catch(e){} });
+              var cr = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
+              var inReels = /\\/reels?\\//.test(location.pathname) || location.pathname.indexOf('/reel') === 0;
+              if (inReels && cr && cr.height >= window.innerHeight * 0.55 &&
+                  cr.bottom > 0 && cr.top < window.innerHeight) {
+                var now = Date.now();
+                if (!window.__fbpipSkipAt || now - window.__fbpipSkipAt > 1400) {
+                  window.__fbpipSkipAt = now;
+                  var sc = card.parentElement, done = false;
+                  while (sc && sc !== document.body) {
+                    if (sc.scrollHeight > sc.clientHeight + 40) {
+                      sc.scrollBy({top: window.innerHeight, behavior: 'smooth'});
+                      done = true; break;
+                    }
+                    sc = sc.parentElement;
+                  }
+                  if (!done) window.scrollBy({top: window.innerHeight, behavior: 'smooth'});
+                }
+                setTimeout(function(){
+                  card.style.setProperty('display','none','important');
+                }, 650);
+              } else {
+                card.style.setProperty('display','none','important');
+              }
             } else {
               el.style.setProperty('display','none','important');
             }

@@ -17,3 +17,5 @@ v1.5.0: nhúng PiP vào giao diện web — inject JS nút PiP nổi trên từn
 v1.6.0: tab Reels mở trang Reels web Facebook thật (facebook.com/reels) trong cùng phiên đăng nhập WKWebView, vuốt video thật; nút PiP + Tải xuống inject trên từng video web và nút cố định; chặn quảng cáo nhúng trong web (ẩn bài Được tài trợ/Sponsored + iframe quảng cáo, chặn điều hướng host quảng cáo/tracker); tự PiP khi rời app, tải chọn Video/Âm thanh giữ nguyên.
 
 v1.7.0: chặn quảng cáo mạnh — CSS ẩn iframe/link quảng cáo, quét 500ms + MutationObserver nhận diện nhãn Được tài trợ/Sponsored/Quảng cáo kể cả tách span/aria-label/link /ads/about, ẩn thẻ bài/Reels quảng cáo gần nhất (không ẩn bài thường/root), tạm dừng video quảng cáo; Reels web/PiP/tải/tự PiP giữ nguyên.
+
+v1.8.0: web Facebook toàn màn hình — xoá header "fb pip", xoá nút Đăng nhập/Đăng xuất và thanh công cụ thừa, ẩn banner "Open app"/link mở app trên web; tự bỏ qua Reel quảng cáo nhãn Ad/Sponsored/Được tài trợ (tạm dừng + cuộn sang Reel thường, không để trang đen), ẩn bài tài trợ trên feed; PiP/tải/chặn quảng cáo giữ nguyên.
