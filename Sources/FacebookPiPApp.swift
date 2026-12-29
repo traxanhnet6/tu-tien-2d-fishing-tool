@@ -3,6 +3,7 @@ import UIKit
 import AVFoundation
 import AVKit
 import MediaPlayer
+import WebKit
 
 // MARK: - App entry
 
@@ -616,10 +617,11 @@ enum HostFilter {
 // Original artwork/text only — no Facebook logo or assets.
 
 private enum FeedTab: Int, CaseIterable {
-    case home, video, history, settings
+    case home, facebook, video, history, settings
     var icon: String {
         switch self {
         case .home: return "house.fill"
+        case .facebook: return "person.crop.circle.fill"
         case .video: return "play.rectangle.fill"
         case .history: return "clock.arrow.circlepath"
         case .settings: return "line.3.horizontal"
@@ -628,6 +630,7 @@ private enum FeedTab: Int, CaseIterable {
     var label: String {
         switch self {
         case .home: return "Trang chủ"
+        case .facebook: return "Đăng nhập"
         case .video: return "Video"
         case .history: return "Đã phát"
         case .settings: return "Cài đặt"
@@ -652,6 +655,7 @@ struct ContentView: View {
     @State private var filterEnabled: Bool = HostFilter.enabled
     @State private var customHostText: String = ""
     @State private var customHosts: [String] = HostFilter.customHosts
+    @StateObject private var webModel = FacebookWebModel()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -666,6 +670,8 @@ struct ContentView: View {
                         if !errorMessage.isEmpty { errorCard }
                         ForEach(history) { item in historyPostCard(item) }
                         if history.isEmpty && !hasVideo { emptyCard }
+                    case .facebook:
+                        facebookCard
                     case .video:
                         if hasVideo { currentPostCard } else { emptyCard }
                         composerCard
@@ -759,6 +765,59 @@ struct ContentView: View {
             Text(initials).font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(.white)
         }
         .frame(width: size, height: size)
+    }
+
+
+    // Facebook login / feed in official WKWebView. User types credentials
+    // directly on facebook.com; app never sees or stores the password.
+    // Cookies persist in WKWebsiteDataStore.default() between launches.
+    private var facebookCard: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                avatar("f")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(webModel.isLoggedIn ? "Đã đăng nhập Facebook" : "Đăng nhập Facebook").font(.headline)
+                    Text(webModel.isLoggedIn ? "Feed Facebook trong app, phiên được giữ lại." : "Nhập trực tiếp trên trang facebook.com chính thức. App không lưu mật khẩu.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }.padding(12)
+            HStack(spacing: 14) {
+                Button { webModel.goBack() } label: { Image(systemName: "chevron.left") }.disabled(!webModel.canGoBack)
+                Button { webModel.goForward() } label: { Image(systemName: "chevron.right") }.disabled(!webModel.canGoForward)
+                Button { webModel.reload() } label: { Image(systemName: "arrow.clockwise") }
+                Button { webModel.goHome() } label: { Image(systemName: "house.fill") }
+                Spacer()
+                Button {
+                    webModel.captureVideo { urlString in
+                        if let urlString, !urlString.isEmpty {
+                            linkText = urlString
+                            tab = .video
+                            Task { await resolveAndPlay(urlString) }
+                        } else {
+                            errorMessage = "Chưa bắt được luồng video trên trang này. Hãy mở Reel/video, bấm phát trong Facebook rồi thử lại nút Lấy video PiP. Video blob/DRM Facebook có thể không cho phát PiP riêng."
+                            tab = .home
+                        }
+                    }
+                } label: { Label("Lấy video PiP", systemImage: "pip.enter").font(.subheadline.weight(.semibold)) }
+                .foregroundStyle(.white).padding(.horizontal,12).padding(.vertical,8)
+                .background(Capsule().fill(feedBlue))
+            }.padding(.horizontal,12).padding(.bottom,10)
+            if webModel.isLoading { ProgressView().padding(.bottom,8) }
+            FacebookWebView(model: webModel)
+                .frame(height: 620)
+            HStack(spacing: 12) {
+                Button("Đăng nhập / Mở Facebook") { webModel.goHome() }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal,14).padding(.vertical,10)
+                    .background(RoundedRectangle(cornerRadius:8).fill(feedBlue))
+                Button("Đăng xuất", role: .destructive) { webModel.logout() }
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+            }.padding(12)
+            Text("Lọc host quảng cáo/tracker áp dụng cho điều hướng trong khung Facebook này. Ra ngoài app: video bắt được phát PiP/nền; video phát trực tiếp trong web có thể bị iOS tạm dừng khi khóa màn hình.")
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal,12).padding(.bottom,12)
+        }.background(Color.white)
     }
 
     // Composer: avatar + rounded link field, like a "what's on your mind" box.
@@ -967,7 +1026,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.1.0 • giao diện feed").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.2.0 • đăng nhập Facebook + feed").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1018,6 +1077,115 @@ struct ContentView: View {
             HistoryStore.save(history)
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+
+// MARK: - Facebook login web view (v1.2)
+// Official facebook.com in WKWebView with persistent cookie store.
+// The user enters credentials on Facebook's own page; this app never
+// reads, stores, or transmits the password. Logout clears website data.
+
+@MainActor
+final class FacebookWebModel: NSObject, ObservableObject {
+    @Published var isLoading = false
+    @Published var canGoBack = false
+    @Published var canGoForward = false
+    @Published var isLoggedIn = false
+    weak var webView: WKWebView?
+
+    func goHome() {
+        webView?.load(URLRequest(url: URL(string: "https://www.facebook.com/")!))
+    }
+    func goBack() { webView?.goBack() }
+    func goForward() { webView?.goForward() }
+    func reload() { webView?.reload() }
+    func logout() {
+        let store = WKWebsiteDataStore.default()
+        store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
+            let fb = records.filter { $0.displayName.lowercased().contains("facebook") || $0.displayName.lowercased().contains("fbcdn") }
+            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: fb) {
+                Task { @MainActor in self.isLoggedIn = false; self.goHome() }
+            }
+        }
+    }
+    func captureVideo(completion: @escaping (String?) -> Void) {
+        let js = """
+        (function(){
+          var vids=[].slice.call(document.querySelectorAll('video'));
+          vids.sort(function(a,b){return (b.clientWidth*b.clientHeight)-(a.clientWidth*a.clientHeight)});
+          for (var i=0;i<vids.length;i++){
+            var v=vids[i];
+            var src=v.currentSrc||v.src||'';
+            if(src && src.indexOf('blob:')!==0) return src;
+            var s=v.querySelector('source');
+            if(s && s.src && s.src.indexOf('blob:')!==0) return s.src;
+          }
+          var html=document.documentElement.innerHTML;
+          var m=html.match(/"playable_url(?:_quality_hd)?"\\s*:\\s*"([^"]+)"/);
+          if(m) return m[1].replace(/\\\\\\//g,'/').replace(/\\\\u0026/g,'&');
+          return '';
+        })()
+        """
+        webView?.evaluateJavaScript(js) { result, _ in
+            completion(result as? String)
+        }
+    }
+    func refreshState() {
+        canGoBack = webView?.canGoBack ?? false
+        canGoForward = webView?.canGoForward ?? false
+        isLoading = webView?.isLoading ?? false
+        if let url = webView?.url?.absoluteString.lowercased() {
+            isLoggedIn = url.contains("facebook.com") && !url.contains("/login") && !url.contains("checkpoint")
+        }
+    }
+}
+
+struct FacebookWebView: UIViewRepresentable {
+    @ObservedObject var model: FacebookWebModel
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default() // persistent cookies/session
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = true
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        model.webView = webView
+        webView.load(URLRequest(url: URL(string: "https://www.facebook.com/")!))
+        return webView
+    }
+    func updateUIView(_ uiView: WKWebView, context: Context) { model.webView = uiView }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        let model: FacebookWebModel
+        init(model: FacebookWebModel) { self.model = model }
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if let url = navigationAction.request.url, HostFilter.isBlocked(url),
+               !(url.host?.lowercased().hasSuffix("facebook.com") ?? false) {
+                decisionHandler(.cancel); return
+            }
+            decisionHandler(.allow)
+        }
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            Task { @MainActor in model.refreshState() }
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Task { @MainActor in model.refreshState() }
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            Task { @MainActor in model.refreshState() }
+        }
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url { webView.load(URLRequest(url: url)) }
+            return nil
         }
     }
 }
