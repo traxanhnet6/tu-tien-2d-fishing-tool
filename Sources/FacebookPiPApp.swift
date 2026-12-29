@@ -563,6 +563,7 @@ struct LegacyContentView: View {
         do {
             let video = try await FacebookResolver.resolve(raw)
             hasVideo = true
+            showMiniPlayer = true
             // Let the player layer mount before loading so PiP can attach.
             try? await Task.sleep(nanoseconds: 300_000_000)
             controller.load(video)
@@ -660,7 +661,7 @@ private enum FeedTab: Int, CaseIterable {
     var facebookPath: String? {
         switch self {
         case .home: return "https://www.facebook.com/"
-        case .reels: return nil
+        case .reels: return "https://www.facebook.com/reels/"
         case .marketplace: return "https://www.facebook.com/marketplace/"
         case .dating: return "https://www.facebook.com/dating/"
         case .notifications: return "https://www.facebook.com/notifications/"
@@ -706,7 +707,11 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             if tab == .reels {
-                reelsView
+                // v1.6: Reels is the real Facebook web reels feed (same
+                // logged-in WKWebView session), swipe real videos, with
+                // injected PiP/download buttons and in-page ad blocking.
+                facebookCard
+                    .frame(maxHeight: .infinity)
                 tabBar
             } else {
             header
@@ -756,11 +761,9 @@ struct ContentView: View {
             }
         }
         .onChange(of: tab) { newTab in
-            if newTab == .reels && !hasVideo, let first = history.first {
-                reelsIndex = 0
-                Task { await resolveAndPlay(first.url) }
-            }
-            if let path = newTab.facebookPath {
+            if newTab == .reels {
+                webModel.navigateReels()
+            } else if let path = newTab.facebookPath {
                 webModel.navigate(to: path)
             }
         }
@@ -774,7 +777,10 @@ struct ContentView: View {
         .sheet(isPresented: $showAudioShare) {
             if let audioShareURL { ShareSheet(items: [audioShareURL]) }
         }
-        .onAppear { webModel.onVideoAction = { action in handleWebVideo(action) } }
+        .onAppear {
+            webModel.onVideoAction = { action in handleWebVideo(action) }
+            if tab == .reels { webModel.navigateReels() }
+        }
         .onChange(of: scenePhase) { phase in
             if phase != .active {
                 if controller.isPlaying {
@@ -790,10 +796,8 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: { Text(downloadMessage) }
         .task {
-            if let first = history.first {
-                reelsIndex = 0
-                await resolveAndPlay(first.url)
-            }
+            // Open straight into the real Facebook web Reels feed.
+            webModel.navigateReels()
         }
     }
 
@@ -1007,7 +1011,7 @@ struct ContentView: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(FeedTab.allCases, id: \.rawValue) { item in
-                Button { tab = item } label: {
+                Button { tab = item; if item == .reels { webModel.navigateReels() } } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.icon)
                             .font(.system(size: 21))
@@ -1335,7 +1339,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.5.0 • PiP nhúng web + Reels + tải video/âm thanh").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.6.0 • Reels web Facebook thật + PiP/tải nhúng web + chặn quảng cáo").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1379,7 +1383,7 @@ struct ContentView: View {
             }.padding(12)
             Divider()
             menuRow("person.crop.circle.fill", "Đăng nhập / Mở Facebook") { tab = .home }
-            menuRow("play.rectangle.fill", "Reels") { tab = .reels }
+            menuRow("play.rectangle.fill", "Reels") { tab = .reels; webModel.navigateReels() }
             menuRow("storefront.fill", "Marketplace") { tab = .marketplace }
             menuRow("heart.fill", "Hẹn hò") { tab = .dating }
             menuRow("bell.fill", "Thông báo") { tab = .notifications }
@@ -1451,6 +1455,24 @@ struct ContentView: View {
 
     @MainActor
     private func handleWebVideo(_ action: WebVideoAction) {
+        if action.kind == "download" {
+            guard let url = URL(string: action.src), url.scheme?.hasPrefix("http") == true else {
+                downloadMessage = "Video trên trang này dùng luồng blob/DRM nên app không tải được. Hãy mở Reel/video công khai hoặc dán link trực tiếp."
+                showDownloadAlert = true
+                return
+            }
+            if HostFilter.isBlocked(url) {
+                downloadMessage = "Luồng video nằm trên host quảng cáo/tracker nên đã bị chặn."
+                showDownloadAlert = true
+                return
+            }
+            controller.currentStreamURL = url
+            controller.currentSourceURL = URL(string: action.page)
+            currentTitle = action.title.isEmpty ? "Video Facebook" : action.title
+            currentURL = action.page.isEmpty ? action.src : action.page
+            showDownloadChoice = true
+            return
+        }
         guard let url = URL(string: action.src), url.scheme?.hasPrefix("http") == true else {
             downloadMessage = "Video trên trang này dùng luồng blob/DRM nên app không lấy được để PiP riêng. Hãy mở Reel/video công khai hoặc dán link trực tiếp."
             showDownloadAlert = true
@@ -1610,6 +1632,13 @@ final class FacebookWebModel: NSObject, ObservableObject {
         webView?.load(URLRequest(url: url))
     }
     func goHome() { webView?.load(URLRequest(url: URL(string: "https://www.facebook.com/")!)) }
+    func navigateReels() {
+        // Real Facebook web Reels feed, same logged-in session. If a reel
+        // is already open (URL changed to /reel/<id> while swiping), keep it.
+        if let current = webView?.url?.absoluteString.lowercased(),
+           current.contains("facebook.com/reel") { return }
+        webView?.load(URLRequest(url: URL(string: "https://www.facebook.com/reels/")!))
+    }
     func goBack() { webView?.goBack() }
     func goForward() { webView?.goForward() }
     func reload() { webView?.reload() }
@@ -1707,6 +1736,13 @@ final class FacebookWebModel: NSObject, ObservableObject {
             post('pip', v); v.pause();
           }, true);
           parent.appendChild(b);
+          var d = makeBtn('\u2b07 T\u1ea3i');
+          d.style.position = 'absolute'; d.style.top = '52px'; d.style.right = '10px';
+          d.addEventListener('click', function(e){
+            e.preventDefault(); e.stopPropagation();
+            post('download', v);
+          }, true);
+          parent.appendChild(d);
         });
         if (!document.getElementById('fbpip-fixed')) {
           var f = makeBtn('\\u29c9 PiP');
@@ -1718,7 +1754,38 @@ final class FacebookWebModel: NSObject, ObservableObject {
             post('pip', v); if (v) v.pause();
           }, true);
           document.body.appendChild(f);
+          var fd = makeBtn('\u2b07 T\u1ea3i');
+          fd.id = 'fbpip-fixed-download';
+          fd.style.position = 'fixed'; fd.style.right = '14px'; fd.style.bottom = '150px';
+          fd.addEventListener('click', function(e){
+            e.preventDefault(); e.stopPropagation();
+            post('download', largestVideo(true) || largestVideo(false));
+          }, true);
+          document.body.appendChild(fd);
         }
+        hideAds();
+      }
+      function hideAds(){
+        // Cosmetic in-page ad blocking: hide sponsored posts/cards and
+        // ad iframes. Navigation to ad/tracker hosts is also blocked
+        // natively. Only hides, never clicks or modifies account data.
+        try {
+          document.querySelectorAll('iframe').forEach(function(fr){
+            var src = (fr.src || '').toLowerCase();
+            if (src.indexOf('doubleclick') >= 0 || src.indexOf('googlesyndication') >= 0 ||
+                src.indexOf('adsystem') >= 0 || src.indexOf('/ads/') >= 0) fr.remove();
+          });
+          var labels = ['\u0110\u01b0\u1ee3c t\u00e0i tr\u1ee3', 'Sponsored'];
+          document.querySelectorAll('a, span, div').forEach(function(el){
+            if (el.dataset.fbpipAd) return;
+            var t = (el.textContent || '').trim();
+            if (labels.indexOf(t) < 0) return;
+            el.dataset.fbpipAd = '1';
+            var card = el.closest('[role="article"]') ||
+                       el.closest('div[data-pagelet]') || el.parentElement;
+            if (card) card.style.display = 'none';
+          });
+        } catch(e) {}
       }
       scan();
       new MutationObserver(scan).observe(document.documentElement, {childList:true, subtree:true});
@@ -1746,7 +1813,7 @@ extension FacebookWebModel: WKScriptMessageHandler {
                 self.lastWebTitle = action.title
                 self.lastWebTime = action.time
                 self.lastWebPlaying = action.playing
-            } else if action.kind == "pip" {
+            } else if action.kind == "pip" || action.kind == "download" {
                 self.lastWebPlaying = false
                 self.onVideoAction?(action)
             }
