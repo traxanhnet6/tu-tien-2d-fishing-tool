@@ -1792,11 +1792,11 @@ final class FacebookWebModel: NSObject, ObservableObject {
           function isAdLabel(el){
             var aria = (el.getAttribute && (el.getAttribute('aria-label') || '')) || '';
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
-            if (/\\/ads\\/about|facebook\\.com\\/ads|l\\.facebook\\.com\\/l\\.php\?u=.*(doubleclick|adsystem)/i.test(href)) return true;
+            if (/\\/ads\\/about|facebook\\.com\\/ads|l\\.facebook\\.com\\/l\\.php\\?u=.*(doubleclick|adsystem)/i.test(href)) return true;
             for (var i=0;i<labels.length;i++) if (aria === labels[i]) return true;
             // Leaf-ish element whose whole text is the label (allows
             // nested spans / trailing separators Facebook adds).
-            var t = (el.textContent || '').replace(/\s+/g,' ').trim();
+            var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
             if (t.length > 40) return false;
             for (var j=0;j<labels.length;j++) {
               if (t === labels[j] || t.indexOf(labels[j] + ' ') === 0 ||
