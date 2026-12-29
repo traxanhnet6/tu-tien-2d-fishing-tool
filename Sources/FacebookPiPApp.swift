@@ -1923,7 +1923,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
         // caption and author from the card around the playing video.
         var info = {page: location.href, title: document.title || '', author: ''};
         try {
-          if (/\/reel\//.test(location.pathname)) return info;
+          if (/\\/reel\\//.test(location.pathname)) return info;
           var n = v;
           for (var d=0; d<9 && n && n !== document.body; d++) {
             n = n.parentElement;
@@ -1933,13 +1933,13 @@ final class FacebookWebModel: NSObject, ObservableObject {
             var links = n.querySelectorAll('a[href*="/reel/"]');
             for (var i=0;i<links.length;i++) {
               var href = links[i].href || '';
-              var m = href.match(/facebook\.com\/reel\/[^/?#]+/);
+              var m = href.match(/facebook\\.com\\/reel\\/[^/?#]+/);
               if (m) { info.page = 'https://www.' + m[0] + '/'; break; }
             }
             if (info.page !== location.href) {
               var texts = [];
               n.querySelectorAll('[dir="auto"]').forEach(function(el){
-                var t = (el.textContent || '').replace(/\s+/g,' ').trim();
+                var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
                 if (t.length >= 3 && t.length <= 200 &&
                     ['Ad','Sponsored','Được tài trợ','Quảng cáo','Theo dõi','Follow'].indexOf(t) < 0 &&
                     texts.indexOf(t) < 0) texts.push(t);
@@ -1948,7 +1948,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
               if (texts.length) info.title = texts[0];
               var prof = n.querySelector('a[href*="facebook.com/"][role="link"]');
               if (prof) {
-                var pt = (prof.textContent || '').replace(/\s+/g,' ').trim();
+                var pt = (prof.textContent || '').replace(/\\s+/g,' ').trim();
                 if (pt.length >= 2 && pt.length <= 60) info.author = pt;
               }
               break;
