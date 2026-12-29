@@ -29,9 +29,15 @@
 // sửa cùng mẫu lỗi ở SanKhauThuongCo (cảnh cỏ thi). Harness render thật mọi
 // cảnh (quẻ 64/64, bài, xăm, cỏ thi, la bàn) trong Node + mock react-native
 // tái hiện đúng lỗi trước sửa và xanh sau sửa.
+//
+// ÂM THANH 2.5.9: tiếng xu leng keng mỗi lượt gieo hào + tiếng xào/lật bài
+// tổng hợp offline (src/lib/sfx.js, assets/sfx/*.wav) phát theo đúng mốc
+// animation, nút Âm thanh Bật/Tắt lưu bền, Bỏ qua cảnh là cắt tiếng ngay.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { xuGieoThat, laBaiRutThat, xaoRiffle } from '../lib/vatly';
+import { lichAmThanhXu, lichAmThanhBai } from '../lib/sfxLich';
+import { useAmThanhCanh } from '../lib/sfx';
 
 const NEN_BAN = require('../../assets/nen-ban-gieo-xu.jpg');
 const XU_MAT_CHU = require('../../assets/xu-mat-chu.png');
@@ -150,6 +156,11 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
   const [luot, setLuot] = useState(0);
   const tongGiay = BAT_DAU + 6 * MOI_LUOT + 0.4;
   const [t, boQua] = useDongHo(tongGiay, luot);
+  const lichTieng = useMemo(
+    () => (gieoXu ? lichAmThanhXu({ batDau: BAT_DAU, moiLuot: MOI_LUOT }) : []),
+    [gieoXu],
+  );
+  const [tiengBat, doiTieng, dungTieng] = useAmThanhCanh(lichTieng, luot);
 
   const matXu = useMemo(() => {
     const hopLe = Array.isArray(coins) && coins.length === 6
@@ -227,13 +238,18 @@ export function SanKhauQue({ hex, bien, lines, dong = [], coins = null, gieoXu =
         </View>
         <View style={styles.hangNutBan}>
           {dangChay ? (
-            <TouchableOpacity style={styles.nutBan} onPress={boQua}>
+            <TouchableOpacity style={styles.nutBan} onPress={() => { dungTieng(); boQua(); }}>
               <Text style={styles.nutBanChu}>Bỏ qua cảnh gieo</Text>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity style={styles.nutBan} onPress={() => setLuot(luot + 1)}>
             <Text style={styles.nutBanChu}>↻ Xem lại cảnh gieo quẻ</Text>
           </TouchableOpacity>
+          {gieoXu ? (
+            <TouchableOpacity style={styles.nutBan} onPress={doiTieng}>
+              <Text style={styles.nutBanChu}>{tiengBat === false ? '🔇 Âm thanh: Tắt' : '🔊 Âm thanh: Bật'}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
     </View>
@@ -368,6 +384,12 @@ export function SanKhauBai({ bo, la }) {
   const RUT_BAT_DAU = 3.12;
   const tongGiay = RUT_BAT_DAU + Math.max(0, laAnToan.length - 1) * 0.52 + 1.5 + 0.2;
   const [t, boQua] = useDongHo(tongGiay, luot);
+  const soLa = laAnToan.length;
+  const lichTieng = useMemo(
+    () => lichAmThanhBai(soLa, { rutBatDau: RUT_BAT_DAU }),
+    [soLa],
+  );
+  const [tiengBat, doiTieng, dungTieng] = useAmThanhCanh(lichTieng, luot);
 
   const xaoU = t < 1.05 ? t / 1.05 : t < 1.17 ? 0 : t < 2.22 ? (t - 1.17) / 1.05 : 0;
   const catP = kep((t - 2.22) / 0.76, 0, 1);
@@ -402,12 +424,15 @@ export function SanKhauBai({ bo, la }) {
         <Text style={styles.trangThaiBan}>{trangThai}</Text>
         <View style={styles.hangNutBan}>
           {pha < 3 ? (
-            <TouchableOpacity style={styles.nutBan} onPress={boQua}>
+            <TouchableOpacity style={styles.nutBan} onPress={() => { dungTieng(); boQua(); }}>
               <Text style={styles.nutBanChu}>Bỏ qua cảnh rút bài</Text>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity style={styles.nutBan} onPress={() => setLuot(luot + 1)}>
             <Text style={styles.nutBanChu}>↻ Xem lại cảnh xào rút bài</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.nutBan} onPress={doiTieng}>
+            <Text style={styles.nutBanChu}>{tiengBat === false ? '🔇 Âm thanh: Tắt' : '🔊 Âm thanh: Bật'}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -459,9 +484,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   trangThaiBan: { color: KEM, fontSize: 13.5, textAlign: 'center', marginBottom: 8, paddingHorizontal: 8 },
-  hangNutBan: { flexDirection: 'row', justifyContent: 'center', marginTop: 10 },
+  hangNutBan: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 10 },
   nutBan: {
-    marginHorizontal: 5, borderWidth: 1, borderColor: VANG, borderRadius: 999,
+    marginHorizontal: 5, marginVertical: 3, borderWidth: 1, borderColor: VANG, borderRadius: 999,
     paddingHorizontal: 14, paddingVertical: 6, backgroundColor: 'rgba(30,16,8,0.72)',
   },
   nutBanChu: { color: '#ffe9b8', fontSize: 12.5, fontWeight: '700' },

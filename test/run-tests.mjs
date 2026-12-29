@@ -132,7 +132,7 @@ const tmpUpd = path.join(root, 'test/.update-test.mjs');
 fs.writeFileSync(tmpUpd, updSrc);
 const U = await import(tmpUpd);
 const { APP_VERSION } = await import(path.join(root, 'src/lib/version.js'));
-eq(APP_VERSION, '2.5.8', 'APP_VERSION = 2.5.8');
+eq(APP_VERSION, '2.5.9', 'APP_VERSION = 2.5.9');
 eq(U.compareVersion('1.1.0', '1.0.0'), 1, '1.1.0 > 1.0.0');
 eq(U.compareVersion('1.0.0', '1.1.0'), -1, '1.0.0 < 1.1.0');
 eq(U.compareVersion('1.1.0', '1.1.0'), 0, '1.1.0 = 1.1.0');
@@ -968,7 +968,7 @@ ok(banSrc.includes('THU_TU_CUNG') && banSrc.includes('setInterval')
 ok(appSrc2.includes('BanBatQuai12Cung ls={ls}'), 'app gan ban Bat quai 12 cung + la ban vao man Tu vi');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 eq(pkgJson.dependencies['expo-sensors'], '~13.0.9', 'expo-sensors dung ban SDK 51');
-eq(pkgJson.version, '2.5.8', 'package.json version 2.5.8');
+eq(pkgJson.version, '2.5.9', 'package.json version 2.5.9');
 // Vong la ban giong that truc quan (2.4.0): mat dia dong that + khung go + chi do + kim
 ok(fs.existsSync(path.join(root, 'assets/tuvi-trung-hoa/mat-dia-la-ban-that.jpg')), 'anh mat dia la ban dong that co trong assets');
 ok(banSrc.includes('mat-dia-la-ban-that') && banSrc.includes('khungGo') && banSrc.includes('chiDoDoc')
@@ -1079,7 +1079,7 @@ eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:90, accuracy:2}).huong, 90, 'huo
 eq(LB.huongTuDinhVi({trueHeading:-1, magHeading:-1}), null, 'huong dinh vi: ca hai am thi null');
 eq(pkgJson.dependencies['expo-location'], '~17.0.1', 'expo-location dung ban SDK 51');
 const appJson256 = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-eq(appJson256.expo.version, '2.5.8', 'app.json version 2.5.8');
+eq(appJson256.expo.version, '2.5.9', 'app.json version 2.5.9');
 const pluginTen = appJson256.expo.plugins.map(x => Array.isArray(x) ? x[0] : x);
 ok(pluginTen.includes('expo-location') && pluginTen.includes('expo-sensors'),
   'app.json khai plugin expo-location + expo-sensors (quyen huong/chuyen dong iOS)');
@@ -1115,7 +1115,7 @@ ok(appSrc257.includes('Thử hiện lại cảnh') && appSrc257.includes('thongD
   ok(dungMat, 'xu nghi dung mat da gieo (ngura 3 / sap 2) moi hat giong, khong NaN');
 }
 const pkg257 = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-ok(pkg257.version === '2.5.8', 'version 2.5.8');
+ok(pkg257.version === '2.5.9', 'version 2.5.9');
 
 
 // Loi "Property 'l' doesn't exist" tren iPhone v2.5.7 (anh Bui 19:44
@@ -1140,6 +1140,54 @@ ok(pkg257.version === '2.5.8', 'version 2.5.8');
     && tc258.includes('coThiAnToan') && tc258.includes('valuesAnToan'),
     '2.5.8: canh bai/xam/co thi chuan hoa props, du lieu xau khong sap canh');
 }
+
+// Am thanh gieo que + xao bai (2.5.9): lich phat khop animation, tep WAV
+// tong hop offline co that, nut bat/tat luu ben, bo qua canh cat tieng.
+{
+  const sfx = await import(path.join(root, 'src/lib/sfxLich.js'));
+  const lichXu = sfx.lichAmThanhXu();
+  eq(lichXu.length, 6, '2.5.9: 6 luot gieo hao co 6 tieng xu');
+  ok(Math.abs(lichXu[0].luc - 0.35) < 1e-9
+    && Math.abs(lichXu[5].luc - (0.35 + 5 * 2.24)) < 1e-9
+    && lichXu.every(sk => sk.loai === 'xu'),
+    '2.5.9: tieng xu bat dau cung luc xoc tung hao (0,35 + i*2,24)');
+  const lichBai3 = sfx.lichAmThanhBai(3);
+  eq(lichBai3.length, 4, '2.5.9: xao bai + 3 la lat = 4 tieng');
+  ok(lichBai3[0].luc === 0 && lichBai3[0].loai === 'xao'
+    && Math.abs(lichBai3[1].luc - 3.12) < 1e-9
+    && Math.abs(lichBai3[3].luc - (3.12 + 2 * 0.52)) < 1e-9,
+    '2.5.9: tieng xao tu dau canh, tieng lat khop moc rut tung la');
+  ok(sfx.lichAmThanhBai(10)[1].amLuong < sfx.lichAmThanhBai(3)[1].amLuong,
+    '2.5.9: nhieu la thi ha am luong tieng lat');
+  eq(sfx.lichAmThanhBai(0).length, 1, '2.5.9: khong la van co tieng xao, khong sap');
+  for (const [ten, giay] of [['xu-gieo.wav', 2.05], ['xao-bai.wav', 3.05], ['lat-bai.wav', 1.25]]) {
+    const duong = path.join(root, 'assets/sfx', ten);
+    ok(fs.existsSync(duong), `2.5.9: co tep tieng ${ten}`);
+    const buf = fs.readFileSync(duong);
+    const sr = buf.readUInt32LE(24);
+    const dataBytes = buf.readUInt32LE(40);
+    ok(buf.toString('ascii', 0, 4) === 'RIFF' && sr === 22050
+      && Math.abs(dataBytes / (sr * 2) - giay) < 0.02,
+      `2.5.9: ${ten} WAV 22050Hz dung thoi luong ${giay}s`);
+    let dinh = 0;
+    for (let i = 44; i + 1 < buf.length; i += 2) {
+      dinh = Math.max(dinh, Math.abs(buf.readInt16LE(i)));
+    }
+    ok(dinh > 12000 && dinh < 30000, `2.5.9: ${ten} nghe ro, khong vo dinh`);
+  }
+  const sfxSrc = fs.readFileSync(path.join(root, 'src/lib/sfx.js'), 'utf8');
+  const sk259 = fs.readFileSync(path.join(root, 'src/components/SanKhauQueBai.js'), 'utf8');
+  ok(sfxSrc.includes('kinhdich.sfx.v1') && sfxSrc.includes('playsInSilentModeIOS')
+    && sfxSrc.includes('dungMoiTieng') && sfxSrc.includes('replayAsync'),
+    '2.5.9: cai dat tieng luu ben + phat/dung tieng qua expo-av');
+  ok(sk259.includes('useAmThanhCanh(lichTieng, luot)')
+    && sk259.includes('Âm thanh: Bật') && sk259.includes('Âm thanh: Tắt')
+    && sk259.includes('dungTieng(); boQua();'),
+    '2.5.9: canh que/bai gan tieng + nut bat/tat + bo qua cat tieng');
+  ok(fs.existsSync(path.join(root, 'tools/gen-sfx.py')),
+    '2.5.9: co script sinh tieng tong hop khong ban quyen');
+}
+
 
 fs.unlinkSync(tmpCore);
 console.log(`\n${pass} PASS / ${fail} FAIL`);
