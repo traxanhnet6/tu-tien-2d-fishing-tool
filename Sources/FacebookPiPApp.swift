@@ -1,0 +1,610 @@
+import SwiftUI
+import UIKit
+import AVFoundation
+import AVKit
+import MediaPlayer
+
+// MARK: - App entry
+
+@main
+struct FacebookPiPApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    var body: some Scene {
+        WindowGroup { ContentView() }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        AudioSessionManager.activate()
+        return true
+    }
+}
+
+enum AudioSessionManager {
+    static func activate() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .moviePlayback, options: [])
+            try session.setActive(true)
+        } catch {
+            print("Audio session error: \(error)")
+        }
+    }
+}
+
+// MARK: - Facebook public link resolver
+// Only reads the public page HTML a browser would receive (og:video meta /
+// playable_url fields). No login bypass, no DRM circumvention. If Facebook
+// serves a login wall, resolution fails and the user is told plainly.
+
+enum ResolveError: LocalizedError {
+    case invalidURL
+    case loginWall
+    case noStreamFound
+    case network(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "Link không hợp lệ."
+        case .loginWall:
+            return "Facebook yêu cầu đăng nhập cho video này nên app không lấy được luồng phát. Hãy thử video/Reel công khai khác, hoặc dán link file .mp4/.m3u8 trực tiếp."
+        case .noStreamFound:
+            return "Không tìm thấy luồng phát công khai trong trang. Video có thể riêng tư, bị giới hạn khu vực, hoặc Facebook đã đổi cấu trúc trang."
+        case .network(let message): return "Lỗi mạng: \(message)"
+        }
+    }
+}
+
+struct ResolvedVideo {
+    let streamURL: URL
+    let title: String
+    let thumbnailURL: URL?
+    let sourceURL: URL
+}
+
+enum FacebookResolver {
+    static func resolve(_ raw: String) async throws -> ResolvedVideo {
+        let trimmed = HostFilter.stripTracking(raw)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            throw ResolveError.invalidURL
+        }
+        if HostFilter.isBlocked(url) { throw ResolveError.network("Host bị chặn bởi bộ lọc quảng cáo/tracker trong app.") }
+        let lower = url.absoluteString.lowercased()
+        // Direct stream links play as-is.
+        if lower.contains(".mp4") || lower.contains(".m3u8") || lower.contains(".mov") {
+            return ResolvedVideo(streamURL: url,
+                                 title: url.lastPathComponent,
+                                 thumbnailURL: nil,
+                                 sourceURL: url)
+        }
+        let html = try await fetchHTML(url)
+        if let stream = extractStream(from: html) {
+            if HostFilter.isBlocked(stream) { throw ResolveError.network("Luồng phát nằm trên host quảng cáo/tracker nên đã bị chặn.") }
+            return ResolvedVideo(streamURL: stream,
+                                 title: extractMeta(html, property: "og:title") ?? "Video Facebook",
+                                 thumbnailURL: extractMeta(html, property: "og:image").flatMap(URL.init(string:)),
+                                 sourceURL: url)
+        }
+        let lowered = html.lowercased()
+        if lowered.contains("login") && (lowered.contains("log in") || lowered.contains("đăng nhập")) {
+            throw ResolveError.loginWall
+        }
+        throw ResolveError.noStreamFound
+    }
+
+    private static func fetchHTML(_ url: URL) async throws -> String {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                         forHTTPHeaderField: "User-Agent")
+        request.setValue("vi-VN,vi;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return String(decoding: data, as: UTF8.self)
+        } catch {
+            throw ResolveError.network(error.localizedDescription)
+        }
+    }
+
+    private static func unescape(_ s: String) -> String {
+        var out = s
+        out = out.replacingOccurrences(of: "\\/", with: "/")
+        out = out.replacingOccurrences(of: "\\u0026", with: "&")
+        out = out.replacingOccurrences(of: "&amp;", with: "&")
+        out = out.replacingOccurrences(of: "\\u003C", with: "<")
+        out = out.replacingOccurrences(of: "\\u003E", with: ">")
+        // Decode remaining \uXXXX escapes.
+        if let regex = try? NSRegularExpression(pattern: "\\\\u([0-9a-fA-F]{4})") {
+            let ns = out as NSString
+            var result = ""
+            var last = 0
+            for match in regex.matches(in: out, range: NSRange(location: 0, length: ns.length)) {
+                result += ns.substring(with: NSRange(location: last, length: match.range.location - last))
+                let hex = ns.substring(with: match.range(at: 1))
+                if let code = UInt32(hex, radix: 16), let scalar = UnicodeScalar(code) {
+                    result += String(scalar)
+                }
+                last = match.range.location + match.range.length
+            }
+            result += ns.substring(from: last)
+            out = result
+        }
+        return out
+    }
+
+    private static func firstMatch(_ pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let ns = text as NSString
+        guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+              match.numberOfRanges > 1 else { return nil }
+        return ns.substring(with: match.range(at: 1))
+    }
+
+    private static func extractMeta(_ html: String, property: String) -> String? {
+        let patterns = [
+            "<meta[^>]+property=\"\(property)\"[^>]+content=\"([^\"]+)\"",
+            "<meta[^>]+content=\"([^\"]+)\"[^>]+property=\"\(property)\""
+        ]
+        for pattern in patterns {
+            if let value = firstMatch(pattern, in: html) { return unescape(value) }
+        }
+        return nil
+    }
+
+    private static func extractStream(from html: String) -> URL? {
+        // og:video meta first (what link previews use).
+        for property in ["og:video:secure_url", "og:video:url", "og:video"] {
+            if let value = extractMeta(html, property: property),
+               let url = URL(string: value), url.scheme?.hasPrefix("http") == true {
+                return url
+            }
+        }
+        // JSON fields Facebook embeds for public videos, HD preferred.
+        let keys = [
+            "browser_native_hd_url",
+            "playable_url_quality_hd",
+            "browser_native_sd_url",
+            "playable_url"
+        ]
+        for key in keys {
+            if let value = firstMatch("\"\(key)\"\\s*:\\s*\"([^\"]+)\"", in: html) {
+                let cleaned = unescape(value)
+                if let url = URL(string: cleaned), url.scheme?.hasPrefix("http") == true {
+                    return url
+                }
+            }
+        }
+        // Last resort: any direct .mp4 in the page.
+        if let value = firstMatch("(https?:[^\"'\\\\ ]+\\.mp4[^\"'\\\\ ]*)", in: html) {
+            return URL(string: unescape(value))
+        }
+        return nil
+    }
+}
+
+// MARK: - Player controller (PiP + background + lock screen)
+
+@MainActor
+final class PlayerController: NSObject, ObservableObject {
+    @Published var isPlaying = false
+    @Published var title: String = ""
+    @Published var statusMessage: String = ""
+
+    let player = AVPlayer()
+    private var pipController: AVPictureInPictureController?
+    private weak var playerLayer: AVPlayerLayer?
+    private var timeObserver: Any?
+    private var currentSource: URL?
+
+    override init() {
+        super.init()
+        player.allowsExternalPlayback = true
+        setupRemoteCommands()
+    }
+
+    func attach(layer: AVPlayerLayer) {
+        playerLayer = layer
+        if AVPictureInPictureController.isPictureInPictureSupported() {
+            pipController = AVPictureInPictureController(playerLayer: layer)
+            pipController?.delegate = self
+            pipController?.canStartPictureInPictureAutomaticallyFromInline = true
+        }
+    }
+
+    func load(_ video: ResolvedVideo) {
+        AudioSessionManager.activate()
+        title = video.title
+        currentSource = video.sourceURL
+        let item = AVPlayerItem(url: video.streamURL)
+        player.replaceCurrentItem(with: item)
+        player.play()
+        isPlaying = true
+        statusMessage = "Đang phát. Bấm PiP hoặc vuốt về màn hình chính để xem nổi."
+        updateNowPlaying(elapsed: 0)
+        observeTime()
+    }
+
+    func togglePlay() {
+        if player.rate > 0 {
+            player.pause()
+            isPlaying = false
+        } else {
+            AudioSessionManager.activate()
+            player.play()
+            isPlaying = true
+        }
+        updateNowPlaying(elapsed: player.currentTime().seconds)
+    }
+
+    func seek(by seconds: Double) {
+        let target = CMTimeGetSeconds(player.currentTime()) + seconds
+        player.seek(to: CMTime(seconds: max(0, target), preferredTimescale: 600))
+    }
+
+    func startPiP() {
+        guard let pipController else {
+            statusMessage = "Thiết bị không hỗ trợ PiP."
+            return
+        }
+        if pipController.isPictureInPictureActive {
+            pipController.stopPictureInPicture()
+        } else if pipController.isPictureInPicturePossible {
+            pipController.startPictureInPicture()
+        } else {
+            statusMessage = "PiP chưa sẵn sàng, chờ video tải thêm rồi thử lại."
+        }
+    }
+
+    private func observeTime() {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 1, preferredTimescale: 1), queue: .main
+        ) { [weak self] time in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isPlaying = self.player.rate > 0
+                self.updateNowPlaying(elapsed: time.seconds)
+            }
+        }
+    }
+
+    private func updateNowPlaying(elapsed: Double) {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title.isEmpty ? "Video Facebook" : title,
+            MPMediaItemPropertyArtist: "Facebook PiP",
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: player.rate
+        ]
+        if let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 0 {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func setupRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.player.play(); self?.isPlaying = true }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.player.pause(); self?.isPlaying = false }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlay() }
+            return .success
+        }
+        center.skipForwardCommand.preferredIntervals = [15]
+        center.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.seek(by: 15) }
+            return .success
+        }
+        center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.seek(by: -15) }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            Task { @MainActor in
+                self?.player.seek(to: CMTime(seconds: event.positionTime, preferredTimescale: 600))
+            }
+            return .success
+        }
+    }
+}
+
+extension PlayerController: AVPictureInPictureControllerDelegate {
+    nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {}
+    nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {}
+    nonisolated func pictureInPictureControllerWillStopPictureInPicture(_ controller: AVPictureInPictureController) {}
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {}
+    nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                                failedToStartPictureInPictureWithError error: Error) {
+        Task { @MainActor in self.statusMessage = "PiP lỗi: \(error.localizedDescription)" }
+    }
+}
+
+// MARK: - Player layer view
+
+struct PlayerLayerView: UIViewRepresentable {
+    let controller: PlayerController
+
+    final class LayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> LayerView {
+        let view = LayerView()
+        view.backgroundColor = .black
+        view.playerLayer.player = controller.player
+        view.playerLayer.videoGravity = .resizeAspect
+        DispatchQueue.main.async { controller.attach(layer: view.playerLayer) }
+        return view
+    }
+
+    func updateUIView(_ uiView: LayerView, context: Context) {
+        if uiView.playerLayer.player !== controller.player {
+            uiView.playerLayer.player = controller.player
+        }
+    }
+}
+
+// MARK: - History
+
+struct HistoryItem: Codable, Identifiable {
+    var id: String { url }
+    let url: String
+    let title: String
+    let date: Date
+}
+
+enum HistoryStore {
+    private static let key = "fbpip.history.v1"
+    static func load() -> [HistoryItem] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let items = try? JSONDecoder().decode([HistoryItem].self, from: data) else { return [] }
+        return items
+    }
+    static func save(_ items: [HistoryItem]) {
+        if let data = try? JSONEncoder().encode(items) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
+// MARK: - UI
+
+struct ContentView: View {
+    @StateObject private var controller = PlayerController()
+    @State private var linkText: String = ""
+    @State private var isResolving = false
+    @State private var errorMessage: String = ""
+    @State private var history: [HistoryItem] = HistoryStore.load()
+    @State private var hasVideo = false
+    @State private var filterEnabled: Bool = HostFilter.enabled
+    @State private var customHostText: String = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Dán link Reel/video Facebook công khai, app phát PiP nổi và chạy nền khóa màn hình.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    HStack {
+                        TextField("https://www.facebook.com/reel/…", text: $linkText)
+                            .textFieldStyle(.roundedBorder)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                        Button("Dán") {
+                            if let pasted = UIPasteboard.general.string {
+                                linkText = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
+                    Button {
+                        Task { await resolveAndPlay(linkText) }
+                    } label: {
+                        if isResolving {
+                            HStack { ProgressView(); Text("Đang lấy luồng phát…") }
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            Label("Phát video", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isResolving || linkText.isEmpty)
+
+                    if !errorMessage.isEmpty {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+
+                    if hasVideo {
+                        PlayerLayerView(controller: controller)
+                            .aspectRatio(9 / 16, contentMode: .fit)
+                            .frame(maxHeight: 520)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                        if !controller.title.isEmpty {
+                            Text(controller.title).font(.headline).lineLimit(2)
+                        }
+                        if !controller.statusMessage.isEmpty {
+                            Text(controller.statusMessage)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        HStack(spacing: 12) {
+                            Button { controller.seek(by: -15) } label: {
+                                Image(systemName: "gobackward.15")
+                            }
+                            Button { controller.togglePlay() } label: {
+                                Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.title2)
+                            }
+                            Button { controller.seek(by: 15) } label: {
+                                Image(systemName: "goforward.15")
+                            }
+                            Spacer()
+                            Button {
+                                controller.startPiP()
+                            } label: {
+                                Label("PiP", systemImage: "pip.enter")
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .font(.title3)
+                    }
+
+                    if !history.isEmpty {
+                        Divider()
+                        HStack {
+                            Text("Đã phát gần đây").font(.headline)
+                            Spacer()
+                            Button("Xoá hết") {
+                                history = []
+                                HistoryStore.save(history)
+                            }
+                            .font(.footnote)
+                        }
+                        ForEach(history) { item in
+                            Button {
+                                linkText = item.url
+                                Task { await resolveAndPlay(item.url) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).lineLimit(1).foregroundStyle(.primary)
+                                    Text(item.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+
+                    Divider()
+                    Toggle("Lọc host quảng cáo/tracker", isOn: $filterEnabled)
+                        .onChange(of: filterEnabled) { _, value in HostFilter.enabled = value }
+                    HStack {
+                        TextField("Thêm host chặn, vd: ads.example.com", text: $customHostText)
+                            .textFieldStyle(.roundedBorder)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                        Button("Chặn") {
+                            let host = customHostText.trimmingCharacters(in: .whitespaces).lowercased()
+                            if !host.isEmpty {
+                                var hosts = HostFilter.customHosts
+                                if !hosts.contains(host) { hosts.append(host); HostFilter.customHosts = hosts }
+                                customHostText = ""
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    if !HostFilter.customHosts.isEmpty {
+                        Text("Host tự chặn: " + HostFilter.customHosts.joined(separator: ", "))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("Lưu ý: chỉ phát video công khai hoặc link .mp4/.m3u8 trực tiếp. Video riêng tư/cần đăng nhập Facebook sẽ không phát được. PiP tự bật khi vuốt về màn hình chính lúc đang phát.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+            }
+            .navigationTitle("Facebook PiP")
+            .onOpenURL { url in
+                // fbpip://play?url=<encoded link>
+                if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                   let value = components.queryItems?.first(where: { $0.name == "url" })?.value {
+                    linkText = value
+                    Task { await resolveAndPlay(value) }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func resolveAndPlay(_ raw: String) async {
+        errorMessage = ""
+        isResolving = true
+        defer { isResolving = false }
+        do {
+            let video = try await FacebookResolver.resolve(raw)
+            hasVideo = true
+            // Let the player layer mount before loading so PiP can attach.
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            controller.load(video)
+            let item = HistoryItem(url: raw.trimmingCharacters(in: .whitespacesAndNewlines),
+                                   title: video.title, date: Date())
+            history.removeAll { $0.url == item.url }
+            history.insert(item, at: 0)
+            history = Array(history.prefix(30))
+            HistoryStore.save(history)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Ad / tracker host filter (in-app)
+// Blocks known ad/tracker hosts for any URL the app itself loads or plays,
+// and strips tracking query params from pasted links. AVPlayer fetches the
+// stream directly, so the stream host is checked before playback.
+
+enum HostFilter {
+    static let blockedSuffixes: [String] = [
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "google-analytics.com", "googletagmanager.com", "adsystem.com",
+        "amazon-adsystem.com", "adnxs.com", "adsrvr.org", "criteo.com",
+        "criteo.net", "taboola.com", "outbrain.com", "scorecardresearch.com",
+        "quantserve.com", "moatads.com", "adform.net", "rubiconproject.com",
+        "pubmatic.com", "openx.net", "smartadserver.com", "yieldmo.com",
+        "sharethrough.com", "teads.tv", "spotxchange.com", "connatix.com",
+        "facebook.com/tr", "connect.facebook.net", "analytics.twitter.com",
+        "ads-twitter.com", "analytics.tiktok.com", "ads.tiktok.com",
+        "hotjar.com", "fullstory.com", "mixpanel.com", "segment.io",
+        "amplitude.com", "branch.io", "appsflyer.com", "adjust.com",
+        "kochava.com", "singular.net", "onesignal.com", "pushwoosh.com"
+    ]
+
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "fbpip.hostfilter") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "fbpip.hostfilter") }
+    }
+
+    static var customHosts: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "fbpip.customhosts") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "fbpip.customhosts") }
+    }
+
+    static func isBlocked(_ url: URL) -> Bool {
+        guard enabled, let host = url.host?.lowercased() else { return false }
+        let all = blockedSuffixes + customHosts.map { $0.lowercased() }
+        return all.contains { suffix in
+            host == suffix || host.hasSuffix("." + suffix) || url.absoluteString.lowercased().contains(suffix)
+        }
+    }
+
+    /// Remove tracking params (fbclid, utm_*, etc.) from a pasted link.
+    static func stripTracking(_ raw: String) -> String {
+        guard var components = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)) else { return raw }
+        let trackingKeys: Set<String> = ["fbclid", "gclid", "dclid", "msclkid", "igshid", "mc_cid", "mc_eid", "_ga", "yclid"]
+        components.queryItems = components.queryItems?.filter { item in
+            !trackingKeys.contains(item.name.lowercased()) && !item.name.lowercased().hasPrefix("utm_")
+        }
+        if components.queryItems?.isEmpty == true { components.queryItems = nil }
+        return components.string ?? raw
+    }
+}

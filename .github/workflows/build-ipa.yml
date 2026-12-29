@@ -1,0 +1,50 @@
+name: Build IPA Facebook PiP (unsigned)
+on:
+  push:
+    branches: [fb-pip-ios]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Swift app (unsigned)
+        run: |
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK: $SDK"
+          mkdir -p Payload/FacebookPiP.app
+          xcrun swiftc -sdk "$SDK" -target arm64-apple-ios16.0 -O \
+            -o Payload/FacebookPiP.app/FacebookPiP \
+            Sources/FacebookPiPApp.swift \
+            -framework SwiftUI -framework UIKit -framework AVFoundation \
+            -framework AVKit -framework MediaPlayer
+          cp Info.plist Payload/FacebookPiP.app/Info.plist
+          cp AppIcon60x60@2x.png AppIcon60x60@3x.png Payload/FacebookPiP.app/
+          printf 'APPL????' > Payload/FacebookPiP.app/PkgInfo
+          file Payload/FacebookPiP.app/FacebookPiP
+          zip -r FacebookPiP-unsigned.ipa Payload
+          ls -l FacebookPiP-unsigned.ipa
+          md5 FacebookPiP-unsigned.ipa
+      - name: Verify IPA
+        run: |
+          rm -rf verify && mkdir verify && cd verify
+          unzip -q ../FacebookPiP-unsigned.ipa
+          APP=Payload/FacebookPiP.app
+          test -f "$APP/FacebookPiP" || { echo FAIL exe; exit 1; }
+          file "$APP/FacebookPiP" | grep -q arm64 || { echo FAIL arch; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$APP/Info.plist"
+          echo "IPA OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FacebookPiP-unsigned-ipa
+          path: FacebookPiP-unsigned.ipa
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fb-pip-ios-v1-${{ github.run_number }}
+          name: Facebook PiP iOS unsigned IPA (run ${{ github.run_number }})
+          files: FacebookPiP-unsigned.ipa
