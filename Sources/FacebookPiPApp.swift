@@ -563,7 +563,6 @@ struct LegacyContentView: View {
         do {
             let video = try await FacebookResolver.resolve(raw)
             hasVideo = true
-            showMiniPlayer = true
             // Let the player layer mount before loading so PiP can attach.
             try? await Task.sleep(nanoseconds: 300_000_000)
             controller.load(video)
@@ -1507,6 +1506,7 @@ struct ContentView: View {
         do {
             let video = try await FacebookResolver.resolve(raw)
             hasVideo = true
+            showMiniPlayer = true
             currentTitle = video.title
             currentURL = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             liked = false
@@ -1736,7 +1736,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
             post('pip', v); v.pause();
           }, true);
           parent.appendChild(b);
-          var d = makeBtn('\u2b07 T\u1ea3i');
+          var d = makeBtn('\\u2b07 T\\u1ea3i');
           d.style.position = 'absolute'; d.style.top = '52px'; d.style.right = '10px';
           d.addEventListener('click', function(e){
             e.preventDefault(); e.stopPropagation();
@@ -1754,7 +1754,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
             post('pip', v); if (v) v.pause();
           }, true);
           document.body.appendChild(f);
-          var fd = makeBtn('\u2b07 T\u1ea3i');
+          var fd = makeBtn('\\u2b07 T\\u1ea3i');
           fd.id = 'fbpip-fixed-download';
           fd.style.position = 'fixed'; fd.style.right = '14px'; fd.style.bottom = '150px';
           fd.addEventListener('click', function(e){
@@ -1775,7 +1775,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
             if (src.indexOf('doubleclick') >= 0 || src.indexOf('googlesyndication') >= 0 ||
                 src.indexOf('adsystem') >= 0 || src.indexOf('/ads/') >= 0) fr.remove();
           });
-          var labels = ['\u0110\u01b0\u1ee3c t\u00e0i tr\u1ee3', 'Sponsored'];
+          var labels = ['\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3', 'Sponsored'];
           document.querySelectorAll('a, span, div').forEach(function(el){
             if (el.dataset.fbpipAd) return;
             var t = (el.textContent || '').trim();
