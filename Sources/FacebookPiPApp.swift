@@ -408,6 +408,11 @@ struct HistoryItem: Codable, Identifiable {
     let url: String
     let title: String
     let date: Date
+    // v2.1 watched-Reels metadata (optional: old saved history decodes).
+    var author: String? = nil
+    var thumbnailURL: String? = nil
+    var position: Double? = nil
+    var duration: Double? = nil
 }
 
 enum HistoryStore {
@@ -595,7 +600,7 @@ struct LegacyContentView: View {
                                    title: video.title, date: Date())
             history.removeAll { $0.url == item.url }
             history.insert(item, at: 0)
-            history = Array(history.prefix(30))
+            history = Array(history.prefix(100))
             HistoryStore.save(history)
         } catch {
             errorMessage = error.localizedDescription
@@ -747,7 +752,21 @@ struct ContentView: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         if menuSection == "history" {
-                            if history.isEmpty { emptyCard }
+                            HStack {
+                                Text("Lịch sử đã xem").font(.title3.bold())
+                                Spacer()
+                                Text("\(history.count) video").font(.caption).foregroundStyle(.secondary)
+                            }.padding(.horizontal, 14)
+                            if history.isEmpty {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.system(size: 40)).foregroundStyle(.secondary)
+                                    Text("Chưa xem Reel nào").font(.headline)
+                                    Text("Reel bạn xem trong tab Reels sẽ tự lưu tại đây để mở lại.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center)
+                                }.frame(maxWidth: .infinity).padding(24).background(Color.white)
+                            }
                             ForEach(history) { item in historyPostCard(item) }
                             if !history.isEmpty {
                                 Button("Xoá hết lịch sử", role: .destructive) {
@@ -814,6 +833,7 @@ struct ContentView: View {
         }
         .onAppear {
             webModel.onVideoAction = { action in handleWebVideo(action) }
+            webModel.onWatchedReel = { action in recordWatchedReel(action) }
             if tab == .reels { webModel.navigateReels() }
         }
         .onChange(of: scenePhase) { phase in
@@ -1422,30 +1442,110 @@ struct ContentView: View {
 
     private func historyPostCard(_ item: HistoryItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            postHeader(name: "Video Facebook",
+            postHeader(name: (item.author?.isEmpty == false) ? item.author! : "Reel Facebook",
                        time: item.date.formatted(date: .abbreviated, time: .shortened))
             Text(item.title).font(.body).lineLimit(3)
                 .padding(.horizontal, 12).padding(.bottom, 8)
-            Button {
-                linkText = item.url
-                tab = .reels
-                Task { await resolveAndPlay(item.url) }
-            } label: {
+            Button { openHistoryItem(item) } label: {
                 ZStack {
                     Rectangle().fill(Color.black)
+                    if let thumb = item.thumbnailURL, let url = URL(string: thumb) {
+                        AsyncImage(url: url) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: { Color.black }
+                        .frame(height: 210).clipped()
+                    }
                     VStack(spacing: 8) {
                         Image(systemName: "play.circle.fill")
                             .font(.system(size: 52)).foregroundStyle(.white)
-                        Text("Chạm để phát PiP / nền").font(.caption).foregroundStyle(.white.opacity(0.85))
+                            .shadow(radius: 6)
+                        Text("Chạm để mở lại Reel").font(.caption.weight(.semibold))
+                            .foregroundStyle(.white).shadow(radius: 4)
                     }
                 }
-                .frame(height: 210)
+                .frame(height: 210).clipped()
+            }
+            if let pos = item.position, pos > 1 {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let dur = item.duration, dur > 0 {
+                        ProgressView(value: min(pos, dur), total: dur).tint(feedBlue)
+                        Text("Đã xem tới \(formatTime(pos)) / \(formatTime(dur))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("Đã xem tới \(formatTime(pos))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }.padding(.horizontal, 12).padding(.top, 8)
             }
             Text(item.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 .padding(.horizontal, 12).padding(.top, 8)
-            actionBar(shareURL: item.url)
+            HStack(spacing: 0) {
+                Button { openHistoryItem(item) } label: {
+                    Label("Mở lại", systemImage: "play.rectangle.fill")
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                }
+                Button {
+                    linkText = item.url
+                    tab = .reels
+                    Task { await resolveAndPlay(item.url, startAt: item.position ?? 0) }
+                } label: {
+                    Label("Xem tiếp PiP", systemImage: "pip.enter")
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                }
+                Button(role: .destructive) {
+                    history.removeAll { $0.url == item.url }
+                    HistoryStore.save(history)
+                } label: {
+                    Label("Xoá", systemImage: "trash")
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                }
+            }
+            .font(.subheadline.weight(.medium))
         }
         .background(Color.white)
+    }
+
+    private func openHistoryItem(_ item: HistoryItem) {
+        linkText = item.url
+        tab = .reels
+        // Let the tab switch settle first so navigateReels() cannot
+        // override the specific reel we are reopening.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            webModel.navigate(to: item.url)
+        }
+    }
+
+    @MainActor
+    private func recordWatchedReel(_ action: WebVideoAction) {
+        // Only specific reels, never the generic /reels/ feed URL.
+        guard action.page.contains("facebook.com/reel/") else { return }
+        let generic = ["", "Facebook", "Reels", "Reel", "Watch"]
+        var title = action.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if generic.contains(title) {
+            title = action.author.isEmpty ? "Reel Facebook" : "Reel của \(action.author)"
+        }
+        if let idx = history.firstIndex(where: { $0.url == action.page }) {
+            let old = history[idx]
+            // State arrives every ~2s: skip no-op writes/rerenders.
+            if abs((old.position ?? 0) - action.time) < 5,
+               old.title == title, idx == 0 { return }
+            var item = HistoryItem(url: action.page, title: title, date: Date())
+            item.author = action.author.isEmpty ? old.author : action.author
+            item.thumbnailURL = action.thumbnail.isEmpty ? old.thumbnailURL : action.thumbnail
+            item.position = action.time
+            item.duration = action.duration > 0 ? action.duration : old.duration
+            history.remove(at: idx)
+            history.insert(item, at: 0)
+        } else {
+            var item = HistoryItem(url: action.page, title: title, date: Date())
+            item.author = action.author.isEmpty ? nil : action.author
+            item.thumbnailURL = action.thumbnail.isEmpty ? nil : action.thumbnail
+            item.position = action.time
+            item.duration = action.duration > 0 ? action.duration : nil
+            history.insert(item, at: 0)
+        }
+        history = Array(history.prefix(100))
+        HistoryStore.save(history)
     }
 
     private var settingsCard: some View {
@@ -1454,7 +1554,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 2.0.0 • sửa trang đen/trắng, PiP toàn màn hình + web Facebook + chặn quảng cáo/Open app").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 2.1.0 • Reels + lịch sử đã xem, PiP toàn màn hình + web Facebook + chặn quảng cáo/Open app").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1501,7 +1601,7 @@ struct ContentView: View {
             menuRow("storefront.fill", "Marketplace") { tab = .marketplace }
             menuRow("heart.fill", "Hẹn hò") { tab = .dating }
             menuRow("bell.fill", "Thông báo") { tab = .notifications }
-            menuRow("clock.arrow.circlepath", "Đã phát") { menuSection = "history" }
+            menuRow("clock.arrow.circlepath", "Lịch sử đã xem") { menuSection = "history" }
             menuRow("arrow.down.to.line", isDownloading ? "Đang tải video…" : "Tải xuống video hiện tại") { downloadCurrentVideo() }
             menuRow("pip.enter", "Xem nổi PiP") { controller.startPiP() }
             if hasVideo {
@@ -1610,13 +1710,13 @@ struct ContentView: View {
         let item = HistoryItem(url: currentURL, title: currentTitle, date: Date())
         history.removeAll { $0.url == item.url }
         history.insert(item, at: 0)
-        history = Array(history.prefix(30))
+        history = Array(history.prefix(100))
         HistoryStore.save(history)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { controller.startPiPWhenReady() }
     }
 
     @MainActor
-    private func resolveAndPlay(_ raw: String) async {
+    private func resolveAndPlay(_ raw: String, startAt: Double = 0) async {
         errorMessage = ""
         isResolving = true
         defer { isResolving = false }
@@ -1628,8 +1728,14 @@ struct ContentView: View {
             currentURL = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             liked = false
             try? await Task.sleep(nanoseconds: 300_000_000)
-            controller.load(video)
-            let item = HistoryItem(url: currentURL, title: video.title, date: Date())
+            controller.load(video, startAt: startAt)
+            var item = HistoryItem(url: currentURL, title: video.title, date: Date())
+            if let old = history.first(where: { $0.url == item.url }) {
+                item.author = old.author
+                item.thumbnailURL = old.thumbnailURL
+                item.position = startAt > 0 ? startAt : old.position
+                item.duration = old.duration
+            }
             if let idx = history.firstIndex(where: { $0.url == item.url }) {
                 history[idx] = item
                 reelsIndex = idx
@@ -1637,7 +1743,7 @@ struct ContentView: View {
                 history.insert(item, at: 0)
                 reelsIndex = 0
             }
-            history = Array(history.prefix(30))
+            history = Array(history.prefix(100))
             HistoryStore.save(history)
         } catch {
             errorMessage = error.localizedDescription
@@ -1719,6 +1825,9 @@ struct WebVideoAction {
     let title: String
     let time: Double
     let playing: Bool
+    var duration: Double = 0
+    var thumbnail: String = ""
+    var author: String = ""
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
@@ -1737,6 +1846,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
     @Published var isLoggedIn = false
     weak var webView: WKWebView?
     var onVideoAction: ((WebVideoAction) -> Void)?
+    var onWatchedReel: ((WebVideoAction) -> Void)?
     var lastWebSrc: String?
     var lastWebPage: String = ""
     var lastWebTitle: String = ""
@@ -1808,6 +1918,45 @@ final class FacebookWebModel: NSObject, ObservableObject {
     static let injectJS = """
     (function(){
       if (window.__fbpip) return; window.__fbpip = true;
+      function reelInfo(v){
+        // v2.1 watched history: find this reel's own /reel/<id> link,
+        // caption and author from the card around the playing video.
+        var info = {page: location.href, title: document.title || '', author: ''};
+        try {
+          if (/\/reel\//.test(location.pathname)) return info;
+          var n = v;
+          for (var d=0; d<9 && n && n !== document.body; d++) {
+            n = n.parentElement;
+            if (!n || !n.querySelectorAll) continue;
+            var r = n.getBoundingClientRect();
+            if (r.height > window.innerHeight * 1.3) break;
+            var links = n.querySelectorAll('a[href*="/reel/"]');
+            for (var i=0;i<links.length;i++) {
+              var href = links[i].href || '';
+              var m = href.match(/facebook\.com\/reel\/[^/?#]+/);
+              if (m) { info.page = 'https://www.' + m[0] + '/'; break; }
+            }
+            if (info.page !== location.href) {
+              var texts = [];
+              n.querySelectorAll('[dir="auto"]').forEach(function(el){
+                var t = (el.textContent || '').replace(/\s+/g,' ').trim();
+                if (t.length >= 3 && t.length <= 200 &&
+                    ['Ad','Sponsored','Được tài trợ','Quảng cáo','Theo dõi','Follow'].indexOf(t) < 0 &&
+                    texts.indexOf(t) < 0) texts.push(t);
+              });
+              texts.sort(function(a,b){ return b.length - a.length; });
+              if (texts.length) info.title = texts[0];
+              var prof = n.querySelector('a[href*="facebook.com/"][role="link"]');
+              if (prof) {
+                var pt = (prof.textContent || '').replace(/\s+/g,' ').trim();
+                if (pt.length >= 2 && pt.length <= 60) info.author = pt;
+              }
+              break;
+            }
+          }
+        } catch(e) {}
+        return info;
+      }
       function post(kind, v){
         var src = '';
         if (v) {
@@ -1818,12 +1967,16 @@ final class FacebookWebModel: NSObject, ObservableObject {
             src = m ? m[1].replace(/\\\\\\//g,'/').replace(/\\\\u0026/g,'&') : src;
           }
         }
+        var info = v ? reelInfo(v) : {page: location.href, title: document.title || '', author: ''};
         try {
           window.webkit.messageHandlers.fbpip.postMessage({
-            kind: kind, src: src || '', page: location.href,
-            title: document.title || '',
+            kind: kind, src: src || '', page: info.page,
+            title: info.title,
             time: v ? (v.currentTime || 0) : 0,
-            playing: v ? (!v.paused && !v.ended) : false
+            playing: v ? (!v.paused && !v.ended) : false,
+            duration: v && isFinite(v.duration) ? v.duration : 0,
+            thumbnail: v ? (v.poster || '') : '',
+            author: info.author || ''
           });
         } catch(e) {}
       }
@@ -2144,7 +2297,10 @@ extension FacebookWebModel: WKScriptMessageHandler {
             page: body["page"] as? String ?? "",
             title: body["title"] as? String ?? "",
             time: (body["time"] as? NSNumber)?.doubleValue ?? 0,
-            playing: (body["playing"] as? NSNumber)?.boolValue ?? false)
+            playing: (body["playing"] as? NSNumber)?.boolValue ?? false,
+            duration: (body["duration"] as? NSNumber)?.doubleValue ?? 0,
+            thumbnail: body["thumbnail"] as? String ?? "",
+            author: body["author"] as? String ?? "")
         Task { @MainActor in
             if action.kind == "state" {
                 self.lastWebSrc = action.src
@@ -2152,6 +2308,7 @@ extension FacebookWebModel: WKScriptMessageHandler {
                 self.lastWebTitle = action.title
                 self.lastWebTime = action.time
                 self.lastWebPlaying = action.playing
+                if action.playing { self.onWatchedReel?(action) }
             } else if action.kind == "pip" || action.kind == "download" {
                 self.lastWebPlaying = false
                 self.onVideoAction?(action)
