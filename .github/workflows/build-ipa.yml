@@ -16,7 +16,7 @@ jobs:
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           echo "SDK: $SDK"
           mkdir -p Payload/FacebookPiP.app
-          xcrun swiftc -sdk "$SDK" -target arm64-apple-ios16.0 -O \
+          xcrun swiftc -parse-as-library -sdk "$SDK" -target arm64-apple-ios16.0 -O \
             -o Payload/FacebookPiP.app/FacebookPiP \
             Sources/FacebookPiPApp.swift \
             -framework SwiftUI -framework UIKit -framework AVFoundation \
