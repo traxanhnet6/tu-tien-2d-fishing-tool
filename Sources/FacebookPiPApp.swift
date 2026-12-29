@@ -1780,19 +1780,19 @@ final class FacebookWebModel: NSObject, ObservableObject {
               'iframe[src*="adsystem"],iframe[src*="/ads/"],' +
               'a[href*="/ads/about"],a[href*="facebook.com/ads"],' +
               '[data-testid*="sponsored" i],[aria-label="Sponsored"],' +
-              '[aria-label="\u0110\u01b0\u1ee3c t\u00e0i tr\u1ee3"]' +
+              '[aria-label="\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3"]' +
               '{display:none!important}';
             (document.head || document.documentElement).appendChild(st);
           }
           document.querySelectorAll('iframe').forEach(function(fr){
             var src = (fr.src || '').toLowerCase();
-            if (/doubleclick|googlesyndication|adsystem|adservice|\/ads\/|ads\.|adnxs|criteo|taboola|outbrain/.test(src)) fr.remove();
+            if (/doubleclick|googlesyndication|adsystem|adservice|\\/ads\\/|ads\\.|adnxs|criteo|taboola|outbrain/.test(src)) fr.remove();
           });
-          var labels = ['\u0110\u01b0\u1ee3c t\u00e0i tr\u1ee3','Sponsored','Qu\u1ea3ng c\u00e1o'];
+          var labels = ['\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3','Sponsored','Qu\\u1ea3ng c\\u00e1o'];
           function isAdLabel(el){
             var aria = (el.getAttribute && (el.getAttribute('aria-label') || '')) || '';
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
-            if (/\/ads\/about|facebook\.com\/ads|l\.facebook\.com\/l\.php\?u=.*(doubleclick|adsystem)/i.test(href)) return true;
+            if (/\\/ads\\/about|facebook\\.com\\/ads|l\\.facebook\\.com\\/l\\.php\?u=.*(doubleclick|adsystem)/i.test(href)) return true;
             for (var i=0;i<labels.length;i++) if (aria === labels[i]) return true;
             // Leaf-ish element whose whole text is the label (allows
             // nested spans / trailing separators Facebook adds).
@@ -1800,7 +1800,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
             if (t.length > 40) return false;
             for (var j=0;j<labels.length;j++) {
               if (t === labels[j] || t.indexOf(labels[j] + ' ') === 0 ||
-                  t.indexOf(labels[j] + '\u00b7') === 0 || t.indexOf(labels[j] + '.') === 0) return true;
+                  t.indexOf(labels[j] + '\\u00b7') === 0 || t.indexOf(labels[j] + '.') === 0) return true;
             }
             return false;
           }
