@@ -1338,7 +1338,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 1.6.0 • Reels web Facebook thật + PiP/tải nhúng web + chặn quảng cáo").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 1.7.0 • Reels web Facebook thật + PiP/tải nhúng web + chặn quảng cáo mạnh").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -1766,29 +1766,81 @@ final class FacebookWebModel: NSObject, ObservableObject {
         hideAds();
       }
       function hideAds(){
-        // Cosmetic in-page ad blocking: hide sponsored posts/cards and
-        // ad iframes. Navigation to ad/tracker hosts is also blocked
-        // natively. Only hides, never clicks or modifies account data.
+        // v1.7 strong cosmetic blocking. Facebook obfuscates the
+        // "Sponsored" label (split spans, aria-labels, /ads/about links),
+        // so exact-text matching in v1.6 missed most ads. Match label
+        // fragments + ad links, then hide the nearest post/reel card
+        // only (bounded size, never the page root / normal posts).
         try {
+          if (!document.getElementById('fbpip-adcss')) {
+            var st = document.createElement('style');
+            st.id = 'fbpip-adcss';
+            st.textContent =
+              'iframe[src*="doubleclick"],iframe[src*="googlesyndication"],' +
+              'iframe[src*="adsystem"],iframe[src*="/ads/"],' +
+              'a[href*="/ads/about"],a[href*="facebook.com/ads"],' +
+              '[data-testid*="sponsored" i],[aria-label="Sponsored"],' +
+              '[aria-label="\u0110\u01b0\u1ee3c t\u00e0i tr\u1ee3"]' +
+              '{display:none!important}';
+            (document.head || document.documentElement).appendChild(st);
+          }
           document.querySelectorAll('iframe').forEach(function(fr){
             var src = (fr.src || '').toLowerCase();
-            if (src.indexOf('doubleclick') >= 0 || src.indexOf('googlesyndication') >= 0 ||
-                src.indexOf('adsystem') >= 0 || src.indexOf('/ads/') >= 0) fr.remove();
+            if (/doubleclick|googlesyndication|adsystem|adservice|\/ads\/|ads\.|adnxs|criteo|taboola|outbrain/.test(src)) fr.remove();
           });
-          var labels = ['\\u0110\\u01b0\\u1ee3c t\\u00e0i tr\\u1ee3', 'Sponsored'];
-          document.querySelectorAll('a, span, div').forEach(function(el){
-            if (el.dataset.fbpipAd) return;
-            var t = (el.textContent || '').trim();
-            if (labels.indexOf(t) < 0) return;
-            el.dataset.fbpipAd = '1';
-            var card = el.closest('[role="article"]') ||
-                       el.closest('div[data-pagelet]') || el.parentElement;
-            if (card) card.style.display = 'none';
+          var labels = ['\u0110\u01b0\u1ee3c t\u00e0i tr\u1ee3','Sponsored','Qu\u1ea3ng c\u00e1o'];
+          function isAdLabel(el){
+            var aria = (el.getAttribute && (el.getAttribute('aria-label') || '')) || '';
+            var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
+            if (/\/ads\/about|facebook\.com\/ads|l\.facebook\.com\/l\.php\?u=.*(doubleclick|adsystem)/i.test(href)) return true;
+            for (var i=0;i<labels.length;i++) if (aria === labels[i]) return true;
+            // Leaf-ish element whose whole text is the label (allows
+            // nested spans / trailing separators Facebook adds).
+            var t = (el.textContent || '').replace(/\s+/g,' ').trim();
+            if (t.length > 40) return false;
+            for (var j=0;j<labels.length;j++) {
+              if (t === labels[j] || t.indexOf(labels[j] + ' ') === 0 ||
+                  t.indexOf(labels[j] + '\u00b7') === 0 || t.indexOf(labels[j] + '.') === 0) return true;
+            }
+            return false;
+          }
+          function cardOf(el){
+            var n = el;
+            for (var d=0; d<14 && n && n !== document.body; d++) {
+              n = n.parentElement; if (!n) break;
+              var role = n.getAttribute && n.getAttribute('role');
+              var pagelet = n.getAttribute && n.getAttribute('data-pagelet');
+              if (role === 'article' || pagelet) return n;
+              // Reel/feed card: contains a video or image, reasonably
+              // sized, but not a page-wide container.
+              var r = n.getBoundingClientRect ? n.getBoundingClientRect() : null;
+              if (r && r.width >= 200 && r.width <= window.innerWidth + 4 &&
+                  r.height >= 120 && r.height <= window.innerHeight * 1.6 &&
+                  n.querySelector && n.querySelector('video,img')) {
+                // Stop at the smallest such ancestor that also holds
+                // an action row / header, i.e. a real card.
+                if (n.querySelector('[role="button"],a[href*="/reel/"],a[href*="/videos/"]')) return n;
+              }
+            }
+            return null;
+          }
+          document.querySelectorAll('a,span,div,[aria-label]').forEach(function(el){
+            if (el.dataset && el.dataset.fbpipAd) return;
+            if (!isAdLabel(el)) return;
+            if (el.dataset) el.dataset.fbpipAd = '1';
+            var card = cardOf(el);
+            if (card && card !== document.body && card !== document.documentElement) {
+              card.style.setProperty('display','none','important');
+              card.querySelectorAll('video').forEach(function(v){ try{v.pause();}catch(e){} });
+            } else {
+              el.style.setProperty('display','none','important');
+            }
           });
         } catch(e) {}
       }
       scan();
       new MutationObserver(scan).observe(document.documentElement, {childList:true, subtree:true});
+      setInterval(hideAds, 500);
       setInterval(function(){ scan(); var v = largestVideo(true); if (v) post('state', v); }, 2000);
     })();
     """
