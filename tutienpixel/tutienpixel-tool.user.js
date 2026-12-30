@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.74
+// @version      2.1.75
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.75 (Bui bao 01:24 ngay 2026-12-31: Hac Sat Giao map cuoi danh khung man hinh do trang + boss cuoi khong tu chon cua Sinh): vong Giao Chu hsgBossFight chua co nghi toi thieu nhu vong danh ai v2.1.51/52 — dung dung o Sinh Mon thi bossStep/goToTile tra ngay, vong quay microtask khong nhuong khung hinh, log Sinh Mon/Da toi xen ke qua chong trung, 6 khung cung quay la do trang. Sua: bossStep nghi toi thieu 220ms moi lat, log chon Sinh Mon/Ne chi khi doi khoa, nhan Sinh Mon tu HUD rong hon (Sinh Mon/Cua Sinh + ten cung) va o xanh canvas nho 12s (truoc 3s + phai dung yen 700ms nen dang di chuyen khong bao gio ghi duoc), combo khong mo picker trong Hac Sat Giao.
 // v2.1.73 (Bui lenh 01:22 ngay 2026-12-31: chat nhat du 5 cui moi xong): vong rieng duoc_moc dung o tay-bac (33,24) vua trong tam chat (r58+16) vua sat vung canh roi (gy=y-64..-52, x cuoi ~x-75..-25, PICK_R 40), bam Tuong Tac 1 lan roi DUNG YEN cho du 3 nhat (0,34s/nhat) + canh roi cham dat + tu nhat (poll tien do 2,8s) — khong quet di chuyen sau moi lan bam (di chuyen = hasManualMove huy chopping, quet 5 o lam moi vong rat lau); chua nhat duoc moi quet ngan (32,24)->(32,23)->(33,24); lap toi khi du 5/5 cui moi tra true, tran 30 vong chat/10 phut thi bao ro chua du.
 // v2.1.71 sua viec Duoc Cong chat cay (duoc_moc Co Thu Linh Moc): ma client chat 3 nhat roi canH kho roi xuong phia tay-bac goc cay (40-90px), ban kinh nhat chi 40px — tool dung yen bam Tuong Tac lap thi tien do khong tang, het luot danh dau (seedPending) mo thoai Co Thu, ket vong. Nay chat xong quet qua cac o roi canH (tx-2,ty-1) lan can de nhat roi moi chat tiep; combo 30s khong mo bang gan phim khi dang giu viec Duoc Cong.
 // v2.1.74 (Bui bao 01:23 ngay 2026-12-31: Huyet Xich lan 1 binh thuong, lan 2 map 1 het quai tu chay qua map 2 khong thu hoach): trang thai diem thu luot truoc con sot phia client (HuyetSacUI.v chi dat prop.hidden cho diem da thu, khong go hidden khi luot moi) lam nut Tuong Tac khong hien, tool ket luan gone het 6 diem roi qua map. Sua: truoc khi dang ky luot 2+ trong ngay tai lai trang 1 lan (sessionStorage chong lap theo ngay+so luot da dung); trong pha thu, het diem ma 0 diem thu that (toan gone) thi tai lai trang 1 lan roi lam lai map do, khong qua map ke khi chua thu.
@@ -313,7 +314,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.73';
+    return '2.1.75';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20682,6 +20683,7 @@ var ITEM_SLOT = {};
       // ngay giua pha thu hoach, picker che nut Tuong Tac/pha kenh thu dung
       // yen 3s. Trong cum Huyết Xích + khi dang thu hoach: tuyet doi khong mo.
       if(hxInDungeon(readMapId()))return;
+      if(/^hac_sat_giao/.test(readMapId()||''))return; // v2.1.75: trong Hac Sat Giao khong mo picker gan phim chen tran boss
       var sqCb=readSeedState(); if(sqCb&&sqCb.active)return; // v2.1.71: dang giu viec Duoc Cong (chat cay/hai/ho tong) khong mo picker chen ngang
       var capHx=readCaption(); if(capHx.indexOf('Đang thu hoạch')>=0)return;
       // Combo da cai dung lan truoc + o hien tai khop nguyen: khong mo picker lai.
@@ -30545,6 +30547,8 @@ function runSchedule(runId) {
     bossOrbitR: 3,            // v2.1.49: vòng 3 ô (96px) ngoài chạm boss hitRadius 30 + Thiết Quyền r56, vẫn trong tầm chiêu 112–124px
     bossDodgeR: 3,            // né tối đa trong vòng 3 ô quanh Giáo Chủ — không chạy xa mất sát thương (số tạm)
     bossSliceMs: 700,         // v2.1.42: lát ngắn hơn để kịp phản ứng Thiết Quyền báo 1,6s (số tạm)
+    bossLoopMinMs: 220,       // v2.1.75: nghỉ tối thiểu mỗi lát vòng Giáo Chủ — đứng đúng ô thì goToTile trả ngay, không nghỉ là vòng quay microtask đơ trang (số tạm)
+    sinhMonFreshMs: 12000,    // v2.1.75: ô xanh Sinh Môn qua canvas nhớ 12s (trước dùng chung redFreshMs 3s, đang di chuyển không ghi lại kịp nên mất Sinh Môn) (số tạm)
     // v2.1.42 (Bui lệnh 19:42–19:43 ngày 2026-12-08: sửa né Hắc Sát Giáo
     // theo tổ đội tất cả acc Trúc Cơ + né bẫy làm nhiệm vụ). Báo trước lấy
     // từ hằng số client bundle game.e27dbbce0500.js; số vận hành là SỐ TẠM:
@@ -30610,7 +30614,7 @@ function runSchedule(runId) {
   function hsgHudParse(gd, bia, ve, gio, boss) {
     var t = [gd || '', bia || '', ve || '', gio || '', boss || ''].join(' | ');
     function num(re) { var m = t.match(re); return m ? parseInt(m[1], 10) : null; }
-    var sm = t.match(/Sinh Môn: cung\s*([^\s|]+)/);
+    var sm = t.match(/(?:Sinh Môn|Cửa Sinh)[^|]{0,24}?(Tốn|Ly|Khôn|Chấn|Trung|Đoài|Cấn|Khảm|Càn)/); // v2.1.75: HUD đổi chữ vẫn bắt được tên cung Sinh Môn
     return {
       gd: gd || '', bia: bia || '', ve: ve || '', gio: gio || '', boss: boss || '',
       nhanDone: num(/Nhãn\s*(\d+)\s*\/\s*5/), nhanVa: num(/vá\s*(\d+)/),
@@ -30887,7 +30891,7 @@ function runSchedule(runId) {
     var now = Date.now(), p = readPos();
     if (!p) return;
     if (!S.hsgTileAt || S.hsgTileAt.x !== p.x || S.hsgTileAt.y !== p.y) { S.hsgTileAt = { x: p.x, y: p.y, at: now }; return; }
-    if (now - S.hsgTileAt.at < 700) return;
+    if (now - S.hsgTileAt.at < 350) return; // v2.1.75: 700ms đứng yên quá dài khi vòng boss di chuyển liên tục — ô xanh Sinh Môn không bao giờ ghi được
     var px = p.x * 32 + 16, py = p.y * 32 + 16, mapW = 22 * 32, mapH = 12 * 32;
     var camX = mapW <= vw ? (mapW - vw) / 2 : Math.max(0, Math.min(mapW - vw, px - vw / 2));
     var camY = mapH <= vh ? (mapH - vh) / 2 : Math.max(0, Math.min(mapH - vh, py - vh / 2));
@@ -31577,7 +31581,7 @@ function runSchedule(runId) {
     return (async function () {
       var hud = hsgReadHud() || hsgHudParse('', '', '', '', '');
       var pos = readPos();
-      var smCell = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : (S.hsgSinhMon && Date.now() - S.hsgSinhMon.at <= HSG86.redFreshMs ? S.hsgSinhMon.cell : -1);
+      var smCell = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : (S.hsgSinhMon && Date.now() - S.hsgSinhMon.at <= HSG86.sinhMonFreshMs ? S.hsgSinhMon.cell : -1);
       var safe = hsgSafeCell(hsgRedCellsFresh(), smCell >= 0 ? smCell : null, pos);
       var slotHeal = hsgPartySlot();
       var ht = safe >= 0 ? (hsgCellTileNearBoss(safe, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotHeal.slot, slotHeal.size, pos) || hsgCellTile(safe)) : { x: 3, y: 3 };
@@ -31626,9 +31630,18 @@ function runSchedule(runId) {
       var pendDodge = []; // {kind, label, detonateAt, hp0, circle, wantInside}
       var posHist = [];   // {t, x, y} px thế giới
       var ctnsSeenAt = 0, teLoggedAt = 0;
+      var _bossLogKeys = {};
+      function bossLogOnce(key, msg) { if (_bossLogKeys[key]) return; _bossLogKeys[key] = 1; log(msg); } // v2.1.75: log chọn ô chỉ 1 lần/khoá, không spam mỗi lát
       function bossStep(tx, ty) {
         return (async function () {
+          var stepT0 = Date.now();
           try { await goToTile(runId, tx, ty, 0, HSG86.bossSliceMs); } catch (e) { if (!alive(runId)) throw e; }
+          // v2.1.75: nghỉ tối thiểu mỗi lát — đã đứng đúng ô thì goToTile trả
+          // ngay, vòng while quay bằng microtask không nhường khung hình cho
+          // game vẽ (đơ trang map cuối, nhất là 6 khung cùng máy). Nhánh né
+          // chiêu báo trước ngắn nhất 1,6s nên nghỉ 220ms vẫn kịp phản ứng.
+          var stepDt = Date.now() - stepT0;
+          if (stepDt < HSG86.bossLoopMinMs) await sleep(HSG86.bossLoopMinMs - stepDt);
         })();
       }
       function posAtTime(t) {
@@ -31690,7 +31703,7 @@ function runSchedule(runId) {
           var pos = readPos();
           if (pos) { var pp = hsgTilePx(pos.x, pos.y); posHist.push({ t: Date.now(), x: pp.x, y: pp.y }); if (posHist.length > 160) posHist.shift(); }
           judgeDodges();
-          var smCell = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : (S.hsgSinhMon && Date.now() - S.hsgSinhMon.at <= HSG86.redFreshMs ? S.hsgSinhMon.cell : -1);
+          var smCell = hud.sinhMonName ? HSG_TEN_O.indexOf(hud.sinhMonName) : (S.hsgSinhMon && Date.now() - S.hsgSinhMon.at <= HSG86.sinhMonFreshMs ? S.hsgSinhMon.cell : -1);
           var red = hsgRedCellsFresh();
           var curCell = pos ? hsgCellOfTile(pos.x, pos.y) : -1;
           var cands = hsgBossCandidates('hac_sat_giao_tran');
@@ -31705,7 +31718,7 @@ function runSchedule(runId) {
           if (pos && smCell >= 0 && (hud.cuuTu || red.length >= 8)) {
             if (!ctnsSeenAt) ctnsSeenAt = Date.now();
             var ct = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos) || hsgCellTile(smCell);
-            if (curCell !== smCell || !pos || pos.x !== ct.x || pos.y !== ct.y) log('Hắc Sát Giáo: Cửu Tử Nhất Sinh (báo 6s) — vào ô riêng (' + ct.x + ',' + ct.y + ') trong Sinh Môn cung ' + HSG_TEN_O[smCell] + ', vẫn xả skill');
+            if (curCell !== smCell || !pos || pos.x !== ct.x || pos.y !== ct.y) bossLogOnce('ctns-' + smCell + '-' + ct.x + '-' + ct.y, 'Hắc Sát Giáo: Cửu Tử Nhất Sinh (báo 6s) — vào ô riêng (' + ct.x + ',' + ct.y + ') trong Sinh Môn cung ' + HSG_TEN_O[smCell] + ', vẫn xả skill');
             await bossStep(ct.x, ct.y);
             continue;
           }
@@ -31738,11 +31751,11 @@ function runSchedule(runId) {
               var ct3 = hsgPickDodgeTile(cands, pos, { dangerCircles: bossDanger, insideCircle: an0 && Date.now() < an0.detonateAt ? an0 : null, insideMargin: 12, margin: HSG86.dodgeMarginPx, redCells: red, sinhMonCell: smCell >= 0 ? smCell : null, boss: bossT, sectorCenter: bossT, slot: slotInfo.slot, size: slotInfo.size });
               if (ct3) { log('Hắc Sát Giáo: Chuông Hộ Thể — acc slot ' + (slotInfo.slot + 1) + ' né ra ô riêng (' + ct3.x + ',' + ct3.y + ') ngoài vòng, chỉ slot 1 ở trong vòng'); await bossStep(ct3.x, ct3.y); continue; }
             }
-          } else if (pos && hud.chuongHoThe && !chuong) {
+          } else if (pos && hud.chuongHoThe && hud.hoThe && !chuong) { // v2.1.75: chữ Chuông trên HUD không kèm Hộ Thể thì không chiếm vòng — nhường chọn Cửa Sinh mặc định
             var adjRing = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, slotInfo.slot === 0 ? 1 : HSG86.bossOrbitR);
             var bt = hsgOrbitTile(adjRing, slotInfo.slot, slotInfo.size, orbitIdx);
             if (bt) {
-              log('Hắc Sát Giáo: cảnh báo Chuông Hộ Thể trên HUD (chưa bắt được vòng canvas) — ' + (slotInfo.slot === 0 ? 'slot 1 đứng sát Giáo Chủ' : 'acc đứng sector riêng quanh Giáo Chủ') + ' (' + bt.x + ',' + bt.y + ')');
+              bossLogOnce('chuong-hud-' + bt.x + '-' + bt.y, 'Hắc Sát Giáo: cảnh báo Chuông Hộ Thể trên HUD (chưa bắt được vòng canvas) — ' + (slotInfo.slot === 0 ? 'slot 1 đứng sát Giáo Chủ' : 'acc đứng sector riêng quanh Giáo Chủ') + ' (' + bt.x + ',' + bt.y + ')');
               await bossStep(bt.x, bt.y);
               continue;
             }
@@ -31775,7 +31788,7 @@ function runSchedule(runId) {
           // (f) Sơ hở: vào Sinh Môn dồn sát thương (đứng Sinh Môn đánh mạnh hơn).
           if (pos && smCell >= 0 && curCell !== smCell && hud.loDen) {
             var smt2 = hsgCellTileNearBoss(smCell, HSG_BOSS.tx, HSG_BOSS.ty, 22, 12, slotInfo.slot, slotInfo.size, pos) || hsgCellTile(smCell);
-            log('Hắc Sát Giáo: Giáo Chủ sơ hở — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô (' + smt2.x + ',' + smt2.y + ') dồn sát thương');
+            bossLogOnce('lo-' + smCell + '-' + smt2.x + '-' + smt2.y, 'Hắc Sát Giáo: Giáo Chủ sơ hở — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô (' + smt2.x + ',' + smt2.y + ') dồn sát thương');
             await bossStep(smt2.x, smt2.y);
             continue;
           }
@@ -31789,15 +31802,16 @@ function runSchedule(runId) {
             if (smTile && !(smTile.x === HSG_BOSS.tx && smTile.y === HSG_BOSS.ty)) {
               var smDanger = bossDanger.some(function (c) { var tp0 = hsgTilePx(smTile.x, smTile.y); return hsgInsideCircle(tp0.x, tp0.y, c, HSG86.dodgeMarginPx); });
               if (!smDanger) {
-                if (curCell !== smCell) log('Hắc Sát Giáo: chọn Cửa Sinh — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô riêng (' + smTile.x + ',' + smTile.y + ') dồn sát thương (đang ở cung ' + (curCell >= 0 ? HSG_TEN_O[curCell] : '?') + ')');
-                else if (pos.x !== smTile.x || pos.y !== smTile.y) log('Hắc Sát Giáo: đã trong Sinh Môn cung ' + HSG_TEN_O[smCell] + ' — giữ ô riêng (' + smTile.x + ',' + smTile.y + ') đánh Giáo Chủ');
+                if (curCell !== smCell) bossLogOnce('sinhmon-' + smCell + '-' + smTile.x + '-' + smTile.y, 'Hắc Sát Giáo: chọn Cửa Sinh — vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' ô riêng (' + smTile.x + ',' + smTile.y + ') dồn sát thương (đang ở cung ' + (curCell >= 0 ? HSG_TEN_O[curCell] : '?') + ')');
+                else if (pos.x !== smTile.x || pos.y !== smTile.y) bossLogOnce('sinhmon-giu-' + smCell + '-' + smTile.x + '-' + smTile.y, 'Hắc Sát Giáo: đã trong Sinh Môn cung ' + HSG_TEN_O[smCell] + ' — giữ ô riêng (' + smTile.x + ',' + smTile.y + ') đánh Giáo Chủ');
                 await bossStep(smTile.x, smTile.y);
                 var posAfter = readPos();
-                if (posAfter && hsgCellOfTile(posAfter.x, posAfter.y) === smCell && curCell !== smCell) log('Hắc Sát Giáo: đã vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' (kiểm chứng vị trí ' + posAfter.x + ',' + posAfter.y + ')');
+                if (posAfter && hsgCellOfTile(posAfter.x, posAfter.y) === smCell && curCell !== smCell) bossLogOnce('sinhmon-vao-' + smCell, 'Hắc Sát Giáo: đã vào Sinh Môn cung ' + HSG_TEN_O[smCell] + ' (kiểm chứng vị trí ' + posAfter.x + ',' + posAfter.y + ')');
                 continue;
               }
             }
           }
+          if (smCell < 0) bossLogOnce('sinhmon-khong-doc-duoc', 'Hắc Sát Giáo: chưa đọc được Sinh Môn (HUD không có tên cung, canvas chưa bắt ô xanh) — tạm vòng quanh Giáo Chủ, bắt được ô xanh là tự chọn Cửa Sinh ngay');
           var ring = hxOrbitTiles('hac_sat_giao_tran', { tx: HSG_BOSS.tx, ty: HSG_BOSS.ty }, HSG86.bossOrbitR);
           ring = ring.filter(function (t) {
             var c = hsgCellOfTile(t.x, t.y);
