@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.71
+// @version      2.1.72
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -16,6 +16,7 @@
 // ==/UserScript==
 
 // v2.1.71 sua viec Duoc Cong chat cay (duoc_moc Co Thu Linh Moc): ma client chat 3 nhat roi canH kho roi xuong phia tay-bac goc cay (40-90px), ban kinh nhat chi 40px — tool dung yen bam Tuong Tac lap thi tien do khong tang, het luot danh dau (seedPending) mo thoai Co Thu, ket vong. Nay chat xong quet qua cac o roi canH (tx-2,ty-1) lan can de nhat roi moi chat tiep; combo 30s khong mo bang gan phim khi dang giu viec Duoc Cong.
+// v2.1.72 (Bui lenh 00:52 ngay 2026-12-31: lam Duoc Cong thi tat Auto danh): seedMoveOn tat Auto truoc khi bat Chay+Phi Hanh, runDuocCong tat Auto ngay tu dau + co S.duocCongBusy chan danh tra/watchdog bat lai Auto trong suot vong Duoc Cong (ke ca ho tong), xong vong moi nha co.
 // v2.1.70 sua Huyết Xích giet het quai chua thu hoach: combo tu kiem tra 30s khong mo bang gan phim trong Cum Huyết Xích/khi dang thu hoach (che nut Tuong Tac, dut kenh thu), combo da dung khong mo picker lai; truoc khi thu dong picker neu dang mo.
 // v2.1.69 combo nam trong logic tu dong skill: khi danh chi chon/xa chieu dung he theo combo, sai he khong bam, thieu chieu dung he tu cai lai khi ranh.
 // v2.1.68 them muc Chuc nang bat/tat (combo/san boss/Lich trinh/farm/su kien), luu ben ttpx_features_v1, mac dinh bat dung luat.
@@ -310,7 +311,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.68';
+    return '2.1.72';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -1227,7 +1228,7 @@ var ITEM_SLOT = {};
     // (đặt bởi ensureAuto(true)/ensureCombatTrio, xóa bởi ensureAuto(false)/stopTool);
     // watchdog kiểm trạng thái thật mỗi 2s, thấy tắt là bật lại. gameAutoDC=true trong
     // lúc chờ game tự làm Dược Công (canh đứng yên, không đụng Auto của game).
-    autoWant: false, gameAutoDC: false,
+    autoWant: false, gameAutoDC: false, duocCongBusy: false, // v2.1.72: dang lam Duoc Cong thi Auto danh phai TAT (Bui lenh 00:52 2026-12-31)
     autoWatchTimer: null, autoWatchBusy: false, autoWatchCount: 0,
     autoWatchStrikes: [], autoWatchCooldownUntil: 0, autoUnreadableLogged: false,
     flyingBelief: false,
@@ -4602,7 +4603,7 @@ var ITEM_SLOT = {};
     // quái/trụ): đang kéo xe mà không phải tool tự bật Auto đánh trả
     // người/cướp (S.vtEscortAutoOn) thì watchdog không bật lại Auto.
     if (vtHaulingNow() && !S.vtEscortAutoOn) return;
-    if (S.deathBusy || S.gameAutoDC) return;
+    if (S.deathBusy || S.gameAutoDC || S.duocCongBusy) return; // v2.1.72: Duoc Cong tat Auto, watchdog khong bat lai
     if (Date.now() < (S.autoWatchCooldownUntil || 0)) return;
     if (typeof downedPanelVisible === 'function' && downedPanelVisible()) return;
     var cur = readAutoState();
@@ -6977,12 +6978,17 @@ var ITEM_SLOT = {};
   // nhấn (luật 22:23). Ghi tổng kết trạng thái sau khi bật.
   function seedMoveOn(runId, label) {
     return (async function () {
+      // v2.1.72 (Bui lệnh 00:52 ngày 2026-12-31): làm Dược Công thì TẮT Auto
+      // đánh — Auto còn bật từ farm sẽ tự chạy đánh quái chen ngang chặt/hái/
+      // hộ tống. ensureAuto(false) cũng xóa autoWant nên watchdog không bật lại.
+      await ensureAuto(runId, false);
+      if (!alive(runId)) return false;
       await ensureRun(runId, true);
       if (!alive(runId)) return false;
       await ensureFly(runId, true);
       if (!alive(runId)) return false;
       var st = trioState();
-      log('Dược Công (' + label + '): Chạy ' + (st.run ? 'BẬT' : 'TẮT') + (st.runKnown ? ' (đã kiểm chứng)' : ' (tin)') + ' · Phi Hành ' + (st.fly ? 'BẬT' : 'TẮT') + (st.flyKnown ? ' (đã kiểm chứng)' : ' (tin)'));
+      log('Dược Công (' + label + '): Auto đánh TẮT · Chạy ' + (st.run ? 'BẬT' : 'TẮT') + (st.runKnown ? ' (đã kiểm chứng)' : ' (tin)') + ' · Phi Hành ' + (st.fly ? 'BẬT' : 'TẮT') + (st.flyKnown ? ' (đã kiểm chứng)' : ' (tin)'));
       return st.run && st.fly;
     })();
   }
@@ -7843,6 +7849,13 @@ var ITEM_SLOT = {};
   function runDuocCong(runId, opts) {
     opts = opts || {};
     return (async function () {
+      // v2.1.72 (Bui lệnh 00:52 ngày 2026-12-31): suốt vòng Dược Công Auto
+      // đánh phải TẮT — cờ duocCongBusy chặn đánh trả/watchdog bật lại Auto
+      // (kể cả hộ tống không qua seedMoveOn); tắt ngay từ đầu vòng.
+      S.duocCongBusy = true;
+      try {
+      await ensureAuto(runId, false);
+      if (!alive(runId)) return 0;
       var hp0 = readHpPct();
       if (hp0 != null && hp0 < 0.5) { log('Khí Huyết dưới 50% — không nhận việc'); if (opts.schedule) return 0; stopToolRun(runId, 'Khí Huyết thấp'); return; }
       await flyCheckAtStart(runId, 'Việc Dược Công', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
@@ -7889,6 +7902,7 @@ var ITEM_SLOT = {};
         // vẫn giữ nguyên, săn xong quay lại nhận/làm/trả tiếp như cũ).
         if (await maybeBossInterrupt(runId, 'Dược Công')) { if (!alive(runId)) break; }
         if (await maybeLamLangInterrupt(runId, 'Dược Công')) { if (!alive(runId)) break; }
+        await ensureAuto(runId, false); // v2.1.72: chen ngang boss/Yên Lãng có thể đã bật Auto — quay lại Dược Công tắt ngay
         var hp = readHpPct();
         if (hp != null && hp < 0.5) { log('Khí Huyết dưới 50% — dừng nhận việc'); break; }
         var daily0 = readSeedDaily();
@@ -7988,6 +8002,7 @@ var ITEM_SLOT = {};
       log('Kết thúc vòng Dược Công: ' + jobsDone + ' lượt');
       if (opts.schedule) return jobsDone;
       stopToolRun(runId, 'xong Dược Công');
+      } finally { S.duocCongBusy = false; }
     })();
   }
 
@@ -20333,6 +20348,9 @@ var ITEM_SLOT = {};
       // không đánh trụ; quái đánh không đánh lại — v2.0.96; chỉ người/cướp
       // đánh mới bật Auto đánh trả khi vẫn di chuyển)
       if (S.vtEscorting) { var vr94 = await vtEscortCombatCheck(runId); return vr94 === 'fighting'; }
+      // v2.1.72: đang làm Dược Công thì không đánh trả (đánh trả bật Auto
+      // đánh — trái lệnh Bui tắt Auto khi làm Dược Công); chỉ cập nhật mốc HP.
+      if (S.duocCongBusy) { S.fbLastHp = readHpPct(); S.fbLastAt = Date.now(); return false; }
       if (S.fbBusy || !alive(runId)) return false;
       if (Date.now() < (S.fbCooldownUntil || 0)) return false;
       if (dialogOpen()) return false;
@@ -20381,7 +20399,7 @@ var ITEM_SLOT = {};
       if (!capHit && !burst) return false;
       // v1.24: tụt nhanh KHÔNG có caption Đồ Sát/PK → coi như quái đánh, đánh trả trước;
       // đánh không yên (HP<35% hoặc vẫn tụt nhanh) mới chạy trốn như cũ.
-      if (burst && !capHit && !opts.fromFightBack) {
+      if (burst && !capHit && !opts.fromFightBack && !S.duocCongBusy) { // v2.1.72: Duoc Cong khong danh tra bat Auto
         var fb = await fightBack(runId, 'nghi bị đánh — đánh trả trước');
         if (fb === 'done') { S.pkLastHp = readHpPct(); S.pkLastAt = Date.now(); return false; }
       }
@@ -37872,7 +37890,7 @@ function runSchedule(runId) {
     htWatchStop(); // v2.0.59: dừng canh hẹn giờ cùng phiên
     hardWatchStop(); // v2.1.1: dừng canh khóa cứng toàn cục cùng phiên
     kyNgoWatchStop(); // v2.1.48: dừng canh Kỳ Ngộ cùng phiên
-    stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; // v1.51: dừng canh Auto cùng phiên
+    stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; S.duocCongBusy = false; // v1.51: dừng canh Auto cùng phiên
     kaStop(); // v1.74: dừng giữ trang sống cùng phiên (tắt âm thanh + nhả khóa màn hình)
     randEventWatchStop(); // v1.99: dừng theo dõi thông báo Thiên Đạo cùng phiên
     if (S.autoWatchCount > 0) log('Canh Auto: phiên này đã tự bật lại Auto ' + S.autoWatchCount + ' lần (game tự tắt giữa chừng)');
