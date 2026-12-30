@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.77
+// @version      2.1.78
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.78 (kiem chung that Solare 02:22 ngay 2026-12-31: chon khu vang nhat theo bang khu lam cac acc LECH KHU — moi acc doc bang mot luc, khu vang so nho nhat day dan (tran khu nho) day acc den sau sang khu khac, doi truong dung mot minh o diem hen, doi 0/6): diem hen co dinh Bai Da KHU 20 (khu cao nhat, vang nhat trong thuc te, moi acc cung mot khu khong lech), cho 120s chua vao doi thi kiem lai dung Khu 20; o dung diem hen theo thu tu ten trong danh sach doi (sap xep ca doi) thay bam ten (bam trung o: traxanhnet/tutienlo1 cung o (20,19)).
 // v2.1.77 (Bui lenh 01:46-02:04 ngay 2026-12-31: diem hen rua khu vang + acc du 100 van ho tro doi + lap 6/6 farm rua): (1) diem hen farm rua bo Khu 17 co dinh (khu moi tool deu don ve nen dong, cham moi trung nguoi ngoai) — moi acc toi Bai Da doc bang khu, chon khu VANG NHAT (khu vang so nho nhat, khong giu khu hien tai de moi acc cung tinh ra mot khu), cho o diem hen qua 120s ma chua vao duoc doi nao thi doc lai bang khu chon lai khu vang nhat (tu hoi tu khi lech khu); khong doc duoc bang khu thi du phong Khu 17 nhu cu. (2) acc da du 100 Thach Quy bien di khong con dung phien farm rua: an tay/có danh sách đội/đang trong đội thi vao che do HO TRO DOI (tap hop, moi, farm cung doi toi khi het khung/dung tay); dang farm ma du 100 giua chung + dang co doi thi chuyen ho tro, khong bo doi; chi du 100 + farm mot minh trong Lich trinh moi ket thuc nhu cu. Loi goc dem 31/12: doi truong traxanhnet2 du 100/100 nen runTurtleFarm tra 'done' ngay, 5 acc doi vien dung cho o diem hen vo han, doi 0/6.
 // v2.1.76 (Bui lenh 01:25-01:28 ngay 2026-12-31: khong tu pha phong an cac map, khong tu ne skill boss, giu khoang cach vua danh vua trong tam xa skill boss tat ca map; boss Huyet Xich/Yen Lang/the gioi ap dung): bat bat vong chieu canvas + ne sang o ngoai vong nhung trong tam skill (<=4 o quanh boss) cho Huyet Xich/Yen Lang/Hu Thien (truoc chi boss the gioi/Lam Lang/Hac Sat), lat di vong ngan 900ms khong nuot cua so bao truoc, canh phong an toan cuc: nut Tuong Tac nham dung phong an/long/tran nhan thi tu bam pha (hoi 5s, khong chen Duoc Cong/cau ca/thoai/kenh thu). Boss the gioi da co vong 3 o + ne vong that, nay o ne bi gioi han tam skill.
 // v2.1.75 (Bui bao 01:24 ngay 2026-12-31: Hac Sat Giao map cuoi danh khung man hinh do trang + boss cuoi khong tu chon cua Sinh): vong Giao Chu hsgBossFight chua co nghi toi thieu nhu vong danh ai v2.1.51/52 — dung dung o Sinh Mon thi bossStep/goToTile tra ngay, vong quay microtask khong nhuong khung hinh, log Sinh Mon/Da toi xen ke qua chong trung, 6 khung cung quay la do trang. Sua: bossStep nghi toi thieu 220ms moi lat, log chon Sinh Mon/Ne chi khi doi khoa, nhan Sinh Mon tu HUD rong hon (Sinh Mon/Cua Sinh + ten cung) va o xanh canvas nho 12s (truoc 3s + phai dung yen 700ms nen dang di chuyen khong bao gio ghi duoc), combo khong mo picker trong Hac Sat Giao.
@@ -316,7 +317,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.77';
+    return '2.1.78';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -15664,14 +15665,15 @@ var ITEM_SLOT = {};
   // NGUYÊN điểm hẹn làng (19,16) Khu 15 qua RUA_RALLY_POINT/ruaPartyPlan.
   // v2.1.77 (Bui lệnh 02:04 ngày 2026-12-31 "điểm hẹn rùa khu vắng"): bỏ
   // Khu 17 cố định — khu mọi tool đều dồn về nên đông, chạm mời trúng
-  // người ngoài. zone: 0 = tự chọn KHU VẮNG NHẤT của Bãi Đá lúc tập hợp
-  // (ruaRallyPickEmptyZone đọc bảng khu, chọn khu vắng số nhỏ nhất —
-  // không giữ khu hiện tại nên mọi acc cùng tính ra một khu; vắng =
-  // ≤50% trần nên cả đội 6 người vào vẫn vắng, không tự đẩy nhau sang
-  // khu khác). Ô đứng (19,18) giữ nguyên. Không đọc được bảng khu thì
-  // dự phòng Khu 17 như cũ.
-  var RUA_TURTLE_RALLY_POINT = { map: 'bai_da_hang_gio', tx: 19, ty: 18, zone: 0, label: 'Bãi Đá khu vắng nhất — ô trống cố định (19,18)' };
-  var RUA_RALLY_FALLBACK_ZONE = 17;
+  // người ngoài.
+  // v2.1.78 (kiểm chứng thật Solare 02:22 ngày 2026-12-31): chọn khu
+  // vắng nhất theo bảng khu lúc tập hợp làm các acc LỆCH KHU — mỗi acc
+  // đọc bảng một lúc, khu vắng số nhỏ nhất đầy dần (trần khu nhỏ) đẩy
+  // acc đến sau sang khu khác, đội trưởng đứng một mình, đội 0/6. Nay
+  // điểm hẹn cố định Bãi Đá KHU 20 — khu cao nhất, vắng nhất trong thực
+  // tế, mọi acc cùng một khu không lệch. Ô đứng (19,18) giữ nguyên.
+  var RUA_TURTLE_RALLY_POINT = { map: 'bai_da_hang_gio', tx: 19, ty: 18, zone: 20, label: 'Bãi Đá Khu 20 (khu vắng) — ô trống cố định (19,18)' };
+  var RUA_RALLY_FALLBACK_ZONE = 20;
   function ruaNamesParse(str) {
     var out = [], seen = {};
     String(str || '').split(/[,;\n]/).forEach(function (s) {
@@ -15790,9 +15792,26 @@ var ITEM_SLOT = {};
   // từng người. 8 ô kề quanh (19,18) đều trống (đo v2.1.9: 5×5 quanh
   // tâm trống 25/25 cả lưới đi lẫn bay).
   var RUA_RALLY_RING = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
-  function ruaRallyStandTile(pt, role, myName) {
+  function ruaRallyStandTile(pt, role, myName, names) {
     if (!pt) return null;
     if (role === 'leader') return { tx: pt.tx, ty: pt.ty, off: [0, 0] };
+    // v2.1.78: có danh sách đội (≥2 tên) thì ô đứng theo thứ tự tên của
+    // mình trong cả đội đã sắp xếp — mỗi acc một ô riêng, không trùng ô
+    // như băm tên (kiểm thật 31/12: traxanhnet/tutienlo1 cùng ô (20,19)
+    // chồng nhau, chạm mời luôn trúng một người). Mọi acc cùng danh
+    // sách đội (đội trưởng: 5 đội viên; đội viên: đội trưởng + 4 đội
+    // viên còn lại) nên cùng tính ra thứ tự.
+    if (names && names.length >= 2 && myName) {
+      var all = {}, list = [];
+      names.concat([myName]).forEach(function (n) { var k = ruaNameNorm(n); if (k && !all[k]) { all[k] = n; list.push(n); } });
+      list.sort(function (a, b) { return ruaNameNorm(a) < ruaNameNorm(b) ? -1 : 1; });
+      var idx = -1;
+      list.forEach(function (n, i) { if (ruaNameNorm(n) === ruaNameNorm(myName)) idx = i; });
+      if (idx >= 0) {
+        var offR = RUA_RALLY_RING[idx % RUA_RALLY_RING.length];
+        return { tx: pt.tx + offR[0], ty: pt.ty + offR[1], off: offR };
+      }
+    }
     var h = 0, s = String(myName || '');
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     var off = RUA_RALLY_RING[s.length ? (h % RUA_RALLY_RING.length) : 4];
@@ -16703,7 +16722,7 @@ var ITEM_SLOT = {};
         // v2.1.29: ô đứng riêng của acc này ở điểm hẹn (đội trưởng ô tâm,
         // acc khác ô kề theo băm tên) — tránh chồng một ô khiến chạm mời
         // luôn trúng cùng một người (remoteAt chọn remote gần nhất).
-        var standTile = ruaRallyStandTile(ruaRallyPt, ruaRole, ownCharName());
+        var standTile = ruaRallyStandTile(ruaRallyPt, ruaRole, ownCharName(), ruaNames);
         log('Tổ đội farm rùa: tới điểm hẹn lập tổ đội — ' + ruaRallyPt.label + ' (' + (MAPS[ruaRallyPt.map] ? MAPS[ruaRallyPt.map].name : ruaRallyPt.map) + ' ' + ruaRallyPt.tx + ',' + ruaRallyPt.ty + '); ô đứng của acc này = (' + standTile.tx + ',' + standTile.ty + ')' + (ruaRole === 'leader' ? ' (ô tâm — đội trưởng)' : ' (ô kề tâm — tản ô để chạm mời trúng từng người, vẫn trong tầm mời 180px)'));
         await ensureAuto(runId, false);
         await ensureRun(runId, true);
@@ -16774,18 +16793,15 @@ var ITEM_SLOT = {};
             await ensureAuto(runId, false);
             continue;
           }
-          // v2.1.77: chờ ở điểm hẹn quá 120s mà chưa vào được đội nào
-          // (count < 2) — có thể đã lệch khu với đội (mỗi acc đọc bảng
-          // khu một lúc, khu vắng nhất đổi giữa chừng): đọc lại bảng khu
-          // chọn lại khu vắng nhất rồi quay về ô đứng. Đã trong đội thì
-          // không đổi khu (tránh tách đội đã lập một phần).
-          if (!ruaRallyPt.zone && partyStatus().count < 2 && Date.now() - lastZonePickAt >= 120000) {
+          // v2.1.78: chờ ở điểm hẹn quá 120s mà chưa vào được đội nào
+          // (count < 2) — kiểm lại đúng khu hẹn cố định (phòng đổi khu
+          // hụt/lệch khu) rồi quay về ô đứng. Đã trong đội thì không
+          // đổi khu (tránh tách đội đã lập một phần).
+          if (rallyZone && partyStatus().count < 2 && Date.now() - lastZonePickAt >= 120000) {
             lastZonePickAt = Date.now();
-            log('Tổ đội farm rùa: chờ ở điểm hẹn Khu ' + rallyZone + ' quá 120s chưa vào được đội — đọc lại bảng khu chọn lại khu vắng nhất (phòng lệch khu với đội)');
-            var reZone = await ruaRallyPickEmptyZone(runId, ruaRallyPt.map);
+            log('Tổ đội farm rùa: chờ ở điểm hẹn Khu ' + rallyZone + ' quá 120s chưa vào được đội — kiểm lại đúng Khu ' + rallyZone + ' (phòng lệch khu với đội)');
+            await ensureZone(runId, ruaRallyPt.map, rallyZone);
             if (!alive(runId)) return;
-            if (reZone && reZone !== rallyZone) { log('Tổ đội farm rùa: khu vắng nhất nay là Khu ' + reZone + ' (đang chờ ở Khu ' + rallyZone + ') — chuyển điểm hẹn sang Khu ' + reZone); rallyZone = reZone; }
-            else if (reZone) log('Tổ đội farm rùa: khu vắng nhất vẫn là Khu ' + rallyZone + ' — ở lại điểm hẹn chờ tiếp');
             try { await goToPath(runId, standTile.tx, standTile.ty, 0, 120000, 'ô đứng điểm hẹn (' + standTile.tx + ',' + standTile.ty + ')'); } catch (eReZoneGo) { if (!alive(runId)) return; }
             await ensureAuto(runId, false);
             continue;
@@ -32156,7 +32172,7 @@ function runSchedule(runId) {
   function hsgPartyRally(runId, plan) {
     return (async function () {
       var pt = plan.rallyPt || RUA_RALLY_POINT;
-      var stand = ruaRallyStandTile(pt, plan.role, ownCharName());
+      var stand = ruaRallyStandTile(pt, plan.role, ownCharName(), plan.names);
       log('Hắc Sát Giáo tổ đội: tới điểm hẹn ' + pt.label + ', ô đứng riêng (' + stand.tx + ',' + stand.ty + '); vai=' + plan.role + ', danh sách=' + (plan.names.length ? plan.names.join(', ') : 'trống'));
       await ensureAuto(runId, false);
       await ensureRun(runId, true);
@@ -38929,7 +38945,7 @@ function runSchedule(runId) {
           '<select id="ttpx-rua-zone" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
           '<option value="0">Tự động (khu vắng nhất)</option>' + Array.from({ length: 20 }, function (_, i) { return '<option value="' + (i + 1) + '">Khu ' + (i + 1) + ' (chọn tay)</option>'; }).join('') + '</select></div>' +
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — điểm mời nhau:</span>' +
-          '<span style="flex:1;color:#cfe8da">Rùa: Bãi Đá khu vắng nhất — ô (19,18) (đội trưởng ô tâm, acc khác ô kề; acc đủ 100 vẫn hỗ trợ đội); Auto Farm: làng Khu 15 — ô (19,16)</span></div></div>' +
+          '<span style="flex:1;color:#cfe8da">Rùa: Bãi Đá Khu 20 (khu vắng) — ô (19,18) (đội trưởng ô tâm, acc khác ô kề; acc đủ 100 vẫn hỗ trợ đội); Auto Farm: làng Khu 15 — ô (19,16)</span></div></div>' +
         // v2.1.31 (Bui lệnh 09:16 ngày 2026-12-04): 3 ô chức năng nhỏ đan dược
         // của cày cấp tân thủ — luyện đan / trồng linh dược / đổi hạt, lưu bền.
         '<div id="ttpx-caycap-opts" style="margin-top:6px">' +
