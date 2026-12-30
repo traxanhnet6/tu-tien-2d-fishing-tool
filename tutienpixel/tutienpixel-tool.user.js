@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.69
+// @version      2.1.70
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.70 sua Huyết Xích giet het quai chua thu hoach: combo tu kiem tra 30s khong mo bang gan phim trong Cum Huyết Xích/khi dang thu hoach (che nut Tuong Tac, dut kenh thu), combo da dung khong mo picker lai; truoc khi thu dong picker neu dang mo.
 // v2.1.69 combo nam trong logic tu dong skill: khi danh chi chon/xa chieu dung he theo combo, sai he khong bam, thieu chieu dung he tu cai lai khi ranh.
 // v2.1.68 them muc Chuc nang bat/tat (combo/san boss/Lich trinh/farm/su kien), luu ben ttpx_features_v1, mac dinh bat dung luat.
 // v2.1.66 combo bang ten chieu that tung he, khop nguyen ten, khong doan.
@@ -8981,6 +8982,9 @@ var ITEM_SLOT = {};
         // Thoại đang mở thì cú bấm Tương Tác chỉ đóng thoại (Dn trong mã
         // client: dialogOpen → closeDialog) — đóng trước để cú bấm vào kênh thu.
         if (dialogOpen()) { closeDialogIfOpen(); await sleep(400); }
+        // v2.1.70: bang gan phim combo con mo thi dong truoc khi bam Tuong Tac
+        try{var _pk=document.getElementById('qs-picker'),_ed=document.getElementById('qs-edit');
+          if(_pk&&!_pk.classList.contains('hidden')&&_ed){pressDom(_ed);await sleep(350);}}catch(e){}
         if (!(await settleStand())) return 'downed';
         // v2.0.11: TẮT Auto trong lúc kênh thu chạy, bật lại ngay khi kênh
         // xong/đứt. Cơ chế thật: Auto (hàm an trong mã client) tự tìm quái gần
@@ -20514,7 +20518,17 @@ var ITEM_SLOT = {};
   async function comboAssignSlots(reason){
     var cfg=comboCfg(); if(!cfg.on||_comboAssigning)return;
     if(Date.now()-_comboAssignAt<20000)return;
-    try{if(!worldReady())return; var ti=readTargetInfo(); if(ti&&ti.name)return;}catch(e){}
+    try{if(!worldReady())return; var ti=readTargetInfo(); if(ti&&ti.name)return;
+      // v2.1.70 (Bui bao 17:37 30/12: Huyết Xích giet het quai chua thu hoach):
+      // het quai = khong muc tieu -> combo tu kiem tra 30s mo bang gan phim
+      // ngay giua pha thu hoach, picker che nut Tuong Tac/pha kenh thu dung
+      // yen 3s. Trong cum Huyết Xích + khi dang thu hoach: tuyet doi khong mo.
+      if(hxInDungeon(readMapId()))return;
+      var capHx=readCaption(); if(capHx.indexOf('Đang thu hoạch')>=0)return;
+      // Combo da cai dung lan truoc + o hien tai khop nguyen: khong mo picker lai.
+      var curPre=readSkillSlots().map(function(x){return x.name}).filter(function(n){return n&&n!=='Trống'});
+      if(_comboAssignSig&&curPre.length&&_comboAssignSig.split('|')[1]===curPre.join('>'))return;
+    }catch(e){}
     var edit=document.getElementById('qs-edit'); if(!edit)return;
     _comboAssigning=true; _comboAssignAt=Date.now();
     try{
