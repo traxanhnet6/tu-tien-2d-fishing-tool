@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.73
+// @version      2.1.74
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -17,6 +17,7 @@
 
 // v2.1.73 (Bui lenh 01:22 ngay 2026-12-31: chat nhat du 5 cui moi xong): vong rieng duoc_moc dung o tay-bac (33,24) vua trong tam chat (r58+16) vua sat vung canh roi (gy=y-64..-52, x cuoi ~x-75..-25, PICK_R 40), bam Tuong Tac 1 lan roi DUNG YEN cho du 3 nhat (0,34s/nhat) + canh roi cham dat + tu nhat (poll tien do 2,8s) — khong quet di chuyen sau moi lan bam (di chuyen = hasManualMove huy chopping, quet 5 o lam moi vong rat lau); chua nhat duoc moi quet ngan (32,24)->(32,23)->(33,24); lap toi khi du 5/5 cui moi tra true, tran 30 vong chat/10 phut thi bao ro chua du.
 // v2.1.71 sua viec Duoc Cong chat cay (duoc_moc Co Thu Linh Moc): ma client chat 3 nhat roi canH kho roi xuong phia tay-bac goc cay (40-90px), ban kinh nhat chi 40px — tool dung yen bam Tuong Tac lap thi tien do khong tang, het luot danh dau (seedPending) mo thoai Co Thu, ket vong. Nay chat xong quet qua cac o roi canH (tx-2,ty-1) lan can de nhat roi moi chat tiep; combo 30s khong mo bang gan phim khi dang giu viec Duoc Cong.
+// v2.1.74 (Bui bao 01:23 ngay 2026-12-31: Huyet Xich lan 1 binh thuong, lan 2 map 1 het quai tu chay qua map 2 khong thu hoach): trang thai diem thu luot truoc con sot phia client (HuyetSacUI.v chi dat prop.hidden cho diem da thu, khong go hidden khi luot moi) lam nut Tuong Tac khong hien, tool ket luan gone het 6 diem roi qua map. Sua: truoc khi dang ky luot 2+ trong ngay tai lai trang 1 lan (sessionStorage chong lap theo ngay+so luot da dung); trong pha thu, het diem ma 0 diem thu that (toan gone) thi tai lai trang 1 lan roi lam lai map do, khong qua map ke khi chua thu.
 // v2.1.72 (Bui lenh 00:52 ngay 2026-12-31: lam Duoc Cong thi tat Auto danh): seedMoveOn tat Auto truoc khi bat Chay+Phi Hanh, runDuocCong tat Auto ngay tu dau + co S.duocCongBusy chan danh tra/watchdog bat lai Auto trong suot vong Duoc Cong (ke ca ho tong), xong vong moi nha co.
 // v2.1.70 sua Huyết Xích giet het quai chua thu hoach: combo tu kiem tra 30s khong mo bang gan phim trong Cum Huyết Xích/khi dang thu hoach (che nut Tuong Tac, dut kenh thu), combo da dung khong mo picker lai; truoc khi thu dong picker neu dang mo.
 // v2.1.69 combo nam trong logic tu dong skill: khi danh chi chon/xa chieu dung he theo combo, sai he khong bam, thieu chieu dung he tu cai lai khi ranh.
@@ -7042,6 +7043,32 @@ var ITEM_SLOT = {};
     var used = (f.huyetSacDay === day) ? (0 | f.huyetSacCount) : 0;
     return Math.max(0, hxLuotNgayOf(ri) - used);
   }
+  // v2.1.74: so luot Huyet Xich da dung hom nay (null = khong doc duoc co game).
+  function hxDailyUsed() {
+    var p = readLocal();
+    var f = p && p.flags;
+    if (!f) return null;
+    var day = new Date(Date.now() + 252e5).toISOString().slice(0, 10);
+    return (f.huyetSacDay === day) ? (0 | f.huyetSacCount) : 0;
+  }
+  // v2.1.74: tai lai trang 1 lan de xoa trang thai diem thu luot truoc con sot
+  // phia client (prop.hidden khong duoc go khi luot moi — nut Tuong Tac khong
+  // hien, tool ket luan diem da thu oan). Khoa sessionStorage theo ngay + so
+  // luot da dung + map: moi luot chi tai lai toi da 1 lan, khong lap vo han.
+  // Tra true neu dang tai lai (noi goi dung ngay), false neu da tai lai roi.
+  function hxReloadOnce(tag) {
+    var day = new Date(Date.now() + 252e5).toISOString().slice(0, 10);
+    var used = hxDailyUsed();
+    var key = 'ttpx_hx_reload_' + day + '_' + (used == null ? 'x' : used) + '_' + tag;
+    try {
+      if (sessionStorage.getItem(key) === '1') return false;
+      sessionStorage.setItem(key, '1');
+    } catch (e) { return false; }
+    log('Huyết Xích: tải lại trang 1 lần (' + tag + ', đã dùng ' + (used == null ? '?' : used) + ' lượt hôm nay) để xoá trạng thái điểm thu lượt trước còn sót phía client — tải xong Lịch trình tự vào lại Huyết Xích, không đăng ký tốn lượt oan');
+    setStatus('Huyết Xích: tải lại trang xoá trạng thái lượt cũ…');
+    try { location.reload(); } catch (e2) { return false; }
+    return true;
+  }
   // v2.0.65 (Bui chốt 19:49 ngày 2026-12-01: "Nhận biết nhân vật trúc cơ khi
   // đăng nhập tools tự kiểm tra nếu chưa đi huyết xích thì tính toán đi huyết
   // xích + yên lãng"): Yên Lãng Sơn vào Lịch trình Trúc Cơ — lượt ngày theo mã
@@ -9655,6 +9682,7 @@ var ITEM_SLOT = {};
       // không kéo nhân vật đi; điểm nào bị đứt vì di chuyển thì thử lại.
       await ensureCombatTrio(runId, 'thu hoạch ' + MAPS[mapId].name);
       var doneCount = already;
+      var realCount = 0, goneCount = 0; // v2.1.74: phan biet thu that / diem bi coi da thu (gone)
       // v1.92 mục 3: canh giờ Cấm Địa trong pha thu hoạch — tính 1 lần lúc bắt đầu
       // pha (giờ chỉ giảm dần nên kế hoạch càng về sau càng chật, không nới ra).
       var tp = hxTimePlan(hxCollapseSecs(), points.filter(function (p) { return !doneIds[p.id]; }).length);
@@ -9698,7 +9726,7 @@ var ITEM_SLOT = {};
           if (res === 'downed') { lastReason[pt.id] = 'gục 2 lần tại điểm'; return 'skip'; }
         }
         // v1.85: 'gone' = điểm đã được thu trước (prop biến mất) → tính xong
-        if (res === 'gone') { log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong, không thu lại'); return 'done'; }
+        if (res === 'gone') { log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong, không thu lại'); return 'gone'; }
         if (res === 'done') { var hid0 = S.hxLastHarvestedId; if (hid0 && hid0 !== pt.id) return 'other:' + hid0; return 'done'; }
         // v1.84 (Bui báo 07:03 ngày 2026-11-28: thu hoạch cứ chạy vòng vòng): chỉ
         // quét quái quanh điểm khi caption báo CÒN CẤM CHẾ thật (sealed:N — còn
@@ -9713,7 +9741,7 @@ var ITEM_SLOT = {};
             var resR;
             try { resR = await hxHarvestPoint(runId, pt); }
             catch (e) { if (!alive(runId)) throw e; log('Thu hoạch lại ' + pt.id + ' lỗi: ' + e.message); resR = 'tried'; }
-            if (resR === 'done' || resR === 'gone') { if (resR === 'gone') log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); var hidR = S.hxLastHarvestedId; if (resR === 'done' && hidR && hidR !== pt.id) return 'other:' + hidR; return 'done'; }
+            if (resR === 'done' || resR === 'gone') { if (resR === 'gone') { log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); return 'gone'; } var hidR = S.hxLastHarvestedId; if (hidR && hidR !== pt.id) return 'other:' + hidR; return 'done'; }
             if (resR === 'downed') {
               var rvR = await hxReviveIfDown(runId, mapId, pt, totals);
               if (!alive(runId)) throw new Error('đã dừng');
@@ -9747,7 +9775,7 @@ var ITEM_SLOT = {};
             if (rv2 === 'failed') return 'hp';
             lastReason[pt.id] = 'gục tại điểm'; return 'skip'; // lượt rà sau sẽ thử lại điểm này
           }
-          if (res2 === 'done' || res2 === 'gone') { if (res2 === 'gone') log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); var hid2 = S.hxLastHarvestedId; if (res2 === 'done' && hid2 && hid2 !== pt.id) return 'other:' + hid2; return 'done'; }
+          if (res2 === 'done' || res2 === 'gone') { if (res2 === 'gone') { log('Điểm ' + pt.id + ' đã được thu trước (mình hoặc đồng đội) — đánh dấu xong'); return 'gone'; } var hid2 = S.hxLastHarvestedId; if (hid2 && hid2 !== pt.id) return 'other:' + hid2; return 'done'; }
           if (res2.indexOf('sealed:') === 0) { res = res2; continue; }
           lastReason[pt.id] = 'quét quanh điểm xong vẫn chưa thu được (' + res2 + ')'; return 'skip';
         }
@@ -9808,12 +9836,22 @@ var ITEM_SLOT = {};
           var r1 = await harvestOne(pt);
           if (r1 === 'hp') return 'hp';
           if (r1 === 'mapchange') return 'mapchange';
-          if (r1 === 'done') { doneIds[pt.id] = true; doneCount++; totals.harvested++; }
-          else if (r1.indexOf('other:') === 0) { var oid = r1.slice(6); if (!doneIds[oid]) { doneIds[oid] = true; doneCount++; totals.harvested++; } log('Điểm ' + oid + ' đã thu (nút nhắm điểm gần ô đứng nhất) — điểm ' + pt.id + ' chưa thu, để lượt rà sau'); }
+          if (r1 === 'done') { doneIds[pt.id] = true; doneCount++; realCount++; totals.harvested++; }
+          else if (r1 === 'gone') { doneIds[pt.id] = true; doneCount++; goneCount++; }
+          else if (r1.indexOf('other:') === 0) { var oid = r1.slice(6); if (!doneIds[oid]) { doneIds[oid] = true; doneCount++; realCount++; totals.harvested++; } log('Điểm ' + oid + ' đã thu (nút nhắm điểm gần ô đứng nhất) — điểm ' + pt.id + ' chưa thu, để lượt rà sau'); }
           else if (pass === 4) log('Điểm ' + pt.id + ' (' + pt.name + ') vẫn chưa thu được sau 4 lượt — ghi rõ, sang điểm kế');
         }
       }
       var left = points.filter(function (p) { return !doneIds[p.id]; });
+      // v2.1.74 (Bui bao lan 2 map 1 het quai chay qua map 2 khong thu): het
+      // diem ma 0 diem thu that, toan bi coi da thu (gone) = trang thai luot
+      // truoc con sot phia client, KHONG qua map ke — bao noi goi tai lai
+      // trang 1 lan roi lam lai map nay. Da tai lai roi ma van gone het thi
+      // diem that da duoc dong doi thu ho, noi goi cho qua nhu cu.
+      if (!left.length && realCount === 0 && goneCount > 0) {
+        log('Thu hoạch map ' + MAPS[mapId].name + ': ' + goneCount + '/' + points.length + ' điểm bị coi đã thu (gone), 0 điểm thu thật — nghi trạng thái lượt trước còn sót phía client, không qua map kế khi chưa thu');
+        return 'allgone';
+      }
       if (!left.length) log('Đã quét sạch map ' + MAPS[mapId].name + ' (0 yêu thú) — thu hoạch đủ ' + doneCount + '/' + points.length + ' điểm — sang map kế');
       else log('Thu hoạch map ' + MAPS[mapId].name + ' — thu được ' + doneCount + '/' + points.length + ' điểm, còn sót ' + left.length + ' điểm: ' + left.map(function (p) { return p.id + ' (' + (lastReason[p.id] || 'chưa thu được') + ')'; }).join('; '));
       return 'done';
@@ -10005,6 +10043,13 @@ var ITEM_SLOT = {};
       log('Bắt đầu Huyết Xích… (mỗi map: quét sạch quái+boss — tự nhận biết hết quái qua caption cấm chế — rồi thu hoạch đủ mọi điểm mới sang map kế; luôn Bay+Chạy+Auto; đánh boss di chuyển liên tục quanh boss không đứng yên; chết trong cụm tự hồi sinh rồi quay lại việc đang làm)');
       await flyCheckAtStart(runId, 'Huyết Xích', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       var cur = readMapId();
+      // v2.1.74: luot 2+ trong ngay ma dang o ngoai cum thi tai lai trang 1
+      // lan truoc khi dang ky (xoa trang thai diem thu luot truoc con sot
+      // phia client — lan 1 binh thuong, lan 2 map 1 khong thu duoc).
+      if (!hxInDungeon(cur)) {
+        var hxUsedPre = hxDailyUsed();
+        if (hxUsedPre != null && hxUsedPre >= 1 && hxReloadOnce('pre')) return 'tai-lai-trang';
+      }
       // v1.32 (Bui lệnh 22:22): đang trong cụm Huyết Xích thì giữ Phi Hành+Auto luôn,
       // không tắt Auto/hạ cánh; ngoài cụm mới tắt Auto khi di chuyển như luật cũ.
       if (hxInDungeon(cur)) await ensureCombatTrio(runId, 'vào Huyết Xích (đang trong cụm)');
@@ -10178,6 +10223,13 @@ var ITEM_SLOT = {};
           k--; continue; // ra khỏi cụm/chưa rõ map — đầu vòng xử lý đăng ký lại
         }
         var r = await hxHarvestMap(runId, target, totals, doneIds);
+        if (r === 'allgone') {
+          // v2.1.74: tai lai trang 1 lan roi lam lai map nay (dang trong cum,
+          // tai xong Lich trinh tu vao lai dung khu); da tai lai roi ma van
+          // gone het thi diem that da duoc thu ho — cho qua map ke nhu cu.
+          if (hxReloadOnce(target)) return 'tai-lai-trang';
+          log('Map ' + MAPS[target].name + ': đã tải lại trang mà điểm vẫn bị coi đã thu hết — coi như đồng đội đã thu hộ, sang map kế');
+        }
         if (r === 'hp') { await ensureAuto(runId, false); return hxEnd('Khí Huyết thấp'); }
         if (r === 'mapchange') {
           // v1.54: lệch map trong cụm thì tự quay về đúng map đang thu hoạch rồi thu tiếp
@@ -39836,7 +39888,7 @@ function runSchedule(runId) {
     reachable: reachableFrom,
     escapePlan: escapePlan,
     hxLeaveDungeon: hxLeaveDungeon,
-    hxMayLeave: hxMayLeave, hxProgressText: hxProgressText,
+    hxMayLeave: hxMayLeave, hxProgressText: hxProgressText, hxDailyUsed: hxDailyUsed, hxReloadOnce: hxReloadOnce,
     startAutoFishing: startAutoFishing,
     findPath: function (mapId, sx, sy, tx, ty, fly, opts) {
       var raw = astarPath(mapId, sx, sy, tx, ty, !!fly, opts);
