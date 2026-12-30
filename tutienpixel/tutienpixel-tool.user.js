@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.72
+// @version      2.1.73
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.73 (Bui lenh 01:22 ngay 2026-12-31: chat nhat du 5 cui moi xong): vong rieng duoc_moc dung o tay-bac (33,24) vua trong tam chat (r58+16) vua sat vung canh roi (gy=y-64..-52, x cuoi ~x-75..-25, PICK_R 40), bam Tuong Tac 1 lan roi DUNG YEN cho du 3 nhat (0,34s/nhat) + canh roi cham dat + tu nhat (poll tien do 2,8s) — khong quet di chuyen sau moi lan bam (di chuyen = hasManualMove huy chopping, quet 5 o lam moi vong rat lau); chua nhat duoc moi quet ngan (32,24)->(32,23)->(33,24); lap toi khi du 5/5 cui moi tra true, tran 30 vong chat/10 phut thi bao ro chua du.
 // v2.1.71 sua viec Duoc Cong chat cay (duoc_moc Co Thu Linh Moc): ma client chat 3 nhat roi canH kho roi xuong phia tay-bac goc cay (40-90px), ban kinh nhat chi 40px — tool dung yen bam Tuong Tac lap thi tien do khong tang, het luot danh dau (seedPending) mo thoai Co Thu, ket vong. Nay chat xong quet qua cac o roi canH (tx-2,ty-1) lan can de nhat roi moi chat tiep; combo 30s khong mo bang gan phim khi dang giu viec Duoc Cong.
 // v2.1.72 (Bui lenh 00:52 ngay 2026-12-31: lam Duoc Cong thi tat Auto danh): seedMoveOn tat Auto truoc khi bat Chay+Phi Hanh, runDuocCong tat Auto ngay tu dau + co S.duocCongBusy chan danh tra/watchdog bat lai Auto trong suot vong Duoc Cong (ke ca ho tong), xong vong moi nha co.
 // v2.1.70 sua Huyết Xích giet het quai chua thu hoach: combo tu kiem tra 30s khong mo bang gan phim trong Cum Huyết Xích/khi dang thu hoach (che nut Tuong Tac, dut kenh thu), combo da dung khong mo picker lai; truoc khi thu dong picker neu dang mo.
@@ -311,7 +312,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.72';
+    return '2.1.73';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -7510,22 +7511,83 @@ var ITEM_SLOT = {};
     if (turns > 3) turns = 3;
     return { target: need * turns, turns: turns };
   }
-  // v2.1.71: chặt Cổ Thụ Linh Mộc xong cành khô RƠI xuống phía tây-bắc gốc cây
-  // (mã client: drop gy = prop.y-52..64, x = prop.x-40..90; bán kính nhặt
-  // PICK_R=40px) — đứng kề cây bấm lặp không nhặt được, tiến độ không tăng.
-  // Quét qua các ô cành rơi (tx-2,ty-1) ±1 ô, kiểm tiến độ sau mỗi ô.
+  // v2.1.73: vòng riêng chặt-nhặt đủ 5 củi (Bui lệnh 01:22 ngày 2026-12-31
+  // "Chặt nhặt đủ 5 củi mới xong"). Cơ chế mã client: bấm Tương Tác bắt đầu
+  // chopping, 3 nhát cách 0,34s (di chuyển tay hoặc ra khỏi r58+16 là hủy),
+  // nhát 3 cành khô rơi gy=prop.y-64..-52, x cuối ~prop.x-75..-25, chạm đất
+  // +0,2s thì tự nhặt khi cách người <=40px (PICK_R). Đứng ô tây-bắc
+  // (tx-1,ty-1)=(33,24) tâm (1072,784): cách điểm chặt (1104,816) 45px,
+  // cách vùng cành rơi (1029..1079, 768..780) đa số <=40px nên cành tự bay
+  // vào túi mà không cần đi quét. Chỉ khi chờ hết 2,8s chưa nhặt được mới
+  // quét ngắn (32,24)->(32,23)->về (33,24). Lặp tới đủ 5/5 mới xong.
   function sweepChopDrops(runId, jobId, pt, beforeCur) {
     return (async function () {
-      var tiles = [[pt.tx - 2, pt.ty - 1], [pt.tx - 3, pt.ty - 1], [pt.tx - 1, pt.ty - 1], [pt.tx - 2, pt.ty - 2], [pt.tx - 2, pt.ty]];
+      var tiles = [[pt.tx - 2, pt.ty - 1], [pt.tx - 2, pt.ty - 2], [pt.tx - 1, pt.ty - 1]];
       for (var i = 0; i < tiles.length; i++) {
         if (!alive(runId)) return jobProgress(jobId).cur;
-        try { await goToPath(runId, tiles[i][0], tiles[i][1], 0, 30000, 'quét nhặt cành khô'); } catch (e) { if (!alive(runId)) throw e; }
-        await sleep(450);
+        try { await goToPath(runId, tiles[i][0], tiles[i][1], 0, 20000, 'quét nhặt cành khô'); } catch (e) { if (!alive(runId)) throw e; }
+        await sleep(600);
         var cur = jobProgress(jobId).cur;
-        if (cur > beforeCur) { log('Chặt cây: đã nhặt cành khô tại ô (' + tiles[i][0] + ',' + tiles[i][1] + ') — tiến độ ' + cur + '/' + jobProgress(jobId).need); return cur; }
+        if (cur > beforeCur) { log('Chặt cây: đã nhặt cành khô tại ô (' + tiles[i][0] + ',' + tiles[i][1] + ') — củi ' + cur + '/' + jobProgress(jobId).need); return cur; }
       }
-      log('Chặt cây: quét hết ô cành rơi quanh Cổ Thụ mà tiến độ vẫn ' + jobProgress(jobId).cur + ' — chặt tiếp');
+      log('Chặt cây: quét ngắn quanh Cổ Thụ mà củi vẫn ' + jobProgress(jobId).cur + '/' + jobProgress(jobId).need + ' — chặt tiếp');
       return jobProgress(jobId).cur;
+    })();
+  }
+  function doChopJob(runId, jobId, plan, target) {
+    return (async function () {
+      var pt = plan.points[0];
+      var stand = { x: pt.tx - 1, y: pt.ty - 1 }; // (33,24) tây-bắc gốc cây
+      var t0 = Date.now(), cycles = 0, MAX_CYCLES = 30;
+      log('Chặt cây: đứng ô tây-bắc (' + stand.x + ',' + stand.y + ') chặt-nhặt lặp tới đủ ' + target + ' củi mới xong');
+      while (alive(runId)) {
+        var prog = jobProgress(jobId);
+        if (prog.cur >= target) { log('Chặt cây: đủ ' + prog.cur + '/' + target + ' củi — xong việc Thu Gom Dược Mộc'); return true; }
+        if (cycles >= MAX_CYCLES || Date.now() - t0 > 10 * 60 * 1000) {
+          log('Chặt cây: đã chặt ' + cycles + ' vòng mà củi mới ' + prog.cur + '/' + target + ' — chưa đủ, dừng lượt này');
+          return false;
+        }
+        var hp = readHpPct();
+        if (hp != null && hp < 0.35) { log('Khí Huyết dưới 35% khi chặt cây — dừng'); return false; }
+        var mdc = readMapId();
+        if (mdc && mdc !== plan.map) {
+          if (!(await recoverToMap(runId, plan.map, 'chặt Cổ Thụ Linh Mộc'))) return false;
+          continue;
+        }
+        await seedMoveOn(runId, 'tới Cổ Thụ Linh Mộc chặt củi');
+        var p = readPos();
+        if (!p || p.x !== stand.x || p.y !== stand.y) {
+          try { await goToPath(runId, stand.x, stand.y, 0, 60000, 'ô chặt củi cạnh Cổ Thụ'); }
+          catch (e) { if (!alive(runId)) throw e; log('Chưa tới được ô chặt củi (' + stand.x + ',' + stand.y + '): ' + e.message + ' — thử lại'); await sleep(1000); continue; }
+        }
+        await seedLandIfFlying(runId, 'chặt Cổ Thụ Linh Mộc');
+        await dismissLoneLuiBuoc(runId, 'chặt Cổ Thụ Linh Mộc');
+        if (interactLabel() !== 'Tương Tác') {
+          log('Chặt cây: nút Tương Tác chưa hiện tại (' + stand.x + ',' + stand.y + ') — chờ/đứng lại');
+          await sleep(1200);
+          continue;
+        }
+        var before = jobProgress(jobId).cur;
+        cycles++;
+        pressDom($('#btn-attack'));
+        log('Chặt cây vòng ' + cycles + ': bấm Tương Tác, đứng yên chờ 3 nhát + cành rơi + tự nhặt (củi ' + before + '/' + target + ')');
+        // Đứng yên tuyệt đối: di chuyển tay hủy chopping giữa 3 nhát.
+        var gained = false, waitT0 = Date.now();
+        while (alive(runId) && Date.now() - waitT0 < 2800) {
+          await sleep(300);
+          if (jobProgress(jobId).cur > before) { gained = true; break; }
+        }
+        var cur2 = jobProgress(jobId).cur;
+        if (gained || cur2 > before) {
+          log('Chặt cây vòng ' + cycles + ': đã nhặt củi — ' + cur2 + '/' + target);
+          continue;
+        }
+        // Cành rơi ngoài tầm nhặt từ ô đứng: quét ngắn rồi về ô chặt.
+        log('Chặt cây vòng ' + cycles + ': cành chưa vào túi (củi ' + cur2 + '/' + target + ') — quét nhặt quanh gốc');
+        var swept = await sweepChopDrops(runId, jobId, pt, before);
+        if (swept > before) log('Chặt cây vòng ' + cycles + ': quét nhặt được củi — ' + swept + '/' + target);
+      }
+      return false;
     })();
   }
   // Tự lái tới từng điểm thu thập, bấm "Tương Tác" lặp tới khi đủ số (giới hạn lần + ghi từng lần)
@@ -7546,6 +7608,7 @@ var ITEM_SLOT = {};
       setStatus('Đi làm việc ' + (JOB_NAMES[jobId] || jobId) + '…');
       await seedMoveOn(runId, 'đi làm việc ' + (JOB_NAMES[jobId] || jobId)); // v1.48: tự bật Chạy + Phi Hành khi bắt đầu việc
       if (!(await gotoWorkMap(runId, plan.map, 'đi làm việc ' + (JOB_NAMES[jobId] || jobId)))) return false;
+      if (jobId === 'duoc_moc') return await doChopJob(runId, jobId, plan, target); // v2.1.73: chặt-nhặt đủ 5 củi mới xong
       // v1.48: KHÔNG hạ cánh ngay khi tới map (bản cũ hạ cánh rồi đi bộ giữa các điểm) —
       // giữ Phi Hành + Chạy khi di chuyển tới từng điểm, tới nơi mới hạ cánh tương tác.
       var tried = {}, totalPresses = 0, MAX_PRESSES = 60;
