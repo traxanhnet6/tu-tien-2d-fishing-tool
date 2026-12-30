@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.65
+// @version      2.1.66
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -14,6 +14,8 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // ==/UserScript==
+
+// v2.1.66 combo bang ten chieu that tung he, khop nguyen ten, khong doan.
 
 // ============ v2.1.64 (30/12/2026): xoá tên acc ví dụ trong placeholder ô tên nhân vật farm rùa, thay gợi ý chung. ============
 // ============ v2.1.63 (sửa kẹt 3 khung Altare tối 27/12/2026) ============
@@ -304,7 +306,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.65';
+    return '2.1.66';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20389,15 +20391,16 @@ var ITEM_SLOT = {};
   // ---- v2.1.55: Combo kỹ năng tự động theo hệ phái ----
   // Preset từ khóa tên chiêu theo hệ (khớp không dấu, chứa là tính).
   var COMBO_HE = {
-    chinh: { ten: 'Chính Tu (Kiếm Tu)', keys: ['van kiem quy tong','tieu canh kiem tran','kim dan kiem vuc','thien kiem giang the','kim quang cu kiem','lien kich ngu sat','luc tinh kiem luan','ngu kiem kim quang','phan anh nhat kiem','hoanh tao kiem phong','nguyet anh nhat thiem','kim cuong hoa than','kiem'] },
-    the:   { ten: 'Thể Tu', keys: ['kim long phap tuong','bat dia phien son','man tuong phap than','quyen','the tu'] },
-    nho:   { ten: 'Nho Tu', keys: ['giang son nhu hoa','thai cuc vien chuyen','luong nghi bat quai','thanh an ho the','thien dia vi ky','thien thu giang the','truc gian tam tinh','hao nhien thuan','chu phe dinh toi','soai ky tran ha','hoa dia vi lao','mac truc binh phong','mac long ngam','son ha nhap hoa','nho tu'] },
-    thien: { ten: 'Thiền Tu', keys: ['thien kinh tran gioi','thanh tam chu','hang ma tich truong','phap luan toan chuong','bach bat niem chau','van phat trieu tong','tran ma phan chung','nhat chi thien','pham am su hong','phan am tran','thien hoa loan truy','dai nhat kim cuong','thien tu'] },
-    ma:    { ten: 'Ma Tu (Quỷ Tu)', keys: ['hu khong quy vuc','quy hon phe linh','bach quy da hanh','u minh quy than','ma bao an','ma hon phe','cuu u ma trao','tu van cuong phong','tu van ma vuc','cuu u hac trao','hac vu xuyen tam','cau hon toa','quy mon khai','quy tu','ma tu'] },
-    hop:   { ten: 'Mị Tu', keys: ['thien ti khoi loi','anh dao phong tran','kinh hoa thuy nguyet','mi tu'] },
-    huyet: { ten: 'Huyết Tu', keys: ['huyet nguc luyen dan','huyet ma tram','huyet duc truy thien','xich ma hoa than','huyet mau xuyen tam','huyet hai phien thien','huyet te ma dong','huyet co phe tam','huyet anh tam cham','huyet ti trien than','huyet chu phe mach','huyet tu'] },
-    doc:   { ten: 'Độc Tu', keys: ['van doc quy dan','kim thien doc than','thanh xa tho tin','van doc chuong vu','thuc kim trung trieu','doan truong doc trach','van xa quat dia','hu kim chuong','bich lan phi cham','loan kinh co','ngu doc trieu tong','cuu doc on dich','doc tu'] }
+    chinh: { ten: 'Chính Tu (Kiếm Tu)', keys: ['luc tinh kiem luan','phan anh nhat kiem','hoanh tao kiem phong','lien kich ngu sat','kim quang cu kiem','van kiem quy tong','ngu kiem kim quang','nguyet anh nhat thiem','thien kiem giang the','tieu canh kiem tran','kim cuong hoa than'] },
+    the: { ten: 'Thể Tu', keys: ['lien hoan bach quyen','toan phong thoi','thien quan truy','bang son quyen','ham thien thu','dung nham quyen vu','cu thach thien giang','khai bi chuong','ban thach ho the','man tuong phap than','kim long phap tuong'] },
+    nho: { ten: 'Nho Tu', keys: ['hoa dia vi lao','son ha nhap hoa','ngoc luu chan am','mac truc binh phong','mac long ngam','chu phe dinh toi','truc gian tam tinh','thien thu giang the','hao nhien thuan','soai ky tran ha','thien dia vi ky','y canh giang son nhu hoa','thanh an ho the'] },
+    thien: { ten: 'Thiền Tu', keys: ['phan am tran','thien hoa loan truy','phat lien tran ma','phap luan toan chuong','tinh the thanh gia','bach bat niem chau','hang ma tich truong','lien tri phap hoi','tran ma phan chung','dai nhat kim cuong thap luc pha','thanh tam chu'] },
+    ma: { ten: 'Ma Tu (Quỷ Tu)', keys: ['hac vu xuyen tam','cuu u hac trao','tu van cuong phong','tu van ma vuc','ma hon phe','ma bao an','cuu u ma trao','cau hon toa','quy mon khai','bach quy da hanh','u minh quy than'] },
+    hop: { ten: 'Mị Tu', keys: ['mi huong dan','to hong phuoc','nhiep hon linh','huyet lien ky','hong tu doat menh','mong diep me tran','thien ma lien vu','ho diep phe tam','diep anh bo','kinh hoa thuy nguyet','anh dao phong tran'] },
+    huyet: { ten: 'Huyết Tu', keys: ['huyet ti trien than','huyet anh tam cham','huyet co phe tam','huyet mau xuyen tam','huyet hai phien thien','huyet chu phe mach','huyet te ma dong','xich ma hoa than','huyet nguyet am thuc','am huyet ma chuong','huyet nguyet luan liem'] },
+    doc: { ten: 'Độc Tu', keys: ['xich nhan doc thiem','van doc chuong vu','hu kim doc bo','luu ly doc chuong','ho lo khuynh chuong','hac dam doc thu','thanh lan doc mang','loan kinh co','hu cot trao','van doc cham vu','kim thien doc than'] }
   };
+
   var COMBO_KEY = 'ttpx_combo_v2';
   function comboNorm(t) {
     return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
@@ -20427,15 +20430,9 @@ var ITEM_SLOT = {};
     return '';
   }
   function comboHeOfSkill(name) {
-    var n = comboNorm(name);
-    var best = '', bestLen = 0;
-    for (var he in COMBO_HE) {
-      var keys = COMBO_HE[he].keys;
-      for (var i = 0; i < keys.length; i++) {
-        if (n.indexOf(keys[i]) >= 0 && keys[i].length > bestLen) { best = he; bestLen = keys[i].length; }
-      }
-    }
-    return best;
+    var n = comboNorm(name).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+    for (var he in COMBO_HE) if (COMBO_HE[he].keys.indexOf(n) >= 0) return he;
+    return '';
   }
   // Tự nhận hệ tu: chọn tay thắng; Tự động đọc cfg nhân vật + bản lưu tiến
   // trình, không thấy thì suy từ đa số tên chiêu đang gán.
@@ -20498,17 +20495,15 @@ var ITEM_SLOT = {};
   }
 
 
-  // v2.1.65: TỰ GÁN chiêu vào ô H/J/K/L qua bảng chọn của game (#qs-edit ->
+  // v2.1.66: TỰ GÁN chiêu vào ô H/J/K/L qua bảng chọn của game (#qs-edit ->
   // chạm ô -> #qs-picker .qs-cand), không chỉ xếp thứ tự xả chiêu đã gán.
   var _comboAssigning=false,_comboAssignSig='',_comboAssignAt=0;
   function comboDesired(cands,cfg,he){
+    if(!he)return [];
     var order=comboOrderList(cfg,he);
-    function rank(c){var n=comboNorm(c.name);
-      if(/^(liet hoa|tu linh|loan loi hoa)/.test(n))return 900;
-      for(var i=0;i<order.length;i++)if(order[i]&&n.indexOf(order[i])>=0)return i;
-      if(he&&comboHeOfSkill(c.name)===he)return 100;
-      return 200;}
-    return cands.slice().sort(function(a,b){return rank(a)-rank(b)}).slice(0,4);
+    function key(c){return comboNorm(c.name).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
+    return cands.filter(function(c){return comboHeOfSkill(c.name)===he;})
+      .sort(function(a,b){return order.indexOf(key(a))-order.indexOf(key(b));}).slice(0,4);
   }
   async function comboAssignSlots(reason){
     var cfg=comboCfg(); if(!cfg.on||_comboAssigning)return;
@@ -20535,6 +20530,7 @@ var ITEM_SLOT = {};
       if(!cands.length){log('Combo: chưa đọc được danh sách chiêu đã học trong bảng gán phím — thử lại sau');return;}
       var he=cfg.he!=='auto'?cfg.he:comboDetectHe(cands.map(function(c){return{name:c.name}}));
       var want=comboDesired(cands,cfg,he);
+      if(!he||!want.length){log('Combo: chưa thấy chiêu đúng hệ đã học ('+cands.map(function(c){return c.name}).join(', ')+') — không đoán, không gán sai');return;}
       var cur=readSkillSlots().map(function(x){return x.name});
       var sig=(he||'?')+'|'+want.map(function(x){return x.name}).join('>');
       if(cur.join('>')===want.map(function(x){return x.name}).join('>')){
@@ -20555,6 +20551,15 @@ var ITEM_SLOT = {};
         });
         if(btn){pressDom(btn);await sleep(400);}
         else log('Combo: không thấy chiêu '+want[i].name+' để gán ô '+(i+1));
+      }
+      for(var j=want.length;j<4;j++){
+        var slot2=document.getElementById('qs-'+j); if(!slot2)continue;
+        var curName=((slot2.querySelector('.skill-name')||{}).textContent||'').trim();
+        if(!curName||curName==='Trống')continue;
+        pressDom(slot2); await sleep(400);
+        picker=document.getElementById('qs-picker'); var clearBtn=null;
+        if(picker)Array.prototype.forEach.call(picker.querySelectorAll('button'),function(b){if((b.textContent||'').trim()==='Để trống')clearBtn=b;});
+        if(clearBtn){pressDom(clearBtn);await sleep(400);}
       }
       await sleep(300);
       var after=readSkillSlots().map(function(x){return x.name});
