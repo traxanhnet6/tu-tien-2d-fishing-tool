@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.70
+// @version      2.1.71
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.71 sua viec Duoc Cong chat cay (duoc_moc Co Thu Linh Moc): ma client chat 3 nhat roi canH kho roi xuong phia tay-bac goc cay (40-90px), ban kinh nhat chi 40px — tool dung yen bam Tuong Tac lap thi tien do khong tang, het luot danh dau (seedPending) mo thoai Co Thu, ket vong. Nay chat xong quet qua cac o roi canH (tx-2,ty-1) lan can de nhat roi moi chat tiep; combo 30s khong mo bang gan phim khi dang giu viec Duoc Cong.
 // v2.1.70 sua Huyết Xích giet het quai chua thu hoach: combo tu kiem tra 30s khong mo bang gan phim trong Cum Huyết Xích/khi dang thu hoach (che nut Tuong Tac, dut kenh thu), combo da dung khong mo picker lai; truoc khi thu dong picker neu dang mo.
 // v2.1.69 combo nam trong logic tu dong skill: khi danh chi chon/xa chieu dung he theo combo, sai he khong bam, thieu chieu dung he tu cai lai khi ranh.
 // v2.1.68 them muc Chuc nang bat/tat (combo/san boss/Lich trinh/farm/su kien), luu ben ttpx_features_v1, mac dinh bat dung luat.
@@ -7503,6 +7504,24 @@ var ITEM_SLOT = {};
     if (turns > 3) turns = 3;
     return { target: need * turns, turns: turns };
   }
+  // v2.1.71: chặt Cổ Thụ Linh Mộc xong cành khô RƠI xuống phía tây-bắc gốc cây
+  // (mã client: drop gy = prop.y-52..64, x = prop.x-40..90; bán kính nhặt
+  // PICK_R=40px) — đứng kề cây bấm lặp không nhặt được, tiến độ không tăng.
+  // Quét qua các ô cành rơi (tx-2,ty-1) ±1 ô, kiểm tiến độ sau mỗi ô.
+  function sweepChopDrops(runId, jobId, pt, beforeCur) {
+    return (async function () {
+      var tiles = [[pt.tx - 2, pt.ty - 1], [pt.tx - 3, pt.ty - 1], [pt.tx - 1, pt.ty - 1], [pt.tx - 2, pt.ty - 2], [pt.tx - 2, pt.ty]];
+      for (var i = 0; i < tiles.length; i++) {
+        if (!alive(runId)) return jobProgress(jobId).cur;
+        try { await goToPath(runId, tiles[i][0], tiles[i][1], 0, 30000, 'quét nhặt cành khô'); } catch (e) { if (!alive(runId)) throw e; }
+        await sleep(450);
+        var cur = jobProgress(jobId).cur;
+        if (cur > beforeCur) { log('Chặt cây: đã nhặt cành khô tại ô (' + tiles[i][0] + ',' + tiles[i][1] + ') — tiến độ ' + cur + '/' + jobProgress(jobId).need); return cur; }
+      }
+      log('Chặt cây: quét hết ô cành rơi quanh Cổ Thụ mà tiến độ vẫn ' + jobProgress(jobId).cur + ' — chặt tiếp');
+      return jobProgress(jobId).cur;
+    })();
+  }
   // Tự lái tới từng điểm thu thập, bấm "Tương Tác" lặp tới khi đủ số (giới hạn lần + ghi từng lần)
   function doCollectJob(runId, jobId) {
     return (async function () {
@@ -7586,6 +7605,12 @@ var ITEM_SLOT = {};
             var pr3 = jobProgress(jobId);
             log('Tương Tác lần ' + totalPresses + ' tại ' + pt.id + ' (' + pt.tx + ',' + pt.ty + ') — tiến độ ' + pr3.cur + '/' + pr3.need + ' (' + pr3.src + ')');
             if (jobId === 'linh_chi') log('Hái Linh Chi: điểm (' + pt.tx + ',' + pt.ty + ') — đã có ' + pr3.cur + '/' + target);
+            if (jobId === 'duoc_moc' && pr3.cur < target) {
+              // v2.1.71: cành rơi xa gốc > bán kính nhặt — quét nhặt rồi quay lại cạnh cây
+              var swept = await sweepChopDrops(runId, jobId, pt, lastCur);
+              if (swept > pr3.cur) pr3 = jobProgress(jobId);
+              if (pr3.cur < target) { try { await standNextTo(runId, pt.tx, pt.ty, 'điểm ' + pt.id); } catch (e) { if (!alive(runId)) throw e; } await seedLandIfFlying(runId, 'quay lại chặt ' + pt.id); }
+            }
             if (pr3.cur > lastCur) {
               lastCur = pr3.cur; noGain = 0;
               if (!plan.repeat) break; // mỗi điểm thu 1 lần (linh chi/trúc già) → sang điểm kế
@@ -20524,6 +20549,7 @@ var ITEM_SLOT = {};
       // ngay giua pha thu hoach, picker che nut Tuong Tac/pha kenh thu dung
       // yen 3s. Trong cum Huyết Xích + khi dang thu hoach: tuyet doi khong mo.
       if(hxInDungeon(readMapId()))return;
+      var sqCb=readSeedState(); if(sqCb&&sqCb.active)return; // v2.1.71: dang giu viec Duoc Cong (chat cay/hai/ho tong) khong mo picker chen ngang
       var capHx=readCaption(); if(capHx.indexOf('Đang thu hoạch')>=0)return;
       // Combo da cai dung lan truoc + o hien tai khop nguyen: khong mo picker lai.
       var curPre=readSkillSlots().map(function(x){return x.name}).filter(function(n){return n&&n!=='Trống'});
