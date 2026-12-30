@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.63
+// @version      2.1.64
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// ============ v2.1.64 (30/12/2026): xoá tên acc ví dụ trong placeholder ô tên nhân vật farm rùa, thay gợi ý chung. ============
 // ============ v2.1.63 (sửa kẹt 3 khung Altare tối 27/12/2026) ============
 // Nguyên nhân gốc: MultiView tiêm tool ở cả dom-ready lẫn did-finish-load
 // (race async, cả hai cùng thấy chưa tiêm) nên một trang có HAI phiên bản
@@ -303,7 +304,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.63';
+    return '2.1.64';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -38421,7 +38422,7 @@ function runSchedule(runId) {
           '<option value="leader">Đội trưởng (tự mời theo danh sách tên)</option>' +
           '<option value="member">Chỉ làm đội viên (không mời, chờ được mời)</option></select></div>' +
           '<div style="margin-top:4px">Tên nhân vật mời vào đội (tối đa 5, cách nhau dấu phẩy):</div>' +
-          '<input id="ttpx-rua-names" placeholder="Ví dụ: TenMot, TenHai" autocomplete="off" style="width:100%;margin-top:2px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
+          '<input id="ttpx-rua-names" placeholder="Mỗi tên nhân vật cách nhau bằng dấu phẩy" autocomplete="off" style="width:100%;margin-top:2px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
           '<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span>Treo rùa — khu farm:</span>' +
           '<select id="ttpx-rua-zone" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px">' +
           '<option value="0">Tự động (khu vắng nhất)</option>' + Array.from({ length: 20 }, function (_, i) { return '<option value="' + (i + 1) + '">Khu ' + (i + 1) + ' (chọn tay)</option>'; }).join('') + '</select></div>' +
