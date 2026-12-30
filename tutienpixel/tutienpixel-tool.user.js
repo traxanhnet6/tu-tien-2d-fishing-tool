@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.75
+// @version      2.1.76
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.76 (Bui lenh 01:25-01:28 ngay 2026-12-31: khong tu pha phong an cac map, khong tu ne skill boss, giu khoang cach vua danh vua trong tam xa skill boss tat ca map; boss Huyet Xich/Yen Lang/the gioi ap dung): bat bat vong chieu canvas + ne sang o ngoai vong nhung trong tam skill (<=4 o quanh boss) cho Huyet Xich/Yen Lang/Hu Thien (truoc chi boss the gioi/Lam Lang/Hac Sat), lat di vong ngan 900ms khong nuot cua so bao truoc, canh phong an toan cuc: nut Tuong Tac nham dung phong an/long/tran nhan thi tu bam pha (hoi 5s, khong chen Duoc Cong/cau ca/thoai/kenh thu). Boss the gioi da co vong 3 o + ne vong that, nay o ne bi gioi han tam skill.
 // v2.1.75 (Bui bao 01:24 ngay 2026-12-31: Hac Sat Giao map cuoi danh khung man hinh do trang + boss cuoi khong tu chon cua Sinh): vong Giao Chu hsgBossFight chua co nghi toi thieu nhu vong danh ai v2.1.51/52 — dung dung o Sinh Mon thi bossStep/goToTile tra ngay, vong quay microtask khong nhuong khung hinh, log Sinh Mon/Da toi xen ke qua chong trung, 6 khung cung quay la do trang. Sua: bossStep nghi toi thieu 220ms moi lat, log chon Sinh Mon/Ne chi khi doi khoa, nhan Sinh Mon tu HUD rong hon (Sinh Mon/Cua Sinh + ten cung) va o xanh canvas nho 12s (truoc 3s + phai dung yen 700ms nen dang di chuyen khong bao gio ghi duoc), combo khong mo picker trong Hac Sat Giao.
 // v2.1.73 (Bui lenh 01:22 ngay 2026-12-31: chat nhat du 5 cui moi xong): vong rieng duoc_moc dung o tay-bac (33,24) vua trong tam chat (r58+16) vua sat vung canh roi (gy=y-64..-52, x cuoi ~x-75..-25, PICK_R 40), bam Tuong Tac 1 lan roi DUNG YEN cho du 3 nhat (0,34s/nhat) + canh roi cham dat + tu nhat (poll tien do 2,8s) — khong quet di chuyen sau moi lan bam (di chuyen = hasManualMove huy chopping, quet 5 o lam moi vong rat lau); chua nhat duoc moi quet ngan (32,24)->(32,23)->(33,24); lap toi khi du 5/5 cui moi tra true, tran 30 vong chat/10 phut thi bao ro chua du.
 // v2.1.71 sua viec Duoc Cong chat cay (duoc_moc Co Thu Linh Moc): ma client chat 3 nhat roi canH kho roi xuong phia tay-bac goc cay (40-90px), ban kinh nhat chi 40px — tool dung yen bam Tuong Tac lap thi tien do khong tang, het luot danh dau (seedPending) mo thoai Co Thu, ket vong. Nay chat xong quet qua cac o roi canH (tx-2,ty-1) lan can de nhat roi moi chat tiep; combo 30s khong mo bang gan phim khi dang giu viec Duoc Cong.
@@ -314,7 +315,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.75';
+    return '2.1.76';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -8673,6 +8674,11 @@ var ITEM_SLOT = {};
       log('Boss ' + pt.name + ' (' + pt.tx + ',' + pt.ty + '): đánh di chuyển liên tục quanh boss (đi vòng bán kính 2–3 ô, đổi bán kính mỗi vòng + đảo chiều mỗi 2 vòng, không đứng yên — Bay+Chạy+Auto, kỹ năng theo nhịp)');
       setStatus('Đánh boss ' + pt.name + ' (di chuyển liên tục quanh boss)…');
       await ensureCombatTrio(runId, 'đánh boss ' + pt.name);
+      // v2.1.76: bắt vòng chiêu canvas như boss thế giới — né vòng thật
+      // sang ô ngoài vòng trong tầm skill, không chỉ né sau khi tụt máu.
+      try { installVcScreenHook(); } catch (eTHhx) {}
+      S.bossTeleOn = true; S.bossTele = {}; S.bossTelePending = {};
+      var teleSeenHx = {};
       var rot = skillRotation(runId, function () { return true; }, { requireTarget: true }); // v1.89: chỉ xả skill khi HUD có mục tiêu (trong tầm), tránh bấm hụt khi bay xa boss
       var t0 = Date.now(), lap = 0, deathsHere = 0;
       var hpRef = readHpPct(), fought = false, lastDropAt = 0;
@@ -8760,7 +8766,7 @@ var ITEM_SLOT = {};
       // 2–3 ô xả skill. Đi vòng liên tục sẵn có giúp đĩa khóa vị trí cũ hụt.
       var dodgePending = false, dodgeCdUntil = 0;
       var hpSamples = []; // v2.0.1: mẫu Khí Huyết theo thời gian cho né theo cửa sổ (dodgeDropHit)
-      function done(r) { if (rot) rot.stop(); return r; }
+      function done(r) { S.bossTeleOn = false; if (rot) rot.stop(); return r; }
       function noteHp() {
         var hp = readHpPct();
         if (hp != null) {
@@ -8827,8 +8833,18 @@ var ITEM_SLOT = {};
           if (isDowned()) break; // lên đầu vòng while xử lý hồi sinh
           if (await hxMapChanged(runId, mapId)) return done('mapchange'); // v1.85: đọc ổn định mới kết luận đổi map
           var t = tiles[(startIdx + li) % tiles.length];
-          try { await goToPath(runId, t.x, t.y, 0, 20000, 'vòng quanh boss ' + pt.name); }
-          catch (e) { if (!alive(runId)) throw e; /* ô vòng không tới được — sang ô kế, vẫn di chuyển liên tục */ }
+          // v2.1.76: đang trong vòng chiêu tươi thì né trước sang ô ngoài
+          // vòng trong tầm skill (lát 900ms), xong mới đi vòng tiếp.
+          var freshHx = bossTeleJudgeLog('HX-NE', teleSeenHx, readHpPct());
+          var posHx = readPos();
+          var dpHx = posHx ? bossTeleDodgePick(mapId, { x: pt.tx, y: pt.ty }, posHx, freshHx) : null;
+          if (dpHx) {
+            log('Boss ' + pt.name + ': thấy vòng chiêu ' + bossTeleTen(dpHx.danger.kind) + ' r=' + Math.round(dpHx.danger.r) + 'px — né sang ô (' + dpHx.pick.x + ',' + dpHx.pick.y + ') ngoài vòng, vẫn trong tầm xả skill');
+            try { await goToTile(runId, dpHx.pick.x, dpHx.pick.y, 0, BOSS_TELE.sliceMs); } catch (e) { if (!alive(runId)) throw e; }
+          } else {
+            try { await goToTile(runId, t.x, t.y, 0, 1200); }
+            catch (e) { if (!alive(runId)) throw e; /* ô vòng không tới được — sang ô kế, vẫn di chuyển liên tục */ }
+          }
           noteHp();
           // v2.0.1: đọc thêm 1 mẫu Khí Huyết sau 250ms tại ô mới — nhịp đọc cũ
           // (1 lần/ô vòng) quá thưa, đòn diện rộng trúng giữa 2 ô bị phát hiện
@@ -29348,6 +29364,10 @@ function runSchedule(runId) {
   // thì vòng này tạm nhả phím để vòng chính lái tới ô nhặt.
   function ylBossKiteWatch(runId, pt, activeFn) {
     var stopped = false;
+    // v2.1.76: bắt vòng chiêu canvas ở Yên Lãng như boss thế giới.
+    try { installVcScreenHook(); } catch (eTHyl) {}
+    S.bossTeleOn = true; S.bossTele = {}; S.bossTelePending = {};
+    var teleSeenYl = {};
     (async function () {
       var step = 0, dirSign = 1, samples = [], lastDodgeAt = 0, noMoveStreak = 0, useJoy = false, joyFailLogged = false;
       log('Yên Lãng Sơn: đánh ' + pt.name + ' — chạy vòng quanh mục tiêu bán kính ~2 ô, giữ trong tầm skill vào trụ/boss (lệnh Bui 19:00 ngày 2026-11-30); tụt máu đột ngột chỉ đảo chiều vòng né tại chỗ, KHÔNG lùi xa về cổng — chỉ máu dưới 20% mới chạy ra xa hồi máu (chốt 18:58/18:59, vòng chính lo phần lùi)');
@@ -29391,6 +29411,17 @@ function runSchedule(runId) {
         // đẩy/lái trượt) thì lái quay lại ô vòng bán kính 2 gần nhất rồi vòng
         // tiếp, giữ nhân vật trong tầm skill vào trụ/boss (lệnh Bui 19:00).
         var posNowK = readPos();
+        // v2.1.76: trong vòng chiêu tươi → bước sang ô ngoài vòng trong
+        // tầm skill quanh trụ/boss, không chỉ đảo chiều chờ nổ.
+        var freshYl = bossTeleJudgeLog('YL-NE', teleSeenYl, hp);
+        var dpYl = posNowK ? bossTeleDodgePick('yen_lang_son', { x: pt.tx, y: pt.ty }, posNowK, freshYl) : null;
+        if (dpYl) {
+          log('Yên Lãng Sơn: thấy vòng chiêu ' + bossTeleTen(dpYl.danger.kind) + ' r=' + Math.round(dpYl.danger.r) + 'px quanh ' + pt.name + ' — né sang ô (' + dpYl.pick.x + ',' + dpYl.pick.y + ') ngoài vòng, vẫn trong tầm xả skill');
+          releaseAllKeys(); joyRelease();
+          try { await goToTile(runId, dpYl.pick.x, dpYl.pick.y, 0, BOSS_TELE.sliceMs); } catch (eYl) { if (!alive(runId)) break; }
+          samples = [];
+          continue;
+        }
         var distK = ylTileDist(posNowK, pt);
         // v2.0.86 (Bui lệnh 13:22 ngày 2026-12-02: "Di chuyển đánh trụ phải
         // trong tầm skill"): đánh Trấn Sơn Bia thì lệch quá 2 ô là lái quay
@@ -29424,7 +29455,7 @@ function runSchedule(runId) {
       }
       releaseAllKeys(); joyRelease();
     })();
-    return { stop: function () { stopped = true; releaseAllKeys(); joyRelease(); } };
+    return { stop: function () { stopped = true; S.bossTeleOn = false; releaseAllKeys(); joyRelease(); } };
   }
   // Hái 1 bụi linh thảo (gợi ý 8): đứng đúng ô bụi, tắt Auto trong kênh hái
   // (cơ chế huyet_harvest như Huyết Xích — Auto kéo đi là đứt kênh), bấm
@@ -31130,9 +31161,38 @@ function runSchedule(runId) {
       if (gf && gridBlocked(gf, cx, cy)) continue;
       cands.push({ x: cx, y: cy });
     }
-    var pick = bossPickDodgeTile(cands, pos, fresh, bossPt, BOSS_TELE.dodgeMarginPx);
+    // v2.1.76: ưu tiên ô né trong tầm xả skill (Chebyshev <=4 ô quanh boss,
+    // không trùng ô boss) — né mà vẫn đánh được; vòng quá lớn không còn ô
+    // trong tầm mới lùi xa hơn.
+    var inRange = cands.filter(function (t) { return Math.max(Math.abs(t.x - bossPt.x), Math.abs(t.y - bossPt.y)) <= 4 && !(t.x === bossPt.x && t.y === bossPt.y); });
+    var pick = bossPickDodgeTile(inRange, pos, fresh, bossPt, BOSS_TELE.dodgeMarginPx) || bossPickDodgeTile(cands, pos, fresh, bossPt, BOSS_TELE.dodgeMarginPx);
     return pick ? { pick: pick, danger: danger } : null;
   }
+  // v2.1.76: canh phong ấn mọi map — nút Tương Tác đang nhắm đúng vật
+  // phong ấn/lồng/trận nhãn thì tự bấm phá, không chờ vòng việc riêng.
+  function sealTargetName(name) {
+    var n = String(name || '');
+    if (/Quang Cầu/.test(n)) return false; // đồ Phong Ấn Khe Nứt/Hư Thiên: đứng vòng, không bấm
+    return /Phong Ấn|phong ấn|Lồng|Trận Nhãn|giữ ấn|Phá Trận|phá trận/.test(n);
+  }
+  var sealWatchTimer = null, sealLastPressAt = 0;
+  function sealWatchStart(runId) {
+    sealWatchStop();
+    sealWatchTimer = setInterval(function () {
+      try {
+        if (!alive(runId) || S.duocCongBusy || dialogOpen()) return;
+        if (['fishing','conbang','hotay'].indexOf(S.mode) >= 0) return;
+        if (Date.now() - sealLastPressAt < 5000) return;
+        var tn = interactTargetName();
+        if (!sealTargetName(tn) || interactLabel() !== 'Tương Tác') return;
+        if (/Đang thu hoạch|Đang vận|đang kênh/.test(readCaption())) return;
+        sealLastPressAt = Date.now();
+        log('Phong ấn: nút Tương Tác đang nhắm "' + tn + '" tại ' + (MAPS[readMapId()] ? MAPS[readMapId()].name : readMapId()) + ' — tự bấm phá phong ấn');
+        pressDom($('#btn-attack'));
+      } catch (e) {}
+    }, 700);
+  }
+  function sealWatchStop() { if (sealWatchTimer) { clearInterval(sealWatchTimer); sealWatchTimer = null; } }
   // v2.1.18: đổi tọa độ vẽ trên canvas đệm thế giới → tọa độ px thế giới
   // (cùng công thức camera của hsgRedCellRecord nhưng không đòi đứng yên —
   // vòng chiêu phải bắt lúc đang di chuyển mới kịp né). Map Huyết Sảnh
@@ -32484,8 +32544,12 @@ function runSchedule(runId) {
       if (!alive(runId)) return 'none';
       if (readMapId() !== mapId) return 'map';
       await ensureCombatTrio(runId, 'đánh ' + (pt.label || 'điểm Hư Thiên'));
+      // v2.1.76: bắt vòng chiêu canvas + né trong tầm skill như boss thế giới.
+      try { installVcScreenHook(); } catch (eTHht) {}
+      S.bossTeleOn = true; S.bossTele = {}; S.bossTelePending = {};
+      var teleSeenHt = {};
       var hpStart = readHpPct(), fought = false, rot = null, orbitIdx = 0;
-      function finish(r) { if (rot) rot.stop(); return r; }
+      function finish(r) { S.bossTeleOn = false; if (rot) rot.stop(); return r; }
       while (alive(runId)) {
         var loopT0 = Date.now(); // v2.1.51: nghỉ tối thiểu mỗi vòng đánh, tránh busy-loop đơ web map 2
         if (Date.now() - t0 > budgetMs) return finish('budget');
@@ -32503,12 +32567,21 @@ function runSchedule(runId) {
           if (tickRes === 'stop') return finish('stop');
         }
         if (fought) {
-          var ring = hxOrbitTiles(mapId, { tx: pt.tx, ty: pt.ty }, 3);
-          if (ring.length) {
-            var ot = ring[orbitIdx++ % ring.length];
-            try { await goToTile(runId, ot.x, ot.y, 1, 6000); } catch (e) { if (!alive(runId)) throw e; }
+          var freshHt = bossTeleJudgeLog('HT-NE', teleSeenHt, hp);
+          var posHt = readPos();
+          var dpHt = posHt ? bossTeleDodgePick(mapId, { x: pt.tx, y: pt.ty }, posHt, freshHt) : null;
+          if (dpHt) {
+            log('Hư Thiên: thấy vòng chiêu ' + bossTeleTen(dpHt.danger.kind) + ' r=' + Math.round(dpHt.danger.r) + 'px tại ' + (pt.label || 'điểm đánh') + ' — né sang ô (' + dpHt.pick.x + ',' + dpHt.pick.y + ') ngoài vòng, vẫn trong tầm xả skill');
+            try { await goToTile(runId, dpHt.pick.x, dpHt.pick.y, 0, BOSS_TELE.sliceMs); } catch (e) { if (!alive(runId)) throw e; }
             if (!alive(runId)) return finish('none');
-          } else await sleep(800);
+          } else {
+            var ring = hxOrbitTiles(mapId, { tx: pt.tx, ty: pt.ty }, 3);
+            if (ring.length) {
+              var ot = ring[orbitIdx++ % ring.length];
+              try { await goToTile(runId, ot.x, ot.y, 1, BOSS_TELE.sliceMs); } catch (e) { if (!alive(runId)) throw e; }
+              if (!alive(runId)) return finish('none');
+            } else await sleep(800);
+          }
         } else await sleep(800);
       }
       return finish('none');
@@ -38022,6 +38095,7 @@ function runSchedule(runId) {
     stopAutoWatchdog(); S.autoWant = false; S.gameAutoDC = false; S.duocCongBusy = false; // v1.51: dừng canh Auto cùng phiên
     kaStop(); // v1.74: dừng giữ trang sống cùng phiên (tắt âm thanh + nhả khóa màn hình)
     randEventWatchStop(); // v1.99: dừng theo dõi thông báo Thiên Đạo cùng phiên
+    sealWatchStop(); // v2.1.76: dừng canh phong ấn cùng phiên
     if (S.autoWatchCount > 0) log('Canh Auto: phiên này đã tự bật lại Auto ' + S.autoWatchCount + ' lần (game tự tắt giữa chừng)');
     releaseAllInputs(); // nhả toàn bộ phím/joystick/dpad ngay, không để nhân vật tự đi tiếp
     if (stoppedMode === 'fishing') stopFishingGame(); // dừng luôn tự động câu của game
@@ -38244,6 +38318,7 @@ function runSchedule(runId) {
     startAutoWatchdog(); // v1.51: canh Auto tự tắt trong suốt phiên chạy
     kaStart(); // v1.74: giữ trang sống Safari (Wake Lock + âm thanh im lặng) suốt phiên
     randEventWatchStart(); // v1.99: theo dõi thông báo Thiên Đạo (sự kiện ngẫu nhiên) suốt phiên — lịch trình tự chen ngang xử lý
+    sealWatchStart(runId); // v2.1.76: canh phá phong ấn mọi map suốt phiên
     bgStart(); // v2.0.9: nhịp nền song song (việc nhà nền + canh giờ boss) suốt phiên
     mapEnterAutoWatchStart(runId); // v2.0.86: vào map nào cũng bật Auto đánh (Bui lệnh 13:22 ngày 2026-12-02)
     S.steerMethod = null; camAnchor = null; // mỗi phiên chạy dò lại cách lái + neo camera từ đầu
@@ -39561,7 +39636,7 @@ function runSchedule(runId) {
     hsgPartySlotInfo: hsgPartySlotInfo, hsgSectorPenalty: hsgSectorPenalty, hsgOrbitTile: hsgOrbitTile,
     hsgDarkStandTile: hsgDarkStandTile, hsgDenPathPlan: hsgDenPathPlan, hsgPhuRetreatTile: hsgPhuRetreatTile,
     hsgGateWaitTile: hsgGateWaitTile, hsgTeleBaoMs: hsgTeleBaoMs, hsgCandidatesAround: hsgCandidatesAround, // v2.1.42: tổ đội + né bẫy (hàm thuần)
-    BOSS_TELE: BOSS_TELE, BOSS_TELE_COLORS: BOSS_TELE_COLORS, bossTeleKindOf: bossTeleKindOf, bossTeleTen: bossTeleTen, bossTeleWindupMs: bossTeleWindupMs, bossTeleFromRows: bossTeleFromRows, bossTeleInside: bossTeleInside, bossPickDodgeTile: bossPickDodgeTile, bossTeleVerdict: bossTeleVerdict, // v2.1.22: né vòng chiêu boss thế giới + Lãm Làng (hàm thuần)
+    BOSS_TELE: BOSS_TELE, BOSS_TELE_COLORS: BOSS_TELE_COLORS, bossTeleKindOf: bossTeleKindOf, bossTeleTen: bossTeleTen, bossTeleWindupMs: bossTeleWindupMs, bossTeleFromRows: bossTeleFromRows, bossTeleInside: bossTeleInside, bossPickDodgeTile: bossPickDodgeTile, bossTeleVerdict: bossTeleVerdict, sealTargetName: sealTargetName, // v2.1.22: né vòng chiêu boss thế giới + Lãm Làng (hàm thuần)
     hsgSafeCell: hsgSafeCell, hsgNextStep: hsgNextStep, hsgVanAssign: hsgVanAssign, hsgGuardTile: hsgGuardTile, vnDetectMap: vnDetectMap, vnPickMapByScores: vnPickMapByScores, runHacSatGiao: runHacSatGiao,
     YL_ULT_BAND_PCT: YL_ULT_BAND_PCT, // v2.0.75: mốc % máu tuyệt chiêu
     YL_WAKE_RUSH_SEC: YL_WAKE_RUSH_SEC, // v2.0.75: ngưỡng dồn bia trước mốc tỉnh (SỐ TẠM)
