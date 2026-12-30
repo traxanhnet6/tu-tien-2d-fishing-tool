@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.64
+// @version      2.1.65
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -304,7 +304,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.64';
+    return '2.1.65';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20497,6 +20497,77 @@ var ITEM_SLOT = {};
     return { cfg: cfg, he: he, sorted: sorted };
   }
 
+
+  // v2.1.65: TỰ GÁN chiêu vào ô H/J/K/L qua bảng chọn của game (#qs-edit ->
+  // chạm ô -> #qs-picker .qs-cand), không chỉ xếp thứ tự xả chiêu đã gán.
+  var _comboAssigning=false,_comboAssignSig='',_comboAssignAt=0;
+  function comboDesired(cands,cfg,he){
+    var order=comboOrderList(cfg,he);
+    function rank(c){var n=comboNorm(c.name);
+      if(/^(liet hoa|tu linh|loan loi hoa)/.test(n))return 900;
+      for(var i=0;i<order.length;i++)if(order[i]&&n.indexOf(order[i])>=0)return i;
+      if(he&&comboHeOfSkill(c.name)===he)return 100;
+      return 200;}
+    return cands.slice().sort(function(a,b){return rank(a)-rank(b)}).slice(0,4);
+  }
+  async function comboAssignSlots(reason){
+    var cfg=comboCfg(); if(!cfg.on||_comboAssigning)return;
+    if(Date.now()-_comboAssignAt<20000)return;
+    try{if(!worldReady())return; var ti=readTargetInfo(); if(ti&&ti.name)return;}catch(e){}
+    var edit=document.getElementById('qs-edit'); if(!edit)return;
+    _comboAssigning=true; _comboAssignAt=Date.now();
+    try{
+      // Mở picker ô 0 để đọc toàn bộ chiêu đã học + nhận hệ từ đa số chiêu.
+      pressDom(edit); await sleep(350);
+      var slot0=document.getElementById('qs-0'); if(slot0)pressDom(slot0); await sleep(450);
+      var picker=document.getElementById('qs-picker');
+      var cands=[];
+      if(picker&&!picker.classList.contains('hidden')){
+        var group='';
+        Array.prototype.forEach.call(picker.children,function(ch){
+          if(ch.classList&&ch.classList.contains('qs-picker-group'))group=ch.textContent.trim();
+          if(group==='Chiêu thức')Array.prototype.forEach.call(ch.querySelectorAll('.qs-cand'),function(b){
+            var nm=((b.querySelector('.qs-cand-ten')||{}).textContent||'').trim();
+            if(nm)cands.push({name:nm});
+          });
+        });
+      }
+      if(!cands.length){log('Combo: chưa đọc được danh sách chiêu đã học trong bảng gán phím — thử lại sau');return;}
+      var he=cfg.he!=='auto'?cfg.he:comboDetectHe(cands.map(function(c){return{name:c.name}}));
+      var want=comboDesired(cands,cfg,he);
+      var cur=readSkillSlots().map(function(x){return x.name});
+      var sig=(he||'?')+'|'+want.map(function(x){return x.name}).join('>');
+      if(cur.join('>')===want.map(function(x){return x.name}).join('>')){
+        if(sig!==_comboAssignSig){_comboAssignSig=sig;log('Combo đã tự cài đúng hệ '+(he?COMBO_HE[he].ten:'?')+': '+cur.join(' → '));}
+        return;
+      }
+      log('Combo tự cài theo hệ '+(he?COMBO_HE[he].ten:'chưa nhận')+' ('+(reason||'kiểm tra')+'): '+cur.join(' → ')+'  ⇒  '+want.map(function(x){return x.name}).join(' → '));
+      for(var i=0;i<want.length;i++){
+        var slot=document.getElementById('qs-'+i); if(!slot)continue;
+        pressDom(slot); await sleep(400);
+        picker=document.getElementById('qs-picker'); var btn=null,group2='';
+        if(picker)Array.prototype.forEach.call(picker.children,function(ch){
+          if(ch.classList&&ch.classList.contains('qs-picker-group'))group2=ch.textContent.trim();
+          if(group2==='Chiêu thức'&&!btn)Array.prototype.forEach.call(ch.querySelectorAll('.qs-cand'),function(b){
+            var nm=((b.querySelector('.qs-cand-ten')||{}).textContent||'').trim();
+            if(nm===want[i].name)btn=b;
+          });
+        });
+        if(btn){pressDom(btn);await sleep(400);}
+        else log('Combo: không thấy chiêu '+want[i].name+' để gán ô '+(i+1));
+      }
+      await sleep(300);
+      var after=readSkillSlots().map(function(x){return x.name});
+      _comboAssignSig=sig; _comboInstalledSig='';
+      log('Combo sau tự cài: '+after.join(' → ')+(after.join('>')===want.map(function(x){return x.name}).join('>')?' ✓ đúng combo hệ '+(he?COMBO_HE[he].ten:'?'):' — chưa khớp hết, sẽ thử lại khi rảnh'));
+    }catch(e){log('Combo tự cài lỗi: '+(e&&e.message||e)+' — thử lại sau');}
+    finally{
+      try{var ed=document.getElementById('qs-edit'); if(ed&&(ed.textContent||'').trim()==='✓')pressDom(ed);}catch(e){}
+      _comboAssigning=false;
+    }
+  }
+  setInterval(function(){comboAssignSlots('tự kiểm tra');},30000);
+
   function readSkillSlots() {
     var out = [];
     for (var i = 0; i < 4; i++) {
@@ -38331,7 +38402,7 @@ function runSchedule(runId) {
       '<div id="ttpx-update-row" style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="ttpx-update" style="background:#2a6f5a;color:#fff;border:0;border-radius:6px;padding:4px 8px">Cập nhật tool</button><span id="ttpx-update-status" style="color:#b9d6c7">Đang chạy v' + TOOL_VERSION + '</span></div>' +
       // v1.74 (Bui lệnh 21:55): ô giữ trang sống Safari — hiện ở cả lưới lẫn bảng chi tiết
       '<div id="ttpx-keepalive-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-keepalive"> Giữ trang sống (Safari chạy ẩn)</label><span id="ttpx-keepalive-status" style="color:#b9d6c7"></span></div>' +
-      '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Combo kỹ năng tự động theo hệ phái (mở tool tự nhận hệ, tự cài combo)</label>' +
+       '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button id="ttpx-combo-toggle" style="background:#2a6f5a;color:#fff;border:0;border-radius:6px;padding:6px 10px;font-weight:700">⚔ Combo skill: BẬT</button><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Tự cài combo theo hệ tu đã chọn</label></div>' +
       '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ phái:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ phái nhân vật</option><option value="chinh">Chính Tu (Kiếm Tu)</option><option value="the">Thể Tu</option><option value="nho">Nho Tu</option><option value="thien">Thiền Tu</option><option value="ma">Ma Tu (Quỷ Tu)</option><option value="hop">Mị Tu</option><option value="huyet">Huyết Tu</option><option value="doc">Độc Tu</option></select></div>' +
       '<input id="ttpx-combo-order" placeholder="Thứ tự combo tự gõ (để trống = combo theo hệ phái), ví dụ: Vạn Kiếm Quy Tông, Tiểu Canh Kiếm Trận" autocomplete="off" style="width:100%;margin-top:4px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
       '<div id="ttpx-combo-status" style="margin-top:3px;color:#b9d6c7">Combo: đang tự nhận hệ phái…</div></div>' +
@@ -38498,12 +38569,12 @@ function runSchedule(runId) {
     renderEventToggles();
     // v2.1.55: cài đặt combo theo hệ phái + mở bảng là tự nhận hệ, tự cài combo
     (function () {
-      var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order');
+      var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order'), tgBtn = $('#ttpx-combo-toggle'); function paintComboBtn(){ if(tgBtn){var on=comboCfg().on; tgBtn.textContent=on?'⚔ Combo skill: BẬT':'⚔ Combo skill: TẮT'; tgBtn.style.background=on?'#2a6f5a':'#5a2a2a';} if(onCb)onCb.checked=comboCfg().on; }
       var cfg0 = comboCfg();
-      if (onCb) { onCb.checked = cfg0.on; onCb.addEventListener('change', function () { comboCfgSet({ on: onCb.checked }); _comboInstalledSig = ''; comboAutoInstall('anh đổi cài đặt'); }); }
-      if (heSel) { heSel.value = cfg0.he; heSel.addEventListener('change', function () { comboCfgSet({ he: heSel.value }); _comboInstalledSig = ''; comboAutoInstall('anh chọn hệ'); }); }
-      if (ordIn) { ordIn.value = cfg0.order; ordIn.addEventListener('change', function () { comboCfgSet({ order: ordIn.value }); _comboInstalledSig = ''; comboAutoInstall('anh gõ thứ tự combo'); }); }
-      comboAutoInstall('mở tool');
+      paintComboBtn(); if (tgBtn) tgBtn.addEventListener('click', function () { var on=!comboCfg().on; comboCfgSet({on:on}); paintComboBtn(); _comboInstalledSig=''; comboAutoInstall(on?'anh bật combo':'anh tắt combo'); if(on){_comboAssignAt=0; comboAssignSlots('anh bật combo');} }); if (onCb) { onCb.checked = cfg0.on; onCb.addEventListener('change', function () { comboCfgSet({ on: onCb.checked }); paintComboBtn(); _comboInstalledSig = ''; comboAutoInstall('anh đổi cài đặt'); if(onCb.checked){_comboAssignAt=0; comboAssignSlots('anh bật combo');} }); }
+      if (heSel) { heSel.value = cfg0.he; heSel.addEventListener('change', function () { comboCfgSet({ he: heSel.value }); _comboInstalledSig = ''; comboAutoInstall('anh chọn hệ'); _comboAssignAt=0; comboAssignSlots('anh chọn hệ'); }); }
+      if (ordIn) { ordIn.value = cfg0.order; ordIn.addEventListener('change', function () { comboCfgSet({ order: ordIn.value }); _comboInstalledSig = ''; comboAutoInstall('anh gõ thứ tự combo'); _comboAssignAt=0; comboAssignSlots('anh gõ thứ tự'); }); }
+      comboAutoInstall('mở tool'); setTimeout(function(){comboAssignSlots('mở tool');},2500);
     })();
     // v2.0.9: ô chọn tính năng nền song song (lưu ttpx_bg_v1, mặc định BẬT cả hai)
     (function () {
