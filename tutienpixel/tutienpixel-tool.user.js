@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.68
+// @version      2.1.69
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.69 combo nam trong logic tu dong skill: khi danh chi chon/xa chieu dung he theo combo, sai he khong bam, thieu chieu dung he tu cai lai khi ranh.
 // v2.1.68 them muc Chuc nang bat/tat (combo/san boss/Lich trinh/farm/su kien), luu ben ttpx_features_v1, mac dinh bat dung luat.
 // v2.1.66 combo bang ten chieu that tung he, khop nguyen ten, khong doan.
 
@@ -20472,7 +20473,11 @@ var ITEM_SLOT = {};
       if (he && comboHeOfSkill(sl && sl.name) === he) return 100 + (sl.i || 0);
       return 200 + (sl.i || 0);
     }
-    return (slots || []).slice().sort(function (a, b) { return rank(a) - rank(b); });
+    var list=(slots||[]).slice();
+    // v2.1.69: combo trong logic tu dong skill — da biet he thi chi giu chieu dung he
+    // (+ tran ban de formationWatch tu dat), chieu sai he/chung khong duoc xa khi danh.
+    if(he) list=list.filter(function(sl){var n=comboNorm(sl&&sl.name);return /^(liet hoa|tu linh|loan loi hoa)/.test(n)||comboHeOfSkill(sl&&sl.name)===he;});
+    return list.sort(function (a, b) { return rank(a) - rank(b); });
   }
   var _comboInstalledSig = '';
   // Mở tool là tự cài combo: nhận hệ, xếp combo từ ô chiêu hiện tại, log rõ.
@@ -20622,9 +20627,13 @@ var ITEM_SLOT = {};
         comboAutoInstall('vào trận');
         var assigned = comboSortSlots(slots.filter(function (s) { return s.el && s.name && s.name !== 'Trống'; }));
         if (!assigned.length) {
-          if (!noSkillLogged) { noSkillLogged = true; log('Kỹ năng: cả 4 ô kỹ năng đều trống — không bấm được chiêu nào (gán kỹ năng vào ô trước)'); }
-          break;
+          // v2.1.69: chua co chieu dung he trong o — tu cai combo khi ranh (khong muc tieu), cho thay vi bam sai he/thoat vong
+          if (!noSkillLogged) { noSkillLogged = true; log('Tự động skill/combo: chưa có chiêu đúng hệ trong ô — tự cài combo đúng hệ khi rảnh, không xả chiêu sai hệ'); }
+          var _ti2=null; try{_ti2=readTargetInfo();}catch(e){}
+          if(!_ti2||!_ti2.name){ _comboAssignAt=0; comboAssignSlots('tự động skill thiếu chiêu đúng hệ'); }
+          await sleep(1500); continue;
         }
+        noSkillLogged=false;
         if (cdReadable === false) {
           var s = assigned[idx++ % assigned.length];
           pressDom(s.el); presses++;
@@ -22303,7 +22312,7 @@ var ITEM_SLOT = {};
   // công tắc sự kiện (đến giờ phải đi ngay, luật cũ giữ nguyên).
   var FEAT_KEY = 'ttpx_features_v1';
   var FEAT_DEFS = [
-    { id: 'combo', ten: '⚔ Combo skill theo hệ tu' },
+    { id: 'combo', ten: '⚔ Tự động skill / combo đúng hệ' },
     { id: 'boss', ten: '👹 Săn boss (canh giờ + chen ngang)' },
     { id: 'schedule', ten: '🗓 Lịch trình tự động' },
     { id: 'farm', ten: '🌾 Farm (Auto Farm/Phong Địa/Thảo Dược)' },
@@ -38457,7 +38466,7 @@ function runSchedule(runId) {
       '<div id="ttpx-update-row" style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="ttpx-update" style="background:#2a6f5a;color:#fff;border:0;border-radius:6px;padding:4px 8px">Cập nhật tool</button><span id="ttpx-update-status" style="color:#b9d6c7">Đang chạy v' + TOOL_VERSION + '</span></div>' +
       // v1.74 (Bui lệnh 21:55): ô giữ trang sống Safari — hiện ở cả lưới lẫn bảng chi tiết
       '<div id="ttpx-keepalive-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-keepalive"> Giữ trang sống (Safari chạy ẩn)</label><span id="ttpx-keepalive-status" style="color:#b9d6c7"></span></div>' +
-       '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button id="ttpx-combo-toggle" style="background:#2a6f5a;color:#fff;border:0;border-radius:6px;padding:6px 10px;font-weight:700">⚔ Combo skill: BẬT</button><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Tự cài combo theo hệ tu đã chọn</label></div>' +
+       '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button id="ttpx-combo-toggle" style="background:#2a6f5a;color:#fff;border:0;border-radius:6px;padding:6px 10px;font-weight:700">⚔ Tự động skill / combo: BẬT</button><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Tự động skill: tự chọn + cài combo đúng hệ khi đánh</label></div>' +
       '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ phái:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ phái nhân vật</option><option value="chinh">Chính Tu (Kiếm Tu)</option><option value="the">Thể Tu</option><option value="nho">Nho Tu</option><option value="thien">Thiền Tu</option><option value="ma">Ma Tu (Quỷ Tu)</option><option value="hop">Mị Tu</option><option value="huyet">Huyết Tu</option><option value="doc">Độc Tu</option></select></div>' +
       '<input id="ttpx-combo-order" placeholder="Thứ tự combo tự gõ (để trống = combo theo hệ phái), ví dụ: Vạn Kiếm Quy Tông, Tiểu Canh Kiếm Trận" autocomplete="off" style="width:100%;margin-top:4px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
       '<div id="ttpx-combo-status" style="margin-top:3px;color:#b9d6c7">Combo: đang tự nhận hệ phái…</div></div>' +
@@ -38662,7 +38671,7 @@ function runSchedule(runId) {
     })();
     // v2.1.55: cài đặt combo theo hệ phái + mở bảng là tự nhận hệ, tự cài combo
     (function () {
-      var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order'), tgBtn = $('#ttpx-combo-toggle'); function paintComboBtn(){ var fe=document.getElementById('ttpx-feat-combo'); if(fe)fe.checked=comboCfg().on; featSet('combo',comboCfg().on); if(tgBtn){var on=comboCfg().on; tgBtn.textContent=on?'⚔ Combo skill: BẬT':'⚔ Combo skill: TẮT'; tgBtn.style.background=on?'#2a6f5a':'#5a2a2a';} if(onCb)onCb.checked=comboCfg().on; }
+      var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order'), tgBtn = $('#ttpx-combo-toggle'); function paintComboBtn(){ var fe=document.getElementById('ttpx-feat-combo'); if(fe)fe.checked=comboCfg().on; featSet('combo',comboCfg().on); if(tgBtn){var on=comboCfg().on; tgBtn.textContent=on?'⚔ Tự động skill / combo: BẬT':'⚔ Tự động skill / combo: TẮT'; tgBtn.style.background=on?'#2a6f5a':'#5a2a2a';} if(onCb)onCb.checked=comboCfg().on; }
       var cfg0 = comboCfg();
       paintComboBtn(); if (tgBtn) tgBtn.addEventListener('click', function () { var on=!comboCfg().on; comboCfgSet({on:on}); paintComboBtn(); _comboInstalledSig=''; comboAutoInstall(on?'anh bật combo':'anh tắt combo'); if(on){_comboAssignAt=0; comboAssignSlots('anh bật combo');} }); if (onCb) { onCb.checked = cfg0.on; onCb.addEventListener('change', function () { comboCfgSet({ on: onCb.checked }); paintComboBtn(); _comboInstalledSig = ''; comboAutoInstall('anh đổi cài đặt'); if(onCb.checked){_comboAssignAt=0; comboAssignSlots('anh bật combo');} }); }
       if (heSel) { heSel.value = cfg0.he; heSel.addEventListener('change', function () { comboCfgSet({ he: heSel.value }); _comboInstalledSig = ''; comboAutoInstall('anh chọn hệ'); _comboAssignAt=0; comboAssignSlots('anh chọn hệ'); }); }
