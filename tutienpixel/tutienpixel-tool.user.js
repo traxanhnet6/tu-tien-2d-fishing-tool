@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.66
+// @version      2.1.67
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.67 them muc Chuc nang bat/tat (combo/san boss/Lich trinh/farm/su kien), luu ben ttpx_features_v1, mac dinh bat dung luat.
 // v2.1.66 combo bang ten chieu that tung he, khop nguyen ten, khong doan.
 
 // ============ v2.1.64 (30/12/2026): xoá tên acc ví dụ trong placeholder ô tên nhân vật farm rùa, thay gợi ý chung. ============
@@ -306,7 +307,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.66';
+    return '2.1.67';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -22293,7 +22294,39 @@ var ITEM_SLOT = {};
   // bật"): canh giờ boss nền LUÔN BẬT — bỏ qua lựa chọn tắt đã lưu (như
   // pkchinhma ở evOn). Việc có săn thật hay không vẫn qua cổng cảnh giới
   // evOn('boss') (Luyện Khí không săn theo chốt 09:19).
-  function bgOn(kind) { if (kind === 'boss') return true; return !!bgLoad()[kind]; }
+  // v2.1.67 (Bui lệnh 16:30 ngày 30/12/2026: thêm phần bật chức năng ở
+  // tool): mục "Chức năng" bật/tắt rõ 5 chức năng — combo skill, săn boss,
+  // Lịch trình, farm, sự kiện — lưu bền ttpx_features_v1, mặc định BẬT hết
+  // đúng luật đứng (săn boss/sự kiện/Lịch trình/combo luôn bật; chỉ tắt khi
+  // Bui tự tắt ở mục này, lựa chọn tắt được tôn trọng cả khi mở lại tool).
+  // Sự kiện khóa cứng Côn Bằng/Vận Tiêu/Đại Hội + PK Chính Ma không theo
+  // công tắc sự kiện (đến giờ phải đi ngay, luật cũ giữ nguyên).
+  var FEAT_KEY = 'ttpx_features_v1';
+  var FEAT_DEFS = [
+    { id: 'combo', ten: '⚔ Combo skill theo hệ tu' },
+    { id: 'boss', ten: '👹 Săn boss (canh giờ + chen ngang)' },
+    { id: 'schedule', ten: '🗓 Lịch trình tự động' },
+    { id: 'farm', ten: '🌾 Farm (Auto Farm/Phong Địa/Thảo Dược)' },
+    { id: 'events', ten: '🎉 Sự kiện lịch tuần' }
+  ];
+  function featLoad() {
+    var d = { combo: true, boss: true, schedule: true, farm: true, events: true };
+    try { var o = JSON.parse(localStorage.getItem(FEAT_KEY) || 'null'); if (o && typeof o === 'object') { for (var k in d) if (k in o) d[k] = o[k] !== false; } } catch (e) {}
+    return d;
+  }
+  function featOn(id) { return featLoad()[id] !== false; }
+  function featSet(id, on) {
+    var m = featLoad(); m[id] = !!on;
+    try { localStorage.setItem(FEAT_KEY, JSON.stringify(m)); } catch (e) {}
+    return m;
+  }
+  function featRender() {
+    FEAT_DEFS.forEach(function (f) {
+      var el = document.getElementById('ttpx-feat-' + f.id);
+      if (el) el.checked = featOn(f.id);
+    });
+  }
+  function bgOn(kind) { if (kind === 'boss') return featOn('boss'); return !!bgLoad()[kind]; }
   function bgSet(kind, on) {
     var m = bgLoad(); m[kind] = !!on;
     try { localStorage.setItem(BG_KEY, JSON.stringify(m)); } catch (e) {}
@@ -22308,6 +22341,7 @@ var ITEM_SLOT = {};
   // Trúc Cơ không săn thật (evOn chặn mỗi nhịp) — chỉ ghi nhật ký cho rõ.
   // Chỉ gọi tại điểm mở khoá thành công (1 lần/phiên trang).
   function bossAutoOnAtOpen() {
+    if (!featOn('boss')) { log('Mở tool: săn boss đang TẮT ở mục Chức năng (anh tự tắt, lưu bền) — không tự bật lại; bật lại ở mục Chức năng khi muốn săn'); return; }
     var ri = readRealmInfo();
     if (ri && !isTrucCoUpRealm(ri)) {
       log('Mở tool: nhân vật đang ' + ri.name + ' (dưới Trúc Cơ) — canh giờ boss luôn bật theo lệnh 12:50 nhưng acc dưới Trúc Cơ không săn boss theo chốt 09:19 ngày 2026-11-29, chỉ tự câu Côn Bằng căn giờ (lên Trúc Cơ là tự săn boss)');
@@ -22335,6 +22369,11 @@ var ITEM_SLOT = {};
     // trình tự BẬT — thay chốt v2.0.61 "công tắc đang TẮT thì không tự
     // bật". Tắt tay/lái tay vẫn tắt được TRONG phiên (phần đó của v2.0.61
     // giữ nguyên), nhưng mở tool lần sau công tắc lại tự BẬT.
+    if (!featOn('schedule')) {
+      schedSetOn(false);
+      log('Mở tool: Lịch trình đang TẮT ở mục Chức năng (anh tự tắt, lưu bền) — không tự bật lại; bật lại ở mục Chức năng khi muốn chạy lịch');
+      return;
+    }
     if (!schedOnGet()) {
       schedSetOn(true, 'mở tool — Lịch trình tự bật sẵn, không cần bấm bật tay (Bui lệnh 14:51 ngày 2026-12-02)');
     }
@@ -23347,6 +23386,10 @@ var ITEM_SLOT = {};
     // pkchinhma LUÔN BẬT, bỏ qua cả lựa chọn tắt đã lưu (ngoại lệ của luật
     // tắt-tay-thắng v2.0.19, chỉ áp mục này theo lệnh trực tiếp của Bui).
     if (id === 'pkchinhma') return true;
+    // v2.1.67: công tắc Sự kiện ở mục Chức năng tắt = không tự làm sự kiện
+    // lịch tuần (trừ khóa cứng Côn Bằng/Vận Tiêu/Đại Hội + PK Chính Ma ở
+    // trên/dưới — đến giờ vẫn phải đi ngay theo luật cũ).
+    if (!featOn('events') && id !== 'conbang' && id !== 'vantieu' && id !== 'daihoi' && id !== 'boss') return false;
     // v2.0.56 (Bui chốt luật 12:50 ngày 2026-12-01: "Giờ câu Côn Bằng với đi
     // tiêu + Đại Hội Tu Tiên là khóa cứng sự kiện đến giờ phải làm" + 12:51
     // "Đến giờ phải đi ngay"): 3 sự kiện KHÓA CỨNG — Côn Bằng (12:30/19:30),
@@ -23363,6 +23406,7 @@ var ITEM_SLOT = {};
     // săn boss, chỉ Trúc Cơ trở lên săn; lệnh 12:50 không nhắc cảnh giới nên
     // không gỡ cổng này). Chưa đọc được cảnh giới thì coi như bật (như cũ).
     if (id === 'boss') {
+      if (!featOn('boss')) return false; // v2.1.67: anh tự tắt săn boss ở mục Chức năng
       var riEv = readRealmInfo();
       if (riEv) return isTrucCoUpRealm(riEv);
       return true;
@@ -37911,6 +37955,12 @@ function runSchedule(runId) {
   }
   function startTool(mode, opts) {
     var manualPress = !!(opts && opts.manual); // v2.0.61: người ấn nút trên bảng tool (thao tác tay)
+    // v2.1.67: công tắc Farm ở mục Chức năng tắt = không chạy chế độ farm
+    // (Auto Farm/Phong Địa/Thảo Dược); Lịch trình vẫn chạy sự kiện/boss.
+    if ((mode === 'autofarm' || mode === 'phongdia' || mode === 'thaoduoc') && !featOn('farm')) {
+      log('Farm đang TẮT ở mục Chức năng (anh tự tắt, lưu bền) — không chạy ' + modeLabel(mode) + '; bật lại Farm ở mục Chức năng khi muốn farm');
+      return;
+    }
     // v2.1.43: chọn Vận Tiêu tay = độc quyền — xóa hàng đợi chế độ cũ +
     // ghi nhớ quay lại lệnh cứng cũ ngay từ đầu (kể cả khi tool đang
     // dừng mềm chờ chạy lại, hàng đợi cũ còn nằm đó chờ queueAdvance).
@@ -38411,6 +38461,9 @@ function runSchedule(runId) {
       '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ phái:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ phái nhân vật</option><option value="chinh">Chính Tu (Kiếm Tu)</option><option value="the">Thể Tu</option><option value="nho">Nho Tu</option><option value="thien">Thiền Tu</option><option value="ma">Ma Tu (Quỷ Tu)</option><option value="hop">Mị Tu</option><option value="huyet">Huyết Tu</option><option value="doc">Độc Tu</option></select></div>' +
       '<input id="ttpx-combo-order" placeholder="Thứ tự combo tự gõ (để trống = combo theo hệ phái), ví dụ: Vạn Kiếm Quy Tông, Tiểu Canh Kiếm Trận" autocomplete="off" style="width:100%;margin-top:4px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
       '<div id="ttpx-combo-status" style="margin-top:3px;color:#b9d6c7">Combo: đang tự nhận hệ phái…</div></div>' +
+      '<div id="ttpx-feat-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><b>Chức năng — bật/tắt</b><div style="color:#8fb3a2">Mặc định bật hết đúng luật; tắt ở đây là lưu bền, mở lại tool vẫn giữ lựa chọn của anh.</div>' +
+      FEAT_DEFS.map(function (f) { return '<div style="margin:3px 0"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-feat-' + f.id + '" data-feat="' + f.id + '"> ' + f.ten + '</label></div>'; }).join('') +
+      '</div>' +
       '<div id="ttpx-kyngo-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-kyngo-hunt"> Săn Kỳ Ngộ (Truyền Tống Trận)</label><span style="color:#b9d6c7">mặc định tắt · bật: tự dịch chuyển qua lại 10 Linh Thạch/lượt đến khi rơi vào Chiến Trường Ngoại Vực, dừng khi hết Linh Thạch/bỏ tích/Dừng</span></div>' +
       '<div id="ttpx-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"></div>' +
       '<div id="ttpx-body" style="display:none">' +
@@ -38545,7 +38598,7 @@ function runSchedule(runId) {
         '<div id="ttpx-bg" style="margin-top:6px;border-top:1px solid #3a5a4a;padding-top:4px">' +
           '<b>Tính năng nền — chạy song song với chế độ chính</b>' +
           '<div style="margin:3px 0"><label style="margin-right:8px"><input type="checkbox" id="ttpx-bg-hk"> Việc nhà nền (đeo đồ mạnh hơn + mở rương/túi quà)</label>' +
-          '<label><input type="checkbox" id="ttpx-bg-boss" checked disabled> Canh giờ boss + chen ngang săn boss (luôn bật)</label></div>' +
+          '<label><input type="checkbox" id="ttpx-bg-boss" checked> Canh giờ boss + chen ngang săn boss (bật/tắt ở mục Chức năng)</label></div>' +
           '<div style="margin:3px 0"><label><input type="checkbox" id="ttpx-autoequip"> Tự thay trang bị (mặc định TẮT — không tích thì tool tuyệt đối không tự thay đồ; tích mới tự đeo đồ mạnh hơn khi có đồ mới/lên cảnh giới, vẫn không thay giữa trận đánh nhau)</label></div>' +
           '<div style="color:#8fb3a2">Luôn song song: thống kê phiên · canh Auto · giữ trang sống · Map sáng · theo dõi Thiên Đạo. Luyện đan tự động chạy ở ranh giới vòng farm/lịch trình/nhiệm vụ/thu thập. Chế độ chính (farm/câu/Huyết Xích/Đại Hội...) loại trừ nhau — bấm chế độ khác (hoặc lệnh từ app) khi đang chạy sẽ ngắt việc đang làm chạy ngay, không hàng đợi; chỉ lệnh Côn Bằng mới xếp hàng chờ đúng giờ.</div>' +
           '<div id="ttpx-queue" style="margin-top:3px">Hàng đợi chế độ: trống</div></div>' +
@@ -38572,9 +38625,44 @@ function runSchedule(runId) {
     document.body.appendChild(d);
     azInstall(d); // v1.75: chống Safari tự thu phóng khi chạm ô nhập trong bảng tool
     renderEventToggles();
+    // v2.1.67: mục Chức năng bật/tắt — nối vào cơ chế sẵn có từng chức năng
+    (function () {
+      featRender();
+      FEAT_DEFS.forEach(function (f) {
+        var el = document.getElementById('ttpx-feat-' + f.id);
+        if (!el) return;
+        el.addEventListener('change', function () {
+          var on = el.checked;
+          featSet(f.id, on);
+          log('Chức năng ' + f.ten + ': ' + (on ? 'BẬT' : 'TẮT') + ' (lưu bền, mở lại tool vẫn giữ)');
+          if (f.id === 'combo') {
+            comboCfgSet({ on: on }); _comboInstalledSig = '';
+            var tg = $('#ttpx-combo-toggle'), cb = $('#ttpx-combo-on');
+            if (tg) { tg.textContent = on ? '⚔ Combo skill: BẬT' : '⚔ Combo skill: TẮT'; tg.style.background = on ? '#2a6f5a' : '#5a2a2a'; }
+            if (cb) cb.checked = on;
+            comboAutoInstall(on ? 'anh bật combo ở mục Chức năng' : 'anh tắt combo ở mục Chức năng');
+            if (on) { _comboAssignAt = 0; comboAssignSlots('anh bật combo ở mục Chức năng'); }
+          } else if (f.id === 'boss') {
+            var bc = $('#ttpx-bg-boss'); if (bc) { bc.checked = on; bc.disabled = false; }
+            if (!on) { S.bossNext = null; if (S.mode !== 'schedule' && S.mode !== 'boss') S.bossDepartAt = null; }
+            else { S.bgBossLastAt = 0; }
+          } else if (f.id === 'schedule') {
+            schedSetOn(on, on ? 'anh bật Lịch trình ở mục Chức năng' : 'anh tắt Lịch trình ở mục Chức năng — làm theo thao tác tay');
+            if (on && !S.running) startTool('schedule');
+            if (!on && S.running && S.mode === 'schedule') stopTool('anh tắt Lịch trình ở mục Chức năng');
+          } else if (f.id === 'farm') {
+            if (!on && S.running && (S.mode === 'autofarm' || S.mode === 'phongdia' || S.mode === 'thaoduoc')) stopTool('anh tắt Farm ở mục Chức năng');
+          } else if (f.id === 'events') {
+            renderEventToggles();
+          }
+        });
+      });
+      // đồng bộ ban đầu: combo theo công tắc Chức năng (mặc định bật)
+      if (comboCfg().on !== featOn('combo')) comboCfgSet({ on: featOn('combo') });
+    })();
     // v2.1.55: cài đặt combo theo hệ phái + mở bảng là tự nhận hệ, tự cài combo
     (function () {
-      var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order'), tgBtn = $('#ttpx-combo-toggle'); function paintComboBtn(){ if(tgBtn){var on=comboCfg().on; tgBtn.textContent=on?'⚔ Combo skill: BẬT':'⚔ Combo skill: TẮT'; tgBtn.style.background=on?'#2a6f5a':'#5a2a2a';} if(onCb)onCb.checked=comboCfg().on; }
+      var onCb = $('#ttpx-combo-on'), heSel = $('#ttpx-combo-he'), ordIn = $('#ttpx-combo-order'), tgBtn = $('#ttpx-combo-toggle'); function paintComboBtn(){ var fe=document.getElementById('ttpx-feat-combo'); if(fe)fe.checked=comboCfg().on; featSet('combo',comboCfg().on); if(tgBtn){var on=comboCfg().on; tgBtn.textContent=on?'⚔ Combo skill: BẬT':'⚔ Combo skill: TẮT'; tgBtn.style.background=on?'#2a6f5a':'#5a2a2a';} if(onCb)onCb.checked=comboCfg().on; }
       var cfg0 = comboCfg();
       paintComboBtn(); if (tgBtn) tgBtn.addEventListener('click', function () { var on=!comboCfg().on; comboCfgSet({on:on}); paintComboBtn(); _comboInstalledSig=''; comboAutoInstall(on?'anh bật combo':'anh tắt combo'); if(on){_comboAssignAt=0; comboAssignSlots('anh bật combo');} }); if (onCb) { onCb.checked = cfg0.on; onCb.addEventListener('change', function () { comboCfgSet({ on: onCb.checked }); paintComboBtn(); _comboInstalledSig = ''; comboAutoInstall('anh đổi cài đặt'); if(onCb.checked){_comboAssignAt=0; comboAssignSlots('anh bật combo');} }); }
       if (heSel) { heSel.value = cfg0.he; heSel.addEventListener('change', function () { comboCfgSet({ he: heSel.value }); _comboInstalledSig = ''; comboAutoInstall('anh chọn hệ'); _comboAssignAt=0; comboAssignSlots('anh chọn hệ'); }); }
