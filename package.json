@@ -1,0 +1,64 @@
+{
+  "build": {
+    "appId": "com.traxanhnet.tutienpixel.multiview",
+    "artifactName": "TuTienPixel-MultiView-2026-12-30-v21.exe",
+    "files": [
+      "main.js",
+      "tool-updater.js",
+      "proxy-pool.js",
+      "app-updater.js",
+      "account-store.js",
+      "accounts.html",
+      "accounts-preload.js",
+      "toolbar.html",
+      "toolbar-preload.js",
+      "bubble.html",
+      "bubble-preload.js",
+      "toolfloat.html",
+      "toolfloat-preload.js",
+      "proxy.html",
+      "proxy-preload.js",
+      "raf-shim-preload.js",
+      "config.json",
+      "tool.user.js",
+      "icon.png",
+      "package.json",
+      "rua.html",
+      "rua-preload.js",
+      "party.html",
+      "party-preload.js",
+      "hengio.html",
+      "hengio-preload.js"
+    ],
+    "portable": {
+      "artifactName": "TuTienPixel-MultiView-2026-12-30-v21.exe"
+    },
+    "productName": "TuTienPixel MultiView",
+    "win": {
+      "icon": "icon.ico",
+      "signExecutable": false,
+      "target": "portable"
+    },
+    "compression": "normal",
+    "linux": {
+      "target": "AppImage",
+      "category": "Game",
+      "icon": "icon.png",
+      "artifactName": "TuTienPixel-MultiView-2026-12-30-v21-linux.AppImage"
+    }
+  },
+  "description": "App desktop Electron: 4-6 khung nhìn game Tu Tiên Pixel trong 1 cửa sổ, mỗi khung 1 session riêng (đăng nhập acc riêng) + proxy riêng + tiêm tool Tu Tiên Pixel",
+  "main": "main.js",
+  "name": "tutienpixel-multiview",
+  "scripts": {
+    "dist": "electron-builder --win portable --x64",
+    "start": "electron .",
+    "test": "electron . --test",
+    "dist:linux": "electron-builder --linux AppImage --x64"
+  },
+  "version": "1.21.0",
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  }
+}

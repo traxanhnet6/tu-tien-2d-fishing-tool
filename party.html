@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Cài đặt tổ đội + Hẹn giờ — Tu Tiên Pixel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #17130e;
+    color: #e8dcc3;
+    padding: 14px 16px;
+    overflow-y: auto;
+  }
+  h1 { font-size: 15px; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: #b8a888; margin-bottom: 12px; line-height: 1.5; }
+  .box {
+    border: 1px solid #4a3a1e;
+    border-radius: 10px;
+    background: #20180d;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .box .label { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+  .box .note { font-size: 11.5px; color: #b8a888; margin-top: 6px; line-height: 1.5; }
+  .box .note.warn { color: #e0a37a; }
+  textarea, select, input[type="text"], input[type="time"] {
+    border-radius: 8px;
+    border: 1px solid #6b5626;
+    background: #120e07;
+    color: #e8dcc3;
+    font-size: 13px;
+    padding: 7px 8px;
+    width: 100%;
+  }
+  .ht-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; flex-wrap: wrap; }
+  .ht-row .name { flex: 1 1 150px; font-size: 13px; font-weight: 600; }
+  .ht-row .on { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #b8a888; white-space: nowrap; }
+  .ht-row input[type="time"] { width: 108px; padding: 5px 6px; }
+  .ht-row.always .name { color: #9fd68a; }
+  .ht-row .always-note { flex: 1 1 100%; font-size: 11.5px; color: #9fd68a; line-height: 1.5; }
+  .ht-realm { display: flex; align-items: center; gap: 8px; margin: 2px 0 2px 18px; flex-wrap: wrap; flex: 1 1 100%; }
+  .ht-realm .on { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #b8a888; white-space: nowrap; }
+  .ht-realm input[type="time"] { width: 108px; padding: 5px 6px; }
+  textarea { resize: vertical; min-height: 66px; }
+  select { height: 30px; }
+  .acc-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .acc-row .name { flex: 1; font-size: 13px; font-weight: 600; }
+  .acc-row select { width: 170px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid #6b5626;
+    background: #241b0d;
+    color: #e8dcc3;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: #33270f; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.primary { border-color: #c9a227; background: #33270f; color: #f3d67a; }
+  .status { font-size: 12px; color: #b8a888; margin-top: 10px; line-height: 1.6; white-space: pre-wrap; }
+  .status.ok { color: #9fd68a; }
+  .status.bad { color: #e08a7a; }
+  .foot { font-size: 11.5px; color: #8d7f63; line-height: 1.6; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>Cài đặt tổ đội + Hẹn giờ — Tu Tiên Pixel</h1>
+  <div class="sub">Tổ đội: nhập tên các nhân vật trong nhóm và chọn vai cho từng khung, rồi bấm "Áp dụng cho mọi khung". Tool đọc cài đặt này mỗi khi chạy: có danh sách tên thì Auto Farm tự tới điểm mời nhau ô (11,21) làng Khu 15 tập hợp đủ đội mới qua khu farm và dồn đánh chung một con; bỏ trống danh sách tên thì mọi chế độ chạy một mình như cũ. Đây là cùng một cài đặt với cửa sổ Tổ đội rùa — sửa ở đây thì bên kia cũng đổi theo. Hẹn giờ: đặt khung giờ chạy cho từng chức năng ở mục bên dưới — cùng nút Lưu/Áp dụng.</div>
+
+  <div class="box">
+    <div class="label">Tên nhân vật trong nhóm (tối đa 5, mỗi tên một dòng hoặc cách nhau bằng dấu phẩy)</div>
+    <textarea id="names" placeholder="Ví dụ:&#10;thanhvan2&#10;tutienlo1&#10;traxanhnet2"></textarea>
+    <div class="note" id="names-note">Đội trưởng mời đúng các tên này và chờ đủ mọi tên mới qua khu farm. Bỏ trống = farm một mình.</div>
+  </div>
+
+  <div class="box">
+    <div class="label">Vai của từng khung</div>
+    <div id="accs"></div>
+    <div class="note">Đội trưởng: tới điểm mời nhau mời theo danh sách tên, đủ đội mới qua khu farm. Đội viên: tới điểm mời nhau chờ được mời, tự chấp nhận. Tự động: giữ cách cũ của tool (mời người gần + tự chấp nhận).</div>
+  </div>
+
+  <div class="box">
+    <div class="label">Hẹn giờ theo từng chức năng (giờ VN)</div>
+    <div id="hengio"></div>
+    <div class="note">Tích "Chỉ chạy trong khung giờ" + đặt giờ Từ–đến: ngoài khung chức năng đứng yên chờ tới khung kế (săn boss + Côn Bằng/Vận Tiêu/Đại Hội vẫn làm đúng giờ trong lúc chờ; chỉ nút Dừng mới dừng hẳn). Khung qua đêm (vd 22:00–06:00) được; Từ = đến coi như cả ngày. Mỗi chức năng còn có khung riêng Luyện Khí / Trúc Cơ — tích để áp dụng cho nhân vật đúng cảnh giới (thắng khung chung), không tích thì dùng khung chung. Hẹn giờ TẮT thì chức năng làm theo Lịch trình (muốn chạy riêng mọi giờ như cũ thì bật hẹn giờ và đặt khung 00:00–23:59). Hẹn giờ của Lịch trình áp cho cả khối lịch trình. Bấm "Áp dụng cho mọi khung" để ghi xuống tool mọi khung; chưa từng lưu hẹn giờ trong app thì hẹn giờ đã đặt trên bảng tool trong game giữ nguyên.</div>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-ht-off-all">Tắt hẹn giờ tất cả</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="btn-save">Lưu cài đặt</button>
+    <button class="primary" id="btn-apply">Áp dụng cho mọi khung</button>
+    <button id="btn-clear">Xóa danh sách (farm một mình)</button>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="foot">Cài đặt tổ đội + hẹn giờ được lưu bền trong app và tự áp lại cho từng khung mỗi lần tool được tiêm (mở app, tải lại trang, cập nhật tool). "Áp dụng cho mọi khung" chỉ ghi cài đặt vào tool đang chạy — không tự bắt đầu chế độ nào; sau đó bấm Auto Farm/Lịch trình/Tổ đội rùa như bình thường. "Xóa danh sách" chỉ xóa tên tổ đội, hẹn giờ giữ nguyên.</div>
+
+<script>
+  (function () {
+    var namesEl = document.getElementById('names');
+    var namesNoteEl = document.getElementById('names-note');
+    var accsEl = document.getElementById('accs');
+    var hengioEl = document.getElementById('hengio');
+    var statusEl = document.getElementById('status');
+    var btnSave = document.getElementById('btn-save');
+    var btnApply = document.getElementById('btn-apply');
+    var btnClear = document.getElementById('btn-clear');
+    var btnHtOffAll = document.getElementById('btn-ht-off-all');
+
+    var ROLE_OPTIONS = [
+      { v: 'leader', t: 'Đội trưởng' },
+      { v: 'member', t: 'Đội viên' },
+      { v: 'auto', t: 'Tự động' },
+    ];
+    var NAMES_MAX = 5;
+
+    // Danh sách chức năng hẹn giờ được + 4 nhóm luôn bật — nguồn chính là
+    // main.js (party-get trả hengioModes/hengioAlwaysModes); bản dự phòng này
+    // chỉ dùng khi cầu nối cũ chưa trả danh sách.
+    var HT_MODES_FALLBACK = [
+      { id: 'autofarm', label: 'Auto Farm' }, { id: 'phongdia', label: 'Phong Địa khu đông' },
+      { id: 'thaoduoc', label: 'Farm Thảo Dược' }, { id: 'dc', label: 'Dược Công' },
+      { id: 'quest', label: 'Nhiệm vụ chính' }, { id: 'schedule', label: 'Lịch trình' },
+      { id: 'caycap', label: 'Cày cấp tân thủ' }, { id: 'fishing', label: 'Câu cá' },
+      { id: 'hotay', label: 'Câu cá Hồ Tây' }, { id: 'huyet', label: 'Huyết Xích' },
+      { id: 'vetnut', label: 'Khe Nứt' }, { id: 'gather', label: 'Thu thập' },
+      { id: 'rua', label: 'Tổ đội farm rùa' }, { id: 'chientruong', label: 'Chiến Trường' },
+      { id: 'sysach', label: 'Sỹ Sách Điện' }, { id: 'chienbang', label: 'Chiến Bảng' },
+      { id: 'tongmonchien', label: 'Tông Môn Chiến' }, { id: 'tamma', label: 'Tam Ma' },
+      { id: 'yenlang', label: 'Yên Lãng Sơn' }, { id: 'huthien', label: 'Hư Thiên' },
+      { id: 'lamlang', label: 'Bí Cảnh Lãm Làng' }, { id: 'tamlo', label: 'Tam Lộ' },
+      { id: 'covat', label: 'Cổ Vật Đáy Hồ' }, { id: 'giftcode', label: 'Gift Code' },
+      { id: 'gachafree', label: 'Rút bí tịch miễn phí' },
+    ];
+    var HT_ALWAYS_FALLBACK = [
+      { id: 'boss', label: 'Căn giờ Boss (Săn Boss)', note: 'Luôn bật — hẹn giờ không áp. Chỉ Trúc Cơ trở lên mới săn.' },
+      { id: 'conbang', label: 'Câu Côn Bằng', note: 'Luôn bật — hẹn giờ không áp (khóa cứng 12:30/19:30).' },
+      { id: 'vantieu', label: 'Vận Tiêu', note: 'Luôn bật — hẹn giờ không áp (khóa cứng 12:00).' },
+      { id: 'daihoi', label: 'Đại Hội', note: 'Luôn bật — hẹn giờ không áp (khóa cứng, đến giờ phải đi ngay).' },
+    ];
+
+    function parseNames(str) {
+      var out = [], seen = {};
+      String(str || '').split(/[,;\n]/).forEach(function (s) {
+        var t = s.replace(/\s+/g, ' ').trim();
+        if (!t || seen[t]) return;
+        seen[t] = true;
+        out.push(t);
+      });
+      return out;
+    }
+
+    function refreshNamesNote() {
+      var names = parseNames(namesEl.value);
+      if (names.length > NAMES_MAX) {
+        namesNoteEl.textContent = 'Đang có ' + names.length + ' tên — tool chỉ dùng tối đa ' + NAMES_MAX + ' tên đầu (' + names.slice(0, NAMES_MAX).join(', ') + '). Bớt tên thừa để tránh mời thiếu người.';
+        namesNoteEl.className = 'note warn';
+      } else if (names.length) {
+        namesNoteEl.textContent = 'Đã nhập ' + names.length + '/' + NAMES_MAX + ' tên: ' + names.join(', ') + '. Đội trưởng mời đúng các tên này và chờ đủ mọi tên mới qua khu farm.';
+        namesNoteEl.className = 'note';
+      } else {
+        namesNoteEl.textContent = 'Danh sách đang trống — mọi chế độ farm một mình như cũ. Đội trưởng mời đúng các tên này và chờ đủ mọi tên mới qua khu farm.';
+        namesNoteEl.className = 'note';
+      }
+    }
+    namesEl.addEventListener('input', refreshNamesNote);
+
+    function setStatus(text, cls) {
+      statusEl.textContent = text || '';
+      statusEl.className = 'status' + (cls ? ' ' + cls : '');
+    }
+
+    function buildAccRows(accounts) {
+      accsEl.innerHTML = '';
+      accounts.forEach(function (acc, i) {
+        var row = document.createElement('div');
+        row.className = 'acc-row';
+        var name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = 'Khung ' + (i + 1) + ' — ' + acc.name;
+        var sel = document.createElement('select');
+        sel.dataset.index = String(i);
+        ROLE_OPTIONS.forEach(function (r) {
+          var o = document.createElement('option');
+          o.value = r.v; o.textContent = r.t;
+          sel.appendChild(o);
+        });
+        sel.value = acc.ruaRole || (i === 0 ? 'leader' : 'member');
+        row.appendChild(name);
+        row.appendChild(sel);
+        accsEl.appendChild(row);
+      });
+    }
+
+    function buildHengioRows(modes, alwaysModes, saved) {
+      hengioEl.innerHTML = '';
+      var map = (saved && typeof saved === 'object') ? saved : {};
+      (modes || []).forEach(function (m) {
+        var cfg = map[m.id] || {};
+        var row = document.createElement('div');
+        row.className = 'ht-row';
+        row.dataset.mode = m.id;
+        var name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = m.label || m.id;
+        var onWrap = document.createElement('label');
+        onWrap.className = 'on';
+        var on = document.createElement('input');
+        on.type = 'checkbox';
+        on.className = 'ht-on';
+        on.checked = !!cfg.on;
+        onWrap.appendChild(on);
+        onWrap.appendChild(document.createTextNode('Chỉ chạy trong khung giờ (chung)'));
+        var from = document.createElement('input');
+        from.type = 'time';
+        from.className = 'ht-from';
+        from.value = cfg.from || '00:00';
+        from.title = 'Từ (giờ VN)';
+        var dash = document.createElement('span');
+        dash.textContent = '–';
+        var to = document.createElement('input');
+        to.type = 'time';
+        to.className = 'ht-to';
+        to.value = cfg.to || '23:59';
+        to.title = 'đến (giờ VN)';
+        row.appendChild(name);
+        row.appendChild(onWrap);
+        row.appendChild(from);
+        row.appendChild(dash);
+        row.appendChild(to);
+        hengioEl.appendChild(row);
+        // v10: khung riêng theo cảnh giới — Luyện Khí / Trúc Cơ, tích để
+        // áp dụng thay khung chung cho nhân vật đúng cảnh giới (tool
+        // v2.0.67 đọc theo cảnh giới; không tích thì khung chung).
+        [['lk', 'Luyện Khí:'], ['tc', 'Trúc Cơ:']].forEach(function (rl) {
+          var sub = (cfg && cfg[rl[0]]) || {};
+          var srow = document.createElement('div');
+          srow.className = 'ht-realm';
+          srow.dataset.realm = rl[0];
+          var sOnWrap = document.createElement('label');
+          sOnWrap.className = 'on';
+          var sOn = document.createElement('input');
+          sOn.type = 'checkbox';
+          sOn.className = 'ht-' + rl[0] + '-on';
+          sOn.checked = !!sub.on;
+          sOnWrap.appendChild(sOn);
+          sOnWrap.appendChild(document.createTextNode(rl[1]));
+          var sFrom = document.createElement('input');
+          sFrom.type = 'time';
+          sFrom.className = 'ht-' + rl[0] + '-from';
+          sFrom.value = sub.from || '00:00';
+          sFrom.title = 'Từ (giờ VN)';
+          var sDash = document.createElement('span');
+          sDash.textContent = '–';
+          var sTo = document.createElement('input');
+          sTo.type = 'time';
+          sTo.className = 'ht-' + rl[0] + '-to';
+          sTo.value = sub.to || '23:59';
+          sTo.title = 'đến (giờ VN)';
+          srow.appendChild(sOnWrap);
+          srow.appendChild(sFrom);
+          srow.appendChild(sDash);
+          srow.appendChild(sTo);
+          row.appendChild(srow);
+        });
+      });
+      (alwaysModes || []).forEach(function (m) {
+        var row = document.createElement('div');
+        row.className = 'ht-row always';
+        var name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = m.label || m.id;
+        var note = document.createElement('div');
+        note.className = 'always-note';
+        note.textContent = m.note || 'Luôn bật — hẹn giờ không áp.';
+        row.appendChild(name);
+        row.appendChild(note);
+        hengioEl.appendChild(row);
+      });
+    }
+
+    function collectHengio() {
+      var out = {};
+      hengioEl.querySelectorAll('.ht-row[data-mode]').forEach(function (row) {
+        var on = row.querySelector('.ht-on');
+        var from = row.querySelector('.ht-from');
+        var to = row.querySelector('.ht-to');
+        function realmCfg(rk) {
+          var rOn = row.querySelector('.ht-' + rk + '-on');
+          var rFrom = row.querySelector('.ht-' + rk + '-from');
+          var rTo = row.querySelector('.ht-' + rk + '-to');
+          return {
+            on: !!(rOn && rOn.checked),
+            from: (rFrom && rFrom.value) || '00:00',
+            to: (rTo && rTo.value) || '23:59',
+          };
+        }
+        out[row.dataset.mode] = {
+          on: !!(on && on.checked),
+          from: (from && from.value) || '00:00',
+          to: (to && to.value) || '23:59',
+          lk: realmCfg('lk'),
+          tc: realmCfg('tc'),
+        };
+      });
+      return out;
+    }
+
+    function collect() {
+      var roles = [];
+      accsEl.querySelectorAll('select').forEach(function (sel) {
+        roles[Number(sel.dataset.index)] = sel.value;
+      });
+      return { names: namesEl.value, roles: roles, hengio: collectHengio() };
+    }
+
+    function setBusy(busy) {
+      btnSave.disabled = busy; btnApply.disabled = busy; btnClear.disabled = busy; btnHtOffAll.disabled = busy;
+    }
+
+    function load() {
+      if (!window.ttpxParty) { setStatus('Cầu nối chưa sẵn sàng — đóng cửa sổ rồi mở lại.', 'bad'); return; }
+      window.ttpxParty.getConfig().then(function (cfg) {
+        namesEl.value = (cfg && cfg.names) || '';
+        buildAccRows((cfg && cfg.accounts) || []);
+        buildHengioRows(
+          (cfg && cfg.hengioModes) || HT_MODES_FALLBACK,
+          (cfg && cfg.hengioAlwaysModes) || HT_ALWAYS_FALLBACK,
+          (cfg && cfg.hengio) || {}
+        );
+        refreshNamesNote();
+      }).catch(function (e) { setStatus('Không đọc được cài đặt: ' + e.message, 'bad'); });
+    }
+
+    btnHtOffAll.addEventListener('click', function () {
+      hengioEl.querySelectorAll('.ht-on, .ht-lk-on, .ht-tc-on').forEach(function (on) { on.checked = false; });
+      setStatus('Đã tắt hẹn giờ tất cả trên cửa sổ — bấm "Áp dụng cho mọi khung" để ghi xuống tool (hẹn giờ TẮT thì chức năng làm theo Lịch trình).');
+    });
+
+    btnSave.addEventListener('click', function () {
+      setBusy(true); setStatus('Đang lưu…');
+      window.ttpxParty.save(collect()).then(function (r) {
+        setBusy(false);
+        if (r && r.ok) {
+          if (typeof r.names === 'string') { namesEl.value = r.names; refreshNamesNote(); }
+          setStatus('Đã lưu cài đặt tổ đội + hẹn giờ.', 'ok');
+        } else setStatus('Chưa lưu được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+      }).catch(function (e) { setBusy(false); setStatus('Chưa lưu được: ' + e.message, 'bad'); });
+    });
+
+    btnApply.addEventListener('click', function () {
+      setBusy(true); setStatus('Đang áp cài đặt tổ đội + hẹn giờ xuống từng khung…');
+      window.ttpxParty.apply(collect()).then(function (r) {
+        setBusy(false);
+        if (r && r.ok) {
+          if (typeof r.names === 'string') { namesEl.value = r.names; refreshNamesNote(); }
+          var lines = (r.results || []).map(function (x) {
+            return 'Khung ' + (x.index + 1) + ' (' + x.name + '): ' + x.message;
+          });
+          setStatus('Đã áp cài đặt tổ đội + hẹn giờ:\n' + lines.join('\n'), 'ok');
+        } else {
+          setStatus('Chưa áp được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+        }
+      }).catch(function (e) { setBusy(false); setStatus('Chưa áp được: ' + e.message, 'bad'); });
+    });
+
+    btnClear.addEventListener('click', function () {
+      namesEl.value = '';
+      refreshNamesNote();
+      setBusy(true); setStatus('Đang xóa danh sách và áp cho mọi khung…');
+      window.ttpxParty.apply(collect()).then(function (r) {
+        setBusy(false);
+        if (r && r.ok) setStatus('Đã xóa danh sách tên — mọi khung farm một mình như cũ.', 'ok');
+        else setStatus('Chưa xóa được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+      }).catch(function (e) { setBusy(false); setStatus('Chưa xóa được: ' + e.message, 'bad'); });
+    });
+
+    load();
+  })();
+</script>
+</body>
+</html>

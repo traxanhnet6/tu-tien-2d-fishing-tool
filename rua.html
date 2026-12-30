@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tổ đội rùa — Tu Tiên Pixel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #17130e;
+    color: #e8dcc3;
+    padding: 14px 16px;
+    overflow-y: auto;
+  }
+  h1 { font-size: 15px; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: #b8a888; margin-bottom: 12px; line-height: 1.5; }
+  .box {
+    border: 1px solid #4a3a1e;
+    border-radius: 10px;
+    background: #20180d;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .box .label { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+  .box .note { font-size: 11.5px; color: #b8a888; margin-top: 6px; line-height: 1.5; }
+  textarea, select, input[type="text"] {
+    border-radius: 8px;
+    border: 1px solid #6b5626;
+    background: #120e07;
+    color: #e8dcc3;
+    font-size: 13px;
+    padding: 7px 8px;
+    width: 100%;
+  }
+  textarea { resize: vertical; min-height: 66px; }
+  select { height: 30px; }
+  .acc-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .acc-row .name { flex: 1; font-size: 13px; font-weight: 600; }
+  .acc-row select { width: 170px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid #6b5626;
+    background: #241b0d;
+    color: #e8dcc3;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: #33270f; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.primary { border-color: #c9a227; background: #33270f; color: #f3d67a; }
+  .status { font-size: 12px; color: #b8a888; margin-top: 10px; line-height: 1.6; white-space: pre-wrap; }
+  .status.ok { color: #9fd68a; }
+  .status.bad { color: #e08a7a; }
+  .foot { font-size: 11.5px; color: #8d7f63; line-height: 1.6; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>Tổ đội rùa — farm Thạch Quy ở Miếu Ông Trường Con</h1>
+  <div class="sub">Nhập tên các nhân vật trong nhóm, chọn vai cho từng khung rồi bấm Bắt đầu. Các acc tự tập hợp ở điểm neo làng Khu 15 (cạnh NPC Vạn Bảo Phường) mời nhau, đủ đội mới qua Miếu Ông Trường Con vào đúng khu farm đã chọn.</div>
+
+  <div class="box">
+    <div class="label">Tên nhân vật trong nhóm (tối đa 5, mỗi tên một dòng hoặc cách nhau bằng dấu phẩy)</div>
+    <textarea id="names" placeholder="Ví dụ:&#10;thanhvan2&#10;tutienlo1&#10;traxanhnet2"></textarea>
+    <div class="note">Đội trưởng mời đúng các tên này. Chưa nhập tên thì đội trưởng mời người đứng gần ở điểm neo.</div>
+  </div>
+
+  <div class="box">
+    <div class="label">Vai của từng khung</div>
+    <div id="accs"></div>
+    <div class="note">Đội trưởng: tới điểm neo mời theo danh sách tên, đủ đội qua miếu rồi báo số khu lên nhóm. Đội viên: tới điểm neo chờ được mời, tự chấp nhận. Tự động: giữ cách cũ của tool.</div>
+  </div>
+
+  <div class="box">
+    <div class="label">Khu farm trong miếu</div>
+    <select id="zone"></select>
+    <div class="note">Mặc định Khu 12. Chọn "Tự động" để đội trưởng chọn khu vắng nhất rồi báo cho cả đội.</div>
+  </div>
+
+  <div class="row">
+    <button id="btn-save">Lưu cài đặt</button>
+    <button class="primary" id="btn-start">Bắt đầu tổ đội rùa (mọi khung)</button>
+    <button id="btn-stop">Dừng tất cả</button>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="foot">Cài đặt được lưu trong app — lần mở sau vẫn còn. Tool trong mỗi khung phải đã mở khóa mã ngày thì tổ đội rùa mới chạy; chưa mở khóa thì mở khóa trong bảng Tool của khung đó rồi bấm Bắt đầu lại.</div>
+
+<script>
+  (function () {
+    var namesEl = document.getElementById('names');
+    var accsEl = document.getElementById('accs');
+    var zoneEl = document.getElementById('zone');
+    var statusEl = document.getElementById('status');
+    var btnSave = document.getElementById('btn-save');
+    var btnStart = document.getElementById('btn-start');
+    var btnStop = document.getElementById('btn-stop');
+
+    var ROLE_OPTIONS = [
+      { v: 'leader', t: 'Đội trưởng' },
+      { v: 'member', t: 'Đội viên' },
+      { v: 'auto', t: 'Tự động' },
+    ];
+
+    // Khu farm: 0 = tự động vắng nhất, 1–20 chọn tay (tool nhận 1–20).
+    var zOpt = document.createElement('option');
+    zOpt.value = '0'; zOpt.textContent = 'Tự động (khu vắng nhất)';
+    zoneEl.appendChild(zOpt);
+    for (var z = 1; z <= 20; z++) {
+      var o = document.createElement('option');
+      o.value = String(z); o.textContent = 'Khu ' + z;
+      zoneEl.appendChild(o);
+    }
+
+    function setStatus(text, cls) {
+      statusEl.textContent = text || '';
+      statusEl.className = 'status' + (cls ? ' ' + cls : '');
+    }
+
+    function buildAccRows(accounts) {
+      accsEl.innerHTML = '';
+      accounts.forEach(function (acc, i) {
+        var row = document.createElement('div');
+        row.className = 'acc-row';
+        var name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = 'Khung ' + (i + 1) + ' — ' + acc.name;
+        var sel = document.createElement('select');
+        sel.dataset.index = String(i);
+        ROLE_OPTIONS.forEach(function (r) {
+          var o = document.createElement('option');
+          o.value = r.v; o.textContent = r.t;
+          sel.appendChild(o);
+        });
+        sel.value = acc.ruaRole || (i === 0 ? 'leader' : 'member');
+        row.appendChild(name);
+        row.appendChild(sel);
+        accsEl.appendChild(row);
+      });
+    }
+
+    function collect() {
+      var roles = [];
+      accsEl.querySelectorAll('select').forEach(function (sel) {
+        roles[Number(sel.dataset.index)] = sel.value;
+      });
+      return { names: namesEl.value, roles: roles, zone: Number(zoneEl.value) };
+    }
+
+    function setBusy(busy) {
+      btnSave.disabled = busy; btnStart.disabled = busy; btnStop.disabled = busy;
+    }
+
+    function load() {
+      if (!window.ttpxRua) { setStatus('Cầu nối chưa sẵn sàng — đóng cửa sổ rồi mở lại.', 'bad'); return; }
+      window.ttpxRua.getConfig().then(function (cfg) {
+        namesEl.value = (cfg && cfg.names) || '';
+        zoneEl.value = String((cfg && cfg.zone != null) ? cfg.zone : 12);
+        buildAccRows((cfg && cfg.accounts) || []);
+      }).catch(function (e) { setStatus('Không đọc được cài đặt: ' + e.message, 'bad'); });
+    }
+
+    btnSave.addEventListener('click', function () {
+      setBusy(true); setStatus('Đang lưu…');
+      window.ttpxRua.save(collect()).then(function (r) {
+        setBusy(false);
+        if (r && r.ok) setStatus('Đã lưu cài đặt tổ đội rùa.', 'ok');
+        else setStatus('Chưa lưu được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+      }).catch(function (e) { setBusy(false); setStatus('Chưa lưu được: ' + e.message, 'bad'); });
+    });
+
+    btnStart.addEventListener('click', function () {
+      setBusy(true); setStatus('Đang gửi lệnh tổ đội rùa xuống từng khung…');
+      window.ttpxRua.start(collect()).then(function (r) {
+        setBusy(false);
+        if (r && r.ok) {
+          var lines = (r.results || []).map(function (x) {
+            return 'Khung ' + (x.index + 1) + ' (' + x.name + '): ' + x.message;
+          });
+          setStatus('Đã gửi lệnh tổ đội rùa:\n' + lines.join('\n'), 'ok');
+        } else {
+          setStatus('Chưa gửi được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+        }
+      }).catch(function (e) { setBusy(false); setStatus('Chưa gửi được: ' + e.message, 'bad'); });
+    });
+
+    btnStop.addEventListener('click', function () {
+      setBusy(true); setStatus('Đang dừng mọi khung…');
+      window.ttpxRua.stopAll().then(function () {
+        setBusy(false); setStatus('Đã gửi lệnh dừng cho mọi khung.', 'ok');
+      }).catch(function (e) { setBusy(false); setStatus('Chưa dừng được: ' + e.message, 'bad'); });
+    });
+
+    load();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tài khoản đăng nhập từng khung — Tu Tiên Pixel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #17130e;
+    color: #e8dcc3;
+    padding: 14px 16px;
+    overflow-y: auto;
+  }
+  h1 { font-size: 15px; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: #b8a888; margin-bottom: 12px; line-height: 1.5; }
+  .acc {
+    border: 1px solid #4a3a1e;
+    border-radius: 10px;
+    background: #20180d;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .acc .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .acc .name { font-weight: 700; font-size: 13.5px; }
+  .acc .cur { font-size: 11.5px; color: #b8a888; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  input[type="text"], input[type="password"] {
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #6b5626;
+    background: #120e07;
+    color: #e8dcc3;
+    font-size: 12.5px;
+    padding: 0 8px;
+    flex: 1;
+    min-width: 160px;
+  }
+  label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #e8dcc3; cursor: pointer; }
+  button {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid #6b5626;
+    background: #241b0d;
+    color: #e8dcc3;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: #33270f; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.primary { border-color: #c9a227; background: #33270f; color: #f3d67a; }
+  .status { font-size: 11.5px; color: #b8a888; margin-top: 4px; min-height: 15px; }
+  .status.ok { color: #9fd68a; }
+  .status.bad { color: #e08a7a; }
+  .foot { font-size: 11.5px; color: #8d7f63; line-height: 1.6; margin-top: 6px; }
+  .warn { font-size: 11.5px; color: #e0b27a; line-height: 1.6; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>Tài khoản đăng nhập từng khung</h1>
+  <div class="sub">Nhập <b>đạo hiệu + mật khẩu game</b> cho từng khung, tích <b>Tự đăng nhập</b> — mở app là từng khung tự điền
+  biểu mẫu đăng nhập của game (tích điều khoản + bấm Đăng nhập). Mật khẩu được mã hoá bằng kho mã hoá của hệ điều hành
+  (Windows DPAPI / Linux libsecret), không lưu dạng chữ rõ. Đã đăng nhập sẵn (phiên còn) thì app bỏ qua bước đăng nhập.</div>
+  <div id="list"></div>
+  <div class="warn" id="enc-note"></div>
+  <div class="foot">Để trống mật khẩu khi lưu = giữ mật khẩu cũ. Nút <b>Xoá tài khoản</b> gỡ đạo hiệu + mật khẩu đã lưu của khung đó
+  (phiên đăng nhập trong game vẫn giữ theo khung cho tới khi game tự hết hạn).</div>
+<script>
+  (function () {
+    var listEl = document.getElementById('list');
+    var encNoteEl = document.getElementById('enc-note');
+    var accounts = [];
+
+    function render() {
+      listEl.innerHTML = '';
+      accounts.forEach(function (acc, i) {
+        var box = document.createElement('div');
+        box.className = 'acc';
+        var cur = acc.saved
+          ? 'Đã lưu: ' + (acc.user || '(chưa có đạo hiệu)') + (acc.hasPass ? ' · có mật khẩu' : ' · chưa có mật khẩu') + (acc.auto ? ' · tự đăng nhập BẬT' : ' · tự đăng nhập TẮT')
+          : 'Chưa lưu tài khoản cho khung này';
+        box.innerHTML =
+          '<div class="head"><div class="name"></div><div class="cur"></div></div>' +
+          '<div class="row">' +
+            '<input type="text" class="user" placeholder="Đạo hiệu (tên đăng nhập game)" autocomplete="off" spellcheck="false">' +
+            '<input type="password" class="pass" placeholder="Mật khẩu game (để trống = giữ mật khẩu cũ)" autocomplete="new-password">' +
+          '</div>' +
+          '<div class="row">' +
+            '<label class="chk"><input type="checkbox" class="auto"> Tự đăng nhập khi mở app</label>' +
+            '<button class="primary save">Lưu tài khoản</button>' +
+            '<button class="clear">Xoá tài khoản</button>' +
+          '</div>' +
+          '<div class="status"></div>';
+        box.querySelector('.name').textContent = 'Khung ' + (i + 1) + ' — ' + (acc.name || ('Acc ' + (i + 1)));
+        box.querySelector('.cur').textContent = cur;
+        var userIn = box.querySelector('.user');
+        var passIn = box.querySelector('.pass');
+        var autoChk = box.querySelector('.auto');
+        var statusEl = box.querySelector('.status');
+        var btnSave = box.querySelector('.save');
+        var btnClear = box.querySelector('.clear');
+        userIn.value = acc.user || '';
+        autoChk.checked = acc.auto !== false;
+        function setStatus(text, cls) {
+          statusEl.textContent = text;
+          statusEl.className = 'status' + (cls ? ' ' + cls : '');
+        }
+        function busy(on) {
+          btnSave.disabled = on;
+          btnClear.disabled = on;
+          userIn.disabled = on;
+          passIn.disabled = on;
+          autoChk.disabled = on;
+        }
+        btnSave.addEventListener('click', function () {
+          var user = userIn.value.trim();
+          if (!user) { setStatus('Chưa nhập đạo hiệu — chưa lưu.', 'bad'); return; }
+          if (!acc.hasPass && !passIn.value) { setStatus('Chưa nhập mật khẩu — chưa lưu.', 'bad'); return; }
+          busy(true);
+          setStatus('Đang lưu (mã hoá)…');
+          window.ttpxAccounts.set({ index: i, user: user, pass: passIn.value, auto: autoChk.checked }).then(function (r) {
+            busy(false);
+            passIn.value = '';
+            if (r && r.ok) {
+              acc.user = user;
+              acc.hasPass = true;
+              acc.auto = autoChk.checked;
+              acc.saved = true;
+              render();
+              var el = listEl.children[i] && listEl.children[i].querySelector('.status');
+              if (el) { el.textContent = 'Đã lưu tài khoản khung ' + (i + 1) + ' — mở lại app (hoặc tải lại khung) là tự đăng nhập.'; el.className = 'status ok'; }
+            } else {
+              setStatus('Chưa lưu được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+            }
+          }).catch(function (e) { busy(false); setStatus('Lỗi lưu tài khoản: ' + e.message, 'bad'); });
+        });
+        btnClear.addEventListener('click', function () {
+          busy(true);
+          window.ttpxAccounts.clear({ index: i }).then(function (r) {
+            busy(false);
+            if (r && r.ok) {
+              acc.user = '';
+              acc.hasPass = false;
+              acc.saved = false;
+              render();
+              var el = listEl.children[i] && listEl.children[i].querySelector('.status');
+              if (el) { el.textContent = 'Đã xoá tài khoản đã lưu của khung ' + (i + 1) + '.'; el.className = 'status ok'; }
+            } else {
+              setStatus('Chưa xoá được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+            }
+          }).catch(function (e) { busy(false); setStatus('Lỗi xoá tài khoản: ' + e.message, 'bad'); });
+        });
+        listEl.appendChild(box);
+      });
+    }
+
+    window.ttpxAccounts.getConfig().then(function (cfg) {
+      accounts = (cfg && cfg.accounts) || [];
+      var backend = (cfg && cfg.encryptionBackend) || '';
+      if (backend === 'fallback-aes') {
+        encNoteEl.textContent = '⚠ Máy này chưa có kho khoá hệ thống (libsecret/kwallet) nên mật khẩu được mã hoá bằng khoá dự phòng riêng của máy (AES-256-GCM, tệp khoá quyền 600) — chống đọc trộm tệp thông thường, yếu hơn kho khoá thật. Cài gnome-keyring (hoặc kwallet) rồi mở lại app để dùng kho khoá thật.';
+      } else if (backend === 'safeStorage:basic_text') {
+        encNoteEl.textContent = '⚠ Máy Linux này chưa có kho khoá hệ thống (libsecret/kwallet) nên mật khẩu chỉ được che bằng lớp mã hoá cơ bản của Electron — yếu hơn kho khoá thật. Cài gnome-keyring (hoặc kwallet) rồi mở lại app để dùng kho khoá thật.';
+      } else if (backend) {
+        encNoteEl.textContent = 'Mật khẩu được mã hoá bằng kho khoá của hệ điều hành (' + backend.replace('safeStorage:', '') + ').';
+      }
+      render();
+    }).catch(function (e) {
+      listEl.textContent = 'Không đọc được cấu hình tài khoản: ' + e.message;
+    });
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tu Tiên Pixel — nút tròn</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; user-select: none; color: #e8dcc3; }
+
+  /* ===== Nút tròn ===== */
+  #bubble {
+    position: absolute;
+    left: 4px; top: 4px;
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 28%, #4a3a17, #241b0a 72%);
+    border: 2px solid #c9a227;
+    box-shadow: 0 3px 10px rgba(0,0,0,.55), inset 0 0 0 1px rgba(0,0,0,.4);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #bubble:hover { border-color: #f3d67a; }
+  #bubble:active { transform: scale(.96); }
+  #bubble.alert {
+    border-color: #ff5a4d;
+    background: radial-gradient(circle at 35% 28%, #7a2018, #3d0f0a 72%);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255,90,77,.55); }
+    70% { box-shadow: 0 0 0 9px rgba(255,90,77,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,90,77,0); }
+  }
+  #bubble.longpress { border-color: #7dd87d; }
+  body.dim #bubble { opacity: .55; }
+  .grid { display: grid; grid-template-columns: 11px 11px; grid-template-rows: 11px 11px; gap: 3px; }
+  .grid span {
+    border-radius: 2.5px;
+    background: linear-gradient(145deg, #ffe9a8, #c9a227);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.25);
+  }
+  #bubble.alert .grid span { background: linear-gradient(145deg, #ffd2cc, #e0483a); }
+  #badge {
+    position: absolute; right: 1px; top: 1px;
+    min-width: 17px; height: 17px; padding: 0 4px;
+    border-radius: 999px; background: #b3352b; color: #fff;
+    font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
+    box-shadow: 0 1px 4px rgba(0,0,0,.5);
+  }
+
+  /* ===== Menu nhanh ===== */
+  #menu {
+    position: absolute; inset: 0;
+    display: none;
+    flex-direction: column;
+    background: linear-gradient(#241c10, #171208);
+    border: 1px solid #c9a227;
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 12px;
+  }
+  body.menu-open #menu { display: flex; }
+  body.menu-open #bubble { display: none; }
+  #menu .head {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 9px;
+    background: #2e2310;
+    border-bottom: 1px solid #4a3a1e;
+    font-weight: 700; font-size: 12.5px;
+  }
+  #menu .head .x {
+    margin-left: auto; width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid #6b5626; background: #1d170e; color: #e8dcc3; cursor: pointer;
+    line-height: 1; font-size: 12px;
+  }
+  #menu .body { overflow-y: auto; padding: 7px 9px 9px; }
+  #menu .row-actions { display: flex; gap: 5px; margin-bottom: 8px; }
+  #menu button.act {
+    flex: 1; height: 26px; border-radius: 7px;
+    border: 1px solid #c9a227; background: #33270f; color: #f3d67a;
+    font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 0 4px;
+  }
+  #menu button.act:hover { background: #463511; }
+  #menu .sec { color: #b8a888; font-size: 11px; font-weight: 700; margin: 7px 0 4px; letter-spacing: .3px; }
+  .acc {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 6px; border-radius: 7px; cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .acc:hover { background: #2a2114; }
+  .acc.sel { border-color: #c9a227; background: #2e2310; }
+  .acc .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #6b6250; }
+  .acc .dot.run { background: #7dd87d; }
+  .acc .dot.down { background: #ff5a4d; }
+  .acc .dot.stuck { background: #f0a13c; }
+  .acc .info { flex: 1; min-width: 0; }
+  .acc .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acc .st { color: #b8a888; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acc .st.bad { color: #ff8a7d; }
+  .acc button.open {
+    height: 22px; padding: 0 8px; border-radius: 6px; flex: none;
+    border: 1px solid #6b5626; background: #1d170e; color: #e8dcc3; cursor: pointer; font-size: 11px;
+  }
+  .stones { font-size: 12px; }
+  .stones b { color: #f3d67a; }
+  .tasks { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tasks button {
+    height: 24px; padding: 0 9px; border-radius: 999px;
+    border: 1px solid #6b5626; background: #241b0a; color: #e8dcc3; cursor: pointer; font-size: 11.5px;
+  }
+  .tasks button:hover { border-color: #c9a227; color: #f3d67a; }
+  .tasks button.stop { border-color: #8a3a30; color: #ff9a8d; }
+  .ev { display: flex; justify-content: space-between; padding: 2.5px 0; }
+  .ev .t { color: #f3d67a; font-weight: 600; }
+  .ev .in { color: #b8a888; }
+  .hint { color: #8d7f63; font-size: 10.5px; margin-top: 8px; line-height: 1.45; }
+  .empty { color: #b8a888; padding: 3px 0; }
+</style>
+</head>
+<body>
+  <div id="bubble" title="Tu Tiên Pixel đang chạy nền — bấm: menu nhanh · bấm giữ: dừng/mở tất cả · kéo: di chuyển · chuột phải: thoát app">
+    <div class="grid"><span></span><span></span><span></span><span></span></div>
+    <div id="badge" hidden></div>
+  </div>
+
+  <div id="menu">
+    <div class="head">
+      <span id="menu-title">Tu Tiên Pixel</span>
+      <button class="x" id="btn-close" title="Đóng menu">✕</button>
+    </div>
+    <div class="body">
+      <div class="row-actions">
+        <button class="act" data-action="open-grid">Mở lưới</button>
+        <button class="act" data-action="control-panel">Bảng điều khiển</button>
+        <button class="act" data-action="exit-grid">Thoát lưới</button>
+      </div>
+      <div class="sec">TÀI KHOẢN</div>
+      <div id="acc-list"><div class="empty">Đang đọc trạng thái…</div></div>
+      <div class="sec">LINH THẠCH PHIÊN</div>
+      <div class="stones" id="stones">chưa có số</div>
+      <div class="sec">CHỨC NĂNG TOOL — <span id="task-acc">Acc 1</span></div>
+      <div class="row-actions" id="scope-row">
+        <button class="act" id="scope-one">Acc đang chọn</button>
+        <button class="act" id="scope-all">Tất cả acc</button>
+      </div>
+      <div class="tasks" id="tasks"></div>
+      <div class="sec">SỰ KIỆN SẮP TỚI</div>
+      <div id="events"><div class="empty">Đang tính…</div></div>
+      <div class="hint">Bấm giữ nút tròn: dừng/mở tất cả tài khoản.<br>Giờ boss xem mục Hoạt Động trong tool.</div>
+    </div>
+  </div>
+
+<script>
+  (function () {
+    var B = window.ttpxBubble;
+    var q = new URLSearchParams(location.search);
+    var badge = document.getElementById('badge');
+    var bubbleEl = document.getElementById('bubble');
+    var n0 = q.get('n');
+    if (n0) { badge.textContent = n0; badge.hidden = false; }
+
+    // v12: đủ mọi chế độ tool (mode → nhãn), áp cho acc đang chọn
+    // hoặc tất cả acc theo nút phạm vi phía trên.
+    // v15 (Bui báo 17:02 ngày 2026-12-02): Vận Tiêu lên vị trí thứ 3,
+    // ngay sau Lịch trình + Auto Farm, khớp TOOL_MODES trong main.js.
+    var TASKS = [
+      ['schedule', 'Lịch trình'], ['autofarm', 'Auto Farm'], ['phongdia', 'Phong Địa khu đông'], ['thaoduoc', 'Farm Thảo Dược'], ['vantieu', 'Vận Tiêu'],
+      ['dc', 'Dược Công'], ['fishing', 'Câu cá'], ['conbang', 'Câu Côn Bằng'],
+      ['hotay', 'Câu Hồ Tây'], ['rua', 'Tổ đội farm rùa'], ['huyet', 'Huyết Xích'],
+      ['boss', 'Căn giờ Boss'], ['quest', 'Nhiệm vụ chính'], ['vetnut', 'Khe Nứt'],
+      ['caycap', 'Cày cấp'], ['gachafree', 'Rút bí tịch'], ['gather', 'Thu thập'],
+      ['daihoi', 'Đại Hội'], ['chientruong', 'Chiến Trường'], ['sysach', 'Sỹ Sách Điện'],
+      ['chienbang', 'Chiến Bảng'], ['tongmonchien', 'Tông Môn Chiến'], ['tamma', 'Tam Ma'],
+      ['yenlang', 'Yên Lãng Sơn'], ['hacsat', 'Hắc Sát Giáo'], ['huthien', 'Hư Thiên'],
+      ['lamlang', 'Lãm Làng'], ['tamlo', 'Tam Lộ'], ['covat', 'Cổ Vật Đáy Hồ'],
+      ['giftcode', 'Gift Code'], ['stop', 'Dừng']
+    ];
+    var scopeAll = false;
+
+    var menuOpen = false;
+    var selected = 0;
+    var alertIndex = -1;
+    var lastData = null;
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function renderTasks() {
+      var wrap = document.getElementById('tasks');
+      wrap.innerHTML = '';
+      TASKS.forEach(function (t) {
+        var b = document.createElement('button');
+        b.textContent = t[1];
+        if (t[0] === 'stop') b.className = 'stop';
+        b.addEventListener('click', function () {
+          if (!B) return;
+          if (B.runMode) B.runMode(t[0], selected, scopeAll);
+          else B.runTask(selected, t[0]);
+        });
+        wrap.appendChild(b);
+      });
+      var so = document.getElementById('scope-one');
+      var sa = document.getElementById('scope-all');
+      if (so) so.style.outline = scopeAll ? '' : '2px solid #f3d67a';
+      if (sa) sa.style.outline = scopeAll ? '2px solid #f3d67a' : '';
+    }
+    renderTasks();
+    document.getElementById('scope-one').addEventListener('click', function () { scopeAll = false; renderTasks(); });
+    document.getElementById('scope-all').addEventListener('click', function () { scopeAll = true; renderTasks(); });
+
+    function renderMenu() {
+      var d = lastData;
+      var list = document.getElementById('acc-list');
+      if (!d || !d.accounts) { list.innerHTML = '<div class="empty">Đang đọc trạng thái…</div>'; return; }
+      document.getElementById('menu-title').textContent =
+        'Tu Tiên Pixel · ' + d.runningCount + '/' + d.accounts.length + ' acc đang chạy';
+      list.innerHTML = '';
+      d.accounts.forEach(function (a, i) {
+        var row = document.createElement('div');
+        row.className = 'acc' + (i === selected ? ' sel' : '');
+        var dotCls = a.downed ? 'down' : (a.stuck ? 'stuck' : (a.running ? 'run' : ''));
+        var stText, bad = false;
+        if (a.downed) { stText = 'Đang gục — bấm Mở để xem'; bad = true; }
+        else if (a.stuck) { stText = 'Kẹt (trang không phản hồi)'; bad = true; }
+        else if (!a.tool) stText = 'Chưa vào game';
+        else if (a.running) stText = (a.modeLabel || a.mode || 'Đang chạy') + (a.hp != null ? ' · HP ' + Math.round(a.hp) + '%' : '');
+        else stText = 'Đang nghỉ' + (a.hp != null ? ' · HP ' + Math.round(a.hp) + '%' : '');
+        row.innerHTML =
+          '<span class="dot ' + dotCls + '"></span>' +
+          '<span class="info"><div class="name">' + esc(a.name) + '</div>' +
+          '<div class="st' + (bad ? ' bad' : '') + '">' + esc(stText) + '</div></span>' +
+          '<button class="open">Mở</button>';
+        row.addEventListener('click', function () { selected = i; renderMenu(); });
+        row.querySelector('button.open').addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (B) B.openAccount(i);
+        });
+        list.appendChild(row);
+      });
+      var sel = d.accounts[selected];
+      document.getElementById('task-acc').textContent = sel ? sel.name : ('Acc ' + (selected + 1));
+      var st = document.getElementById('stones');
+      if (d.totalStones == null) st.textContent = 'chưa có số (chưa chạy chế độ nào)';
+      else st.innerHTML = 'Tổng <b>' + (d.totalStones >= 0 ? '+' : '') + d.totalStones + '</b> Linh Thạch';
+      var evWrap = document.getElementById('events');
+      if (d.events && d.events.length) {
+        evWrap.innerHTML = d.events.map(function (e) {
+          return '<div class="ev"><span>' + esc(e.name) + '</span><span><span class="t">' + esc(e.time) + '</span> <span class="in">' + esc(e.inText) + '</span></span></div>';
+        }).join('');
+      } else evWrap.innerHTML = '<div class="empty">Chưa tính được</div>';
+    }
+
+    function updateCircle() {
+      bubbleEl.classList.toggle('alert', alertIndex >= 0);
+      if (lastData) {
+        badge.textContent = String(lastData.runningCount);
+        badge.hidden = false;
+      }
+    }
+
+    if (B && B.onStatus) {
+      B.onStatus(function (data) {
+        lastData = data;
+        alertIndex = (typeof data.alertIndex === 'number') ? data.alertIndex : -1;
+        updateCircle();
+        if (menuOpen) renderMenu();
+      });
+    }
+
+    function setMenu(open) {
+      menuOpen = open;
+      document.body.classList.toggle('menu-open', open);
+      if (B) B.toggleMenu(open);
+      if (open) { cancelEdgeHide(); renderMenu(); }
+      resetIdle();
+    }
+    document.getElementById('btn-close').addEventListener('click', function () { setMenu(false); });
+    document.querySelectorAll('#menu button.act').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.getAttribute('data-action');
+        if (a === 'exit-grid') { setMenu(false); return; }
+        if (B) B.menuAction(a, selected);
+      });
+    });
+
+    // ===== Kéo nút + bấm (menu / mở acc gục) + bấm giữ (dừng/mở tất cả) =====
+    var drag = null;
+    var longTimer = null;
+    var longFired = false;
+    bubbleEl.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      drag = { mx: e.screenX, my: e.screenY, wx: window.screenX, wy: window.screenY, moved: false };
+      longFired = false;
+      longTimer = setTimeout(function () {
+        if (drag && !drag.moved) {
+          longFired = true;
+          bubbleEl.classList.add('longpress');
+          setTimeout(function () { bubbleEl.classList.remove('longpress'); }, 500);
+          if (B) B.toggleAll();
+        }
+      }, 600);
+    });
+    window.addEventListener('mousemove', function (e) {
+      resetIdle();
+      if (!drag) return;
+      var dx = e.screenX - drag.mx;
+      var dy = e.screenY - drag.my;
+      if (Math.abs(dx) + Math.abs(dy) > 4) {
+        drag.moved = true;
+        if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+      }
+      if (drag.moved && B) B.moveTo(drag.wx + dx, drag.wy + dy);
+    });
+    window.addEventListener('mouseup', function () {
+      if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+      if (drag && !drag.moved && !longFired) {
+        if (alertIndex >= 0) { if (B) B.openAccount(alertIndex); }
+        else setMenu(true);
+      }
+      drag = null;
+    });
+
+    // ===== Tự ẩn sát cạnh màn hình khi không dùng =====
+    var idleTimer = null;
+    var edgeHidden = false;
+    function resetIdle() {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(function () {
+        if (!menuOpen && !drag && !edgeHidden) {
+          edgeHidden = true;
+          document.body.classList.add('dim');
+          if (B) B.edgeHide();
+        }
+      }, 5000);
+    }
+    function cancelEdgeHide() {
+      if (edgeHidden) {
+        edgeHidden = false;
+        document.body.classList.remove('dim');
+        if (B) B.edgeShow();
+      }
+    }
+    document.addEventListener('mouseenter', function () { cancelEdgeHide(); resetIdle(); });
+    resetIdle();
+  })();
+</script>
+</body>
+</html>

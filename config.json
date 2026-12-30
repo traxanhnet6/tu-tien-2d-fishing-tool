@@ -1,0 +1,1 @@
+{"accounts":[{"name":"Acc 1","proxy":""},{"name":"Acc 2","proxy":""},{"name":"Acc 3","proxy":""},{"name":"Acc 4","proxy":""}],"autoUpdateTool":true,"cols":2,"cpuSaver":true,"hardwareAcceleration":true,"rafThrottleGridMs":100,"rafThrottleHiddenMs":200,"stripGameCsp":true}

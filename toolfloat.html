@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tu Tiên Pixel — phím Tool</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; user-select: none; color: #fff; }
+
+  /* ===== Nút tròn nổi "Tool" (giống IPA: xanh lá, chữ Tool) ===== */
+  #float-btn {
+    position: absolute; left: 4px; top: 4px;
+    width: 56px; height: 56px; border-radius: 50%;
+    background: #2fa84f;
+    border: none;
+    box-shadow: 0 3px 10px rgba(0,0,0,.45);
+    cursor: pointer;
+    color: #fff; font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #float-btn:hover { background: #35bd59; }
+  #float-btn:active { transform: scale(.96); }
+  body.menu-open #float-btn { display: none; }
+
+  /* ===== Menu tròn ===== */
+  #overlay {
+    position: absolute; inset: 0;
+    display: none;
+    background: rgba(0,0,0,.55);
+    backdrop-filter: blur(6px);
+    border-radius: 16px;
+  }
+  body.menu-open #overlay { display: block; }
+  #scope {
+    position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+    display: flex; background: rgba(30,30,30,.92); border-radius: 8px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.25);
+  }
+  #scope button {
+    border: none; background: transparent; color: #ddd;
+    font-size: 12.5px; font-weight: 600; padding: 7px 16px; cursor: pointer;
+  }
+  #scope button.sel { background: #2f6fd0; color: #fff; }
+  #hint {
+    position: absolute; left: 16px; right: 16px; bottom: 14px;
+    text-align: center; font-size: 13px; font-weight: 600;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6);
+  }
+  #center-btn {
+    position: absolute; width: 64px; height: 64px; border-radius: 50%;
+    background: #2f6fd0; border: none; color: #fff;
+    font-size: 24px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,.45);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .item {
+    position: absolute; width: 62px; height: 62px; border-radius: 50%;
+    background: #fff; border: none; color: #262626;
+    font-size: 10px; font-weight: 600; line-height: 1.15;
+    padding: 4px; cursor: pointer; text-align: center;
+    box-shadow: 0 3px 8px rgba(0,0,0,.35);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; overflow-wrap: break-word;
+  }
+  .item:hover { background: #ffe9a8; }
+  .item.stop { background: #ffd9d2; color: #8a2015; }
+</style>
+</head>
+<body>
+  <button id="float-btn" title="Phím Tool — bấm: menu tròn chọn chức năng · kéo: di chuyển">Tool</button>
+
+  <div id="overlay">
+    <div id="scope">
+      <button id="scope-all" class="sel">Tất cả các ô</button>
+      <button id="scope-one">Từng ô</button>
+    </div>
+    <button id="center-btn" title="Đóng">✕</button>
+    <div id="items"></div>
+    <div id="hint">Chọn chế độ tool</div>
+  </div>
+
+<script>
+  (function () {
+    var F = window.ttpxToolFloat;
+    var q = new URLSearchParams(location.search);
+    var MODES = [];
+    try { MODES = JSON.parse(q.get('modes') || '[]'); } catch (e) { MODES = []; }
+    var slotCount = Math.max(1, parseInt(q.get('n') || '4', 10) || 4);
+
+    var floatBtn = document.getElementById('float-btn');
+    var overlay = document.getElementById('overlay');
+    var centerBtn = document.getElementById('center-btn');
+    var itemsWrap = document.getElementById('items');
+    var hint = document.getElementById('hint');
+    var scopeAll = document.getElementById('scope-all');
+    var scopeOne = document.getElementById('scope-one');
+
+    var menuOpen = false;
+    var scope = 'all'; // 'all' | 'one'
+    var pickingSlotForMode = null;
+
+    // ---- Kéo nút tròn (như IPA: kéo được, chạm mở menu) ----
+    var drag = null;
+    floatBtn.addEventListener('mousedown', function (ev) {
+      drag = { sx: ev.screenX, sy: ev.screenY, moved: false };
+      ev.preventDefault();
+    });
+    window.addEventListener('mousemove', function (ev) {
+      if (!drag) return;
+      var dx = ev.screenX - drag.sx, dy = ev.screenY - drag.sy;
+      if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
+      if (drag.moved && F) {
+        // Vị trí cửa sổ hiện tại + độ dời chuột (screenX/Y là tọa độ màn hình).
+        F.moveTo(window.screenX + dx, window.screenY + dy);
+        drag.sx = ev.screenX; drag.sy = ev.screenY;
+      }
+    });
+    window.addEventListener('mouseup', function () {
+      if (!drag) return;
+      var wasDrag = drag.moved;
+      drag = null;
+      if (!wasDrag) openMenu();
+    });
+
+    // ---- Menu tròn ----
+    // v15 (Bui báo 17:02 ngày 2026-12-02 "Không thấy vận tiêu trong phím
+    // nổi"): bản cũ xếp 29 nút 62px thành 2 vòng — vòng trong 15 nút bán
+    // kính ~154px, khoảng cách tâm 2 nút kề ~64px ≈ cỡ nút nên sát/chồng
+    // mép, nhãn dài bị cắt, Vận Tiêu ở vòng ngoài khó thấy. Bản mới: tối đa
+    // 3 vòng, cỡ nút tự co theo bán kính khả dụng, số nút mỗi vòng tỉ lệ
+    // chu vi vòng, vòng ngoài lệch nửa bước để không nút nào nằm đúng đỉnh
+    // (tránh thanh phạm vi). Ít nút (vòng chọn ô) thì 1 vòng.
+    // ==RADIAL-LAYOUT-BEGIN==
+    function computeRadialLayout(count, w, h) {
+      var cx = w / 2;
+      var cy = h / 2 + 8;
+      var topReserve = 52;    // chừa thanh phạm vi Tất cả/Từng ô phía trên
+      var bottomReserve = 36; // chừa dòng gợi ý phía dưới
+      var sideReserve = 8;
+      var outerLimit = Math.min(cx - sideReserve, cy - topReserve,
+        h - bottomReserve - cy, w - sideReserve - cx);
+      var centerR = 32; // nút giữa 64px
+      var gap = 6;
+      if (count <= 0) return { cx: cx, cy: cy, size: 62, rings: [], positions: [] };
+      var ringCount = count <= 8 ? 1 : (count <= 16 ? 2 : 3);
+      function distribute(radii) {
+        var sum = radii.reduce(function (a, b) { return a + b; }, 0);
+        var raw = radii.map(function (r) { return count * r / sum; });
+        var counts = raw.map(function (v) { return Math.floor(v); });
+        for (var i = 0; i < counts.length; i++) if (counts[i] < 1) counts[i] = 1;
+        var total = counts.reduce(function (a, b) { return a + b; }, 0);
+        var order = raw.map(function (v, i) { return { i: i, frac: v - Math.floor(v) }; })
+          .sort(function (a, b) { return b.frac - a.frac; });
+        var k = 0;
+        while (total < count) { counts[order[k % order.length].i]++; total++; k++; }
+        while (total > count) {
+          var mi = 0;
+          for (var j = 1; j < counts.length; j++) if (counts[j] > counts[mi]) mi = j;
+          if (counts[mi] <= 1) break;
+          counts[mi]--; total--;
+        }
+        return counts;
+      }
+      function trySize(size) {
+        var rMax = outerLimit - size / 2;
+        var rMin = centerR + size / 2 + 4;
+        if (rMax < rMin) return null;
+        var radii = [];
+        if (ringCount === 1) {
+          radii = [Math.min(rMax, Math.max(rMin, (rMin + rMax) / 2))];
+        } else {
+          var r1 = Math.min(rMin + 18, rMax);
+          var step = (rMax - r1) / (ringCount - 1);
+          if (step < size + gap) return null;
+          for (var i = 0; i < ringCount; i++) radii.push(r1 + step * i);
+        }
+        var counts = distribute(radii);
+        for (var r = 0; r < radii.length; r++) {
+          if (counts[r] > 1) {
+            var chord = 2 * radii[r] * Math.sin(Math.PI / counts[r]);
+            if (chord < size + 4) return null;
+          }
+        }
+        return { radii: radii, counts: counts };
+      }
+      var chosen = null, size = 62;
+      for (size = 62; size >= 38; size -= 2) {
+        chosen = trySize(size);
+        if (chosen) break;
+      }
+      if (!chosen) { // phương án cuối: cỡ nhỏ nhất, phân bổ theo chu vi
+        size = 38;
+        var rMin2 = centerR + size / 2 + 4;
+        var rMax2 = Math.max(rMin2, outerLimit - size / 2);
+        var radii2 = [];
+        if (ringCount === 1) radii2 = [(rMin2 + rMax2) / 2];
+        else for (var i2 = 0; i2 < ringCount; i2++) radii2.push(rMin2 + (rMax2 - rMin2) * i2 / (ringCount - 1));
+        chosen = { radii: radii2, counts: distribute(radii2) };
+      }
+      var rings = chosen.radii.map(function (radius, ri) {
+        return { radius: radius, count: chosen.counts[ri],
+          offset: ri === 0 ? 0 : Math.PI / Math.max(1, chosen.counts[ri]) };
+      });
+      var positions = [];
+      rings.forEach(function (ring, ri) {
+        for (var i = 0; i < ring.count; i++) {
+          var angle = -Math.PI / 2 + ring.offset + 2 * Math.PI * i / Math.max(1, ring.count);
+          positions.push({ x: cx + Math.cos(angle) * ring.radius,
+            y: cy + Math.sin(angle) * ring.radius, ring: ri, angle: angle });
+        }
+      });
+      return { cx: cx, cy: cy, size: size, rings: rings, positions: positions };
+    }
+    // ==RADIAL-LAYOUT-END==
+
+    function layoutItems(buttons) {
+      var lay = computeRadialLayout(buttons.length, window.innerWidth, window.innerHeight);
+      centerBtn.style.left = (lay.cx - 32) + 'px';
+      centerBtn.style.top = (lay.cy - 32) + 'px';
+      buttons.forEach(function (b, i) {
+        var p = lay.positions[i];
+        if (!p) return;
+        var len = (b.textContent || '').length;
+        var fs = lay.size >= 58 ? 10 : (lay.size >= 50 ? 9 : 8.5);
+        if (len > 22) fs -= 2; else if (len > 16) fs -= 1.5; else if (len > 12) fs -= 0.5;
+        if (fs < 7.5) fs = 7.5;
+        b.style.width = lay.size + 'px';
+        b.style.height = lay.size + 'px';
+        b.style.fontSize = fs + 'px';
+        b.style.left = (p.x - lay.size / 2) + 'px';
+        b.style.top = (p.y - lay.size / 2) + 'px';
+      });
+    }
+
+    function buildItems() {
+      itemsWrap.innerHTML = '';
+      var buttons = [];
+      if (pickingSlotForMode) {
+        centerBtn.textContent = '←';
+        var m = MODES.filter(function (x) { return x.mode === pickingSlotForMode; })[0];
+        hint.textContent = 'Áp "' + (m ? m.label : pickingSlotForMode) + '" cho ô nào?';
+        var allB = document.createElement('button');
+        allB.className = 'item'; allB.textContent = 'Tất cả';
+        allB.addEventListener('click', function () { apply(pickingSlotForMode, 0, true); });
+        buttons.push(allB);
+        for (var i = 0; i < slotCount; i++) {
+          (function (idx) {
+            var b = document.createElement('button');
+            b.className = 'item'; b.textContent = 'Ô ' + (idx + 1);
+            b.addEventListener('click', function () { apply(pickingSlotForMode, idx, false); });
+            buttons.push(b);
+          })(i);
+        }
+      } else {
+        centerBtn.textContent = '✕';
+        hint.textContent = 'Chọn chế độ tool';
+        MODES.forEach(function (m) {
+          var b = document.createElement('button');
+          b.className = 'item' + (m.mode === 'stop' ? ' stop' : '');
+          b.textContent = m.label;
+          b.title = m.label;
+          b.addEventListener('click', function () {
+            if (scope === 'all') { apply(m.mode, 0, true); closeMenu(); }
+            else { pickingSlotForMode = m.mode; buildItems(); }
+          });
+          buttons.push(b);
+        });
+      }
+      buttons.forEach(function (b) { itemsWrap.appendChild(b); });
+      layoutItems(buttons);
+    }
+
+    function apply(mode, index, all) {
+      if (F) F.applyMode(mode, index, all);
+      if (pickingSlotForMode) {
+        // Áp xong quay lại vòng chế độ để áp tiếp (như IPA).
+        pickingSlotForMode = null;
+        buildItems();
+      }
+    }
+
+    function openMenu() {
+      menuOpen = true;
+      pickingSlotForMode = null;
+      document.body.classList.add('menu-open');
+      if (F) F.toggleMenu(true);
+      buildItems();
+    }
+    function closeMenu() {
+      menuOpen = false;
+      pickingSlotForMode = null;
+      document.body.classList.remove('menu-open');
+      if (F) F.toggleMenu(false);
+    }
+
+    centerBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (pickingSlotForMode) { pickingSlotForMode = null; buildItems(); }
+      else closeMenu();
+    });
+    overlay.addEventListener('click', function (ev) {
+      if (ev.target === overlay) closeMenu();
+    });
+    scopeAll.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      scope = 'all';
+      scopeAll.classList.add('sel'); scopeOne.classList.remove('sel');
+      pickingSlotForMode = null; buildItems();
+    });
+    scopeOne.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      scope = 'one';
+      scopeOne.classList.add('sel'); scopeAll.classList.remove('sel');
+      pickingSlotForMode = null; buildItems();
+    });
+    window.addEventListener('resize', function () { if (menuOpen) buildItems(); });
+    if (F && F.onClose) F.onClose(function () {
+      menuOpen = false;
+      pickingSlotForMode = null;
+      document.body.classList.remove('menu-open');
+    });
+  })();
+</script>
+</body>
+</html>

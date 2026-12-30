@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Proxy từng tài khoản — Tu Tiên Pixel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #17130e;
+    color: #e8dcc3;
+    padding: 14px 16px;
+    overflow-y: auto;
+  }
+  h1 { font-size: 15px; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: #b8a888; margin-bottom: 12px; line-height: 1.5; }
+  .acc {
+    border: 1px solid #4a3a1e;
+    border-radius: 10px;
+    background: #20180d;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .acc .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .acc .name { font-weight: 700; font-size: 13.5px; }
+  .acc .cur { font-size: 11.5px; color: #b8a888; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  select, input[type="text"] {
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #6b5626;
+    background: #120e07;
+    color: #e8dcc3;
+    font-size: 12.5px;
+    padding: 0 8px;
+  }
+  input[type="text"] { flex: 1; min-width: 200px; }
+  input[type="text"]:disabled { opacity: .45; }
+  button {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid #6b5626;
+    background: #241b0d;
+    color: #e8dcc3;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: #33270f; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.primary { border-color: #c9a227; background: #33270f; color: #f3d67a; }
+  .status { font-size: 11.5px; color: #b8a888; margin-top: 7px; min-height: 15px; }
+  .status.ok { color: #9fd68a; }
+  .status.bad { color: #e08a7a; }
+  .foot { font-size: 11.5px; color: #8d7f63; line-height: 1.6; margin-top: 6px; }
+  .bulk {
+    border: 1px solid #c9a227;
+    border-radius: 10px;
+    background: #241b0d;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+  .bulk h2 { font-size: 13.5px; margin-bottom: 6px; color: #f3d67a; }
+  .bulk .desc { font-size: 12px; color: #b8a888; line-height: 1.5; margin-bottom: 8px; }
+  textarea {
+    width: 100%;
+    min-height: 64px;
+    border-radius: 8px;
+    border: 1px solid #6b5626;
+    background: #120e07;
+    color: #e8dcc3;
+    font-size: 12px;
+    padding: 7px 8px;
+    resize: vertical;
+    margin-bottom: 8px;
+  }
+  .warn { font-size: 11.5px; color: #e0b27a; line-height: 1.6; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>Proxy từng tài khoản</h1>
+  <div class="sub">Mỗi khung/tài khoản dùng một proxy riêng (HTTP hoặc SOCKS5). Chọn <b>Nhập tay</b> rồi gõ proxy của anh,
+  hoặc <b>Tự động</b> để app tự tìm proxy còn sống từ danh sách công khai (như bản APK). Áp xong khung đó tải lại,
+  đăng nhập giữ nguyên.</div>
+
+  <div class="bulk">
+    <h2>Gán proxy cho mọi tài khoản (1 nút)</h2>
+    <div class="desc">Bấm <b>Gán proxy cho mọi acc</b>: app tự tìm proxy còn sống (kiểm kết nối tới trang game + máy chủ
+    WebSocket, đo độ trễ) rồi gán mỗi acc một proxy khác nhau, chuyển mạng ngay. Proxy chết giữa chừng app tự kiểm
+    lại mỗi 5 phút và tự đổi sang proxy sống khác.</div>
+    <textarea id="custom-list" placeholder="Danh sách proxy riêng của anh (mỗi dòng 1 proxy) — app ưu tiên dùng danh sách này trước proxy miễn phí. Ví dụ:&#10;socks5://1.2.3.4:1080&#10;http://user:pass@5.6.7.8:8080"></textarea>
+    <div class="row">
+      <button id="btn-save-custom">Lưu danh sách riêng</button>
+      <button class="primary" id="btn-assign-all">🔀 Gán proxy cho mọi acc</button>
+      <button id="btn-off-all">Tắt proxy mọi acc (mạng trực tiếp)</button>
+    </div>
+    <div class="status" id="bulk-status"></div>
+    <div class="warn">⚠ Proxy miễn phí không ổn định (hay chết, chậm) và có rủi ro tài khoản khi đi qua proxy lạ
+    (proxy thấy được đích đến của kết nối; game đi HTTPS/WSS nên nội dung được mã hóa, proxy không đọc được mật khẩu/nội dung).
+    Nên dùng danh sách proxy riêng của anh (dán ở trên) — app luôn ưu tiên danh sách riêng trước proxy miễn phí.</div>
+  </div>
+
+  <div id="list"></div>
+  <div class="foot">Dạng nhập tay: <i>1.2.3.4:8080</i> · <i>http://1.2.3.4:8080</i> · <i>socks5://1.2.3.4:1080</i> · có mật khẩu: <i>socks5://user:pass@1.2.3.4:1080</i>.</div>
+<script>
+  (function () {
+    var listEl = document.getElementById('list');
+    var accounts = [];
+
+    function modeLabel(m) {
+      return m === 'manual' ? 'Nhập tay' : (m === 'auto' ? 'Tự động' : 'Không dùng');
+    }
+
+    function render() {
+      listEl.innerHTML = '';
+      accounts.forEach(function (acc, i) {
+        var box = document.createElement('div');
+        box.className = 'acc';
+        var cur = acc.proxy
+          ? 'Đang dùng: ' + acc.proxy + (acc.proxyExitIp ? ' · IP ra ' + acc.proxyExitIp : '') + (acc.proxyLatencyMs ? ' · ' + acc.proxyLatencyMs + 'ms' : '')
+          : 'Đang dùng: kết nối trực tiếp (không proxy)';
+        box.innerHTML =
+          '<div class="head"><div class="name"></div><div class="cur"></div></div>' +
+          '<div class="row">' +
+            '<select class="mode">' +
+              '<option value="off">Không dùng</option>' +
+              '<option value="manual">Nhập tay</option>' +
+              '<option value="auto">Tự động</option>' +
+            '</select>' +
+            '<input type="text" class="rule" placeholder="socks5://1.2.3.4:1080 hoặc 1.2.3.4:8080">' +
+            '<button class="test">Kiểm tra</button>' +
+            '<button class="find">Tìm proxy</button>' +
+            '<button class="primary apply">Áp dụng</button>' +
+          '</div>' +
+          '<div class="status"></div>';
+        box.querySelector('.name').textContent = acc.name || ('Acc ' + (i + 1));
+        box.querySelector('.cur').textContent = cur;
+        var modeSel = box.querySelector('.mode');
+        var ruleIn = box.querySelector('.rule');
+        var statusEl = box.querySelector('.status');
+        var btnTest = box.querySelector('.test');
+        var btnFind = box.querySelector('.find');
+        var btnApply = box.querySelector('.apply');
+        modeSel.value = acc.proxyMode || (acc.proxy ? 'manual' : 'off');
+        ruleIn.value = acc.proxy || '';
+        function syncEnabled() {
+          ruleIn.disabled = modeSel.value !== 'manual';
+          btnFind.disabled = modeSel.value !== 'auto';
+          btnTest.disabled = modeSel.value === 'off';
+        }
+        function setStatus(text, cls) {
+          statusEl.textContent = text;
+          statusEl.className = 'status' + (cls ? ' ' + cls : '');
+        }
+        function busy(on) {
+          btnTest.disabled = on || modeSel.value === 'off';
+          btnFind.disabled = on || modeSel.value !== 'auto';
+          btnApply.disabled = on;
+          modeSel.disabled = on;
+          ruleIn.disabled = on || modeSel.value !== 'manual';
+        }
+        modeSel.addEventListener('change', syncEnabled);
+        btnTest.addEventListener('click', function () {
+          busy(true);
+          setStatus('Đang kiểm tra proxy (kết nối tới trang game + máy chủ WebSocket)…');
+          window.ttpxProxy.test({ index: i, mode: modeSel.value, rule: ruleIn.value }).then(function (r) {
+            busy(false);
+            if (r && r.ok) setStatus('Proxy còn sống — độ trễ ' + r.latencyMs + 'ms' + (r.exitIp ? ' · IP ra ' + r.exitIp : ''), 'ok');
+            else setStatus('Proxy không dùng được: ' + ((r && r.message) || 'không kết nối được tới game'), 'bad');
+          }).catch(function (e) { busy(false); setStatus('Lỗi kiểm tra: ' + e.message, 'bad'); });
+        });
+        btnFind.addEventListener('click', function () {
+          busy(true);
+          setStatus('Đang tải danh sách proxy công khai + kiểm từng proxy (có thể mất 10–30 giây)…');
+          window.ttpxProxy.findAuto({ index: i }).then(function (r) {
+            busy(false);
+            if (r && r.ok) {
+              ruleIn.value = r.rule;
+              setStatus('Đã tìm được proxy sống: ' + r.rule + ' · ' + r.latencyMs + 'ms' + (r.exitIp ? ' · IP ra ' + r.exitIp : '') + ' — bấm Áp dụng để dùng', 'ok');
+            } else {
+              setStatus('Chưa tìm được proxy sống: ' + ((r && r.message) || 'thử lại sau'), 'bad');
+            }
+          }).catch(function (e) { busy(false); setStatus('Lỗi tìm proxy: ' + e.message, 'bad'); });
+        });
+        btnApply.addEventListener('click', function () {
+          busy(true);
+          setStatus('Đang áp dụng…');
+          window.ttpxProxy.apply({ index: i, mode: modeSel.value, rule: ruleIn.value }).then(function (r) {
+            busy(false);
+            if (r && r.ok) {
+              accounts[i] = r.account;
+              render();
+              var el = listEl.children[i] && listEl.children[i].querySelector('.status');
+              if (el) { el.textContent = 'Đã áp dụng (' + modeLabel(modeSel.value) + ') — khung đã tải lại'; el.className = 'status ok'; }
+            } else {
+              setStatus('Chưa áp dụng được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+            }
+          }).catch(function (e) { busy(false); setStatus('Lỗi áp dụng: ' + e.message, 'bad'); });
+        });
+        syncEnabled();
+        listEl.appendChild(box);
+      });
+    }
+
+    // ----- Khối gán proxy mọi acc (v11) -----
+    var customEl = document.getElementById('custom-list');
+    var bulkStatusEl = document.getElementById('bulk-status');
+    var btnSaveCustom = document.getElementById('btn-save-custom');
+    var btnAssignAll = document.getElementById('btn-assign-all');
+    var btnOffAll = document.getElementById('btn-off-all');
+    function bulkStatus(text, cls) {
+      bulkStatusEl.textContent = text;
+      bulkStatusEl.className = 'status' + (cls ? ' ' + cls : '');
+    }
+    function bulkBusy(on) {
+      btnSaveCustom.disabled = on;
+      btnAssignAll.disabled = on;
+      btnOffAll.disabled = on;
+      customEl.disabled = on;
+    }
+    btnSaveCustom.addEventListener('click', function () {
+      bulkBusy(true);
+      window.ttpxProxy.saveCustom({ text: customEl.value }).then(function (r) {
+        bulkBusy(false);
+        if (r && r.ok) bulkStatus('Đã lưu danh sách riêng: ' + r.count + ' proxy hợp lệ — app sẽ ưu tiên dùng danh sách này', 'ok');
+        else bulkStatus('Chưa lưu được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+      }).catch(function (e) { bulkBusy(false); bulkStatus('Lỗi lưu danh sách: ' + e.message, 'bad'); });
+    });
+    btnAssignAll.addEventListener('click', function () {
+      bulkBusy(true);
+      bulkStatus('Đang tìm proxy còn sống cho mọi acc (kiểm danh sách riêng trước, thiếu mới lấy proxy công khai — có thể mất 10–60 giây)…');
+      window.ttpxProxy.assignAll().then(function (r) {
+        bulkBusy(false);
+        if (r && r.accounts) { accounts = r.accounts; render(); }
+        if (r && r.results) {
+          var lines = r.results.map(function (x) {
+            return 'Acc ' + (x.index + 1) + ': ' + (x.ok ? (x.proxy + ' · ' + x.latencyMs + 'ms' + (x.exitIp ? ' · IP ra ' + x.exitIp : '')) : ('chưa có proxy sống' + (x.message ? ' (' + x.message + ')' : '')));
+          });
+          bulkStatus(lines.join(' | ') + (r.message ? ' — ' + r.message : ''), r.ok ? 'ok' : 'bad');
+        } else {
+          bulkStatus('Chưa gán được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+        }
+      }).catch(function (e) { bulkBusy(false); bulkStatus('Lỗi gán proxy: ' + e.message, 'bad'); });
+    });
+    btnOffAll.addEventListener('click', function () {
+      bulkBusy(true);
+      bulkStatus('Đang tắt proxy mọi acc…');
+      window.ttpxProxy.offAll().then(function (r) {
+        bulkBusy(false);
+        if (r && r.accounts) { accounts = r.accounts; render(); }
+        if (r && r.ok) bulkStatus('Đã tắt proxy mọi acc — tất cả về mạng trực tiếp', 'ok');
+        else bulkStatus('Chưa tắt được: ' + ((r && r.message) || 'lỗi không rõ'), 'bad');
+      }).catch(function (e) { bulkBusy(false); bulkStatus('Lỗi tắt proxy: ' + e.message, 'bad'); });
+    });
+
+    window.ttpxProxy.getConfig().then(function (cfg) {
+      accounts = (cfg && cfg.accounts) || [];
+      if (cfg && typeof cfg.customProxies === 'string') customEl.value = cfg.customProxies;
+      render();
+    }).catch(function (e) {
+      listEl.textContent = 'Không đọc được cấu hình: ' + e.message;
+    });
+  })();
+</script>
+</body>
+</html>

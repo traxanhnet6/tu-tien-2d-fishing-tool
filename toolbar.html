@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tu Tiên Pixel — Nhiều màn hình</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #17130e;
+    color: #e8dcc3;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 8px 2px;
+    gap: 4px;
+    user-select: none;
+    position: relative;
+  }
+  .row0 { display: flex; align-items: center; gap: 10px; height: 28px; }
+  /* v18: bộ chọn số khung hiển thị 1/2/3/4/6 (như segmented control IPA). */
+  .countsel { display: inline-flex; gap: 4px; flex: none; }
+  .countsel button {
+    height: 24px; padding: 0 9px; font-size: 12px; border-radius: 8px;
+  }
+  .countsel button.active {
+    background: #c9a227; color: #17130e; border-color: #c9a227;
+  }
+  .title { font-size: 13px; font-weight: 600; letter-spacing: .3px; white-space: nowrap; }
+  .status-line {
+    flex: 1; min-width: 0; font-size: 12px; color: #b8a888; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  #tool-status { font-size: 11.5px; color: #b8a888; white-space: nowrap; }
+  .btnrow { display: flex; align-items: center; gap: 6px; height: 34px; overflow-x: auto; overflow-y: hidden; }
+  .btnrow::-webkit-scrollbar { height: 0; }
+  button {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid #6b5626;
+    background: #241b0d;
+    color: #e8dcc3;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  button:hover { background: #33270f; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.na {
+    opacity: .45;
+    border-style: dashed;
+    cursor: not-allowed;
+  }
+  button.na:hover { background: #241b0d; }
+  #btn-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid #c9a227;
+    background: #33270f;
+    color: #f3d67a;
+  }
+  #btn-bubble:hover { background: #463511; }
+  #btn-bubble .dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffe9a8, #c9a227 70%);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.35);
+    flex: none;
+  }
+  /* Lớp phủ nhỏ trên thanh: nhập mã khóa / tên ô (như hộp thoại IPA). */
+  .overlay {
+    position: absolute; inset: 0;
+    display: none;
+    align-items: center; justify-content: center;
+    background: rgba(23, 19, 14, 0.97);
+    gap: 8px;
+    padding: 0 12px;
+    z-index: 10;
+  }
+  .overlay.open { display: flex; }
+  .overlay label { font-size: 12.5px; color: #b8a888; white-space: nowrap; }
+  .overlay input {
+    width: 220px; height: 30px;
+    border-radius: 8px;
+    border: 1px solid #6b5626;
+    background: #120e07;
+    color: #e8dcc3;
+    font-size: 13px;
+    padding: 0 8px;
+  }
+  .overlay .msg { font-size: 12px; color: #b8a888; white-space: nowrap; }
+  .overlay .msg.ok { color: #9fd68a; }
+  .overlay .msg.bad { color: #e08a7a; }
+</style>
+</head>
+<body>
+  <!-- v13 (Bui lệnh 15:03 ngày 2026-12-02): giao diện thanh trên như IPA —
+       hàng 0: tiêu đề + dòng trạng thái (Tool vX · N ô · Proxy: ô1,ô2...);
+       hàng 1: Thu nhỏ · PiP · Cập nhật tool · Tải lại · Proxy · Mã khóa;
+       hàng 2: Chụp ô · Đóng băng · Xoay · Đăng nhập · Tên ô · Giữ nền;
+       hàng 3: Sáng màn · Vị trí · Tổ đội rùa · Cài đặt tổ đội · Hẹn giờ
+       (bổ sung 15:04) + các nút PC cũ (Bản mới / Lối tắt Desktop).
+       Chọn số ô của IPA: v18 (06:40 ngày 2026-12-04) đã áp cho PC —
+       bộ chọn 1/2/3/4/6 ở hàng 0 (lưu config visibleCount; số khung tối
+       đa lấy từ config.json accounts — thêm/bớt tài khoản trong config).
+       PiP / Đóng băng / Xoay / Giữ nền / Sáng màn / Vị trí:
+       PC không có cơ chế tương đương — để nút không khả dụng kèm ghi chú,
+       không bịa chức năng. Đăng nhập: v19 (15:06 ngày 2026-12-04) đã áp
+       kho tài khoản + tự đăng nhập từng khung như bản điện thoại (nút
+       "Tài khoản"). Bấm vào một khung game để chọn ô (chụp/tên ô áp
+       cho khung đang chọn). -->
+  <div class="row0">
+    <div class="title">Tu Tiên Pixel — Nhiều màn hình</div>
+    <!-- v18 (Bui lệnh 06:40 ngày 2026-12-04): bộ chọn số khung hiển thị
+         1/2/3/4/6 như IPA — khung ngoài số chọn ẩn đi nhưng vẫn chạy nền. -->
+    <div class="countsel" id="countsel" title="Số khung hiển thị (1 màn hình = 1 acc toàn màn). Khung ngoài số chọn ẩn đi nhưng vẫn chạy nền."></div>
+    <div class="status-line" id="status-line">…</div>
+    <div id="tool-status"></div>
+  </div>
+  <div class="btnrow">
+    <button id="btn-bubble" title="Thu nhỏ cả lưới thành nút tròn nổi. Các tài khoản vẫn chạy nền trong nút tròn; bấm nút tròn để mở lại lưới.">
+      <span class="dot"></span>Thu nhỏ
+    </button>
+    <button class="na" disabled title="PiP (hình trong hình) là tính năng của iOS — bản PC không có cơ chế tương đương">PiP: không áp dụng</button>
+    <button id="btn-update-tool" title="Kiểm tra ngay bản tool mới trên server tool. Có bản mới thì áp cho mọi khung (khung game tải lại, đăng nhập giữ nguyên). App cũng tự kiểm mỗi 60 giây.">Cập nhật tool</button>
+    <button id="btn-reload" title="Tải lại trang game ở mọi khung">Tải lại</button>
+    <button id="btn-proxy" title="Chọn proxy riêng cho từng tài khoản (HTTP/SOCKS5, nhập tay hoặc tự động tìm như bản APK).">Proxy</button>
+    <button id="btn-key" title="Nhập mã khóa 6 ký tự — áp cho mọi khung (tool tự kiểm với server tool)">Mã khóa: Khóa</button>
+  </div>
+  <div class="btnrow">
+    <button id="btn-screenshot" title="Chụp khung đang chọn (bấm vào khung game để chọn) và lưu PNG vào thư mục Ảnh">Chụp ô</button>
+    <button class="na" disabled title="Đóng băng (tạm dừng vẽ từng khung) là tính năng của bản iOS/Android — bản PC không có cơ chế tương đương">Đóng băng: không áp dụng</button>
+    <button class="na" disabled title="Xoay màn hình là tính năng của điện thoại — bản PC dùng cửa sổ nên không có">Xoay: không áp dụng</button>
+    <button id="btn-accounts" title="Kho tài khoản đăng nhập từng khung: nhập đạo hiệu + mật khẩu game (mã hoá bằng kho khoá hệ điều hành), tích Tự đăng nhập — mở app là từng khung tự đăng nhập vào game.">Tài khoản</button>
+    <button id="btn-rename" title="Đổi tên khung đang chọn (bấm vào khung game để chọn) — tên lưu trong config">Tên ô</button>
+    <button class="na" disabled title="Giữ nền (chạy nền khi thu nhỏ) là tính năng của điện thoại — bản PC luôn chạy khi cửa sổ mở">Giữ nền: không áp dụng</button>
+  </div>
+  <div class="btnrow">
+    <button class="na" disabled title="Sáng màn (giữ màn hình sáng) là tính năng của điện thoại — bản PC không có">Sáng màn: không áp dụng</button>
+    <button class="na" disabled title="Vị trí (giả lập vị trí) là tính năng của bản iOS — bản PC không có cơ chế tương đương">Vị trí: không áp dụng</button>
+    <button id="btn-rua" title="Tổ đội rùa: nhập tên các nhân vật trong nhóm, chọn vai từng khung, chọn khu farm trong miếu — các acc tự tập hợp ở làng Khu 15 mời nhau rồi qua Miếu Ông Trường Con farm.">Tổ đội rùa</button>
+    <button id="btn-party" title="Cài đặt tổ đội dùng chung cho Auto Farm, Lịch trình, Tổ đội rùa, Yên Lãng, Huyết Xích: nhập tên thành viên (tối đa 5), chọn vai từng khung — áp xuống tool mọi khung, không tự bắt đầu chế độ nào. Có danh sách tên thì Auto Farm tự tới điểm mời nhau ô (11,21) làng Khu 15 tập hợp đủ đội mới qua khu farm. Cùng cửa sổ có mục Hẹn giờ: chọn khung giờ Từ–đến (giờ VN) + bật/tắt từng chức năng, áp xuống tool mọi khung; Săn Boss/Côn Bằng/Vận Tiêu/Đại Hội luôn bật; hẹn giờ TẮT thì chức năng làm theo Lịch trình.">Cài đặt tổ đội</button>
+    <button id="btn-hengio" title="Hẹn giờ: đặt khung giờ chạy cho từng chức năng (+ khung riêng Luyện Khí/Trúc Cơ), áp cho mọi khung — cùng cài đặt với mục Hẹn giờ trong Cài đặt tổ đội">Hẹn giờ</button>
+    <button id="btn-app-update" title="Kiểm tra bản phần mềm mới trên server. Có bản mới thì tải về cạnh bản đang chạy rồi mở bản mới.">Bản mới</button>
+    <button id="btn-shortcut" title="Tạo lối tắt Tu Tiên Pixel ngoài màn hình Desktop (chỉ Windows).">Lối tắt Desktop</button>
+  </div>
+
+  <div class="overlay" id="key-overlay">
+    <label for="key-input">Mã khóa 6 ký tự:</label>
+    <input id="key-input" maxlength="6" autocomplete="off" spellcheck="false" placeholder="VD: MAU123">
+    <button id="key-apply-btn">Lưu mã</button>
+    <button id="key-close-btn">Đóng</button>
+    <span class="msg" id="key-msg"></span>
+  </div>
+  <div class="overlay" id="rename-overlay">
+    <label for="rename-input">Tên khung đang chọn:</label>
+    <input id="rename-input" autocomplete="off" spellcheck="false" placeholder="Tên tài khoản">
+    <button id="rename-apply-btn">Lưu tên</button>
+    <button id="rename-close-btn">Đóng</button>
+    <span class="msg" id="rename-msg"></span>
+  </div>
+
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var v = q.get('v') || '?';
+    var n = q.get('n') || '?';
+    var statusLineEl = document.getElementById('status-line');
+    var statusEl = document.getElementById('tool-status');
+    var btnUpdate = document.getElementById('btn-update-tool');
+    var btnKey = document.getElementById('btn-key');
+    var keyOverlay = document.getElementById('key-overlay');
+    var keyInput = document.getElementById('key-input');
+    var keyMsg = document.getElementById('key-msg');
+    var renameOverlay = document.getElementById('rename-overlay');
+    var renameInput = document.getElementById('rename-input');
+    var renameMsg = document.getElementById('rename-msg');
+
+    function showFallbackMeta() { statusLineEl.textContent = n + ' tài khoản · tool v' + v; }
+    showFallbackMeta();
+    // v18: bộ chọn số khung hiển thị 1/2/3/4/6 — dựng nút từ main
+    // (chỉ số không quá số tài khoản), bấm là lưu + xếp lại lưới ngay.
+    var countselEl = document.getElementById('countsel');
+    function renderCountSel(state) {
+      if (!countselEl || !state) return;
+      countselEl.innerHTML = '';
+      (state.options || []).forEach(function (opt) {
+        var b = document.createElement('button');
+        b.textContent = opt + ' ô';
+        if (opt === state.visibleCount) b.className = 'active';
+        b.addEventListener('click', function () {
+          window.ttpxDesktop.visibleCountSet(opt).then(function (r) {
+            if (r && r.ok) {
+              renderCountSel({ visibleCount: r.visibleCount, total: r.total, options: state.options });
+              statusEl.textContent = 'Đang hiển thị ' + r.visibleCount + '/' + r.total + ' khung (khung ẩn vẫn chạy nền).';
+            } else statusEl.textContent = 'Chưa đổi được số khung: ' + ((r && r.message) || 'không rõ');
+          }).catch(function (e) { statusEl.textContent = 'Đổi số khung lỗi: ' + e.message; });
+        });
+        countselEl.appendChild(b);
+      });
+    }
+    if (window.ttpxDesktop && window.ttpxDesktop.visibleCountGet) {
+      window.ttpxDesktop.visibleCountGet().then(renderCountSel).catch(function () {});
+    }
+    function setStatusText(p) {
+      if (p && p.text) statusLineEl.textContent = p.text;
+    }
+    // v14: nhãn nút mã khóa theo trạng thái thật từ các khung — chưa nhập
+    // mã / đã mở N khung / mã sai-hết hạn (payload key-status của main).
+    function setKeyLabel(s) {
+      if (!s || typeof s !== 'object') {
+        btnKey.textContent = s ? 'Mã khóa: Đã mở' : 'Mã khóa: Khóa';
+        return;
+      }
+      if (s.state === 'nocode' || s.hasCode === false) btnKey.textContent = 'Mã khóa: Chưa nhập';
+      else if (s.state === 'unlocked') btnKey.textContent = 'Mã khóa: Đã mở (' + s.unlockedCount + '/' + s.total + ')';
+      else if (s.state === 'partial') btnKey.textContent = 'Mã khóa: Đã mở ' + s.unlockedCount + '/' + s.total;
+      else if (s.state === 'wrong') btnKey.textContent = 'Mã khóa: Sai/hết hạn';
+      else btnKey.textContent = s.unlocked ? 'Mã khóa: Đã mở' : 'Mã khóa: Khóa';
+    }
+    function setKeyMsg(text, cls) {
+      keyMsg.textContent = text || '';
+      keyMsg.className = 'msg' + (cls ? ' ' + cls : '');
+    }
+    function setRenameMsg(text, cls) {
+      renameMsg.textContent = text || '';
+      renameMsg.className = 'msg' + (cls ? ' ' + cls : '');
+    }
+
+    document.getElementById('btn-bubble').addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.collapseToBubble) {
+        window.ttpxDesktop.collapseToBubble();
+      }
+    });
+    btnUpdate.addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.updateToolNow) {
+        btnUpdate.disabled = true;
+        statusEl.textContent = 'Đang kiểm tra bản tool mới…';
+        window.ttpxDesktop.updateToolNow();
+      }
+    });
+    document.getElementById('btn-shortcut').addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.createDesktopShortcut) {
+        statusEl.textContent = 'Đang tạo lối tắt Desktop…';
+        window.ttpxDesktop.createDesktopShortcut();
+      }
+    });
+    document.getElementById('btn-proxy').addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.openProxy) window.ttpxDesktop.openProxy();
+    });
+    document.getElementById('btn-accounts').addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.openAccounts) window.ttpxDesktop.openAccounts();
+    });
+    document.getElementById('btn-rua').addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.openRua) window.ttpxDesktop.openRua();
+    });
+    document.getElementById('btn-party').addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.openParty) window.ttpxDesktop.openParty();
+    });
+    document.getElementById('btn-hengio').addEventListener('click', function () {
+      if (window.ttpxDesktop && window.ttpxDesktop.openHengio) window.ttpxDesktop.openHengio();
+    });
+    document.getElementById('btn-reload').addEventListener('click', function () {
+      statusEl.textContent = 'Đang tải lại mọi khung…';
+      window.ttpxDesktop.reloadAll().then(function () { statusEl.textContent = 'Đã tải lại mọi khung.'; })
+        .catch(function (e) { statusEl.textContent = 'Tải lại lỗi: ' + e.message; });
+    });
+    document.getElementById('btn-screenshot').addEventListener('click', function () {
+      statusEl.textContent = 'Đang chụp khung đang chọn…';
+      window.ttpxDesktop.screenshot().then(function (r) {
+        if (r && r.ok) statusEl.textContent = 'Đã lưu ảnh: ' + r.file;
+        else statusEl.textContent = 'Chụp lỗi: ' + ((r && r.message) || 'không rõ');
+      }).catch(function (e) { statusEl.textContent = 'Chụp lỗi: ' + e.message; });
+    });
+
+    // Mã khóa (như IPA): bấm nút mở lớp nhập mã, điền mã đã lưu; áp cho mọi
+    // khung; nút hiện "Mã khóa: Đã mở" khi tool trong khung báo đã mở khóa.
+    btnKey.addEventListener('click', function () {
+      setKeyMsg('');
+      keyOverlay.classList.add('open');
+      window.ttpxDesktop.keySaved().then(function (r) {
+        if (r && r.code) keyInput.value = r.code;
+        keyInput.focus();
+        keyInput.select();
+      }).catch(function () { keyInput.focus(); });
+    });
+    document.getElementById('key-close-btn').addEventListener('click', function () {
+      keyOverlay.classList.remove('open');
+    });
+    // v14: nút Lưu mã — chuẩn hóa nghiêm ngặt (trim + viết hoa, đúng 6 ký
+    // tự chữ/số), main lưu bền + áp cho mọi khung và poll trạng thái thật
+    // của từng khung rồi trả summary (đã mở x/y, sai/hết hạn...).
+    document.getElementById('key-apply-btn').addEventListener('click', function () {
+      var code = (keyInput.value || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(code)) { setKeyMsg('Mã phải gồm đúng 6 ký tự chữ/số (không dấu cách/ký hiệu).', 'bad'); return; }
+      setKeyMsg('Đang lưu + áp mã cho mọi khung (tool kiểm với server tool)…');
+      window.ttpxDesktop.keyApply(code).then(function (r) {
+        if (r && r.ok) {
+          var s = r.summary || {};
+          setKeyLabel(s);
+          if (s.state === 'unlocked') { setKeyMsg('Đã lưu + mở khóa (' + s.unlockedCount + '/' + s.total + ' khung).', 'ok'); keyOverlay.classList.remove('open'); }
+          else if (s.state === 'partial') setKeyMsg('Đã lưu mã — mới mở ' + s.unlockedCount + '/' + s.total + ' khung, khung còn lại sẽ tự áp khi tải xong.', 'ok');
+          else if (s.state === 'wrong') setKeyMsg('Mã sai hoặc hết hạn — nhập mã mới của hôm nay (server tool đổi mã mỗi ngày).', 'bad');
+          else setKeyMsg('Đã lưu mã — chưa mở được khung nào, chờ khung tải xong rồi bấm Lưu mã lại.', 'bad');
+        } else setKeyMsg((r && r.message) || 'Chưa lưu được mã.', 'bad');
+      }).catch(function (e) { setKeyMsg('Lưu mã lỗi: ' + e.message, 'bad'); });
+    });
+
+    // Tên ô: đổi tên khung đang chọn (bấm vào khung game để chọn khung).
+    document.getElementById('btn-rename').addEventListener('click', function () {
+      setRenameMsg('');
+      renameInput.value = '';
+      renameOverlay.classList.add('open');
+      renameInput.focus();
+    });
+    document.getElementById('rename-close-btn').addEventListener('click', function () {
+      renameOverlay.classList.remove('open');
+    });
+    document.getElementById('rename-apply-btn').addEventListener('click', function () {
+      var name = (renameInput.value || '').trim();
+      if (!name) { setRenameMsg('Tên trống — chưa đổi.', 'bad'); return; }
+      window.ttpxDesktop.rename(name).then(function (r) {
+        if (r && r.ok) { setRenameMsg('Đã lưu tên khung ' + (r.index + 1) + ': ' + r.name, 'ok'); setTimeout(function () { renameOverlay.classList.remove('open'); }, 800); }
+        else setRenameMsg((r && r.message) || 'Chưa đổi được tên.', 'bad');
+      }).catch(function (e) { setRenameMsg('Đổi tên lỗi: ' + e.message, 'bad'); });
+    });
+
+    // Dòng trạng thái (Tool vX · N ô · Proxy: ô1,ô2...) + mã khóa.
+    if (window.ttpxDesktop) {
+      window.ttpxDesktop.statusGet().then(setStatusText).catch(function () {});
+      window.ttpxDesktop.onStatus(setStatusText);
+      window.ttpxDesktop.keyStatusRead().then(setKeyLabel).catch(function () {});
+      window.ttpxDesktop.onKeyStatus(setKeyLabel);
+    }
+
+    // Cập nhật phần mềm (app .exe) qua server: kiểm → tải → mở bản mới.
+    var btnApp = document.getElementById('btn-app-update');
+    var appState = 'idle'; // idle | available | downloading | downloaded
+    function setAppBtn(text, enabled) { btnApp.textContent = text; btnApp.disabled = !enabled; }
+    function onAppPayload(p) {
+      if (!p) return;
+      if (p.status === 'checking') { setAppBtn('Đang kiểm…', false); statusEl.textContent = 'Đang kiểm tra bản phần mềm mới trên server…'; }
+      else if (p.status === 'latest') { appState = 'idle'; setAppBtn('Bản mới', true); statusEl.textContent = 'Phần mềm đã là bản mới nhất (v' + (p.version || p.currentVersion || '') + ')'; }
+      else if (p.status === 'available') { appState = 'available'; setAppBtn('Tải bản v' + p.version, true); statusEl.textContent = 'Có bản phần mềm mới v' + p.version + (p.notes ? ' — ' + p.notes : '') + ' — bấm để tải về'; }
+      else if (p.status === 'downloading') { appState = 'downloading'; setAppBtn('Đang tải ' + (p.percent || 0) + '%', false); }
+      else if (p.status === 'downloaded') { appState = 'downloaded'; setAppBtn('Mở bản mới', true); statusEl.textContent = 'Đã tải bản mới về cạnh bản đang chạy — bấm "Mở bản mới" để chuyển sang (bản cũ tự thoát)'; }
+      else if (p.status === 'error') { setAppBtn('Bản mới', true); statusEl.textContent = 'Chưa kiểm/tải được bản mới (' + (p.message || 'lỗi mạng') + ')'; }
+    }
+    btnApp.addEventListener('click', function () {
+      if (!window.ttpxDesktop) return;
+      if (appState === 'available') {
+        setAppBtn('Đang tải 0%', false);
+        window.ttpxDesktop.downloadAppUpdate().then(onAppPayload).catch(function (e) { onAppPayload({ status: 'error', message: e.message }); });
+      } else if (appState === 'downloaded') {
+        window.ttpxDesktop.openNewApp().catch(function () {});
+      } else {
+        setAppBtn('Đang kiểm…', false);
+        window.ttpxDesktop.checkAppUpdate().then(onAppPayload).catch(function (e) { onAppPayload({ status: 'error', message: e.message }); });
+      }
+    });
+    if (window.ttpxDesktop && window.ttpxDesktop.onAppUpdate) {
+      window.ttpxDesktop.onAppUpdate(onAppPayload);
+    }
+    if (window.ttpxDesktop && window.ttpxDesktop.onToolUpdate) {
+      window.ttpxDesktop.onToolUpdate(function (p) {
+        if (!p) return;
+        if (p.version) { v = p.version; }
+        if (p.status === 'checking') {
+          btnUpdate.disabled = true;
+          statusEl.textContent = 'Đang kiểm tra bản tool mới…';
+        } else if (p.status === 'updated') {
+          btnUpdate.disabled = false;
+          statusEl.textContent = 'Đã cập nhật tool lên v' + p.version + ' — đã áp cho mọi khung';
+        } else if (p.status === 'latest') {
+          btnUpdate.disabled = false;
+          statusEl.textContent = 'Tool đã là bản mới nhất (v' + p.version + ')';
+        } else if (p.status === 'throttled') {
+          btnUpdate.disabled = false;
+          statusEl.textContent = 'Vừa kiểm tra xong — tool v' + p.version;
+        } else if (p.status === 'disabled') {
+          btnUpdate.disabled = false;
+          statusEl.textContent = 'Cập nhật tự động đang tắt trong config (autoUpdateTool)';
+        } else if (p.status === 'shortcut-ok') {
+          statusEl.textContent = 'Đã tạo lối tắt Tu Tiên Pixel ngoài Desktop';
+        } else if (p.status === 'shortcut-fail') {
+          statusEl.textContent = 'Không tạo được lối tắt — chuột phải tệp .exe → Send to → Desktop';
+        } else if (p.status === 'error') {
+          btnUpdate.disabled = false;
+          statusEl.textContent = 'Không kiểm tra được (' + (p.message || 'lỗi mạng') + ') — vẫn dùng tool v' + p.version;
+        }
+        // Dòng trạng thái (Tool vX · N ô · Proxy...) do main gửi qua 'toolbar-status'.
+        window.ttpxDesktop.statusGet().then(setStatusText).catch(function () {});
+      });
+    }
+  })();
+</script>
+</body>
+</html>

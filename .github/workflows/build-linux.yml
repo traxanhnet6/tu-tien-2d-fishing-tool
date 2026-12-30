@@ -1,0 +1,28 @@
+name: Build MultiView Linux v21 AppImage
+on:
+  push:
+    branches: [multiview-linux-v21]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install deps
+        run: npm install --no-audit --no-fund 2>&1 | tail -5
+      - name: Build AppImage
+        run: |
+          npx electron-builder --linux AppImage --x64 --publish never 2>&1 | tail -20
+          ls -lh dist/*.AppImage
+          md5sum dist/*.AppImage
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: multiview-linux-v21-${{ github.run_number }}
+          name: TuTienPixel MultiView Linux v21 (run ${{ github.run_number }})
+          files: dist/TuTienPixel-MultiView-2026-12-30-v21-linux.AppImage
