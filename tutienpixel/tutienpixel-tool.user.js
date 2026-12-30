@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.67
+// @version      2.1.68
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,7 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
-// v2.1.67 them muc Chuc nang bat/tat (combo/san boss/Lich trinh/farm/su kien), luu ben ttpx_features_v1, mac dinh bat dung luat.
+// v2.1.68 them muc Chuc nang bat/tat (combo/san boss/Lich trinh/farm/su kien), luu ben ttpx_features_v1, mac dinh bat dung luat.
 // v2.1.66 combo bang ten chieu that tung he, khop nguyen ten, khong doan.
 
 // ============ v2.1.64 (30/12/2026): xoá tên acc ví dụ trong placeholder ô tên nhân vật farm rùa, thay gợi ý chung. ============
@@ -307,7 +307,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.67';
+    return '2.1.68';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -20442,7 +20442,7 @@ var ITEM_SLOT = {};
     if (cfg.he !== 'auto') return cfg.he;
     try {
       var raw = '';
-      try { raw += localStorage.getItem('pntt_character_v1') || ''; } catch (e) {}
+      try { raw += (localStorage.getItem('pntt_character_v1')||'')+' '+(localStorage.getItem('pntt_progress_v1')||''); } catch (e) {} var mm=raw.match(/"(?:tu|heTu|he|dao|pheDao)"\s*:\s*"(chinh|the|nho|thien|ma|hop|huyet|doc)"/); if(mm)return mm[1];
       var he = comboDetectFromText(raw);
       if (he) return he;
     } catch (e) {}
@@ -20491,7 +20491,7 @@ var ITEM_SLOT = {};
     }
     var st = null;
     try { st = document.getElementById('ttpx-combo-status'); } catch (e) {}
-    if (st) st.textContent = cfg.on ? ('Đang cài: hệ ' + (he ? COMBO_HE[he].ten : '?') + ' · ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu')) : 'Đang tắt — xả chiêu 0→3 như cũ';
+    if (st) st.textContent = cfg.on ? ('Đang cài: hệ ' + (he ? COMBO_HE[he].ten : 'chưa có hệ — chờ chọn hệ/học chiêu hệ') + ' · ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu')) : 'Đang tắt — xả chiêu 0→3 như cũ';
     return { cfg: cfg, he: he, sorted: sorted };
   }
 
@@ -20579,7 +20579,7 @@ var ITEM_SLOT = {};
     for (var i = 0; i < 4; i++) {
       var el = $('#qs-' + i);
       if (!el) { out.push({ i: i, el: null, name: '', ready: false, cdText: '' }); continue; }
-      var name = ((el.querySelector('.skill-name') || {}).textContent || '').trim();
+      var name = ((el.getAttribute('aria-label')||'').replace(/^Phím [HJKL]:\s*/,'').replace(/\s*—.*$/,'').trim()) || ((el.querySelector('.skill-name') || {}).textContent || '').trim(); if(name==='Ô trống')name='Trống';
       var cdEl = el.querySelector('.skill-cooldown');
       var cdText = cdEl ? (cdEl.textContent || '').trim() : '';
       var cdHidden = !cdEl || cdEl.classList.contains('hidden') || cdText === '';
@@ -22294,7 +22294,7 @@ var ITEM_SLOT = {};
   // bật"): canh giờ boss nền LUÔN BẬT — bỏ qua lựa chọn tắt đã lưu (như
   // pkchinhma ở evOn). Việc có săn thật hay không vẫn qua cổng cảnh giới
   // evOn('boss') (Luyện Khí không săn theo chốt 09:19).
-  // v2.1.67 (Bui lệnh 16:30 ngày 30/12/2026: thêm phần bật chức năng ở
+  // v2.1.68 (Bui lệnh 16:30 ngày 30/12/2026: thêm phần bật chức năng ở
   // tool): mục "Chức năng" bật/tắt rõ 5 chức năng — combo skill, săn boss,
   // Lịch trình, farm, sự kiện — lưu bền ttpx_features_v1, mặc định BẬT hết
   // đúng luật đứng (săn boss/sự kiện/Lịch trình/combo luôn bật; chỉ tắt khi
@@ -23386,7 +23386,7 @@ var ITEM_SLOT = {};
     // pkchinhma LUÔN BẬT, bỏ qua cả lựa chọn tắt đã lưu (ngoại lệ của luật
     // tắt-tay-thắng v2.0.19, chỉ áp mục này theo lệnh trực tiếp của Bui).
     if (id === 'pkchinhma') return true;
-    // v2.1.67: công tắc Sự kiện ở mục Chức năng tắt = không tự làm sự kiện
+    // v2.1.68: công tắc Sự kiện ở mục Chức năng tắt = không tự làm sự kiện
     // lịch tuần (trừ khóa cứng Côn Bằng/Vận Tiêu/Đại Hội + PK Chính Ma ở
     // trên/dưới — đến giờ vẫn phải đi ngay theo luật cũ).
     if (!featOn('events') && id !== 'conbang' && id !== 'vantieu' && id !== 'daihoi' && id !== 'boss') return false;
@@ -23406,7 +23406,7 @@ var ITEM_SLOT = {};
     // săn boss, chỉ Trúc Cơ trở lên săn; lệnh 12:50 không nhắc cảnh giới nên
     // không gỡ cổng này). Chưa đọc được cảnh giới thì coi như bật (như cũ).
     if (id === 'boss') {
-      if (!featOn('boss')) return false; // v2.1.67: anh tự tắt săn boss ở mục Chức năng
+      if (!featOn('boss')) return false; // v2.1.68: anh tự tắt săn boss ở mục Chức năng
       var riEv = readRealmInfo();
       if (riEv) return isTrucCoUpRealm(riEv);
       return true;
@@ -37955,7 +37955,7 @@ function runSchedule(runId) {
   }
   function startTool(mode, opts) {
     var manualPress = !!(opts && opts.manual); // v2.0.61: người ấn nút trên bảng tool (thao tác tay)
-    // v2.1.67: công tắc Farm ở mục Chức năng tắt = không chạy chế độ farm
+    // v2.1.68: công tắc Farm ở mục Chức năng tắt = không chạy chế độ farm
     // (Auto Farm/Phong Địa/Thảo Dược); Lịch trình vẫn chạy sự kiện/boss.
     if ((mode === 'autofarm' || mode === 'phongdia' || mode === 'thaoduoc') && !featOn('farm')) {
       log('Farm đang TẮT ở mục Chức năng (anh tự tắt, lưu bền) — không chạy ' + modeLabel(mode) + '; bật lại Farm ở mục Chức năng khi muốn farm');
@@ -38625,7 +38625,7 @@ function runSchedule(runId) {
     document.body.appendChild(d);
     azInstall(d); // v1.75: chống Safari tự thu phóng khi chạm ô nhập trong bảng tool
     renderEventToggles();
-    // v2.1.67: mục Chức năng bật/tắt — nối vào cơ chế sẵn có từng chức năng
+    // v2.1.68: mục Chức năng bật/tắt — nối vào cơ chế sẵn có từng chức năng
     (function () {
       featRender();
       FEAT_DEFS.forEach(function (f) {
