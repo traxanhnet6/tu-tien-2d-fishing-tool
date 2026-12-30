@@ -411,6 +411,9 @@ struct HistoryItem: Codable, Identifiable {
     // v2.1 watched-Reels metadata (optional: old saved history decodes).
     var author: String? = nil
     var thumbnailURL: String? = nil
+    // v2.3: thumbnail cached on disk (fbcdn signed URLs expire, which
+    // left history cells blank even though a URL had been saved).
+    var thumbnailFile: String? = nil
     var position: Double? = nil
     var duration: Double? = nil
 }
@@ -425,6 +428,79 @@ enum HistoryStore {
     static func save(_ items: [HistoryItem]) {
         if let data = try? JSONEncoder().encode(items) {
             UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
+// v2.3: history thumbnails are downloaded once and kept on disk.
+// Facebook CDN thumbnail URLs are signed and expire, and AsyncImage
+// sends no User-Agent (fbcdn may refuse it), so cells went blank.
+enum ThumbStore {
+    static var dir: URL {
+        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("history-thumbs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    static func fileName(for reelURL: String) -> String {
+        var h: UInt64 = 1469598103934665603
+        for b in reelURL.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return String(h, radix: 16) + ".jpg"
+    }
+    static func image(file: String?) -> UIImage? {
+        guard let file, !file.isEmpty else { return nil }
+        return UIImage(contentsOfFile: dir.appendingPathComponent(file).path)
+    }
+    static func hasFile(_ file: String?) -> Bool {
+        guard let file, !file.isEmpty else { return false }
+        return FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path)
+    }
+    @discardableResult
+    static func save(_ data: Data, reelURL: String) -> String? {
+        guard UIImage(data: data) != nil else { return nil }
+        let name = fileName(for: reelURL)
+        do { try data.write(to: dir.appendingPathComponent(name)); return name }
+        catch { return nil }
+    }
+    static func download(_ urlString: String) async -> Data? {
+        let clean = urlString
+            .replacingOccurrences(of: "\\/", with: "/")
+            .replacingOccurrences(of: "&amp;", with: "&")
+        guard let url = URL(string: clean), url.scheme?.hasPrefix("http") == true else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 20
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                     forHTTPHeaderField: "User-Agent")
+        req.setValue("https://www.facebook.com/", forHTTPHeaderField: "Referer")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse).map({ $0.statusCode < 400 }) ?? true,
+              UIImage(data: data) != nil else { return nil }
+        return data
+    }
+}
+
+// Thumbnail view: local cached file first, then remote download with
+// a browser User-Agent (AsyncImage alone left fbcdn cells blank).
+struct HistoryThumbImage: View {
+    let item: HistoryItem
+    @State private var image: UIImage?
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: item.url + (item.thumbnailFile ?? "") + (item.thumbnailURL ?? "")) {
+            if let local = ThumbStore.image(file: item.thumbnailFile) {
+                image = local; return
+            }
+            if let thumb = item.thumbnailURL, !thumb.isEmpty,
+               let data = await ThumbStore.download(thumb) {
+                image = UIImage(data: data)
+                _ = ThumbStore.save(data, reelURL: item.url)
+            }
         }
     }
 }
@@ -1493,14 +1569,12 @@ struct ContentView: View {
             ZStack(alignment: .bottomLeading) {
                 Rectangle().fill(LinearGradient(colors: [Color.black.opacity(0.85), feedBlue.opacity(0.7)],
                                                 startPoint: .top, endPoint: .bottom))
-                if let thumb = item.thumbnailURL, !thumb.isEmpty, let url = URL(string: thumb) {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        } else {
-                            Color.clear
-                        }
-                    }
+                // v2.3: exact-size overlay; a bare AsyncImage scaledToFill
+                // inside the grid cell had no frame and rendered blank.
+                GeometryReader { geo in
+                    HistoryThumbImage(item: item)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Image(systemName: "play.circle.fill")
@@ -1519,7 +1593,7 @@ struct ContentView: View {
                     }
                 }.padding(6)
             }
-            .aspectRatio(9.0/16.0, contentMode: .fill)
+            .aspectRatio(9.0/16.0, contentMode: .fit)
             .clipped()
         }
         .buttonStyle(.plain)
@@ -1537,30 +1611,65 @@ struct ContentView: View {
         }
     }
 
-    // Fill missing thumbnails from each Reel page's og:image (public pages).
+    // v2.3: fill/cache thumbnails. Old version fetched the Reel page
+    // without the WKWebView login cookies (login wall, no og:image),
+    // only parsed content= after og:image, and never cached the image,
+    // so signed fbcdn URLs expired and history showed no picture.
     @MainActor
     private func backfillThumbnails() async {
-        let missing = history.filter { ($0.thumbnailURL ?? "").isEmpty }
-        guard !missing.isEmpty else { return }
-        for item in missing.prefix(30) {
-            guard let url = URL(string: item.url) else { continue }
-            var req = URLRequest(url: url)
-            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
-                         forHTTPHeaderField: "User-Agent")
-            guard let (data, _) = try? await URLSession.shared.data(for: req),
-                  let html = String(data: data, encoding: .utf8) else { continue }
-            if let range = html.range(of: "og:image"),
-               let start = html.range(of: "content=\"", range: range.upperBound..<html.endIndex),
-               let end = html.range(of: "\"", range: start.upperBound..<html.endIndex) {
-                let thumb = String(html[start.upperBound..<end.lowerBound])
-                    .replacingOccurrences(of: "&amp;", with: "&")
-                if thumb.hasPrefix("http"),
-                   let idx = history.firstIndex(where: { $0.url == item.url }) {
-                    history[idx].thumbnailURL = thumb
-                    HistoryStore.save(history)
+        func generic(_ t: String?) -> Bool {
+            guard let t, !t.isEmpty else { return true }
+            return t.contains("rsrc.php") || t.contains("static.xx.fbcdn")
+                || t.contains("/images/fb_icon") || t.contains("facebook_logo")
+        }
+        let targets = history.filter { generic($0.thumbnailURL) || !ThumbStore.hasFile($0.thumbnailFile) }
+        guard !targets.isEmpty else { return }
+        // Reuse the logged-in WKWebView cookies for facebook.com.
+        let cookies = await withCheckedContinuation { (cont: CheckedContinuation<[HTTPCookie], Never>) in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cont.resume(returning: $0) }
+        }
+        let cookieHeader = cookies.filter { $0.domain.contains("facebook.com") }
+            .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        for item in targets.prefix(30) {
+            var thumb = generic(item.thumbnailURL) ? "" : (item.thumbnailURL ?? "")
+            if thumb.isEmpty, let url = URL(string: item.url) {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 20
+                req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                             forHTTPHeaderField: "User-Agent")
+                req.setValue("vi-VN,vi;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+                if !cookieHeader.isEmpty { req.setValue(cookieHeader, forHTTPHeaderField: "Cookie") }
+                if let (data, _) = try? await URLSession.shared.data(for: req) {
+                    let html = String(decoding: data, as: UTF8.self)
+                    thumb = Self.extractOgImage(html) ?? ""
                 }
             }
+            guard !thumb.isEmpty, let imgData = await ThumbStore.download(thumb),
+                  let idx = history.firstIndex(where: { $0.url == item.url }) else { continue }
+            history[idx].thumbnailURL = thumb
+            history[idx].thumbnailFile = ThumbStore.save(imgData, reelURL: item.url)
+            HistoryStore.save(history)
         }
+    }
+
+    // og:image in either attribute order, plus escaped scontent URLs.
+    private static func extractOgImage(_ html: String) -> String? {
+        let patterns = [
+            "property=\"og:image\"[^>]*content=\"([^\"]+)\"",
+            "content=\"([^\"]+)\"[^>]*property=\"og:image\"",
+            "name=\"twitter:image\"[^>]*content=\"([^\"]+)\"",
+        ]
+        for pat in patterns {
+            if let re = try? NSRegularExpression(pattern: pat),
+               let m = re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+               m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: html) {
+                let v = String(html[r])
+                    .replacingOccurrences(of: "&amp;", with: "&")
+                    .replacingOccurrences(of: "\\/", with: "/")
+                if v.hasPrefix("http") { return v }
+            }
+        }
+        return nil
     }
 
     private func historyPostCard(_ item: HistoryItem) -> some View {
@@ -1572,12 +1681,12 @@ struct ContentView: View {
             Button { openHistoryItem(item) } label: {
                 ZStack {
                     Rectangle().fill(Color.black)
-                    if let thumb = item.thumbnailURL, let url = URL(string: thumb) {
-                        AsyncImage(url: url) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: { Color.black }
-                        .frame(height: 210).clipped()
+                    GeometryReader { geo in
+                        HistoryThumbImage(item: item)
+                            .frame(width: geo.size.width, height: 210)
+                            .clipped()
                     }
+                    .frame(height: 210)
                     VStack(spacing: 8) {
                         Image(systemName: "play.circle.fill")
                             .font(.system(size: 52)).foregroundStyle(.white)
@@ -1649,12 +1758,16 @@ struct ContentView: View {
         }
         if let idx = history.firstIndex(where: { $0.url == action.page }) {
             let old = history[idx]
-            // State arrives every ~2s: skip no-op writes/rerenders.
+            // State arrives every ~2s: skip no-op writes/rerenders,
+            // but never drop a thumbnail that arrives late (v2.3).
+            let thumbNew = !action.thumbnail.isEmpty && action.thumbnail != (old.thumbnailURL ?? "")
             if abs((old.position ?? 0) - action.time) < 5,
-               old.title == title, idx == 0 { return }
+               old.title == title, idx == 0, !thumbNew,
+               ThumbStore.hasFile(old.thumbnailFile) { return }
             var item = HistoryItem(url: action.page, title: title, date: Date())
             item.author = action.author.isEmpty ? old.author : action.author
             item.thumbnailURL = action.thumbnail.isEmpty ? old.thumbnailURL : action.thumbnail
+            item.thumbnailFile = thumbNew ? nil : old.thumbnailFile
             item.position = action.time
             item.duration = action.duration > 0 ? action.duration : old.duration
             history.remove(at: idx)
@@ -1669,6 +1782,17 @@ struct ContentView: View {
         }
         history = Array(history.prefix(100))
         HistoryStore.save(history)
+        // Cache the thumbnail on disk now, while its signed URL lives.
+        if !action.thumbnail.isEmpty,
+           !ThumbStore.hasFile(history.first(where: { $0.url == action.page })?.thumbnailFile) {
+            let page = action.page, thumb = action.thumbnail
+            Task { @MainActor in
+                guard let data = await ThumbStore.download(thumb),
+                      let i = history.firstIndex(where: { $0.url == page }) else { return }
+                history[i].thumbnailFile = ThumbStore.save(data, reelURL: page)
+                HistoryStore.save(history)
+            }
+        }
     }
 
     private var settingsCard: some View {
@@ -1677,7 +1801,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 2.1.0 • Reels + lịch sử đã xem, PiP toàn màn hình + web Facebook + chặn quảng cáo/Open app").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 2.3.0 • Xoá nút Open app + lịch sử có hình thumbnail, PiP toàn màn hình + web Facebook + chặn quảng cáo").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -2046,8 +2170,13 @@ final class FacebookWebModel: NSObject, ObservableObject {
         // caption and author from the card around the playing video.
         var info = {page: location.href, title: document.title || '', author: '', thumb: ''};
         try {
-          var og = document.querySelector('meta[property="og:image"]');
-          if (og && og.content) info.thumb = og.content;
+          // v2.3: og:image only on a single-Reel page. On the /reels
+          // feed it is a generic Facebook image, which poisoned the
+          // history thumbnail and blocked the real card image search.
+          if (/\/reel\//.test(location.pathname)) {
+            var og = document.querySelector('meta[property="og:image"]');
+            if (og && og.content) info.thumb = og.content;
+          }
           if (v && v.poster) info.thumb = v.poster;
           if (/\\/reel\\//.test(location.pathname)) return info;
           var n = v;
@@ -2073,12 +2202,44 @@ final class FacebookWebModel: NSObject, ObservableObject {
               texts.sort(function(a,b){ return b.length - a.length; });
               if (texts.length) info.title = texts[0];
               if (!info.thumb) {
-                var imgs = n.querySelectorAll('img[src]');
-                for (var j=0;j<imgs.length;j++) {
-                  var isrc = imgs[j].currentSrc || imgs[j].src || '';
-                  if (isrc.indexOf('http')===0 && imgs[j].clientWidth>=80) { info.thumb = isrc; break; }
+                // v2.3: the Reel preview is usually an <img> or a CSS
+                // background behind the <video> (poster is empty on
+                // Facebook). Take the largest image in the card,
+                // skipping tiny avatars/emoji.
+                var best = '', bestArea = 0;
+                n.querySelectorAll('img[src]').forEach(function(im){
+                  var isrc = im.currentSrc || im.src || '';
+                  if (isrc.indexOf('http') !== 0) return;
+                  if (/rsrc\.php|emoji|static\.xx/.test(isrc)) return;
+                  var area = (im.clientWidth || im.naturalWidth || 0) *
+                             (im.clientHeight || im.naturalHeight || 0);
+                  if (area > bestArea && (im.clientWidth >= 100 || im.naturalWidth >= 200)) {
+                    bestArea = area; best = isrc;
+                  }
+                });
+                if (!best) {
+                  var bgEls = n.querySelectorAll('div,span');
+                  for (var j=0;j<bgEls.length && !best;j++) {
+                    var bg = '';
+                    try { bg = getComputedStyle(bgEls[j]).backgroundImage || ''; } catch(e) {}
+                    var bm = bg.match(/url\(["']?(https:[^"')]+)["']?\)/);
+                    if (bm && !/rsrc\.php|emoji|static\.xx/.test(bm[1]) &&
+                        bgEls[j].clientWidth >= 100) best = bm[1];
+                  }
                 }
+                if (!best) {
+                  // Last resort: first scontent image URL in card HTML.
+                  var hm = (n.innerHTML || '').match(
+                    /https:\\/\\/[a-z0-9.-]*\.fbcdn\.net\\/[^"'\\ ]+?\.(?:jpg|jpeg|png|webp)[^"'\\ ]*/i);
+                  if (hm) best = hm[0].replace(/\\\//g,'/').replace(/\\u0026/g,'&');
+                }
+                if (best) info.thumb = best;
               }
+              // Remember per-Reel so later state posts keep the thumb
+              // even after the preview <img> is recycled away.
+              window.__fbpipThumbs = window.__fbpipThumbs || {};
+              if (info.thumb) window.__fbpipThumbs[info.page] = info.thumb;
+              else if (window.__fbpipThumbs[info.page]) info.thumb = window.__fbpipThumbs[info.page];
               var prof = n.querySelector('a[href*="facebook.com/"][role="link"]');
               if (prof) {
                 var pt = (prof.textContent || '').replace(/\\s+/g,' ').trim();
@@ -2286,33 +2447,83 @@ final class FacebookWebModel: NSObject, ObservableObject {
         return null;
       }
       function hideOpenApp(){
-        if (adOff) return;
+        // v2.3: the blue "Open app" pill (top-right of Reels) survived
+        // v1.8-v2.2 because (a) only <a>/<button> with EXACT text were
+        // scanned -- Facebook renders it as a div/span role=button or
+        // with extra hidden text, (b) hiding was gated by adOff, so
+        // once the blank-page watchdog fired it never ran again, and
+        // (c) watchdog restoreHidden() brought it back. Now: scan by
+        // visible text node + aria-label on any tag, run independently
+        // of adOff, and hide permanently (not tracked for restore).
         try {
-          var texts = ['Open app','Open in app','Use app','Get app',
-                       'Mở ứng dụng','Dùng ứng dụng','Tải ứng dụng'];
-          document.querySelectorAll('a,button').forEach(function(el){
-            if (el.dataset && el.dataset.fbpipOpen) return;
+          var texts = ['open app','open in app','use app','get app',
+                       'mở ứng dụng','dùng ứng dụng','tải ứng dụng',
+                       'mở trong ứng dụng','open facebook app'];
+          function norm(t){ return (t || '').replace(/\\s+/g,' ').trim().toLowerCase(); }
+          function isOpenLabel(t){
+            t = norm(t);
+            if (!t || t.length > 28) return false;
+            for (var i=0;i<texts.length;i++) {
+              if (t === texts[i] || t.indexOf(texts[i] + ' ') === 0) return true;
+            }
+            return false;
+          }
+          function kill(el){
+            // Climb into the small pill/banner only: short text,
+            // <=90px tall, no video/nav/header/form inside.
+            var n = el;
+            for (var d=0; d<3 && n.parentElement &&
+                 n.parentElement !== document.body &&
+                 n.parentElement !== document.documentElement; d++) {
+              var par = n.parentElement;
+              var pr = rectOf(par);
+              if (!pr || pr.height > 90 || pr.width > window.innerWidth + 4) break;
+              if (par.querySelector && par.querySelector('video,nav,header,form')) break;
+              var prole = (par.getAttribute && par.getAttribute('role')) || '';
+              if (prole === 'banner' || prole === 'navigation' || prole === 'main') break;
+              // Only climb while the parent says the same thing as the
+              // pill itself -- never swallow the Reels header (back /
+              // title / search / profile sit next to Open app).
+              if (norm(par.textContent) !== norm(n.textContent)) break;
+              if (norm(par.textContent).length > 32) break;
+              n = par;
+            }
+            if (n === document.body || n === document.documentElement) return;
+            if (n.dataset) n.dataset.fbpipOpen = '1';
+            n.style.setProperty('display','none','important');
+            n.style.setProperty('visibility','hidden','important');
+            n.style.setProperty('pointer-events','none','important');
+          }
+          function consider(el){
+            if (!el || el.id === 'fbpip-fixed' || el.id === 'fbpip-fixed-download') return;
+            var r = rectOf(el);
+            if (!r || r.width < 30 || r.width > 380 || r.height < 16 || r.height > 90) return;
+            kill(el);
+          }
+          // 1) Any clickable/aria element whose label is Open app,
+          //    or whose deep-link href points at the native app.
+          document.querySelectorAll('a,button,[role="button"],[aria-label]').forEach(function(el){
+            var aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
             var deep = /^(fb:|fbapi|intent:|itms-apps:|market:)/i.test(href) ||
-                       /apps\\.apple\\.com|play\\.google\\.com\\/store/i.test(href);
-            var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
-            if (!deep && texts.indexOf(t) < 0) return;
-            var r = rectOf(el);
-            if (!r || r.width > window.innerWidth || r.height > 120) return;
-            if (el.dataset) el.dataset.fbpipOpen = '1';
-            // Climb at most 2 levels, only into a small banner bar
-            // whose whole text is short and holds no nav/video/form.
-            var n = el;
-            for (var d=0; d<2 && n.parentElement && n.parentElement !== document.body; d++) {
-              var pr = rectOf(n.parentElement);
-              if (!pr || pr.height > 90 || pr.width > window.innerWidth + 4) break;
-              if (n.parentElement.querySelector &&
-                  n.parentElement.querySelector('video,nav,header,form')) break;
-              var pt = (n.parentElement.textContent || '').replace(/\\s+/g,' ').trim();
-              if (pt.length > 60) break;
-              n = n.parentElement;
+                       /apps\.apple\.com|play\.google\.com\/store/i.test(href);
+            if (isOpenLabel(aria) || isOpenLabel(el.textContent) ||
+                (deep && norm(el.textContent).length <= 32)) consider(el);
+          });
+          // 2) Visible text node exactly "Open app" etc., any tag --
+          //    catches the Reels pill whatever element wraps it.
+          if (document.body) {
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            var node, guard = 0;
+            while ((node = walker.nextNode()) && guard++ < 4000) {
+              if (isOpenLabel(node.nodeValue) && node.parentElement) {
+                consider(node.parentElement);
+              }
             }
-            trackHide(n);
+          }
+          // 3) Re-assert on anything Facebook re-showed.
+          document.querySelectorAll('[data-fbpip-open="1"]').forEach(function(el){
+            el.style.setProperty('display','none','important');
           });
         } catch(e) {}
       }
@@ -2320,9 +2531,11 @@ final class FacebookWebModel: NSObject, ObservableObject {
         // v2.0 conservative cosmetic blocking: bounded small cards
         // only (safeCard), label-only fallback, max 4 hides per run,
         // never hide the only visible content, watchdog restores.
+        // v2.3: Open app removal is small/safe and runs even if the
+        // watchdog disabled ad hiding (adOff) for this page.
+        hideOpenApp();
         if (adOff) return;
         try {
-          hideOpenApp();
           if (!document.getElementById('fbpip-adcss')) {
             var st = document.createElement('style');
             st.id = 'fbpip-adcss';
@@ -2413,6 +2626,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
       scan();
       new MutationObserver(scheduleScan).observe(document.documentElement, {childList:true, subtree:true});
       setInterval(hideAds, 1500);
+      setInterval(hideOpenApp, 800);
       setInterval(watchdog, 1500);
       setInterval(function(){ scheduleScan(); var v = largestVideo(true); if (v) post('state', v); }, 2000);
     })();

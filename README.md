@@ -27,3 +27,5 @@ v2.0.0: sửa trang đen/trắng chỉ còn nút PiP/Tải — nguyên nhân b�
 v2.1.0: Reels + lịch sử đã xem — Reel đang phát trong tab Reels web tự lưu (link /reel/ riêng, tiêu đề/tác giả, ảnh poster, mốc đã xem/thời lượng, tối đa 100 mục); Menu "Lịch sử đã xem" mở lại Reel trong web, xem tiếp PiP từ mốc đã xem, xoá từng mục hoặc xoá hết. Chặn quảng cáo Ad/PiP/tải/toàn màn hình/sửa trang đen giữ nguyên như v2.0.
 
 - v2.2.0: tab Lịch sử riêng, lưới thumbnail Reel đã xem (ảnh/tên/tác giả/tiến độ), chạm mở lại, giữ lâu xem tiếp PiP/xoá; thumbnail lấy poster/og:image/ảnh thẻ Reel, tự bổ sung og:image cho mục cũ thiếu ảnh.
+
+- v2.3.0: xoá hẳn nút/banner "Open app" (quét theo chữ hiện + aria-label mọi thẻ, chạy độc lập watchdog chống trang trắng, ẩn vĩnh viễn không bị khôi phục, không ẩn header Reels); sửa lịch sử không thấy hình — lấy thumbnail từ ảnh preview/background trong thẻ Reel (og:image chỉ dùng ở trang Reel riêng), tải và lưu thumbnail vào máy (URL fbcdn ký hết hạn), bổ sung thumbnail mục cũ bằng cookie đăng nhập WKWebView + og:image cả hai thứ tự thuộc tính, ô lịch sử hiện ảnh đúng khung 9:16.
