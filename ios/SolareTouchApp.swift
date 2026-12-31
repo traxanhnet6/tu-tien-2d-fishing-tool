@@ -1,4 +1,4 @@
-// Solare Touch 2.1.0 (build 3) — iOS 16+, UIKit 1 file, dung bang swiftc truc tiep.
+// Solare Touch 2.2.0 (build 4) — tu noi qua tunnel HTTPS, khong can Tailscale tren dien thoai — iOS 16+, UIKit 1 file, dung bang swiftc truc tiep.
 // Framework can link: UIKit Foundation AVFoundation AVKit Vision Speech
 // LocalAuthentication UserNotifications GameController Photos
 // UniformTypeIdentifiers CoreMedia CoreVideo CoreGraphics QuartzCore
@@ -20,7 +20,16 @@ struct Profile: Codable {
     var host: String
     var port: Int
     var token: String
+    var scheme: String? = nil
+    var base: String {
+        let sch = scheme ?? (port == 443 ? "https" : "http")
+        return port == 443 && sch == "https" ? "\(sch)://\(host)" : "\(sch)://\(host):\(port)"
+    }
 }
+// Kenh tim dia chi tunnel hien tai: may chu dang URL trycloudflare moi nhat
+// len topic nay, app doc khi mo / khi mat ket noi roi tu noi thang HTTPS,
+// dien thoai khong can app Tailscale nua.
+let TUNNEL_TOPIC = "solare-touch-6020f30c80504b6d78cc"
 struct CustomKey: Codable {
     var name: String
     var key: String
@@ -280,7 +289,7 @@ final class HermesChatVC: UIViewController, UITextFieldDelegate {
     private func request(_ path: String, method: String = "GET",
                          json: [String: Any]? = nil, timeout: TimeInterval = 10,
                          done: @escaping ([String: Any]?, Int) -> Void) {
-        guard let url = URL(string: "http://\(profile.host):\(profile.port)\(path)") else {
+        guard let url = URL(string: "\(profile.base)\(path)") else {
             done(nil, 0); return
         }
         var req = URLRequest(url: url)
@@ -443,6 +452,9 @@ final class ViewController: UIViewController, UITextFieldDelegate {
     // move throttle 30ms, gop khung moi nhat
     var pendingMove: [String: Any]?
     var moveTimer: Timer?
+    let inputQueue = DispatchQueue(label: "solare-touch.input")
+    var lastDiscovery = Date.distantPast
+    var lastInputFailToast = Date.distantPast
     // macro
     var macroRecording = false
     var macroEvents: [[String: Any]] = []
@@ -584,6 +596,9 @@ final class ViewController: UIViewController, UITextFieldDelegate {
         buildLockCover()
 
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch(_:)))
+        for g in [pinch] as [UIGestureRecognizer] {
+            g.cancelsTouchesInView = false; g.delaysTouchesBegan = false; g.delaysTouchesEnded = false
+        }
         imageView.addGestureRecognizer(pinch)
         let dtap = UITapGestureRecognizer(target: self, action: #selector(onDoubleTap(_:)))
         dtap.numberOfTapsRequired = 2; imageView.addGestureRecognizer(dtap)
@@ -596,6 +611,10 @@ final class ViewController: UIViewController, UITextFieldDelegate {
         imageView.addGestureRecognizer(threeSwipe)
         // chuot Bluetooth / trackpad: hover = di chuot (khong click)
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(onHover(_:)))
+        for g in imageView.gestureRecognizers ?? [] {
+            g.cancelsTouchesInView = false; g.delaysTouchesBegan = false; g.delaysTouchesEnded = false
+        }
+        hover.cancelsTouchesInView = false; hover.delaysTouchesBegan = false; hover.delaysTouchesEnded = false
         imageView.addGestureRecognizer(hover)
 
         stream.onFrame = { [weak self] img in
@@ -635,8 +654,8 @@ final class ViewController: UIViewController, UITextFieldDelegate {
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         applyTheme(); applyToolbar(); applyOverlay(); updateCursorDot()
         if bossAlertOn { startBossTimer() }
-        logMsg("Mo app 2.1.0, may \(profile.name)")
-        connect(); fetchPing(); fetchStats(quiet: true)
+        logMsg("Mo app 2.2.0, may \(profile.name)")
+        discoverTunnel { self.connect(); self.fetchPing(); self.fetchStats(quiet: true) }
         if faceIDOn { showLock(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.authenticate() } }
     }
     override func viewDidAppear(_ animated: Bool) {
@@ -662,7 +681,9 @@ final class ViewController: UIViewController, UITextFieldDelegate {
         let d = UserDefaults.standard
         qualityIdx = min(max(d.integer(forKey: "qualityIdx"), 0), qualities.count - 1)
         if d.object(forKey: "frameIdx") != nil { frameIdx = d.integer(forKey: "frameIdx") }
-        if let m = d.string(forKey: "mode"), let mm = Mode(rawValue: m) { mode = mm }
+        // Khong khoi phuc mode Chi xem/Trackpad/Khoa keo qua lan mo app:
+        // mode luu ben lam cham man hinh "chet" im lang (su co 31/12).
+        mode = .normal
         func boolDef(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) == nil ? def : d.bool(forKey: k) }
         autoQuality = boolDef("autoQuality", true); hapticsOn = boolDef("hapticsOn", true)
         darkBar = boolDef("darkBar", true)
@@ -725,7 +746,7 @@ final class ViewController: UIViewController, UITextFieldDelegate {
            let p = try? JSONDecoder().decode([Profile].self, from: d), !p.isEmpty {
             profiles = p
         } else {
-            profiles = [Profile(name: "Solare", host: "100.87.37.127", port: 6081, token: "gmn8h824")]
+            profiles = [Profile(name: "Solare", host: "varied-moreover-troops-glen.trycloudflare.com", port: 443, token: "gmn8h824", scheme: "https")]
         }
         current = min(max(UserDefaults.standard.integer(forKey: "current"), 0), profiles.count - 1)
         // lich su may: may noi gan nhat len dau danh sach
@@ -816,15 +837,58 @@ final class ViewController: UIViewController, UITextFieldDelegate {
     // MARK: connection
     func connect() {
         let q = qualities[qualityIdx]
-        let s = "http://\(profile.host):\(profile.port)/stream?x=\(Int(crop.minX))&y=\(Int(crop.minY))&w=\(Int(crop.width))&h=\(Int(crop.height))&out=\(q.out)&fps=\(q.fps)&q=\(q.q)"
+        let s = "\(profile.base)/stream?x=\(Int(crop.minX))&y=\(Int(crop.minY))&w=\(Int(crop.width))&h=\(Int(crop.height))&out=\(q.out)&fps=\(q.fps)&q=\(q.q)"
         guard let url = URL(string: s) else { return }
         status.text = "Đang nối \(profile.name)…"
         stream.start(url: url, token: profile.token)
         saveSettings()
     }
+    // Tu noi khong can Tailscale: doc URL tunnel moi nhat may chu da dang,
+    // cap nhat profile Solare (HTTPS 443) roi moi ket noi.
+    func discoverTunnel(done: @escaping () -> Void) {
+        if Date().timeIntervalSince(lastDiscovery) < 45 { done(); return }
+        lastDiscovery = Date()
+        guard let url = URL(string: "https://ntfy.sh/\(TUNNEL_TOPIC)/json?poll=1&since=12h") else { done(); return }
+        var req = URLRequest(url: url); req.timeoutInterval = 8
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            var host: String?
+            if let data = data, let text = String(data: data, encoding: .utf8) {
+                for line in text.split(separator: "\n").reversed() {
+                    if let d = line.data(using: .utf8),
+                       let obj = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+                       let msg = obj["message"] as? String,
+                       let u = URL(string: msg.trimmingCharacters(in: .whitespacesAndNewlines)),
+                       let h = u.host, h.hasSuffix(".trycloudflare.com") {
+                        host = h; break
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                if let host = host {
+                    if let i = self.profiles.firstIndex(where: { $0.name == "Solare" }) {
+                        if self.profiles[i].host != host || self.profiles[i].port != 443 {
+                            self.profiles[i].host = host; self.profiles[i].port = 443
+                            self.profiles[i].scheme = "https"
+                            if i != 0 { let p = self.profiles.remove(at: i); self.profiles.insert(p, at: 0) }
+                            self.current = 0; self.saveProfiles()
+                            self.logMsg("Tu noi tunnel \(host)")
+                        }
+                    } else {
+                        self.profiles.insert(Profile(name: "Solare", host: host, port: 443,
+                                                     token: "gmn8h824", scheme: "https"), at: 0)
+                        self.current = 0; self.saveProfiles()
+                    }
+                }
+                done()
+            }
+        }.resume()
+    }
     func scheduleReconnect() {
         reconnectWork?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.connect() }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.discoverTunnel { self.connect() }
+        }
         reconnectWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
     }
@@ -866,7 +930,7 @@ final class ViewController: UIViewController, UITextFieldDelegate {
     func api(_ path: String, method: String = "GET", json: [String: Any]? = nil, raw: Data? = nil,
              prof: Profile? = nil, timeout: TimeInterval = 8, done: ((Data?, Int) -> Void)? = nil) {
         let p = prof ?? profile
-        guard let url = URL(string: "http://\(p.host):\(p.port)\(path)") else { done?(nil, 0); return }
+        guard let url = URL(string: "\(p.base)\(path)") else { done?(nil, 0); return }
         var req = URLRequest(url: url)
         req.httpMethod = method; req.timeoutInterval = timeout
         req.setValue(p.token, forHTTPHeaderField: "X-Token")
@@ -924,7 +988,32 @@ final class ViewController: UIViewController, UITextFieldDelegate {
             lastMacroTime = now
             macroEvents.append(["delayMs": max(0, delay), "event": ev])
         }
-        api("/input", method: "POST", json: ev, prof: p, timeout: 5)
+        // Gui tuan tu dung thu tu cham (down -> move -> up), cho may chu
+        // tra loi moi gui tiep; loi thi bao ngay thay vi im lang.
+        inputQueue.async { [weak self] in
+            guard let self = self, let url = URL(string: "\(p.base)/input") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"; req.timeoutInterval = 4
+            req.setValue(p.token, forHTTPHeaderField: "X-Token")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ev)
+            let sem = DispatchSemaphore(value: 0)
+            var code = 0
+            URLSession.shared.dataTask(with: req) { _, resp, _ in
+                code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 4.5)
+            if code != 200 {
+                DispatchQueue.main.async {
+                    if Date().timeIntervalSince(self.lastInputFailToast) > 8 {
+                        self.lastInputFailToast = Date()
+                        self.toast("Chạm chưa tới máy (mã \(code)) — đang tự nối lại…")
+                        self.buzz(.heavy); self.scheduleReconnect()
+                    }
+                }
+            }
+        }
     }
     func sendToAll(_ ev: [String: Any]) {
         if mode == .view { toast("Đang Chỉ xem — tắt để phát lệnh"); return }
@@ -1004,7 +1093,9 @@ final class ViewController: UIViewController, UITextFieldDelegate {
             send(["type": "move", "x": s.x, "y": s.y])
             return
         }
-        if mode == .view { return }
+        if mode == .view {
+            toast("Đang Chỉ xem — vào ☰ Thêm > Màn cảm ứng để chạm điều khiển"); buzz(.medium); return
+        }
         if mode == .trackpad { trackpadMoved = false; return }
         if mode == .dragLock {
             if dragLocked {
@@ -1224,7 +1315,7 @@ final class ViewController: UIViewController, UITextFieldDelegate {
 
     // MARK: menu Them
     @objc func showMore() {
-        sheet("☰ Thêm — Solare Touch 2.1.0", [
+        sheet("☰ Thêm — Solare Touch 2.2.0", [
             MenuItem(title: "🖼 Khung hình (1–6 / lưới / toàn màn)") { self.menuFrames() },
             MenuItem(title: "👆 Màn cảm ứng Linux (chạm/kéo/vuốt/chụm)") { self.menuModes() },
             MenuItem(title: gameOn ? "🎮 Tắt overlay game" : "🎮 Bật overlay game") { self.toggleGame() },
@@ -1594,7 +1685,7 @@ final class ViewController: UIViewController, UITextFieldDelegate {
     func reportBug() {
         api("/log?lines=200", timeout: 6) { data, code in
             let server = code == 200 ? self.textFromResponse(data) : "(HTTP \(code))"
-            let text = "Solare Touch 2.1.0 (3) — \(self.profile.name) \(self.profile.host):\(self.profile.port)\n"
+            let text = "Solare Touch 2.2.0 (3) — \(self.profile.name) \(self.profile.host):\(self.profile.port)\n"
                 + "Khung \(self.frameIdx) crop \(Int(self.crop.minX)),\(Int(self.crop.minY)) \(Int(self.crop.width))x\(Int(self.crop.height)) "
                 + "chất lượng \(self.qualities[self.qualityIdx].label) ping \(self.pingMs)ms fps \(self.lastFps)\n\n"
                 + "== APP LOG ==\n" + self.appLog.joined(separator: "\n")

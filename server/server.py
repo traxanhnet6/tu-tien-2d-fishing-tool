@@ -10,7 +10,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "2.1.0"
+VERSION = "2.1.1"
 TOKEN = os.environ.get("SOLARE_TOUCH_TOKEN", "gmn8h824")
 PORT = int(os.environ.get("SOLARE_TOUCH_PORT", "6081"))
 BIND = os.environ.get("SOLARE_TOUCH_BIND", "")  # empty = Tailscale IP
@@ -61,12 +61,28 @@ def display_env():
     return disp, env
 
 def tailscale_ip():
-    if BIND:
-        return BIND
+    # Only for the startup log line. The server binds 0.0.0.0 (unless
+    # SOLARE_TOUCH_BIND is set) and rejects non-Tailscale/non-local clients
+    # per request, so a slow/failed `tailscale ip` at boot (CPU overload ->
+    # 5s timeout) can never strand the server on 127.0.0.1 where the phone
+    # cannot reach it. That fallback was the 2026-12-31 touch outage:
+    # restart at 08:39 VN bound 127.0.0.1:6081, stream+touch+chat all dead.
     try:
         return subprocess.check_output(["tailscale", "ip", "-4"], text=True, timeout=5).strip().splitlines()[0]
     except Exception:
-        return "127.0.0.1"
+        return "?"
+
+def client_allowed(addr):
+    """True for loopback and Tailscale CGNAT 100.64.0.0/10 only."""
+    try:
+        parts = [int(p) for p in str(addr).split(".")]
+    except Exception:
+        return False
+    if len(parts) != 4 or any(p < 0 or p > 255 for p in parts):
+        return False
+    if parts[0] == 127:
+        return True
+    return parts[0] == 100 and 64 <= parts[1] <= 127
 
 # ---------- event log (ring, 200 lines) ----------
 LOG_LOCK = threading.Lock()
@@ -1006,6 +1022,8 @@ class H(BaseHTTPRequestHandler):
 
     # ----- GET -----
     def do_GET(self):
+        if not client_allowed(self.client_address[0]):
+            return self.send_json(403, {"ok": False, "err": "tailscale-only"})
         try:
             self._get()
         except (BrokenPipeError, ConnectionResetError):
@@ -1101,6 +1119,8 @@ class H(BaseHTTPRequestHandler):
 
     # ----- POST -----
     def do_POST(self):
+        if not client_allowed(self.client_address[0]):
+            return self.send_json(403, {"ok": False, "err": "tailscale-only"})
         try:
             self._post()
         except (BrokenPipeError, ConnectionResetError):
@@ -1192,6 +1212,14 @@ class H(BaseHTTPRequestHandler):
         result = {"ok": True, "code": 200}
         for ev in events:
             result = dispatch_event(ev)
+            # Log touch/click (not moves) so a dead-touch report is
+            # diagnosable from /log: no line = app never reached server.
+            if isinstance(ev, dict) and ev.get("type") in (
+                    "touchdown", "touchup", "touchcancel", "touchtap",
+                    "down", "up", "click", "dblclick"):
+                log_event(f"input {ev.get('type')} x={ev.get('x')} y={ev.get('y')} "
+                          f"btn={ev.get('button', 1)} from={self.client_address[0]} "
+                          f"ok={result.get('ok')}")
             if not result.get("ok"):
                 break
         code = result.pop("code", 200 if result.get("ok") else 503)
@@ -1317,6 +1345,11 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     os.makedirs(FILES_DIR, exist_ok=True)
-    ip = tailscale_ip()
-    log_event(f"solare-touch v{VERSION} listening {ip}:{PORT} files={FILES_DIR}")
+    # Bind all interfaces; client_allowed() restricts to loopback+Tailscale.
+    # Never bind only the Tailscale IP looked up at boot: if that lookup
+    # times out under load the old code fell back to 127.0.0.1 and the
+    # phone lost stream+touch until the next restart.
+    ip = BIND or "0.0.0.0"
+    log_event(f"solare-touch v{VERSION} listening {ip}:{PORT} "
+              f"tailscale={tailscale_ip()} files={FILES_DIR}")
     ThreadingHTTPServer((ip, PORT), H).serve_forever()

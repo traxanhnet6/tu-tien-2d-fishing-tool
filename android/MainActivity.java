@@ -30,7 +30,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.Executor;
 
-// Solare Touch 2.1.0 — Java thuần 1 file, chỉ android.*/java.*/org.json.
+// Solare Touch 2.2.0 — Java thuần 1 file, chỉ android.*/java.*/org.json.
 // Máy chủ: /stream /input /stats /snapshot /clipboard /file /files
 //          /schedule /log /restart /ocr /audio /hermes/*, token header X-Token.
 public class MainActivity extends Activity {
@@ -105,9 +105,67 @@ public class MainActivity extends Activity {
     int port() { return profile().optInt("port", 6081); }
     String token() { return profile().optString("token", "gmn8h824"); }
     String pname() { return profile().optString("name", "Solare"); }
-    String base() { return "http://" + host() + ":" + port(); }
+    String base() { return baseOf(profile()); }
     String baseOf(JSONObject p) {
-        return "http://" + p.optString("host") + ":" + p.optInt("port", 6081);
+        String sch = p.optString("scheme", p.optInt("port", 6081) == 443 ? "https" : "http");
+        int pt = p.optInt("port", 6081);
+        return sch + "://" + p.optString("host") + (pt == 443 && sch.equals("https") ? "" : ":" + pt);
+    }
+    // Tu noi khong can Tailscale: may chu dang URL tunnel moi nhat len topic
+    // nay, app doc khi mo / mat ket noi roi noi thang HTTPS.
+    static final String TUNNEL_TOPIC = "solare-touch-6020f30c80504b6d78cc";
+    long lastDiscovery = 0, lastInputFailToast = 0;
+    final java.util.concurrent.ExecutorService inputExec =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    void discoverTunnel(Runnable done) {
+        long now = System.currentTimeMillis();
+        if (now - lastDiscovery < 45000) { done.run(); return; }
+        lastDiscovery = now;
+        new Thread(() -> {
+            String found = null;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(
+                    "https://ntfy.sh/" + TUNNEL_TOPIC + "/json?poll=1&since=12h").openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                String body = new String(readAllBytes(c.getInputStream(), 200000), "UTF-8");
+                String[] lines = body.split("\n");
+                for (int i = lines.length - 1; i >= 0 && found == null; i--) {
+                    try {
+                        String msg = new JSONObject(lines[i]).optString("message", "").trim();
+                        java.net.URI u = new java.net.URI(msg);
+                        if (u.getHost() != null && u.getHost().endsWith(".trycloudflare.com"))
+                            found = u.getHost();
+                    } catch (Exception ignored) {}
+                }
+                c.disconnect();
+            } catch (Exception ignored) {}
+            final String host = found;
+            handler.post(() -> {
+                if (host != null) {
+                    try {
+                        int idx = -1;
+                        for (int i = 0; i < profiles.length(); i++)
+                            if ("Solare".equals(profiles.getJSONObject(i).optString("name"))) idx = i;
+                        if (idx < 0) {
+                            JSONObject np = new JSONObject();
+                            np.put("name", "Solare"); np.put("host", host); np.put("port", 443);
+                            np.put("scheme", "https"); np.put("token", "gmn8h824");
+                            JSONArray na = new JSONArray(); na.put(np);
+                            for (int i = 0; i < profiles.length(); i++) na.put(profiles.get(i));
+                            profiles = na; current = 0; saveProfiles();
+                        } else {
+                            JSONObject pr = profiles.getJSONObject(idx);
+                            if (!host.equals(pr.optString("host")) || pr.optInt("port") != 443) {
+                                pr.put("host", host); pr.put("port", 443); pr.put("scheme", "https");
+                                current = idx; saveProfiles();
+                                logLine("Tu noi tunnel " + host);
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+                done.run();
+            });
+        }).start();
     }
 
     void logLine(String s) {
@@ -136,14 +194,15 @@ public class MainActivity extends Activity {
         if (profiles.length() == 0) {
             try {
                 JSONObject p = new JSONObject();
-                p.put("name", "Solare"); p.put("host", "100.87.37.127");
-                p.put("port", 6081); p.put("token", "gmn8h824");
+                p.put("name", "Solare");
+                p.put("host", "varied-moreover-troops-glen.trycloudflare.com");
+                p.put("port", 443); p.put("scheme", "https"); p.put("token", "gmn8h824");
                 profiles.put(p);
             } catch (Exception ignored) {}
         }
         current = Math.min(sp.getInt("current", 0), profiles.length() - 1);
         qualityIdx = sp.getInt("quality", 1);
-        touchMode = sp.getInt("touchMode", 0);
+        touchMode = 0; // khong khoi phuc Chi xem/Trackpad qua lan mo app (cham chet im lang)
         frameMode = sp.getInt("frameMode", 0);
         autoQuality = sp.getBoolean("autoQuality", true);
         vibrateOn = sp.getBoolean("vibrate", true);
@@ -232,11 +291,12 @@ public class MainActivity extends Activity {
         handler.postDelayed(statusTick, 2000);
         handler.postDelayed(statsTick, 3000);
         handler.postDelayed(bossTick, 15000);
-        logLine("Mở app 2.1.0, máy " + pname());
+        logLine("Mở app 2.2.0, máy " + pname());
         if (sp.getBoolean("biometricLock", false) && Build.VERSION.SDK_INT >= 28) {
             status.setText("Chờ xác thực vân tay…");
-            authenticate(() -> connect(), () -> { toast("Chưa xác thực, đóng app"); finish(); });
-        } else connect();
+            authenticate(() -> discoverTunnel(this::connect),
+                () -> { toast("Chưa xác thực, đóng app"); finish(); });
+        } else discoverTunnel(this::connect);
     }
     int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
     Button addBtn(LinearLayout bar, String title, View.OnClickListener l) {
@@ -454,7 +514,7 @@ public class MainActivity extends Activity {
             "⚡ Tự hạ chất lượng khi fps thấp: " + (autoQuality ? "Bật" : "Tắt"),
             "❓ Hướng dẫn cử chỉ"
         };
-        new AlertDialog.Builder(this).setTitle("☰ Thêm — Solare Touch 2.1.0")
+        new AlertDialog.Builder(this).setTitle("☰ Thêm — Solare Touch 2.2.0")
             .setItems(items, (d, w) -> menuAction(w)).show();
     }
     void menuAction(int w) {
@@ -936,7 +996,7 @@ public class MainActivity extends Activity {
                             notifyUser("Solare Touch mất kết nối",
                                 pname() + " rớt mạng, đang tự nối lại");
                         }
-                        handler.postDelayed(() -> { if (gen == streamGen) connect(); }, 2000);
+                        handler.postDelayed(() -> { if (gen == streamGen) discoverTunnel(this::connect); }, 2000);
                     });
                 }
             } finally {
@@ -1008,7 +1068,9 @@ public class MainActivity extends Activity {
     void postInput(String baseUrl, String tok, JSONObject o) {
         final String url = baseUrl + "/input";
         final String body = o.toString();
-        new Thread(() -> {
+        // Tuan tu dung thu tu cham (down -> move -> up); loi bao ngay.
+        inputExec.execute(() -> {
+            int code = 0;
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setRequestMethod("POST");
@@ -1017,10 +1079,18 @@ public class MainActivity extends Activity {
                 c.setConnectTimeout(4000); c.setReadTimeout(4000);
                 c.setDoOutput(true);
                 c.getOutputStream().write(body.getBytes("UTF-8"));
-                c.getResponseCode();
+                code = c.getResponseCode();
                 c.disconnect();
             } catch (Exception ignored) {}
-        }).start();
+            if (code != 200 && System.currentTimeMillis() - lastInputFailToast > 8000) {
+                lastInputFailToast = System.currentTimeMillis();
+                final int fc = code;
+                handler.post(() -> {
+                    toast("Chạm chưa tới máy (mã " + fc + ") — đang tự nối lại…");
+                    vibrate(120); discoverTunnel(this::connect);
+                });
+            }
+        });
     }
     void sendBtn(String type, double x, double y, int button) {
         JSONObject o = ev(type, x, y);
@@ -1164,7 +1234,11 @@ public class MainActivity extends Activity {
         float x = e.getX(), y = e.getY();
         double[] s = toScreen(x, y);
         lastTouchSX = (long) s[0]; lastTouchSY = (long) s[1];
-        if (touchMode == 1) return true; // chỉ xem (pinch zoom vẫn được ở trên)
+        if (touchMode == 1) { // chỉ xem: bao ro thay vi man hinh chet im lang
+            if (action == MotionEvent.ACTION_DOWN)
+                toast("Đang Chỉ xem — vào ☰ Thêm > Màn cảm ứng để chạm điều khiển");
+            return true;
+        }
         // bút stylus: di chuột chính xác khi hover/chạm nhẹ
         if (tool == MotionEvent.TOOL_TYPE_STYLUS
                 && action == MotionEvent.ACTION_HOVER_MOVE) {
@@ -2176,7 +2250,7 @@ public class MainActivity extends Activity {
                     try {
                         JSONObject o = new JSONObject();
                         o.put("app", "SolareTouch");
-                        o.put("version", "2.1.0");
+                        o.put("version", "2.2.0");
                         o.put("profiles", profiles);
                         JSONObject s = new JSONObject();
                         s.put("quality", qualityIdx);
@@ -2237,7 +2311,7 @@ public class MainActivity extends Activity {
         String url = sp.getString("updateUrl",
             "https://github.com/traxanhnet6/tu-tien-2d-fishing-tool/releases");
         String[] items = {"Mở trang release trên GitHub", "✏️ Sửa địa chỉ trang release"};
-        new AlertDialog.Builder(this).setTitle("⬇️ Kiểm tra cập nhật (bản hiện tại 2.1.0)")
+        new AlertDialog.Builder(this).setTitle("⬇️ Kiểm tra cập nhật (bản hiện tại 2.2.0)")
             .setMessage(url)
             .setItems(items, (d, w) -> {
                 if (w == 0) openUrl(url);
@@ -2258,7 +2332,7 @@ public class MainActivity extends Activity {
                     + localLog.toString();
             }
             if (share) {
-                shareText("Báo lỗi Solare Touch 2.1.0 — " + pname(),
+                shareText("Báo lỗi Solare Touch 2.2.0 — " + pname(),
                     "Máy: " + pname() + " (" + host() + ":" + port() + ")\n\n" + text);
             } else {
                 TextView tv = new TextView(this);

@@ -44,8 +44,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: solare-touch-v2-1-${{ github.run_number }}
-          name: Solare Touch IPA+APK v2.1 (run ${{ github.run_number }})
+          tag_name: solare-touch-v2-2-${{ github.run_number }}
+          name: Solare Touch IPA+APK v2.2 (run ${{ github.run_number }})
           fail_on_unmatched_files: false
           files: |
             SolareTouch-unsigned.ipa
@@ -94,8 +94,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: solare-touch-v2-1-${{ github.run_number }}
-          name: Solare Touch IPA+APK v2.1 (run ${{ github.run_number }})
+          tag_name: solare-touch-v2-2-${{ github.run_number }}
+          name: Solare Touch IPA+APK v2.2 (run ${{ github.run_number }})
           fail_on_unmatched_files: false
           files: |
             SolareTouch.apk

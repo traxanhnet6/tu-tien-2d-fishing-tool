@@ -68,3 +68,17 @@ vì màn Xvfb không tiếng (máy chủ trả 501); ghi hình không tiếng.
 Chat Hermes ngay trong Solare Touch (lịch sử, hỏi nhanh 6 khung/farm rùa/máy Solare, xoá lịch sử),
 Hermes trên máy Solare trả lời trực tiếp trong app. Màn hình Linux thành màn cảm ứng trực tiếp:
 chạm đâu tới đó, kéo/vuốt/chụm/giữ lâu/2 ngón, vòng chạm tại ngón tay.
+
+## Bản 2.2.0 — tự nối không cần Tailscale + sửa chạm không điều khiển
+Nguyên nhân chạm chết 31/12/2026: máy chủ khởi động lại lúc CPU quá tải,
+lệnh lấy IP Tailscale hết hạn 5 giây nên server nghe nhầm 127.0.0.1:6081,
+điện thoại không tới được (stream/chạm/chat cùng chết) mà app nuốt lỗi im
+lặng. Sửa: server nghe 0.0.0.0 nhưng chỉ nhận client loopback/Tailscale
+(100.64/10), log mọi touchdown/touchup; app không khôi phục mode Chỉ
+xem/Trackpad qua lần mở, gesture không còn delay/huỷ touchesEnded, gửi
+input tuần tự đúng thứ tự down→move→up và báo ngay khi chạm không tới máy.
+Tự nối: cloudflared quick tunnel trên máy chủ (systemd `solare-tunnel`)
+mở HTTPS công khai tới 127.0.0.1:6081, `tunnel-publish.py` đăng URL
+trycloudflare mới nhất lên topic ntfy riêng; app đọc khi mở/mất kết nối
+rồi nối thẳng HTTPS — điện thoại không cần app Tailscale. Mọi endpoint
+vẫn cần token. Đường Tailscale IP cũ vẫn dùng được khi thêm máy thủ công.
