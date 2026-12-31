@@ -634,8 +634,12 @@ def ocr_region(cx, cy, cw, ch):
     """Returns (code, obj). Native-resolution capture so word coords map 1:1."""
     if not shutil.which("tesseract"):
         return 501, {"ok": False, "err": "no-tesseract"}
+    # Downscale wide regions: Solare CPU is saturated by 6 game frames, OCR at
+    # native 1920px times out. Word coords are scaled back to screen space.
+    outw = min(cw, 800)
+    scale = cw / outw
     try:
-        png = capture_frame(cx, cy, cw, ch, cw, fmt="png")
+        png = capture_frame(cx, cy, cw, ch, outw, fmt="png")
     except RuntimeError as e:
         log_event(f"ocr capture error {e}")
         return 503, {"ok": False, "err": str(e)}
@@ -645,13 +649,14 @@ def ocr_region(cx, cy, cw, ch):
     if lang:
         attempts.append(base + ["tsv"])
     last_err = ""
+    env = dict(os.environ, OMP_THREAD_LIMIT="1")
     for cmd in attempts:
         try:
-            r = subprocess.run(cmd, input=png, capture_output=True, timeout=30)
+            r = subprocess.run(cmd, input=png, capture_output=True, timeout=90, env=env)
         except Exception as e:
             return 500, {"ok": False, "err": f"tesseract: {e}"}
         if r.returncode == 0:
-            text, words = parse_tsv(r.stdout.decode("utf-8", "replace"), cx, cy, 1.0)
+            text, words = parse_tsv(r.stdout.decode("utf-8", "replace"), cx, cy, scale)
             return 200, {"ok": True, "text": text, "words": words,
                          "region": {"x": cx, "y": cy, "w": cw, "h": ch}}
         last_err = " ".join(r.stderr.decode("utf-8", "replace").split())[:200]
