@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.81
+// @version      2.1.82
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.82 (Bui bao 19:31 ngay 2026-12-31: Hac Sat Giao map 3 dang danh khung khung hinh, lenh mau sua tool): giam tai CPU cua va canvas + vong danh ai 3 (Dia Cung 3 Huyet Thi nhieu vong chieu/hieu ung nhat): (1) bossFrRow cache mau fillStyle -> mau vong (1 muc, hang cung mau lien tiep khong quet 16+8 tien to moi hang fillRect h=1); (2) va rect chi gom hang khi fillStyle la mau vong chieu (truoc gom moi rect h=1 cua moi ellipse/bong do roi fill quet lai toi 500 hang); (3) va fill chi dung lai elip tu hang khi mau fill khop vong chieu; (4) tagCanvas cache text->the + bo qua khi khong pha quet nao bat (fillText/strokeText moi khung khong chay regex nhan dien lai); (5) vong hsgFightPoint doc HUD onTick gian 500ms (truoc moi vong ~120ms doc DOM + khung muc tieu), nghi toi thieu vong 120->180ms van kip ne bao truoc >=900ms. Khong doi luat ne/danh/cho dung.
 // v2.1.81 (Bui lenh 17:54 ngay 2026-12-31: "Auto farm phong dia cu qua map la farm khong can doi khu nua" + "Sang bat auto danh luon"): Phong Dia bo han chon/doi khu o ca 3 duong farm (Auto Farm dau khung, farmPhase Lich trinh, chuc nang Phong Dia khu dong startPhongDiaCrowded) — qua map la farm ngay khu hien tai, khong mo bang khu, khong khu tong/khu dong/khu nhieu nguoi; vua sang map bat ngay du Chay+Phi Hanh+Auto danh (ensureCombatTrio kiem chung trang thai that), da o Phong Dia thi farmPhase khong tat Auto o dau khung nua. O "Farm theo khu" chi con ap cho Thao Duoc Coc Khu 14 co dinh.
 // v2.1.80 (Bui lenh 04:09 ngay 2026-12-31: tao tool tu bat/kiem Linh Sung theo nghien cuu client 31/12): muc Chuc nang "Linh Sung" mac dinh BAT (tat tay o Chuc nang thi thoi). Canh au thu toan cuc qua bang ten canvas (14 loai auTen + tien to Bien Di) khi acc >= Truc Co Trung Ky, con luot thu ngay (flags lsThuNgay/lsThuLuot, toi da 5/ngay), co Khon Thu Dai; thay au thu cung map thi chen ngang khung farm/Lich trinh (khong chen khoa cung Con Bang/Van Tieu/Dai Hoi, khong chen Duoc Cong/cau ca/thoai), tat Auto+Phi Hanh, danh THUONG tung nhat toi "Kiet suc" (HUD muc tieu) roi nem tui qua nut Nem trong Hanh Trang (bien di chi tui Thuong; thuong: Ha truoc, hut thi nang bac Trung/Thuong), toi da 3 nem/con, hoi 8s, doc caption/doi so tui/luot thu de ket luan. Het tui thi Lich trinh tu ve Hong Ty (Tan Vien 8,18) mua goi 5 Ha + 1 Thuong du phong neu Linh Thach du (tran chi 6.500/luot, log ro tung mon). Du 30 Manh Vo Noan tu ghep trung he thieu nhat, co trung he/Linh Noan tu dat ap, o ap "Sap no" tu Cho No qua tab Linh Sung trong Hanh Trang (kiem moi 30 phut trong Lich trinh); On Noan Dan KHONG tu dung (ton Linh Thach, cho Bui chot). Module game nam trong closure __ns_ khong lo ra window nen tool chi lai qua DOM/canvas nhu nguoi choi that, khong goi LinhSungUI/Gateway truc tiep. Chua kiem bat that (chua gap au thu that luc giao).
 // v2.1.79 (kiem chung that Solare 02:29-02:35 ngay 2026-12-31): bang khu Bai Da that: Khu 1 VANG, Khu 2-6 dong, Khu 7-20 DAY (khong vao duoc) — diem hen rua co dinh KHU 1, doi khu hut (khu day) thi du phong chon khu vang nhat theo bang khu. Nguyen nhan doi 0/6 sau nua: cau hinh Sieu lo 'Chi dong doi' (pntt_an_nguoi=1) an nguoi ngoai doi, quet cham moi khong thay ai (Gateway.remoteAt khong tra nguoi bi an) — lap doi tu bat 'Hien tat ca', du doi xong tra lai 'Chi dong doi' nhu cu (ap dung diem hen rua/Auto Farm/Hac Sat).
@@ -320,7 +321,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.81';
+    return '2.1.82';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -12285,8 +12286,14 @@ var ITEM_SLOT = {};
       }
       var origFillText = Ctx.prototype.fillText, origStrokeText = Ctx.prototype.strokeText, origDrawImage = Ctx.prototype.drawImage, origFillRect = Ctx.prototype.fillRect, origEllipse = Ctx.prototype.ellipse, origRect = Ctx.prototype.rect, origBeginPath = Ctx.prototype.beginPath;
       if (typeof origFillText !== 'function' || typeof origDrawImage !== 'function') return false;
+      var _tagCache = {};
       function tagCanvas(ctx, text) {
         try {
+          if (!S.vcScreenOn && !S.hxScreenOn && !S.gardenScreenOn && !S.ylScreenOn && !S.tlScreenOn && !S.partyScreenOn && !S.lsScreenOn) return; // v2.1.82: khong pha quet nao bat thi khong nhan dien nhan
+          var _ck = String(text == null ? '' : text);
+          var _flags = (S.vcScreenOn?1:0)+(S.hxScreenOn?2:0)+(S.gardenScreenOn?4:0)+(S.ylScreenOn?8:0)+(S.tlScreenOn?16:0)+(S.partyScreenOn?32:0)+(S.lsScreenOn?64:0);
+          var _hit = _tagCache[_ck];
+          if (_hit && _hit.f === _flags) { if (_hit.tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, _hit.tag); return; }
           var tag = vcLabelTagOf(text);
           // v2.0.8: nhãn tên boss Huyết Xích cũng vẽ qua Pixel.text (canvas đệm
           // + blit như nhãn luồng cá) — gắn thẻ khi pha Huyết Xích đang quét.
@@ -12305,6 +12312,8 @@ var ITEM_SLOT = {};
           // Hồ Tây — gắn thẻ chung để ghi vị trí người đứng quanh ô bờ (kiểm
           // ô có người lúc hạ đất). Chỉ khi không thẻ nào khác khớp.
           if (!tag && (S.vcScreenOn || S.partyScreenOn || S.lsScreenOn)) { var _nt = String(text == null ? '' : text).trim(); if (_nt && _nt.length <= 40) tag = { vcName: _nt }; } // v2.1.6: + pha mời tổ đội (partyScreenOn); v2.1.80: + canh Linh Sủng (lsScreenOn)
+          if (Object.keys(_tagCache).length > 600) _tagCache = {}; // v2.1.82: tran cache nhan
+          _tagCache[_ck] = { f: _flags, tag: tag || null };
           if (tag && ctx && ctx.canvas) _vcLabelCanvases.set(ctx.canvas, tag);
         } catch (e) {}
       }
@@ -12441,7 +12450,7 @@ var ITEM_SLOT = {};
       };
       if (typeof origRect === 'function' && _bossRectRows) Ctx.prototype.rect = function (x, y, w, h) {
         try {
-          if ((S.bossTeleOn || S.hsgScreenOn) && h === 1) {
+          if ((S.bossTeleOn || S.hsgScreenOn) && h === 1 && teleColorCol(this.fillStyle)) { // v2.1.82: chi gom hang mau vong chieu
             var rowsB = _bossRectRows.get(this);
             if (!rowsB) { rowsB = []; _bossRectRows.set(this, rowsB); }
             if (rowsB.length < 500) rowsB.push({ x: x, y: y, w: w });
@@ -12480,7 +12489,7 @@ var ITEM_SLOT = {};
           if (S.bossTeleOn || S.hsgScreenOn) {
             if (_bossRectRows) {
               var rowsF = _bossRectRows.get(this);
-              if (rowsF && rowsF.length) {
+              if (rowsF && rowsF.length && teleColorCol(this.fillStyle)) { // v2.1.82: mau khong phai vong thi khong dung lai elip
                 _bossRectRows.delete(this);
                 var elB = bossTeleFromRows(rowsF);
                 if (elB) {
@@ -31244,15 +31253,26 @@ function runSchedule(runId) {
     'rgba(40,0,30', 'rgba(150,210,255', 'rgba(158,220,250', 'rgba(238,251,255',
     'rgba(95,158,52', 'rgba(90,200,70', 'rgba(200,90,20', 'rgba(184,58,20',
     'rgba(255,177,92', 'rgba(30,6,40', 'rgba(11,6,18', 'rgba(255,110,30'];
+  var _teleColCacheFs = null, _teleColCacheVal = null, _teleColCacheFlags = -1;
+  // Màu fill có phải màu vòng chiêu đang bật không -> {col,hsg} hoặc null.
+  // Cache 1 mục: hàng của một ellipse cùng màu liên tiếp nên gần như luôn trúng.
+  function teleColorCol(fs0) {
+    if (typeof fs0 !== 'string' || fs0.charCodeAt(0) !== 114) return null; // chỉ rgba(...)
+    var flags = (S.bossTeleOn ? 1 : 0) + (S.hsgScreenOn ? 2 : 0);
+    if (!flags) return null;
+    if (fs0 === _teleColCacheFs && flags === _teleColCacheFlags) return _teleColCacheVal;
+    var s = fs0.indexOf(' ') >= 0 ? fs0.replace(/\s+/g, '') : fs0;
+    var val = null;
+    if (S.bossTeleOn) for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (s.indexOf(BOSS_TELE_COLORS[i].pre) === 0) { val = { col: BOSS_TELE_COLORS[i].pre, hsg: false }; break; }
+    if (!val && S.hsgScreenOn) for (var j = 0; j < HSG_TELE_COLORS.length; j++) if (s.indexOf(HSG_TELE_COLORS[j]) === 0) { val = { col: HSG_TELE_COLORS[j], hsg: true }; break; }
+    _teleColCacheFs = fs0; _teleColCacheFlags = flags; _teleColCacheVal = val;
+    return val;
+  }
   function bossFrRow(ctx, x, y, w) {
     if (!_bossFrPend) return;
-    var fs0 = ctx.fillStyle;
-    if (typeof fs0 !== 'string' || fs0.charCodeAt(0) !== 114) return; // v2.1.51: chỉ màu rgba(...) mới là vòng chiêu — kiểm rẻ trước, tránh replace chuỗi mọi fillRect h=1 gây đơ map 2
-    var s = fs0.indexOf(' ') >= 0 ? fs0.replace(/\s+/g, '') : fs0;
-    var col = null, hsgCol = false;
-    if (S.bossTeleOn) for (var i = 0; i < BOSS_TELE_COLORS.length; i++) if (s.indexOf(BOSS_TELE_COLORS[i].pre) === 0) { col = BOSS_TELE_COLORS[i].pre; break; }
-    if (!col && S.hsgScreenOn) for (var j = 0; j < HSG_TELE_COLORS.length; j++) if (s.indexOf(HSG_TELE_COLORS[j]) === 0) { col = HSG_TELE_COLORS[j]; hsgCol = true; break; }
-    if (!col) return;
+    var tc = teleColorCol(ctx.fillStyle); // v2.1.82: cache màu, không quét 24 tiền tố mỗi hàng
+    if (!tc) return;
+    var col = tc.col, hsgCol = tc.hsg;
     var now = Date.now();
     var pend = _bossFrPend.get(ctx);
     if (pend && (pend.col !== col || now - pend.lastAt > 60)) { bossFrFlush(ctx, pend); pend = null; }
@@ -32113,7 +32133,7 @@ function runSchedule(runId) {
       var rot = skillRotation(runId, function () { return readMapId() === mapId; }, { requireTarget: true });
       var fmWatch = formationWatch(runId, function () { return readMapId() === mapId; }, 'boss', function () { return { tx: pt.tx, ty: pt.ty }; }); // v2.1.51: đánh boss ải tự mở trận pháp tại điểm boss
       log('Hắc Sát Giáo: đánh boss ' + pt.name + ' — tự mở trận pháp đã gán tại điểm boss (chưa gán trận bàn vào ô kỹ năng thì nhật ký Trận pháp sẽ cảnh báo)');
-      var orbitIdx = 0, lastDodgeLogAt = 0;
+      var orbitIdx = 0, lastDodgeLogAt = 0, lastTickAt = 0; // v2.1.82: giãn đọc HUD onTick
       function finish(r) { if (rot) rot.stop(); if (fmWatch) fmWatch.stop(); return r; }
       log('Hắc Sát Giáo: đánh ' + pt.name + ' theo tổ đội — acc slot ' + (slotInfo.slot + 1) + '/' + slotInfo.size +
           ', vòng riêng bán kính ' + orbitR + ' ô, lát ' + HSG86.fightSliceMs + 'ms để né bẫy/chiêu ải');
@@ -32124,7 +32144,7 @@ function runSchedule(runId) {
         if (readMapId() !== mapId) return finish('map');
         var hp = readHpPct();
         if (hp != null && hp < 0.35) return finish('hp');
-        if (opts.onTick) {
+        if (opts.onTick && Date.now() - lastTickAt >= 500) { lastTickAt = Date.now(); // v2.1.82: HUD/mục tiêu đọc 500ms/lần thay vì mỗi vòng
           var tickRes = null;
           try { tickRes = opts.onTick(); } catch (e) {}
           if (tickRes === 'stop') return finish('stop');
@@ -32149,7 +32169,7 @@ function runSchedule(runId) {
               log('Hắc Sát Giáo: né bẫy/chiêu ải quanh ' + pt.name + ' — bước sang ô riêng (' + pick.x + ',' + pick.y + ') ngoài vòng nguy hiểm, vẫn xả skill');
             }
             try { await goToTile(runId, pick.x, pick.y, 0, HSG86.fightSliceMs); } catch (e) { if (!alive(runId)) throw e; }
-            var loopDtD = Date.now() - loopT0; if (loopDtD < 120) await sleep(120 - loopDtD); // v2.1.52: nhánh né cũng nghỉ tối thiểu — continue cũ bỏ qua nghỉ gây busy-loop đơ map 2
+            var loopDtD = Date.now() - loopT0; if (loopDtD < 180) await sleep(180 - loopDtD); // v2.1.82: nghỉ tối thiểu 180ms giảm khựng map 3, vẫn kịp né báo trước ≥900ms
             continue;
           }
         }
@@ -32162,7 +32182,7 @@ function runSchedule(runId) {
           try { await goToTile(runId, ot.x, ot.y, 0, HSG86.fightSliceMs); } catch (e) { if (!alive(runId)) throw e; }
           if (!alive(runId)) return finish('none');
         } else await sleep(300);
-        var loopDt = Date.now() - loopT0; if (loopDt < 120) await sleep(120 - loopDt); // v2.1.51 watchdog nghỉ
+        var loopDt = Date.now() - loopT0; if (loopDt < 180) await sleep(180 - loopDt); // v2.1.82: nghỉ tối thiểu 180ms giảm khựng map 3
       }
       return finish('none');
     })();
