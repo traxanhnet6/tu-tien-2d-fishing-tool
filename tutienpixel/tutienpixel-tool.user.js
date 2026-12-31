@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.80
+// @version      2.1.81
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.81 (Bui lenh 17:54 ngay 2026-12-31: "Auto farm phong dia cu qua map la farm khong can doi khu nua" + "Sang bat auto danh luon"): Phong Dia bo han chon/doi khu o ca 3 duong farm (Auto Farm dau khung, farmPhase Lich trinh, chuc nang Phong Dia khu dong startPhongDiaCrowded) — qua map la farm ngay khu hien tai, khong mo bang khu, khong khu tong/khu dong/khu nhieu nguoi; vua sang map bat ngay du Chay+Phi Hanh+Auto danh (ensureCombatTrio kiem chung trang thai that), da o Phong Dia thi farmPhase khong tat Auto o dau khung nua. O "Farm theo khu" chi con ap cho Thao Duoc Coc Khu 14 co dinh.
 // v2.1.80 (Bui lenh 04:09 ngay 2026-12-31: tao tool tu bat/kiem Linh Sung theo nghien cuu client 31/12): muc Chuc nang "Linh Sung" mac dinh BAT (tat tay o Chuc nang thi thoi). Canh au thu toan cuc qua bang ten canvas (14 loai auTen + tien to Bien Di) khi acc >= Truc Co Trung Ky, con luot thu ngay (flags lsThuNgay/lsThuLuot, toi da 5/ngay), co Khon Thu Dai; thay au thu cung map thi chen ngang khung farm/Lich trinh (khong chen khoa cung Con Bang/Van Tieu/Dai Hoi, khong chen Duoc Cong/cau ca/thoai), tat Auto+Phi Hanh, danh THUONG tung nhat toi "Kiet suc" (HUD muc tieu) roi nem tui qua nut Nem trong Hanh Trang (bien di chi tui Thuong; thuong: Ha truoc, hut thi nang bac Trung/Thuong), toi da 3 nem/con, hoi 8s, doc caption/doi so tui/luot thu de ket luan. Het tui thi Lich trinh tu ve Hong Ty (Tan Vien 8,18) mua goi 5 Ha + 1 Thuong du phong neu Linh Thach du (tran chi 6.500/luot, log ro tung mon). Du 30 Manh Vo Noan tu ghep trung he thieu nhat, co trung he/Linh Noan tu dat ap, o ap "Sap no" tu Cho No qua tab Linh Sung trong Hanh Trang (kiem moi 30 phut trong Lich trinh); On Noan Dan KHONG tu dung (ton Linh Thach, cho Bui chot). Module game nam trong closure __ns_ khong lo ra window nen tool chi lai qua DOM/canvas nhu nguoi choi that, khong goi LinhSungUI/Gateway truc tiep. Chua kiem bat that (chua gap au thu that luc giao).
 // v2.1.79 (kiem chung that Solare 02:29-02:35 ngay 2026-12-31): bang khu Bai Da that: Khu 1 VANG, Khu 2-6 dong, Khu 7-20 DAY (khong vao duoc) — diem hen rua co dinh KHU 1, doi khu hut (khu day) thi du phong chon khu vang nhat theo bang khu. Nguyen nhan doi 0/6 sau nua: cau hinh Sieu lo 'Chi dong doi' (pntt_an_nguoi=1) an nguoi ngoai doi, quet cham moi khong thay ai (Gateway.remoteAt khong tra nguoi bi an) — lap doi tu bat 'Hien tat ca', du doi xong tra lai 'Chi dong doi' nhu cu (ap dung diem hen rua/Auto Farm/Hac Sat).
 // v2.1.78 (kiem chung that Solare 02:22 ngay 2026-12-31: chon khu vang nhat theo bang khu lam cac acc LECH KHU — moi acc doc bang mot luc, khu vang so nho nhat day dan (tran khu nho) day acc den sau sang khu khac, doi truong dung mot minh o diem hen, doi 0/6): diem hen co dinh Bai Da KHU 20 (khu cao nhat, vang nhat trong thuc te, moi acc cung mot khu khong lech), cho 120s chua vao doi thi kiem lai dung Khu 20; o dung diem hen theo thu tu ten trong danh sach doi (sap xep ca doi) thay bam ten (bam trung o: traxanhnet/tutienlo1 cung o (20,19)).
@@ -319,7 +320,7 @@
     try {
       if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) return String(GM_info.script.version);
     } catch (e) {}
-    return '2.1.80';
+    return '2.1.81';
   })();
 
   // ============ v1.95 (Bui báo 21:38 ngày 2026-11-28: "Lỗi tools không chạy được trên chrome") ============
@@ -6306,8 +6307,11 @@ var ITEM_SLOT = {};
   // Thảo Dược Cốc khu vắng người nhất; ô "Farm theo khu" không tích → khu
   // hiện tại như mặc định.
   function autoFarmZoneRuleText(tc, zoneOn) {
+    // v2.1.81 (Bui lệnh 17:54 ngày 2026-12-31): Phong Địa qua map là farm
+    // luôn khu hiện tại, không đổi khu nữa — bất kể ô "Farm theo khu".
+    if (tc) return 'hiện tại (qua map Phong Địa là farm luôn, không đổi khu)';
     if (!zoneOn) return 'hiện tại (ô "Farm theo khu" không tích — farm như mặc định)';
-    return tc ? 'của tông ★ (chưa có khu tông thì khu nhiều người hạng cao nhất)' : 'vắng người nhất';
+    return 'vắng người nhất';
   }
   // v2.0.58 (Bui lệnh 13:42 ngày 2026-12-01: "Auto Farm tự động đến khu mời
   // tổ đội như farm rùa" + "Phân tổ đội như trong tổ đội rùa"): Auto Farm dùng
@@ -6338,7 +6342,7 @@ var ITEM_SLOT = {};
   }
   function runAutoFarm(runId) {
     return (async function () {
-      log('Auto Farm: farm theo cảnh giới — Luyện Khí ở Thảo Dược Cốc Khu ' + DUOC_FARM_ZONE + ' cố định, Trúc Cơ trở lên ở Phong Địa; đọc lại cảnh giới mỗi khung 10 phút, phá quan giữa phiên tự chuyển điểm farm; ô "Farm theo khu" đang ' + (farmZoneOn() ? 'TÍCH (chọn khu theo luật: Phong Địa khu tông ★/khu nhiều người, Thảo Dược Cốc Khu ' + DUOC_FARM_ZONE + ' cố định)' : 'KHÔNG TÍCH (farm như mặc định — không chọn khu, farm ngay khu hiện tại)'));
+      log('Auto Farm: farm theo cảnh giới — Luyện Khí ở Thảo Dược Cốc Khu ' + DUOC_FARM_ZONE + ' cố định, Trúc Cơ trở lên ở Phong Địa; đọc lại cảnh giới mỗi khung 10 phút, phá quan giữa phiên tự chuyển điểm farm; ô "Farm theo khu" đang ' + (farmZoneOn() ? 'TÍCH (Phong Địa qua map farm luôn không đổi khu, Thảo Dược Cốc Khu ' + DUOC_FARM_ZONE + ' cố định)' : 'KHÔNG TÍCH (farm như mặc định — không chọn khu, farm ngay khu hiện tại)'));
       await flyCheckAtStart(runId, 'Auto Farm', true); // v1.36: kiểm tra Phi Hành lúc bắt đầu việc
       var lastTarget = null, lastRealmName = null, realmMissLogged = false, lastRi = null, lastVtTryAt = 0; // v2.0.39: lastVtTryAt = mốc lần gần nhất Auto Farm tự Vận Tiêu (chống thử lại liên tục)
       while (alive(runId)) {
@@ -6374,7 +6378,7 @@ var ITEM_SLOT = {};
         if (ri) realmMissLogged = false;
         if (targetMap !== lastTarget) {
           if (lastTarget) log('Auto Farm: cảnh giới đổi thành ' + (ri ? ri.name : '?') + ' — tự chuyển điểm farm: ' + (MAPS[lastTarget] ? MAPS[lastTarget].name : lastTarget) + ' → ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
-          else log('Auto Farm: cảnh giới ' + (ri ? ri.name + ' (nguồn: ' + (ri.source || '?') + ')' : 'chưa đọc được') + ' — farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (farmZoneOn() ? (tc ? ' (khu của tông ★, chưa có khu tông thì khu nhiều người hạng cao nhất)' : ' (Khu ' + DUOC_FARM_ZONE + ' cố định)') : ' (ô "Farm theo khu" không tích — farm khu hiện tại như mặc định)'));
+          else log('Auto Farm: cảnh giới ' + (ri ? ri.name + ' (nguồn: ' + (ri.source || '?') + ')' : 'chưa đọc được') + ' — farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + (farmZoneOn() ? (tc ? ' (qua map là farm luôn khu hiện tại, không đổi khu)' : ' (Khu ' + DUOC_FARM_ZONE + ' cố định)') : ' (ô "Farm theo khu" không tích — farm khu hiện tại như mặc định)'));
           lastTarget = targetMap;
         } else if (ri && ri.name !== lastRealmName) {
           log('Auto Farm: cảnh giới hiện tại ' + ri.name + ' — vẫn farm ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
@@ -6444,7 +6448,8 @@ var ITEM_SLOT = {};
         // được map hoặc chưa chọn được khu thì để farmPhase xử lý như cũ.
         // Không tích thì giữ nguyên v2.0.54 (noZoneSelect, farm khu hiện tại).
         var preZone = null;
-        if (farmZoneOn()) {
+        // v2.1.81: Trúc Cơ+ Phong Địa bỏ chọn khu đầu khung — qua map farm luôn.
+        if (farmZoneOn() && !tc) {
           // v2.0.56 (Bui báo 12:55 ngày 2026-12-01: nhân vật "cứ thao tác lặp
           // lại chọn khu"): chọn khu MỘT LẦN khi tới map — khu đã chọn còn
           // hiệu lực thì dùng lại luôn, không tới bảng khu mở lại mỗi khung
@@ -6459,7 +6464,7 @@ var ITEM_SLOT = {};
             await ensureRun(runId, true);
             await ensureFly(runId, true);
             if (await gotoWorkMap(runId, targetMap, 'chọn khu theo cảnh giới')) {
-              preZone = tc ? await phongDiaEnsureFarmZone(runId, null) : await duocEnsureFarmZone(runId); // v2.1.35: Luyện Khí → Khu 14 cố định (chốt Bui 08:00 ngày 2026-12-05), không chọn khu vắng
+              preZone = await duocEnsureFarmZone(runId); // v2.1.35: Luyện Khí → Khu 14 cố định (chốt Bui 08:00 ngày 2026-12-05), không chọn khu vắng
               if (!alive(runId)) return;
               if (preZone) { S.farmZonePick = { mapId: targetMap, zone: preZone, atMs: Date.now() }; log('Chọn khu theo cảnh giới: ' + (ri ? ri.name : 'chưa đọc được cảnh giới') + ' → ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' khu ' + preZone); }
               else log('Chọn khu theo cảnh giới: chưa chọn được khu ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — vào khung farm xử lý như cũ (kiểm lại khu trong farmPhase)');
@@ -6469,7 +6474,7 @@ var ITEM_SLOT = {};
             if (!alive(runId)) return;
           }
         }
-        var fr = await farmPhase(runId, targetMap, dest, preZone, deadline, { emptyZone: !tc && farmZoneOn(), noZoneSelect: !farmZoneOn(), zonePicked: !!preZone, hardWatch: true, lsWatch: true, partyFocus: afParty, partyPlan: afParty ? afPlan : null }); // v2.0.58: partyFocus = dồn đánh chung một con + tự chấp nhận/mời lại tại điểm farm khi Auto Farm có tổ đội // v2.0.54: ô "Farm theo khu" không tích → farmPhase bỏ chọn khu, farm khu hiện tại; v2.0.55: khu đã chọn theo cảnh giới ở đầu khung → farmPhase dùng luôn; v2.0.56: hardWatch cắt khung farm khi tới giờ khóa cứng + standStill đứng yên bật Auto tự farm (lệnh 12:54)
+        var fr = await farmPhase(runId, targetMap, dest, preZone, deadline, { emptyZone: !tc && farmZoneOn(), noZoneSelect: !farmZoneOn() || tc, zonePicked: !!preZone, hardWatch: true, lsWatch: true, partyFocus: afParty, partyPlan: afParty ? afPlan : null }); // v2.0.58: partyFocus = dồn đánh chung một con + tự chấp nhận/mời lại tại điểm farm khi Auto Farm có tổ đội // v2.0.54: ô "Farm theo khu" không tích → farmPhase bỏ chọn khu, farm khu hiện tại; v2.0.55: khu đã chọn theo cảnh giới ở đầu khung → farmPhase dùng luôn; v2.0.56: hardWatch cắt khung farm khi tới giờ khóa cứng + standStill đứng yên bật Auto tự farm (lệnh 12:54)
         if (!alive(runId)) return;
         if (fr === 'hardev') { log('Auto Farm: tới giờ sự kiện khóa cứng — đi làm ngay rồi quay lại farm'); continue; }
         if (fr === 'hp') { log('Auto Farm: Khí Huyết dưới 35% khi farm — dừng'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
@@ -6498,7 +6503,7 @@ var ITEM_SLOT = {};
   // năng (không hàng đợi, trừ Côn Bằng theo cơ chế cũ).
   function runPhongDiaCrowded(runId) {
     return (async function () {
-      log('Phong Địa khu đông: dẫn acc tới Phong Địa, chọn khu đông người nhất farm được rồi farm; không ưu tiên khu tông ★ như Auto Farm, Auto Farm mặc định giữ nguyên');
+      log('Phong Địa: dẫn acc tới Phong Địa, qua map là farm luôn khu hiện tại không đổi khu, sang map bật Auto đánh luôn (lệnh Bui 17:54 ngày 2026-12-31)');
       await flyCheckAtStart(runId, 'Phong Địa khu đông', true);
       var lastRi = null;
       while (alive(runId)) {
@@ -6530,8 +6535,8 @@ var ITEM_SLOT = {};
         if (Date.now() < noonMs) deadline = Math.min(deadline, noonMs);
         var hLead = hardNextLeadMs(Date.now(), weekEventsAround(Date.now()));
         if (hLead && hLead < deadline) deadline = hLead;
-        setDoing('Phong Địa khu đông — dẫn tới Phong Địa chọn khu đông nhất (cảnh giới ' + ri.name + ') tới ' + fmtTime(deadline).slice(0, 5));
-        await ensureAuto(runId, false);
+        setDoing('Phong Địa — dẫn tới Phong Địa farm luôn khu hiện tại (cảnh giới ' + ri.name + ') tới ' + fmtTime(deadline).slice(0, 5));
+        if (readMapId() !== 'phong_dia') await ensureAuto(runId, false); // v2.1.81: đã ở Phong Địa thì không tắt Auto
         await ensureRun(runId, true);
         await ensureFly(runId, true);
         if (!(await gotoWorkMap(runId, 'phong_dia', 'Phong Địa khu đông'))) {
@@ -6540,16 +6545,13 @@ var ITEM_SLOT = {};
           continue;
         }
         if (!alive(runId)) return;
-        var zone = await phongDiaEnsureCrowdedZone(runId);
+        // v2.1.81: sang map bật Auto đánh luôn, farm ngay khu hiện tại —
+        // không mở bảng khu, không chọn khu đông nữa.
+        await ensureCombatTrio(runId, 'sang Phong Địa bật Auto đánh luôn');
         if (!alive(runId)) return;
-        if (!zone) {
-          log('Phong Địa khu đông: chưa vào được khu đông farm được ở lượt chọn này — chờ 10s rồi đọc lại bảng khu');
-          await sleep(10000);
-          continue;
-        }
-        setDoing('Phong Địa khu đông — đang farm Khu ' + zone + (dest ? ' — ' + dest.label : '') + ' tới ' + fmtTime(deadline).slice(0, 5));
-        log('Phong Địa khu đông: bắt đầu farm Khu ' + zone + (dest ? ' tại ' + dest.label + ' (' + dest.tx + ',' + dest.ty + ')' : '') + ' — tới điểm farm bật đủ Phi Hành + Chạy + Auto');
-        var fr = await farmPhase(runId, 'phong_dia', dest, zone, deadline, { zonePicked: true, hardWatch: true, noZoneCache: true, zonePickedLabel: 'Phong Địa khu đông' });
+        setDoing('Phong Địa — đang farm khu hiện tại' + (dest ? ' — ' + dest.label : '') + ' tới ' + fmtTime(deadline).slice(0, 5));
+        log('Phong Địa: bắt đầu farm khu hiện tại' + (dest ? ' tại ' + dest.label + ' (' + dest.tx + ',' + dest.ty + ')' : '') + ' — đã bật đủ Phi Hành + Chạy + Auto ngay khi sang map');
+        var fr = await farmPhase(runId, 'phong_dia', dest, null, deadline, { noZoneSelect: true, hardWatch: true, noZoneCache: true, zonePickedLabel: 'Phong Địa' });
         if (!alive(runId)) return;
         if (fr === 'hardev') { log('Phong Địa khu đông: tới giờ sự kiện khóa cứng — đi làm ngay rồi quay lại farm khu đông'); continue; }
         if (fr === 'hp') { log('Phong Địa khu đông: Khí Huyết dưới 35% khi farm — dừng'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
@@ -23396,10 +23398,14 @@ var ITEM_SLOT = {};
   function farmPhase(runId, targetMap, dest, zone, deadlineMs, opts) {
     opts = opts || {};
     return (async function () {
-      await ensureAuto(runId, false);
+      // v2.1.81 (Bui lệnh 17:54 ngày 2026-12-31): đã ở Phong Địa thì không
+      // tắt Auto ở đầu khung — qua map là farm, sang map bật Auto luôn.
+      var pdNoZone = targetMap === 'phong_dia';
+      if (!(pdNoZone && readMapId() === 'phong_dia')) await ensureAuto(runId, false);
       await ensureRun(runId, true);
       await ensureFly(runId, true);
       if (!(await gotoWorkMap(runId, targetMap, 'khung farm lịch trình'))) return 'map';
+      if (pdNoZone) await ensureCombatTrio(runId, 'sang Phong Địa bật Auto đánh luôn');
       // v1.26 (Bui 20:44 ngày 2026-11-26): tới map + đổi khu xong là bật ngay
       // Chạy + Phi Hành + Auto đánh luôn, không chờ thêm nhịp nào.
       var zoneOk = true, pdFarmable = false;
@@ -23407,7 +23413,11 @@ var ITEM_SLOT = {};
       // (opts.noZoneSelect — chỉ Auto Farm truyền) → không chọn khu, không kiểm
       // tra đất phong, không kiểm lại khu mỗi 10 phút — farm ngay khu hiện tại
       // như mặc định của game.
-      if (opts.noZoneSelect) {
+      if (pdNoZone) {
+        // v2.1.81: Phong Địa không chọn/đổi khu nữa ở mọi đường farm.
+        pdFarmable = true; zone = null;
+        log('Phong Địa: qua map là farm luôn khu hiện tại, không đổi khu (lệnh Bui 17:54 ngày 2026-12-31)');
+      } else if (opts.noZoneSelect) {
         pdFarmable = true;
         log('Farm theo khu đang TẮT (ô tích trên bảng Auto Farm) — không chọn khu, farm ngay khu hiện tại của ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap));
       // v2.0.55 (Bui lệnh 00:44 ngày 2026-12-01: "Đầu tiên khi bật là chọn khu
@@ -23426,11 +23436,7 @@ var ITEM_SLOT = {};
       } else if (farmZonePickDecision({ cached: S.farmZonePick, mapId: targetMap, nowMs: Date.now(), emptyZone: !!opts.emptyZone }) === 'reuse') {
         zone = S.farmZonePick.zone; pdFarmable = true; zoneOk = true;
         log('Khu ' + zone + ' đã chọn trước đó ở ' + (MAPS[targetMap] ? MAPS[targetMap].name : targetMap) + ' — dùng lại khu này farm luôn, không mở lại bảng khu (chọn khu một lần khi tới map — lệnh 12:55 ngày 2026-12-01)');
-      // v1.30 (Bui 21:53 ngày 2026-11-26): Phong Địa tự kiểm tra khu đất phong như runFarm.
-      } else if (targetMap === 'phong_dia') {
-        var pdZone = await phongDiaEnsureFarmZone(runId, zone); // v2.0.25: farm Phong Địa chọn khu nhiều người (mặc định trong hàm)
-        if (pdZone) { zone = pdZone; pdFarmable = true; S.farmZonePick = { mapId: targetMap, zone: zone, atMs: Date.now() }; } else zoneOk = false;
-        if (!alive(runId)) return 'deadline';
+      // v2.1.81: nhánh chọn khu Phong Địa đã gỡ — pdNoZone ở trên farm luôn.
       } else if (targetMap === DUOC_MAP && opts.emptyZone) {
         // v1.34 (Bui chốt 22:34 ngày 2026-11-26): Luyện Khí farm khu dược — tự chọn
         // khu vắng người nhất của Thảo Dược Cốc trước khi bật trio farm.
@@ -23477,7 +23483,6 @@ var ITEM_SLOT = {};
       var lastHardCheck = 0; // v2.0.56: nhịp kiểm giờ sự kiện khóa cứng trong khung farm (5s/lần)
       var lastPartyInviteAt = 0, partyInvitedAtF = {}; // v2.0.58: nhịp mời lại tại điểm farm khi có tổ đội (dồn đánh chung)
       var lastTrioCheck = 0; // v2.1.47: nhịp kiểm bộ ba Phi Hành/Chạy/Auto trong vòng farm (5s/lần)
-      var lastPdZoneRetry = Date.now(); // v2.1.47: nhịp chọn lại khu Phong Địa khi lượt đầu không được khu farm được (60s/lần)
       while (alive(runId)) {
         if (Date.now() >= deadlineMs) return 'deadline';
         await sleep(1500);
@@ -23498,25 +23503,7 @@ var ITEM_SLOT = {};
             if (!alive(runId)) return 'deadline';
           }
         }
-        // v2.1.47: Phong Địa lượt chọn khu đầu không được khu farm được
-        // (noAuto) trước đây farm không Auto suốt cả khung. Nay mỗi 60s
-        // chọn lại khu một lần; được khu thì bật Auto farm luôn.
-        if (noAuto && targetMap === 'phong_dia' && Date.now() - lastPdZoneRetry >= 60000 && Date.now() < deadlineMs - 60000) {
-          lastPdZoneRetry = Date.now();
-          log('Phong Địa: chưa có khu farm được nên chưa bật Auto — chọn lại khu…');
-          await ensureAuto(runId, false);
-          var pdRetry = await phongDiaEnsureFarmZone(runId, zone);
-          if (!alive(runId)) return 'deadline';
-          if (pdRetry) {
-            zone = pdRetry; pdFarmable = true; zoneOk = true; noAuto = false;
-            S.farmZonePick = { mapId: targetMap, zone: zone, atMs: Date.now() };
-            log('Phong Địa: đã chọn được Khu ' + zone + ' — bật Chạy+Phi Hành+Auto đánh farm luôn');
-            try { await goToPath(runId, d.tx, d.ty, 1, 120000, d.label); } catch (ePd) { if (!alive(runId)) throw ePd; }
-            await farmReadyNow('khung farm Phong Địa sau chọn lại khu');
-            continue;
-          }
-          log('Phong Địa: chọn lại khu vẫn chưa được khu farm được — 60s nữa thử lại, chưa bật Auto ở khu đất phong');
-        }
+        // v2.1.81: không còn chọn lại khu Phong Địa trong vòng farm.
         // v2.0.6 (gợi ý căn giờ boss mục 1, Bui lệnh 02:14 ngày 2026-11-29):
         // đang farm mà boss tới giờ xuất phát (S.bossDepartAt) hoặc game báo
         // boss ĐÃ RA sớm hơn giờ ước trong plan → cắt khung farm ngay, trả
