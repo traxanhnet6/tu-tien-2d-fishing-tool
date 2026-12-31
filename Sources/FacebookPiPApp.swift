@@ -2173,7 +2173,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
           // v2.3: og:image only on a single-Reel page. On the /reels
           // feed it is a generic Facebook image, which poisoned the
           // history thumbnail and blocked the real card image search.
-          if (/\/reel\//.test(location.pathname)) {
+          if (/\\/reel\\//.test(location.pathname)) {
             var og = document.querySelector('meta[property="og:image"]');
             if (og && og.content) info.thumb = og.content;
           }
@@ -2210,7 +2210,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
                 n.querySelectorAll('img[src]').forEach(function(im){
                   var isrc = im.currentSrc || im.src || '';
                   if (isrc.indexOf('http') !== 0) return;
-                  if (/rsrc\.php|emoji|static\.xx/.test(isrc)) return;
+                  if (/rsrc\\.php|emoji|static\\.xx/.test(isrc)) return;
                   var area = (im.clientWidth || im.naturalWidth || 0) *
                              (im.clientHeight || im.naturalHeight || 0);
                   if (area > bestArea && (im.clientWidth >= 100 || im.naturalWidth >= 200)) {
@@ -2222,16 +2222,16 @@ final class FacebookWebModel: NSObject, ObservableObject {
                   for (var j=0;j<bgEls.length && !best;j++) {
                     var bg = '';
                     try { bg = getComputedStyle(bgEls[j]).backgroundImage || ''; } catch(e) {}
-                    var bm = bg.match(/url\(["']?(https:[^"')]+)["']?\)/);
-                    if (bm && !/rsrc\.php|emoji|static\.xx/.test(bm[1]) &&
+                    var bm = bg.match(/url\\(["']?(https:[^"')]+)["']?\\)/);
+                    if (bm && !/rsrc\\.php|emoji|static\\.xx/.test(bm[1]) &&
                         bgEls[j].clientWidth >= 100) best = bm[1];
                   }
                 }
                 if (!best) {
                   // Last resort: first scontent image URL in card HTML.
                   var hm = (n.innerHTML || '').match(
-                    /https:\\/\\/[a-z0-9.-]*\.fbcdn\.net\\/[^"'\\ ]+?\.(?:jpg|jpeg|png|webp)[^"'\\ ]*/i);
-                  if (hm) best = hm[0].replace(/\\\//g,'/').replace(/\\u0026/g,'&');
+                    /https:\\/\\/[a-z0-9.-]*\\.fbcdn\\.net\\/[^"'\\ ]+?\\.(?:jpg|jpeg|png|webp)[^"'\\ ]*/i);
+                  if (hm) best = hm[0].replace(/\\\\\\//g,'/').replace(/\\\\u0026/g,'&');
                 }
                 if (best) info.thumb = best;
               }
@@ -2506,7 +2506,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
             var aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
             var deep = /^(fb:|fbapi|intent:|itms-apps:|market:)/i.test(href) ||
-                       /apps\.apple\.com|play\.google\.com\/store/i.test(href);
+                       /apps\\.apple\\.com|play\\.google\\.com\\/store/i.test(href);
             if (isOpenLabel(aria) || isOpenLabel(el.textContent) ||
                 (deep && norm(el.textContent).length <= 32)) consider(el);
           });

@@ -7,11 +7,7 @@ permissions:
   contents: write
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, macos-13, macos-15, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Compile Swift app (unsigned)
@@ -45,7 +41,7 @@ jobs:
           echo "IPA OK"
       - uses: actions/upload-artifact@v4
         with:
-          name: FacebookPiP-unsigned-ipa-${{ matrix.os }}
+          name: FacebookPiP-unsigned-ipa
           path: FacebookPiP-unsigned.ipa
       - name: Publish release
         uses: softprops/action-gh-release@v2
