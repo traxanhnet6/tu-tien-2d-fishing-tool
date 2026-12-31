@@ -1801,7 +1801,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 2.3.0 • Xoá nút Open app + lịch sử có hình thumbnail, PiP toàn màn hình + web Facebook + chặn quảng cáo").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 2.4.0 • Xoá nút Open app + lịch sử có hình thumbnail, PiP toàn màn hình + web Facebook + chặn quảng cáo").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -2288,6 +2288,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
         return b;
       }
       function scan(){
+        if (window.top !== window.self) { hideOpenApp(); return; }
         document.querySelectorAll('video').forEach(function(v){
           if (v.dataset.fbpip) return; v.dataset.fbpip = '1';
           var parent = v.parentElement;
@@ -2447,81 +2448,124 @@ final class FacebookWebModel: NSObject, ObservableObject {
         return null;
       }
       function hideOpenApp(){
-        // v2.3: the blue "Open app" pill (top-right of Reels) survived
-        // v1.8-v2.2 because (a) only <a>/<button> with EXACT text were
-        // scanned -- Facebook renders it as a div/span role=button or
-        // with extra hidden text, (b) hiding was gated by adOff, so
-        // once the blank-page watchdog fired it never ran again, and
-        // (c) watchdog restoreHidden() brought it back. Now: scan by
-        // visible text node + aria-label on any tag, run independently
-        // of adOff, and hide permanently (not tracked for restore).
+        // v2.4: Bui screenshot 31/12 18:14 still shows the blue
+        // "Open app" pill top-right of Reels on v2.3. Likely misses:
+        // (a) text-node walker stopped at 4000 nodes before reaching
+        // the pill in Facebook's huge DOM, (b) the labelled element
+        // is a full-width header bar rejected by the width<=380 cap,
+        // (c) React re-render resets inline style and un-hides it,
+        // (d) the pill may live in a subframe (script was main-frame
+        // only). Now: CSS rule keyed on data-fbpip-open keeps it
+        // hidden even if inline style is reset, no width cap for
+        // short bars, walker guard 30000, elementsFromPoint scan of
+        // the top strip, and the script runs in all frames.
         try {
+          if (!document.getElementById('fbpip-opencss')) {
+            var st = document.createElement('style');
+            st.id = 'fbpip-opencss';
+            st.textContent = '[data-fbpip-open="1"]{display:none!important;' +
+              'visibility:hidden!important;opacity:0!important;' +
+              'pointer-events:none!important;width:0!important;height:0!important;' +
+              'overflow:hidden!important;position:absolute!important;left:-9999px!important}';
+            (document.head || document.documentElement).appendChild(st);
+          }
           var texts = ['open app','open in app','use app','get app',
                        'mở ứng dụng','dùng ứng dụng','tải ứng dụng',
-                       'mở trong ứng dụng','open facebook app'];
+                       'mở trong ứng dụng','open facebook app',
+                       'open the app','continue in app'];
           function norm(t){ return (t || '').replace(/\\s+/g,' ').trim().toLowerCase(); }
           function isOpenLabel(t){
             t = norm(t);
-            if (!t || t.length > 28) return false;
+            if (!t || t.length > 48) return false;
             for (var i=0;i<texts.length;i++) {
-              if (t === texts[i] || t.indexOf(texts[i] + ' ') === 0) return true;
+              if (t.indexOf(texts[i]) >= 0) return true;
             }
             return false;
           }
           function kill(el){
             // Climb into the small pill/banner only: short text,
-            // <=90px tall, no video/nav/header/form inside.
+            // <=110px tall, no video/nav/header/form inside, and
+            // the parent still only says the Open-app label (never
+            // swallow the Reels header: back/title/search/profile).
             var n = el;
-            for (var d=0; d<3 && n.parentElement &&
+            for (var d=0; d<5 && n.parentElement &&
                  n.parentElement !== document.body &&
                  n.parentElement !== document.documentElement; d++) {
               var par = n.parentElement;
               var pr = rectOf(par);
-              if (!pr || pr.height > 90 || pr.width > window.innerWidth + 4) break;
+              if (!pr || pr.height > 110 || pr.width > window.innerWidth + 4) break;
               if (par.querySelector && par.querySelector('video,nav,header,form')) break;
               var prole = (par.getAttribute && par.getAttribute('role')) || '';
               if (prole === 'banner' || prole === 'navigation' || prole === 'main') break;
-              // Only climb while the parent says the same thing as the
-              // pill itself -- never swallow the Reels header (back /
-              // title / search / profile sit next to Open app).
-              if (norm(par.textContent) !== norm(n.textContent)) break;
-              if (norm(par.textContent).length > 32) break;
+              if (!isOpenLabel(par.textContent)) break;
               n = par;
             }
             if (n === document.body || n === document.documentElement) return;
             if (n.dataset) n.dataset.fbpipOpen = '1';
+            n.setAttribute('data-fbpip-open','1');
             n.style.setProperty('display','none','important');
             n.style.setProperty('visibility','hidden','important');
+            n.style.setProperty('opacity','0','important');
             n.style.setProperty('pointer-events','none','important');
           }
           function consider(el){
-            if (!el || el.id === 'fbpip-fixed' || el.id === 'fbpip-fixed-download') return;
+            if (!el || el.id === 'fbpip-fixed' || el.id === 'fbpip-fixed-download' ||
+                el.id === 'fbpip-opencss') return;
             var r = rectOf(el);
-            if (!r || r.width < 30 || r.width > 380 || r.height < 16 || r.height > 90) return;
+            if (!r || r.width < 24 || r.height < 12 || r.height > 110) return;
+            if (r.width > window.innerWidth + 4) return;
             kill(el);
           }
+          window.__fbpipOpenTick = (window.__fbpipOpenTick || 0) + 1;
+          var fullScan = (window.__fbpipOpenTick % 6 === 1);
           // 1) Any clickable/aria element whose label is Open app,
           //    or whose deep-link href points at the native app.
-          document.querySelectorAll('a,button,[role="button"],[aria-label]').forEach(function(el){
+          if (fullScan) document.querySelectorAll('a,button,[role="button"],[aria-label]').forEach(function(el){
             var aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
             var href = (el.getAttribute && (el.getAttribute('href') || '')) || '';
             var deep = /^(fb:|fbapi|intent:|itms-apps:|market:)/i.test(href) ||
                        /apps\\.apple\\.com|play\\.google\\.com\\/store/i.test(href);
             if (isOpenLabel(aria) || isOpenLabel(el.textContent) ||
-                (deep && norm(el.textContent).length <= 32)) consider(el);
+                (deep && norm(el.textContent).length <= 48)) consider(el);
           });
-          // 2) Visible text node exactly "Open app" etc., any tag --
-          //    catches the Reels pill whatever element wraps it.
-          if (document.body) {
+          // 2) Visible text node "Open app" etc., any tag.
+          if (fullScan && document.body) {
             var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
             var node, guard = 0;
-            while ((node = walker.nextNode()) && guard++ < 4000) {
+            while ((node = walker.nextNode()) && guard++ < 30000) {
               if (isOpenLabel(node.nodeValue) && node.parentElement) {
                 consider(node.parentElement);
               }
             }
           }
-          // 3) Re-assert on anything Facebook re-showed.
+          // 3) Top-strip coordinate scan: whatever sits under the
+          //    top-right points and says Open app gets hidden,
+          //    regardless of DOM order or element type.
+          if (document.elementsFromPoint) {
+            var ys = [18, 30, 44, 58, 74];
+            for (var yi=0; yi<ys.length; yi++) {
+              for (var fx=0.45; fx<=0.99; fx+=0.09) {
+                var stack = document.elementsFromPoint(
+                  Math.floor(window.innerWidth * fx), ys[yi]) || [];
+                for (var si=0; si<stack.length && si<8; si++) {
+                  var el2 = stack[si];
+                  if (el2 && isOpenLabel(el2.textContent)) consider(el2);
+                  var aria2 = (el2 && el2.getAttribute &&
+                               el2.getAttribute('aria-label')) || '';
+                  if (isOpenLabel(aria2)) consider(el2);
+                }
+              }
+            }
+          }
+          // 4) Short-text div/span in the top 170px (the pill bar).
+          if (fullScan) document.querySelectorAll('div,span').forEach(function(el){
+            if (!el.children || el.children.length > 4) return;
+            var t = norm(el.textContent);
+            if (!t || t.length > 48 || !isOpenLabel(t)) return;
+            var r = rectOf(el);
+            if (r && r.top < 170 && r.height <= 110) consider(el);
+          });
+          // 5) Re-assert on anything Facebook re-showed.
           document.querySelectorAll('[data-fbpip-open="1"]').forEach(function(el){
             el.style.setProperty('display','none','important');
           });
@@ -2626,7 +2670,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
       scan();
       new MutationObserver(scheduleScan).observe(document.documentElement, {childList:true, subtree:true});
       setInterval(hideAds, 1500);
-      setInterval(hideOpenApp, 800);
+      setInterval(hideOpenApp, 350);
       setInterval(watchdog, 1500);
       setInterval(function(){ scheduleScan(); var v = largestVideo(true); if (v) post('state', v); }, 2000);
     })();
@@ -2676,7 +2720,7 @@ struct FacebookWebView: UIViewRepresentable {
         config.userContentController.add(model, name: "fbpip")
         config.userContentController.addUserScript(
             WKUserScript(source: FacebookWebModel.injectJS,
-                         injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+                         injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
