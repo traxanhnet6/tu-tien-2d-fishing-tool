@@ -406,7 +406,7 @@ struct PlayerLayerView: UIViewRepresentable {
 struct HistoryItem: Codable, Identifiable {
     var id: String { url }
     let url: String
-    let title: String
+    var title: String
     let date: Date
     // v2.1 watched-Reels metadata (optional: old saved history decodes).
     var author: String? = nil
@@ -1622,6 +1622,10 @@ struct ContentView: View {
             return t.contains("rsrc.php") || t.contains("static.xx.fbcdn")
                 || t.contains("/images/fb_icon") || t.contains("facebook_logo")
         }
+        func genericTitle(_ t: String) -> Bool {
+            ["", "Facebook", "Reels", "Reel", "Watch", "Reel Facebook"].contains(
+                t.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
         let targets = history.filter { generic($0.thumbnailURL) || !ThumbStore.hasFile($0.thumbnailFile) }
         guard !targets.isEmpty else { return }
         // Reuse the logged-in WKWebView cookies for facebook.com.
@@ -1630,34 +1634,83 @@ struct ContentView: View {
         }
         let cookieHeader = cookies.filter { $0.domain.contains("facebook.com") }
             .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        // v2.5: logged-in page is a JS shell with no og:image (history
+        // stayed blank). Try, in order: logged-in iPhone UA, then the
+        // facebookexternalhit crawler UA (public Reels return og:image
+        // to it), parsing og/twitter + embedded JSON thumbnail fields.
+        let agents: [(ua: String, cookies: Bool)] = [
+            ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", true),
+            ("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", false),
+        ]
         for item in targets.prefix(30) {
             var thumb = generic(item.thumbnailURL) ? "" : (item.thumbnailURL ?? "")
-            if thumb.isEmpty, let url = URL(string: item.url) {
-                var req = URLRequest(url: url)
-                req.timeoutInterval = 20
-                req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-                             forHTTPHeaderField: "User-Agent")
-                req.setValue("vi-VN,vi;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
-                if !cookieHeader.isEmpty { req.setValue(cookieHeader, forHTTPHeaderField: "Cookie") }
-                if let (data, _) = try? await URLSession.shared.data(for: req) {
+            var betterTitle = ""
+            if (thumb.isEmpty || genericTitle(item.title)), let url = URL(string: item.url) {
+                for agent in agents {
+                    if !thumb.isEmpty && !betterTitle.isEmpty { break }
+                    var req = URLRequest(url: url)
+                    req.timeoutInterval = 20
+                    req.setValue(agent.ua, forHTTPHeaderField: "User-Agent")
+                    req.setValue("vi-VN,vi;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+                    if agent.cookies && !cookieHeader.isEmpty {
+                        req.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+                    }
+                    guard let (data, _) = try? await URLSession.shared.data(for: req) else { continue }
                     let html = String(decoding: data, as: UTF8.self)
-                    thumb = Self.extractOgImage(html) ?? ""
+                    if thumb.isEmpty { thumb = Self.extractOgImage(html) ?? "" }
+                    if betterTitle.isEmpty, genericTitle(item.title),
+                       let t = Self.extractMetaContent(html, property: "og:title"),
+                       !genericTitle(t) { betterTitle = t }
                 }
             }
-            guard !thumb.isEmpty, let imgData = await ThumbStore.download(thumb),
-                  let idx = history.firstIndex(where: { $0.url == item.url }) else { continue }
-            history[idx].thumbnailURL = thumb
-            history[idx].thumbnailFile = ThumbStore.save(imgData, reelURL: item.url)
+            guard let idx = history.firstIndex(where: { $0.url == item.url }) else { continue }
+            if !betterTitle.isEmpty { history[idx].title = betterTitle }
+            if !thumb.isEmpty, let imgData = await ThumbStore.download(thumb),
+               let i = history.firstIndex(where: { $0.url == item.url }) {
+                history[i].thumbnailURL = thumb
+                history[i].thumbnailFile = ThumbStore.save(imgData, reelURL: item.url)
+            }
             HistoryStore.save(history)
         }
     }
 
-    // og:image in either attribute order, plus escaped scontent URLs.
+    // og:image / twitter:image in either attribute order, embedded
+    // JSON thumbnail fields (preferred_thumbnail & friends), and as a
+    // last resort an scontent image URL. HTML is unescaped first so
+    // JSON-escaped https:\/\/ URLs match plain patterns.
     private static func extractOgImage(_ html: String) -> String? {
+        let norm = html
+            .replacingOccurrences(of: "\\/", with: "/")
+            .replacingOccurrences(of: "\\u0026", with: "&")
+            .replacingOccurrences(of: "&amp;", with: "&")
         let patterns = [
             "property=\"og:image\"[^>]*content=\"([^\"]+)\"",
             "content=\"([^\"]+)\"[^>]*property=\"og:image\"",
             "name=\"twitter:image\"[^>]*content=\"([^\"]+)\"",
+            "content=\"([^\"]+)\"[^>]*name=\"twitter:image\"",
+            "\"preferred_thumbnail\"[^}]{0,600}?\"uri\"\\s*:\\s*\"([^\"]+)\"",
+            "\"thumbnailImage\"[^}]{0,600}?\"uri\"\\s*:\\s*\"([^\"]+)\"",
+            "\"previewImage\"[^}]{0,600}?\"uri\"\\s*:\\s*\"([^\"]+)\"",
+            "\"thumbnail_url\"\\s*:\\s*\"([^\"]+)\"",
+            "\"thumbnailUrl\"\\s*:\\s*\"([^\"]+)\"",
+            "(https://[^\"' ]*scontent[^\"' ]*\\.(?:jpg|jpeg|png|webp)[^\"' ]*)",
+        ]
+        for pat in patterns {
+            if let re = try? NSRegularExpression(pattern: pat),
+               let m = re.firstMatch(in: norm, range: NSRange(norm.startIndex..., in: norm)),
+               m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: norm) {
+                let v = String(norm[r])
+                if v.hasPrefix("http") && !v.contains("rsrc.php")
+                    && !v.contains("static.xx.fbcdn") { return v }
+            }
+        }
+        return nil
+    }
+
+    private static func extractMetaContent(_ html: String, property: String) -> String? {
+        let patterns = [
+            "property=\"\(property)\"[^>]*content=\"([^\"]+)\"",
+            "content=\"([^\"]+)\"[^>]*property=\"\(property)\"",
         ]
         for pat in patterns {
             if let re = try? NSRegularExpression(pattern: pat),
@@ -1665,8 +1718,8 @@ struct ContentView: View {
                m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: html) {
                 let v = String(html[r])
                     .replacingOccurrences(of: "&amp;", with: "&")
-                    .replacingOccurrences(of: "\\/", with: "/")
-                if v.hasPrefix("http") { return v }
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !v.isEmpty { return v }
             }
         }
         return nil
@@ -1793,6 +1846,20 @@ struct ContentView: View {
                 HistoryStore.save(history)
             }
         }
+        // v2.5: surest thumbnail — snapshot the playing video frame
+        // itself. og:image/poster are usually absent on logged-in
+        // Facebook, which left history cells blank (Bui 31/12 18:18).
+        if action.time >= 1,
+           !ThumbStore.hasFile(history.first(where: { $0.url == action.page })?.thumbnailFile) {
+            let page = action.page
+            webModel.snapshotVideoFrame(page: page, rect: action.videoRect) { data in
+                guard let data,
+                      let i = history.firstIndex(where: { $0.url == page }),
+                      !ThumbStore.hasFile(history[i].thumbnailFile) else { return }
+                history[i].thumbnailFile = ThumbStore.save(data, reelURL: page)
+                HistoryStore.save(history)
+            }
+        }
     }
 
     private var settingsCard: some View {
@@ -1801,7 +1868,7 @@ struct ContentView: View {
                 avatar("PiP")
                 VStack(alignment: .leading) {
                     Text("Facebook PiP").font(.headline)
-                    Text("Phiên bản 2.4.0 • Xoá nút Open app + lịch sử có hình thumbnail, PiP toàn màn hình + web Facebook + chặn quảng cáo").font(.caption).foregroundStyle(.secondary)
+                    Text("Phiên bản 2.5.0 • Lịch sử thumbnail thật (chụp khung hình) + xoá Open app, PiP toàn màn hình + web Facebook + chặn quảng cáo").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -2075,6 +2142,8 @@ struct WebVideoAction {
     var duration: Double = 0
     var thumbnail: String = ""
     var author: String = ""
+    // v2.5: video rect as fractions of the viewport, for snapshot crop.
+    var videoRect: CGRect = .zero
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
@@ -2129,6 +2198,45 @@ final class FacebookWebModel: NSObject, ObservableObject {
             }
         }
     }
+    private var snapshotPages: Set<String> = []
+    private var snapshotBusy = false
+    // v2.5: crop a snapshot of the WKWebView to the video rect and
+    // return JPEG data for the history thumbnail. Throttled to once
+    // per Reel; skipped if the visible Reel changed meanwhile.
+    func snapshotVideoFrame(page: String, rect: CGRect,
+                            completion: @escaping (Data?) -> Void) {
+        guard let webView, !snapshotBusy, !snapshotPages.contains(page),
+              lastWebPage == page, webView.bounds.width > 50 else {
+            completion(nil); return
+        }
+        snapshotBusy = true
+        snapshotPages.insert(page)
+        let b = webView.bounds
+        var crop = CGRect(x: rect.minX * b.width, y: rect.minY * b.height,
+                          width: rect.width * b.width, height: rect.height * b.height)
+        crop = crop.intersection(b)
+        if crop.width < 80 || crop.height < 80 {
+            // Fallback: centre 9:16 crop of the web view.
+            let w = min(b.width, b.height * 9.0 / 16.0)
+            crop = CGRect(x: (b.width - w) / 2, y: 0, width: w, height: b.height)
+        }
+        let config = WKSnapshotConfiguration()
+        config.rect = crop
+        config.snapshotWidth = 360
+        webView.takeSnapshot(with: config) { [weak self] image, _ in
+            Task { @MainActor in
+                guard let self else { completion(nil); return }
+                self.snapshotBusy = false
+                // User swiped to another Reel mid-snapshot: discard,
+                // and allow a fresh try if they come back.
+                guard self.lastWebPage == page, let image else {
+                    self.snapshotPages.remove(page)
+                    completion(nil); return
+                }
+                completion(image.jpegData(compressionQuality: 0.82))
+            }
+        }
+    }
     func captureVideo(completion: @escaping (String?) -> Void) {
         webView?.evaluateJavaScript(Self.captureJS) { result, _ in completion(result as? String) }
     }
@@ -2178,7 +2286,12 @@ final class FacebookWebModel: NSObject, ObservableObject {
             if (og && og.content) info.thumb = og.content;
           }
           if (v && v.poster) info.thumb = v.poster;
-          if (/\\/reel\\//.test(location.pathname)) return info;
+          // v2.5: NO early return on a single-Reel page. og:image and
+          // poster are usually empty when logged in, so returning here
+          // saved history with no thumbnail and a generic title
+          // (Bui 31/12 18:18). Fall through to the card/document scan.
+          var singleReel = /\\/reel\\//.test(location.pathname);
+          if (singleReel) info.page = 'https://www.facebook.com' + location.pathname;
           var n = v;
           for (var d=0; d<9 && n && n !== document.body; d++) {
             n = n.parentElement;
@@ -2191,7 +2304,7 @@ final class FacebookWebModel: NSObject, ObservableObject {
               var m = href.match(/facebook\\.com\\/reel\\/[^/?#]+/);
               if (m) { info.page = 'https://www.' + m[0] + '/'; break; }
             }
-            if (info.page !== location.href) {
+            if (info.page !== location.href || singleReel) {
               var texts = [];
               n.querySelectorAll('[dir="auto"]').forEach(function(el){
                 var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
@@ -2248,6 +2361,64 @@ final class FacebookWebModel: NSObject, ObservableObject {
               break;
             }
           }
+          if (!info.thumb || !info.author ||
+              ['', 'Facebook', 'Reels'].indexOf(info.title) >= 0) {
+            // v2.5 document fallback (single-Reel page especially):
+            // largest preview image, embedded JSON thumbnail fields,
+            // caption text and author link anywhere in the page.
+            if (!info.thumb) {
+              var best2 = '', bestArea2 = 0;
+              document.querySelectorAll('img[src]').forEach(function(im){
+                var isrc = im.currentSrc || im.src || '';
+                if (isrc.indexOf('http') !== 0) return;
+                if (/rsrc\\.php|emoji|static\\.xx/.test(isrc)) return;
+                var area = (im.clientWidth || im.naturalWidth || 0) *
+                           (im.clientHeight || im.naturalHeight || 0);
+                if (area > bestArea2 && (im.clientWidth >= 100 || im.naturalWidth >= 200)) {
+                  bestArea2 = area; best2 = isrc;
+                }
+              });
+              if (!best2) {
+                var norm = document.documentElement.innerHTML
+                  .split('\\\\/').join('/').split('\\\\u0026').join('&');
+                var keys = ['preferred_thumbnail', 'thumbnailImage',
+                            'previewImage', 'thumbnail_url', 'thumbnailUrl'];
+                for (var k = 0; k < keys.length && !best2; k++) {
+                  var at = norm.indexOf(keys[k]);
+                  if (at < 0) continue;
+                  var seg = norm.slice(at, at + 900);
+                  var um = seg.match(/https:\\/\\/[^" ]+/);
+                  if (um) best2 = um[0];
+                }
+                if (!best2) {
+                  var sm = norm.match(/https:\\/\\/[^" ]*scontent[^" ]*\\.(?:jpg|jpeg|png|webp)[^" ]*/i);
+                  if (sm) best2 = sm[0];
+                }
+              }
+              if (best2) info.thumb = best2;
+            }
+            if (['', 'Facebook', 'Reels'].indexOf(info.title) >= 0) {
+              var texts2 = [];
+              document.querySelectorAll('[dir="auto"]').forEach(function(el){
+                var t = (el.textContent || '').replace(/\\s+/g,' ').trim();
+                if (t.length >= 3 && t.length <= 200 &&
+                    ['Ad','Sponsored','Được tài trợ','Quảng cáo','Theo dõi','Follow'].indexOf(t) < 0 &&
+                    texts2.indexOf(t) < 0) texts2.push(t);
+              });
+              texts2.sort(function(a,b){ return b.length - a.length; });
+              if (texts2.length) info.title = texts2[0];
+            }
+            if (!info.author) {
+              var prof2 = document.querySelector('a[href*="facebook.com/"][role="link"]');
+              if (prof2) {
+                var pt2 = (prof2.textContent || '').replace(/\\s+/g,' ').trim();
+                if (pt2.length >= 2 && pt2.length <= 60) info.author = pt2;
+              }
+            }
+            window.__fbpipThumbs = window.__fbpipThumbs || {};
+            if (info.thumb) window.__fbpipThumbs[info.page] = info.thumb;
+            else if (window.__fbpipThumbs[info.page]) info.thumb = window.__fbpipThumbs[info.page];
+          }
         } catch(e) {}
         return info;
       }
@@ -2270,7 +2441,11 @@ final class FacebookWebModel: NSObject, ObservableObject {
             playing: v ? (!v.paused && !v.ended) : false,
             duration: v && isFinite(v.duration) ? v.duration : 0,
             thumbnail: (v && v.poster) ? v.poster : (info.thumb || ''),
-            author: info.author || ''
+            author: info.author || '',
+            vx: v ? v.getBoundingClientRect().left / window.innerWidth : 0,
+            vy: v ? v.getBoundingClientRect().top / window.innerHeight : 0,
+            vw: v ? v.getBoundingClientRect().width / window.innerWidth : 0,
+            vh: v ? v.getBoundingClientRect().height / window.innerHeight : 0
           });
         } catch(e) {}
       }
@@ -2691,7 +2866,12 @@ extension FacebookWebModel: WKScriptMessageHandler {
             playing: (body["playing"] as? NSNumber)?.boolValue ?? false,
             duration: (body["duration"] as? NSNumber)?.doubleValue ?? 0,
             thumbnail: body["thumbnail"] as? String ?? "",
-            author: body["author"] as? String ?? "")
+            author: body["author"] as? String ?? "",
+            videoRect: CGRect(
+                x: (body["vx"] as? NSNumber)?.doubleValue ?? 0,
+                y: (body["vy"] as? NSNumber)?.doubleValue ?? 0,
+                width: (body["vw"] as? NSNumber)?.doubleValue ?? 0,
+                height: (body["vh"] as? NSNumber)?.doubleValue ?? 0))
         Task { @MainActor in
             if action.kind == "state" {
                 self.lastWebSrc = action.src
