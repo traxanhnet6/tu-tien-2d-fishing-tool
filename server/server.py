@@ -164,42 +164,69 @@ class H(BaseHTTPRequestHandler):
         cx = gi("x", 0, 0, SW - 64); cy = gi("y", 0, 0, SH - 64)
         cw = gi("w", SW, 64, SW - cx); ch = gi("h", SH, 64, SH - cy)
         cw -= cw % 2; ch -= ch % 2
-        outw = gi("out", 960, 320, 1600)
-        fps = gi("fps", 10, 2, 20)
-        qual = gi("q", 11, 4, 20)
+        outw = gi("out", 1280, 320, 1920)
+        fps = gi("fps", 12, 2, 24)
+        qual = gi("q", 9, 4, 20)
         disp, auth = find_display()
         env = dict(os.environ)
         if auth:
             env["XAUTHORITY"] = auth
-        vf = f"crop={cw}:{ch}:{cx}:{cy},scale={outw}:-2"
-        cmd = ["ffmpeg", "-loglevel", "error", "-f", "x11grab",
+        vf = f"crop={cw}:{ch}:{cx}:{cy},scale={outw}:-2:flags=bilinear"
+        cmd = ["ffmpeg", "-loglevel", "error", "-fflags", "nobuffer",
+               "-flags", "low_delay", "-f", "x11grab", "-draw_mouse", "1",
                "-video_size", f"{SW}x{SH}", "-framerate", str(fps), "-i", disp,
                "-vf", vf, "-q:v", str(qual), "-f", "mjpeg", "pipe:1"]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+        # Latest-frame-only: reader thread keeps newest frame, stale frames
+        # are dropped instead of queueing up behind a slow phone link.
+        slot = {"frame": None, "seq": 0, "done": False}
+        cond = threading.Condition()
+        def reader():
+            buf = b""
+            try:
+                while True:
+                    chunk = proc.stdout.read(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+                    while True:
+                        start = buf.find(b"\xff\xd8")
+                        end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
+                        if start < 0 or end < 0:
+                            if len(buf) > 4_000_000:
+                                buf = buf[-100000:]
+                            break
+                        frame = buf[start:end + 2]
+                        buf = buf[end + 2:]
+                        with cond:
+                            slot["frame"] = frame
+                            slot["seq"] += 1
+                            cond.notify()
+            except Exception:
+                pass
+            with cond:
+                slot["done"] = True
+                cond.notify()
+        threading.Thread(target=reader, daemon=True).start()
         try:
             self.send_response(200)
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
-            buf = b""
+            sent_seq = 0
             while True:
-                chunk = proc.stdout.read(65536)
-                if not chunk:
-                    break
-                buf += chunk
-                while True:
-                    start = buf.find(b"\xff\xd8")
-                    end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
-                    if start < 0 or end < 0:
-                        if len(buf) > 4_000_000:
-                            buf = buf[-100000:]
+                with cond:
+                    while slot["seq"] == sent_seq and not slot["done"]:
+                        cond.wait(timeout=5)
+                    if slot["done"] and slot["seq"] == sent_seq:
                         break
-                    frame = buf[start:end + 2]
-                    buf = buf[end + 2:]
-                    head = (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
-                            + str(len(frame)).encode() + b"\r\n\r\n")
-                    self.wfile.write(head + frame + b"\r\n")
-                    self.wfile.flush()
+                    frame = slot["frame"]
+                    sent_seq = slot["seq"]
+                head = (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                        + str(len(frame)).encode() + b"\r\n\r\n")
+                self.wfile.write(head + frame + b"\r\n")
+                self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             pass
         finally:

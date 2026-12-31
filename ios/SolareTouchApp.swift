@@ -60,7 +60,7 @@ final class ViewController: UIViewController, UITextFieldDelegate {
     var current = 0
     var crop = CGRect(x: 0, y: 0, width: 1920, height: 1440)
     var qualityIdx = 1
-    let qualities = [(out: 800, fps: 8, q: 13, label: "Nhẹ"), (out: 960, fps: 10, q: 11, label: "Vừa"), (out: 1280, fps: 12, q: 8, label: "Nét")]
+    let qualities = [(out: 1024, fps: 12, q: 12, label: "Nhẹ"), (out: 1280, fps: 12, q: 12, label: "Vừa"), (out: 1600, fps: 10, q: 8, label: "Nét")]
     let stream = StreamClient()
     let imageView = UIImageView()
     let status = UILabel()

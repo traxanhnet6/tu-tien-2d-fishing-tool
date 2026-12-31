@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
     int current = 0;
     double cropX = 0, cropY = 0, cropW = SW, cropH = SH;
     int qualityIdx = 1;
-    final int[][] qualities = {{800, 8, 13}, {960, 10, 11}, {1280, 12, 8}};
+    final int[][] qualities = {{1024, 12, 12}, {1280, 12, 12}, {1600, 10, 8}};
     final String[] qLabels = {"Nhẹ", "Vừa", "Nét"};
     ImageView imageView;
     TextView status;
