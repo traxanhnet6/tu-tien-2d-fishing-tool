@@ -1,0 +1,73 @@
+name: Build Solare Touch IPA + APK
+on:
+  push:
+    branches: [solare-touch]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile IPA (unsigned)
+        run: |
+          set -o pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p Payload/SolareTouch.app
+          xcrun swiftc -parse-as-library -sdk "$SDK" -target arm64-apple-ios16.0 -O \
+            -o Payload/SolareTouch.app/SolareTouch \
+            ios/SolareTouchApp.swift -framework UIKit 2>&1 | tee compile-ios.log
+          test -f Payload/SolareTouch.app/SolareTouch
+          cp ios/Info.plist Payload/SolareTouch.app/Info.plist
+          cp ios/AppIcon60x60@2x.png ios/AppIcon60x60@3x.png Payload/SolareTouch.app/
+          printf 'APPL????' > Payload/SolareTouch.app/PkgInfo
+          file Payload/SolareTouch.app/SolareTouch
+          zip -r SolareTouch-unsigned.ipa Payload
+          ls -l SolareTouch-unsigned.ipa; md5 SolareTouch-unsigned.ipa
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: solare-touch-v1-${{ github.run_number }}
+          name: Solare Touch IPA+APK (run ${{ github.run_number }})
+          files: SolareTouch-unsigned.ipa
+      - uses: softprops/action-gh-release@v2
+        if: failure()
+        with:
+          tag_name: solare-touch-log-${{ github.run_number }}
+          name: Solare Touch build log (run ${{ github.run_number }})
+          fail_on_unmatched_files: false
+          files: compile-ios.log
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile APK
+        run: |
+          set -e
+          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          PLAT=$(ls -d $ANDROID_HOME/platforms/android-*/ | sort -V | tail -1)
+          echo "build-tools=$BT platform=$PLAT"
+          mkdir -p build/classes build/dex
+          $BT/aapt2 compile --dir android/res -o build/res.zip
+          $BT/aapt2 link -I $PLAT/android.jar --manifest android/AndroidManifest.xml \
+            --min-sdk-version 26 --target-sdk-version 34 \
+            -o build/unsigned.apk build/res.zip
+          javac -source 17 -target 17 -cp $PLAT/android.jar -d build/classes \
+            android/MainActivity.java
+          $BT/d8 --lib $PLAT/android.jar --min-api 26 --output build/dex \
+            $(find build/classes -name '*.class')
+          cd build && zip -j unsigned.apk dex/classes.dex && cd ..
+          $BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
+          keytool -genkeypair -keystore build/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Solare Touch,O=Traxanhnet,C=VN"
+          $BT/apksigner sign --ks build/debug.keystore --ks-pass pass:android \
+            --ks-key-alias androiddebugkey --key-pass pass:android \
+            --out SolareTouch.apk build/aligned.apk
+          $BT/apksigner verify SolareTouch.apk
+          ls -l SolareTouch.apk; md5sum SolareTouch.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: solare-touch-v1-${{ github.run_number }}
+          name: Solare Touch IPA+APK (run ${{ github.run_number }})
+          files: SolareTouch.apk
