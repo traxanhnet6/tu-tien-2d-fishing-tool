@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.85
+// @version      2.1.86
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.86 (Bui bao 20:59 ngay 2027-01-01: Hac Sat Giao map1 chua tu den giai an, map3 van do trinh duyet, xong map3 khong tu tim an trong): (1) quet an trong theo HUD — done cuc bo lech HUD (ghi xong gia khi kenh chua mo that) thi xoa ghi nhan pha do va tu den an chua xong gan nhat (nhan/then/mach), cong chua mo/khong qua duoc ma HUD con an thi quay lai giai an thay vi ket cong; van chi ghi xong khi HUD/caption xac nhan, nhan nut doi truoc khi bam khong tinh la kenh mo. (2) Giam tai map3: cache readMapId 250ms, comboAutoInstall chi ghi DOM khi doi + gian 5s trong skillRotation, vong danh dung yen tai o orbit thi khong goToTile/log lap, hook drawImage duong nhanh khi chi quet HSG, ghi vong chieu trung lap gian 150ms.
 // v2.1.85 (Bui lenh 15:34 ngay 2027-01-01: xem lai tu dong Van Tieu cua chinh client, lam Van Tieu y het cho tool): doi chieu client game.d26e1a16db07.js (VanTieu + tuChay trong SceneWorld + VanTieuUI) — tu chay cua game: mo khi da ghi >=2 chuyen hom nay hoac >=1 chuyen va khong dang ap tai (moTuChay), chuyen dau phai tu keo; vong keo: xe cach >0,85*DAY_KEO(272px) hoac xe dung (dung) thi quay ve xe toi <=72px, xe cach >0,55*DAY_KEO(176px) thi dung cho toi khi <=108px, cho xe qua 25s thi dung, cho qua cua qua 8s thi dung, ket duong dung yen 6s / khong tim duong 5 lan thi dung, lenh nhan/giao thu lai 5 lan cach 1,2s; BI DANH (keDanh co ke danh sau luc bat hoac mau xe tut) thi DUNG ngay, Khi Huyet <35% dung, guc dung, roi tuyen dung, het luot/thieu phi/ngoai gio dung. Tool nay y het loi keo/dung do: tu chay mo duoc thi chi an 1 lan roi theo doi, tu chay dung giua chuyen thi DUNG Van Tieu theo dung ly do client (doc caption + tut Khi Huyet/mau xe tren HUD), KHONG an lai 3 lan, KHONG danh tra nguoi/cuop/quai/tru khi keo xe, KHONG tu keo not sau khi tu chay dung (go cac hanh vi lech client cua v1.77/v2.0.94/v2.0.96 theo lenh moi nhat); chuyen dau/ xe do chua mo tu chay thi tool keo tay theo cung luat: di bo tat Phi Hanh/Chay/Auto, tuyen tung map ke, HUD bao xe tut lai (dung) thi dung cho xe toi 25s qua thi dung 'Xe khong theo kip', bi danh/guc/HP<35/roi tuyen deu dung. Kiem phi truoc khi di nhan (400 3 chuyen dau, 1000 tu chuyen 4) nhu checkNhan. Giu nguyen khung lich 12:00-12:45 + dong cuop tu 12:30 + nhuong khoa cung Con Bang/Dai Hoi (luat Bui ngoai client, client khong co lich trinh) va lai qua DOM (module game trong closure __ns_, tool khong goi tuChayBat/Gateway truc tiep duoc, chi bam nut/thoai nhu nguoi choi; khong doc duoc toa do xe px nen cho xe theo co dung tren HUD thay khoang cach 176/108px). Chua kiem acc that (Solare node Singapore 04 ngoai tuyen luc giao).
 // v2.1.84 (Bui bao 11:39 ngay 2027-01-01: Duoc Cong khong hoat dong): loi goc dcFrame danh dau xong ca ngay (lastDcDay) bat ke runDuocCong lam duoc may luot — khung dau phien/qua 00:00 hut 1 lan (khong mo duoc thoai Dai Phu, tu dong game dung som, mau thap...) la ca ngay khong thu lai, dung im nhu khong hoat dong. Sua: chi danh dau xong khi trang thai game xac nhan du 15/15 + khong giu viec; chua du thi log ro con may luot + thu lai sau 10 phut trong vong lich (khong quay vong lien tuc), Chien Bang/Lam Lang van di sau lan thu dau. Qua 00:00 chi chay khung ngay moi 1 lan, retry do vong lich dam nhiem.
 // v2.1.83 (Bui lenh 19:48-20:24 ngay 2026-12-31: Hac Sat Giao map cuoi uu tien chon cua Sinh, cac map khac giet xong het boss/quai moi dung pha an; sua khong mo an, khong chay Cua Sinh, khong ngoi thien Hac Sat): (1) mo an that: van nhan/then/mach/khoa ha canh dung o be truoc khi bam Tuong Tac (truoc van bay tren be), kiem chung kenh van mo that qua caption/HUD/nhan nut doi — chua mo thi bam lai toi 3 lan, het gio ma khong co bang chung mo/xong thi tra 'tried' thu lai dung diem, khong ghi xong gia; (2) Dia Cung mach 2/4 goi linh: danh sach linh (khong con muc tieu linh lien tuc 4s sau it nhat 6s) moi khai mach ke, het ngan sach danh ma linh con thi danh tiep, khong dung pha an khi quai con; Tam Huyet Thi yeu 3/3 + het Phu moi khai mach; Lao Tay Bang Thi con thi danh het moi qua cua, khoa cuu nguoi han 55s giu ngoai le co han; (3) moi acc dung pha an nhan/then/mach (acc thua khong dung gac xa nua, dung diem an chua xong), chi khoa 1 diem acc thua moi gac; (4) map cuoi Cua Sinh uu tien cao nhat: mac dinh + Huyet Te + Chuong HUD (acc khong phai slot1) + So ho + Cuu Tu deu ve o Sinh Mon gan Giao Chu, o Sinh dinh vong nguy hiem thi ne o Sinh/an toan nhat van uu tien Sinh, doc ten cung Sinh tu HUD rong hon (ca dang 'cung X la Cua Sinh'); (5) KHONG ngoi thien trong Hac Sat Giao: bo han da toa hoi mau o Huyet Sanh, mau thap van giu Cua Sinh danh tiep (chi log canh bao), khong roi Sinh Mon di thien.
@@ -1348,7 +1349,15 @@ var ITEM_SLOT = {};
     }
     return null;
   }
+  var _readMapCacheT = 0, _readMapCacheV = null;
   function readMapId() {
+    var _nowMap = Date.now(); // v2.1.86: cache 250ms — vong danh/canvas map3 goi readMapId lien tuc
+    if (_readMapCacheV && _nowMap - _readMapCacheT <= 250) return _readMapCacheV;
+    var _idMap = readMapIdRaw();
+    if (_idMap) { _readMapCacheT = _nowMap; _readMapCacheV = _idMap; }
+    return _idMap;
+  }
+  function readMapIdRaw() {
     var hm = $('#hud-map');
     if (hm) { var id1 = resolveMapName(hm.textContent); if (id1) return id1; }
     var w = $('#hud-where');
@@ -12324,6 +12333,15 @@ var ITEM_SLOT = {};
       if (typeof origStrokeText === 'function') Ctx.prototype.strokeText = function (text) { tagCanvas(this, text); return origStrokeText.apply(this, arguments); };
       Ctx.prototype.drawImage = function (img) {
         try {
+          // v2.1.86: chi quet HSG (map3) thi duong nhanh — chi can nhan canvas dem,
+          // bo qua toan bo nhanh nhan/tag cua pha khac tren moi sprite moi khung.
+          if (S.hsgScreenOn && !S.vcScreenOn && !S.hxScreenOn && !S.gardenScreenOn && !S.ylScreenOn && !S.tlScreenOn && !S.partyScreenOn && !S.lsScreenOn && !S.vnLootOn && !S.htLootOn && !S.ctScreenOn) {
+            if (img && img.tagName === 'CANVAS' && this.canvas && arguments.length === 9 &&
+                this.canvas === vcGameCanvasCached() &&
+                arguments[1] === 0 && arguments[2] === 0 && arguments[3] === img.width && arguments[4] === img.height &&
+                arguments[5] === 0 && arguments[6] === 0 && arguments[7] === this.canvas.width && arguments[8] === this.canvas.height) S._vcBufferCanvas = img;
+            return origDrawImage.apply(this, arguments);
+          }
           // v2.0.66: nhận diện CANVAS ĐỆM (buffer) của Renderer — game vẽ thế
           // giới vào buffer (không nằm trong DOM) rồi present() blit toàn bộ
           // buffer lên canvas hiển thị mỗi khung hình (drawImage 9 tham số,
@@ -20861,7 +20879,8 @@ var ITEM_SLOT = {};
     }
     var st = null;
     try { st = document.getElementById('ttpx-combo-status'); } catch (e) {}
-    if (st) st.textContent = cfg.on ? ('Đang cài: hệ ' + (he ? COMBO_HE[he].ten : 'chưa có hệ — chờ chọn hệ/học chiêu hệ') + ' · ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu')) : 'Đang tắt — xả chiêu 0→3 như cũ';
+    var _stTxt = cfg.on ? ('Đang cài: hệ ' + (he ? COMBO_HE[he].ten : 'chưa có hệ — chờ chọn hệ/học chiêu hệ') + ' · ' + (sorted.length ? sorted.map(function (x) { return x.name; }).join(' → ') : 'chưa gán chiêu')) : 'Đang tắt — xả chiêu 0→3 như cũ';
+    if (st && st.textContent !== _stTxt) st.textContent = _stTxt; // v2.1.86: khong ghi DOM moi vong skill
     return { cfg: cfg, he: he, sorted: sorted };
   }
 
@@ -21001,7 +21020,7 @@ var ITEM_SLOT = {};
           noTargetLogged = false;
         }
         var slots = readSkillSlots();
-        comboAutoInstall('vào trận');
+        if (Date.now() - (S._comboAutoAt || 0) > 5000) { S._comboAutoAt = Date.now(); comboAutoInstall('vào trận'); } // v2.1.86: gian 5s, khong quet combo moi vong danh map3
         var assigned = comboSortSlots(slots.filter(function (s) { return s.el && s.name && s.name !== 'Trống'; }));
         if (!assigned.length) {
           // v2.1.69: chua co chieu dung he trong o — tu cai combo khi ranh (khong muc tieu), cho thay vi bam sai he/thoat vong
@@ -31107,6 +31126,28 @@ function runSchedule(runId) {
     }
     return { ready: false, reason: 'map không có pha phá ấn riêng' };
   }
+  // v2.1.86: quet an trong — diem an chua xong gan vi tri nhat (thuan).
+  // Dung khi xong diem cua minh/xong map ma HUD con an: tu tim an trong
+  // ke tiep thay vi dung cho/ket cong.
+  function hsgSealScan(list, doneSet, pos) {
+    var undone = (list || []).filter(function (pt) { return !(doneSet && doneSet[pt.id]); });
+    if (!undone.length) return null;
+    if (!pos) return undone[0];
+    undone.sort(function (a, b) {
+      var da = Math.max(Math.abs(a.tx - pos.x), Math.abs(a.ty - pos.y));
+      var db = Math.max(Math.abs(b.tx - pos.x), Math.abs(b.ty - pos.y));
+      return da - db;
+    });
+    return undone[0];
+  }
+  // v2.1.86: doi chieu done cuc bo voi HUD (thuan): da ghi xong het diem
+  // ma HUD chua du so an -> ghi nhan cuc bo sai (kenh chua mo that/an bi
+  // va), phai xoa de quet lai an trong. Tra true neu can xoa.
+  function hsgSealResync(hudCount, total, doneSet) {
+    if (hudCount == null || hudCount >= total) return false;
+    var n = 0; for (var k in (doneSet || {})) if (doneSet[k]) n++;
+    return n >= total;
+  }
   // v2.1.83: lính gọi ra ở mạch 2/4 đã sạch chưa — không còn mục tiêu lính
   // liên tục đủ lâu sau khi lính xuất hiện. Mục tiêu là Tam Huyết Thị/Băng
   // Thị/Giáo Chủ/người chơi không tính là lính. Hàm thuần.
@@ -31945,8 +31986,13 @@ function runSchedule(runId) {
   }
   // Ghi vòng chiêu/bẫy bắt qua canvas. Nhiều vòng cùng loại (độc/trơn/phù)
   // được giữ riêng theo tâm; vòng Ấn đi theo người bị dán nên khớp theo loại.
+  var _hsgTeleLast = {};
   function hsgTeleRecord(ctx, kind, x, y, rx) {
     if (!S.hsgScreenOn) return;
+    var _tk = kind + '@' + Math.round(x / 16) + ',' + Math.round(y / 16);
+    var _tn = Date.now();
+    if (_tn - (_hsgTeleLast[_tk] || 0) < 150) return; // v2.1.86: cung vong ve lai moi khung — gian 150ms giam tai map3
+    _hsgTeleLast[_tk] = _tn;
     var w = hsgScreenToWorld(ctx, x, y);
     if (!w) return;
     var now = Date.now();
@@ -32161,6 +32207,7 @@ function runSchedule(runId) {
         return 'tried';
       }
       var targetVan = interactTargetName();
+      var labelBeforeVan = interactLabel(); // v2.1.86: nhan nut truoc khi bam — doi nhan sau bam moi tinh kenh mo
       log('Hắc Sát Giáo: đã hạ cánh đúng ô bệ ' + pt.name + ' — nút Tương Tác đang nhắm "' + (targetVan || '(chưa đọc được tên)') + '", bấm mở ấn');
       var pressed = await pressInteractBtn(runId, 4000, pt.name, null);
       if (!pressed) { await hxAutoHoldOn(runId); await ensureFly(runId, true); log('Hắc Sát Giáo: không thấy nút Tương Tác ở ' + pt.name + ' — chưa mở được ấn, thử lại vòng sau'); return 'tried'; }
@@ -32202,10 +32249,10 @@ function runSchedule(runId) {
             var hudTextNow = hud ? [hud.nhanDone, hud.nhanVa, hud.chuong, hud.thenDone, hud.yeuDone, hud.machDone, hud.bangDead, hud.cuuDone, hud.cuuFail].join('|') : '';
             if ((cap && /đang vận|đang kênh|đang phá|đang mở|đang đặt|đang khai|đang tháo|đang giữ/i.test(cap)) ||
                 (hudTextNow && hudText0 && hudTextNow !== hudText0) ||
-                interactLabel() !== 'Tương Tác') {
+                (interactLabel() && interactLabel() !== labelBeforeVan)) {
               channelSeen = true;
               log('Hắc Sát Giáo: kênh vận ' + pt.name + ' đã mở (kiểm chứng ' + (cap ? 'caption "' + cap + '"' : hudTextNow !== hudText0 ? 'HUD đổi chữ' : 'nút Tương Tác đổi nhãn') + ') — đứng yên vận hết ' + Math.round(chanMs / 1000) + 's');
-            } else if (presses < 3 && Date.now() - t0 > 2500 * presses && interactLabel() === 'Tương Tác') {
+            } else if (presses < 3 && Date.now() - t0 > 2500 * presses && interactLabel() === labelBeforeVan) {
               presses++;
               log('Hắc Sát Giáo: chưa thấy kênh vận ' + pt.name + ' mở sau lần bấm ' + (presses - 1) + ' — đứng đúng ô bệ bấm Tương Tác mở ấn lại lần ' + presses);
               pressDom($('#btn-attack'));
@@ -32220,8 +32267,16 @@ function runSchedule(runId) {
         log('Hắc Sát Giáo: vận ' + pt.name + ' hết ' + Math.round(chanMs / 1000) + 's mà KHÔNG có bằng chứng kênh mở/HUD xong — không ghi xong giả, thử lại đúng điểm ấn vòng sau');
         return 'tried';
       }
-      log('Hắc Sát Giáo: vận ' + pt.name + ' đủ ' + Math.round(chanMs / 1000) + 's, kênh đã mở thật (HUD xác nhận riêng có thể trễ — vòng sau kiểm tra lại)' + (chuongSeen ? ' — HSG-KIEMCHUNG: có chuông tăng trong lúc vận' : ''));
-      return 'done';
+      // v2.1.86: kenh mo ma HUD/caption chua xac nhan xong thi KHONG ghi
+      // xong (goc ket an: ghi xong gia -> het diem cuc bo -> ket cong,
+      // khong quay lai tim an trong). Kiem HUD lan cuoi truoc khi tra.
+      var hudEnd = hsgReadHud();
+      if (hudEnd && opts.doneCheck && opts.doneCheck(hudEnd)) {
+        log('Hắc Sát Giáo: ' + pt.name + ' đã xong (HUD xác nhận ở cuối kênh)');
+        return 'done';
+      }
+      log('Hắc Sát Giáo: vận ' + pt.name + ' đủ ' + Math.round(chanMs / 1000) + 's, kênh đã mở nhưng HUD chưa xác nhận xong — chưa ghi xong, vòng sau quét lại ấn trống' + (chuongSeen ? ' — HSG-KIEMCHUNG: có chuông tăng trong lúc vận' : ''));
+      return 'tried';
     })();
   }
   // Đánh 1 điểm (Băng Thị/Huyết Thị): đủ 3 nút + xả skill + vòng quanh bán
@@ -32289,8 +32344,14 @@ function runSchedule(runId) {
         });
         if (ring.length) {
           var ot = hsgOrbitTile(ring, slotInfo.slot, slotInfo.size, orbitIdx++);
-          try { await goToTile(runId, ot.x, ot.y, 0, HSG86.fightSliceMs); } catch (e) { if (!alive(runId)) throw e; }
-          if (!alive(runId)) return finish('none');
+          var posOrbit = readPos();
+          // v2.1.86: da dung dung o orbit thi dung yen xa skill, khong
+          // goToTile/moveGuard/log lap moi lat 700ms lam do map3.
+          if (posOrbit && posOrbit.x === ot.x && posOrbit.y === ot.y) await sleep(HSG86.fightSliceMs);
+          else {
+            try { await goToTile(runId, ot.x, ot.y, 0, HSG86.fightSliceMs); } catch (e) { if (!alive(runId)) throw e; }
+            if (!alive(runId)) return finish('none');
+          }
         } else await sleep(300);
         var loopDt = Date.now() - loopT0; if (loopDt < 180) await sleep(180 - loopDt); // v2.1.82: nghỉ tối thiểu 180ms giảm khựng map 3
       }
@@ -32453,6 +32514,11 @@ function runSchedule(runId) {
           if (Date.now() - t0 > HSG86.bossCapMs) { log('Hắc Sát Giáo: trận Giáo Chủ quá ' + Math.round(HSG86.bossCapMs / 60000) + ' phút — dừng trận'); return 'timeout'; }
           if (isDowned()) { await handleDeath(runId); if (!alive(runId)) return 'none'; continue; }
           var hud = hsgReadHud() || hsgHudParse('', '', '', '', '');
+        // v2.1.86: done cuc bo lech HUD thi xoa ghi nhan pha do de quet
+        // lai an trong (map1 nhan + map3 then/mach cung mot co che).
+        if (cur === 'hac_sat_giao_ngoai' && hsgSealResync(hud.nhanDone, 5, done.nhan)) { done.nhan = {}; log('Hắc Sát Giáo: HUD còn nhãn chưa xong mà ghi nhận cục bộ đã đủ 5 — xoá ghi nhận, tự tìm ấn trống giải tiếp'); }
+        if (cur === 'hac_sat_giao_dia' && hsgSealResync(hud.thenDone, 2, done.then)) { done.then = {}; log('Hắc Sát Giáo: HUD còn then chưa tháo mà ghi nhận cục bộ đã đủ — xoá ghi nhận, tự tìm ấn trống'); }
+        if (cur === 'hac_sat_giao_dia' && hsgSealResync(hud.machDone, 5, done.mach)) { done.mach = {}; log('Hắc Sát Giáo: xong map 3 mà HUD còn mạch chưa khai — xoá ghi nhận cục bộ, tự tìm ấn trống giải tiếp'); }
           var key = [hud.bossPct, hud.danPct, hud.sinhMonName, hud.hoThe, hud.loDen].join('|');
           if (key !== lastLogKey) {
             lastLogKey = key;
@@ -32662,6 +32728,16 @@ function runSchedule(runId) {
           else if (step.khoa) assign = hsgVanAssign([HSG_KHOA], done.khoa ? { khoa: true } : {}, slotVan.slot, slotVan.size);
           else if (cur === 'hac_sat_giao_dia' && (hud.thenDone || 0) < 2) assign = hsgVanAssign(HSG_THEN, done.then, slotVan.slot, slotVan.size, true);
           else if (cur === 'hac_sat_giao_dia') assign = hsgVanAssign(HSG_MACH, done.mach, slotVan.slot, slotVan.size, true);
+          if (assign && assign.pt && assign.role !== 'guard') {
+            // v2.1.86: diem cua slot da xong/acc slot khong trong pho ban
+            // thi quet an trong gan nhat chua ai giai, khong dung cho.
+            var sealList = cur === 'hac_sat_giao_ngoai' ? HSG_NHAN : cur === 'hac_sat_giao_dia' ? ((hud.thenDone || 0) < 2 ? HSG_THEN : HSG_MACH) : null;
+            var sealDone = cur === 'hac_sat_giao_ngoai' ? done.nhan : cur === 'hac_sat_giao_dia' ? ((hud.thenDone || 0) < 2 ? done.then : done.mach) : null;
+            if (sealList && sealDone && sealDone[assign.pt.id]) {
+              var emptySeal = hsgSealScan(sealList, sealDone, readPos());
+              if (emptySeal) { log('Hắc Sát Giáo: điểm ấn của acc đã xong — tự tìm ấn trống ' + emptySeal.name + ' (' + emptySeal.tx + ',' + emptySeal.ty + ') đến giải'); assign = { pt: emptySeal, role: 'van' }; }
+            }
+          }
           if (assign && assign.pt) {
             step = { kind: 'van', pt: assign.pt, chanMs: step.chanMs, khoa: step.khoa };
             if (assign.role === 'guard') {
@@ -32697,15 +32773,16 @@ function runSchedule(runId) {
           }
           var gr = await hsgGate(runId, cur, HSG_GATES[step.gate]);
           if (!alive(runId)) return 'none';
-          if (gr === 'closed') {
-            // v2.1.38: cửa chưa mở thật — ghi nhận cục bộ (done) đã đi trước
-            // máy chủ (vd vận nhãn đủ giờ mà máy chủ chưa ghi nhận): bỏ ghi
-            // nhận của ải này để vòng sau làm lại việc còn thiếu theo HUD,
-            // thay vì đứng chờ cổng không bao giờ mở.
-            if (cur === 'hac_sat_giao_ngoai') done.nhan = {};
-            else if (cur === 'hac_sat_giao_dia') { done.then = {}; done.mach = {}; }
+          if (gr === 'closed' || gr === 'tried') {
+            // v2.1.38 + v2.1.86: cua chua mo/khong qua duoc ma HUD con an
+            // thi bo ghi nhan cuc bo cua ai nay, vong sau tu tim an trong
+            // giai tiep — khong ket cong (truoc day 'tried' chi ngu 3s roi
+            // thu cong lai mai, khong bao gio quay lai an).
+            var hudGate = hsgReadHud() || hud;
+            if (cur === 'hac_sat_giao_ngoai' && (hudGate.nhanDone || 0) < 5) { done.nhan = {}; log('Hắc Sát Giáo: cổng chưa qua được mà HUD còn nhãn — quay lại tự tìm ấn trống'); }
+            else if (cur === 'hac_sat_giao_dia' && ((hudGate.thenDone || 0) < 2 || (hudGate.machDone || 0) < 5)) { done.then = {}; done.mach = {}; log('Hắc Sát Giáo: cổng chưa qua được mà HUD còn then/mạch — quay lại tự tìm ấn trống'); }
             await sleep(3000);
-          } else if (gr === 'tried') await sleep(3000);
+          }
           continue;
         }
         if (step.kind === 'van') {
@@ -40399,7 +40476,7 @@ function runSchedule(runId) {
     hsgDarkStandTile: hsgDarkStandTile, hsgDenPathPlan: hsgDenPathPlan, hsgPhuRetreatTile: hsgPhuRetreatTile,
     hsgGateWaitTile: hsgGateWaitTile, hsgTeleBaoMs: hsgTeleBaoMs, hsgCandidatesAround: hsgCandidatesAround, // v2.1.42: tổ đội + né bẫy (hàm thuần)
     BOSS_TELE: BOSS_TELE, BOSS_TELE_COLORS: BOSS_TELE_COLORS, bossTeleKindOf: bossTeleKindOf, bossTeleTen: bossTeleTen, bossTeleWindupMs: bossTeleWindupMs, bossTeleFromRows: bossTeleFromRows, bossTeleInside: bossTeleInside, bossPickDodgeTile: bossPickDodgeTile, bossTeleVerdict: bossTeleVerdict, sealTargetName: sealTargetName, // v2.1.22: né vòng chiêu boss thế giới + Lãm Làng (hàm thuần)
-    hsgSafeCell: hsgSafeCell, hsgNextStep: hsgNextStep, hsgVanAssign: hsgVanAssign, hsgGuardTile: hsgGuardTile, hsgSealReady: hsgSealReady, hsgLinhClearDecide: hsgLinhClearDecide, vnDetectMap: vnDetectMap, vnPickMapByScores: vnPickMapByScores, runHacSatGiao: runHacSatGiao,
+    hsgSafeCell: hsgSafeCell, hsgNextStep: hsgNextStep, hsgSealScan: hsgSealScan, hsgSealResync: hsgSealResync, hsgVanAssign: hsgVanAssign, hsgGuardTile: hsgGuardTile, hsgSealReady: hsgSealReady, hsgLinhClearDecide: hsgLinhClearDecide, vnDetectMap: vnDetectMap, vnPickMapByScores: vnPickMapByScores, runHacSatGiao: runHacSatGiao,
     YL_ULT_BAND_PCT: YL_ULT_BAND_PCT, // v2.0.75: mốc % máu tuyệt chiêu
     YL_WAKE_RUSH_SEC: YL_WAKE_RUSH_SEC, // v2.0.75: ngưỡng dồn bia trước mốc tỉnh (SỐ TẠM)
     YL_MA_NAMES: YL_MA_NAMES, // v2.0.75: danh sách tên ma chiêu (MA.CHIEU mã client)
