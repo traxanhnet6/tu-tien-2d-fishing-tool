@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.84
+// @version      2.1.85
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.85 (Bui lenh 15:34 ngay 2027-01-01: xem lai tu dong Van Tieu cua chinh client, lam Van Tieu y het cho tool): doi chieu client game.d26e1a16db07.js (VanTieu + tuChay trong SceneWorld + VanTieuUI) — tu chay cua game: mo khi da ghi >=2 chuyen hom nay hoac >=1 chuyen va khong dang ap tai (moTuChay), chuyen dau phai tu keo; vong keo: xe cach >0,85*DAY_KEO(272px) hoac xe dung (dung) thi quay ve xe toi <=72px, xe cach >0,55*DAY_KEO(176px) thi dung cho toi khi <=108px, cho xe qua 25s thi dung, cho qua cua qua 8s thi dung, ket duong dung yen 6s / khong tim duong 5 lan thi dung, lenh nhan/giao thu lai 5 lan cach 1,2s; BI DANH (keDanh co ke danh sau luc bat hoac mau xe tut) thi DUNG ngay, Khi Huyet <35% dung, guc dung, roi tuyen dung, het luot/thieu phi/ngoai gio dung. Tool nay y het loi keo/dung do: tu chay mo duoc thi chi an 1 lan roi theo doi, tu chay dung giua chuyen thi DUNG Van Tieu theo dung ly do client (doc caption + tut Khi Huyet/mau xe tren HUD), KHONG an lai 3 lan, KHONG danh tra nguoi/cuop/quai/tru khi keo xe, KHONG tu keo not sau khi tu chay dung (go cac hanh vi lech client cua v1.77/v2.0.94/v2.0.96 theo lenh moi nhat); chuyen dau/ xe do chua mo tu chay thi tool keo tay theo cung luat: di bo tat Phi Hanh/Chay/Auto, tuyen tung map ke, HUD bao xe tut lai (dung) thi dung cho xe toi 25s qua thi dung 'Xe khong theo kip', bi danh/guc/HP<35/roi tuyen deu dung. Kiem phi truoc khi di nhan (400 3 chuyen dau, 1000 tu chuyen 4) nhu checkNhan. Giu nguyen khung lich 12:00-12:45 + dong cuop tu 12:30 + nhuong khoa cung Con Bang/Dai Hoi (luat Bui ngoai client, client khong co lich trinh) va lai qua DOM (module game trong closure __ns_, tool khong goi tuChayBat/Gateway truc tiep duoc, chi bam nut/thoai nhu nguoi choi; khong doc duoc toa do xe px nen cho xe theo co dung tren HUD thay khoang cach 176/108px). Chua kiem acc that (Solare node Singapore 04 ngoai tuyen luc giao).
 // v2.1.84 (Bui bao 11:39 ngay 2027-01-01: Duoc Cong khong hoat dong): loi goc dcFrame danh dau xong ca ngay (lastDcDay) bat ke runDuocCong lam duoc may luot — khung dau phien/qua 00:00 hut 1 lan (khong mo duoc thoai Dai Phu, tu dong game dung som, mau thap...) la ca ngay khong thu lai, dung im nhu khong hoat dong. Sua: chi danh dau xong khi trang thai game xac nhan du 15/15 + khong giu viec; chua du thi log ro con may luot + thu lai sau 10 phut trong vong lich (khong quay vong lien tuc), Chien Bang/Lam Lang van di sau lan thu dau. Qua 00:00 chi chay khung ngay moi 1 lan, retry do vong lich dam nhiem.
 // v2.1.83 (Bui lenh 19:48-20:24 ngay 2026-12-31: Hac Sat Giao map cuoi uu tien chon cua Sinh, cac map khac giet xong het boss/quai moi dung pha an; sua khong mo an, khong chay Cua Sinh, khong ngoi thien Hac Sat): (1) mo an that: van nhan/then/mach/khoa ha canh dung o be truoc khi bam Tuong Tac (truoc van bay tren be), kiem chung kenh van mo that qua caption/HUD/nhan nut doi — chua mo thi bam lai toi 3 lan, het gio ma khong co bang chung mo/xong thi tra 'tried' thu lai dung diem, khong ghi xong gia; (2) Dia Cung mach 2/4 goi linh: danh sach linh (khong con muc tieu linh lien tuc 4s sau it nhat 6s) moi khai mach ke, het ngan sach danh ma linh con thi danh tiep, khong dung pha an khi quai con; Tam Huyet Thi yeu 3/3 + het Phu moi khai mach; Lao Tay Bang Thi con thi danh het moi qua cua, khoa cuu nguoi han 55s giu ngoai le co han; (3) moi acc dung pha an nhan/then/mach (acc thua khong dung gac xa nua, dung diem an chua xong), chi khoa 1 diem acc thua moi gac; (4) map cuoi Cua Sinh uu tien cao nhat: mac dinh + Huyet Te + Chuong HUD (acc khong phai slot1) + So ho + Cuu Tu deu ve o Sinh Mon gan Giao Chu, o Sinh dinh vong nguy hiem thi ne o Sinh/an toan nhat van uu tien Sinh, doc ten cung Sinh tu HUD rong hon (ca dang 'cung X la Cua Sinh'); (5) KHONG ngoi thien trong Hac Sat Giao: bo han da toa hoi mau o Huyet Sanh, mau thap van giu Cua Sinh danh tiep (chi log canh bao), khong roi Sinh Mon di thien.
 // v2.1.82 (Bui bao 19:31 ngay 2026-12-31: Hac Sat Giao map 3 dang danh khung khung hinh, lenh mau sua tool): giam tai CPU cua va canvas + vong danh ai 3 (Dia Cung 3 Huyet Thi nhieu vong chieu/hieu ung nhat): (1) bossFrRow cache mau fillStyle -> mau vong (1 muc, hang cung mau lien tiep khong quet 16+8 tien to moi hang fillRect h=1); (2) va rect chi gom hang khi fillStyle la mau vong chieu (truoc gom moi rect h=1 cua moi ellipse/bong do roi fill quet lai toi 500 hang); (3) va fill chi dung lai elip tu hang khi mau fill khop vong chieu; (4) tagCanvas cache text->the + bo qua khi khong pha quet nao bat (fillText/strokeText moi khung khong chay regex nhan dien lai); (5) vong hsgFightPoint doc HUD onTick gian 500ms (truoc moi vong ~120ms doc DOM + khung muc tieu), nghi toi thieu vong 120->180ms van kip ne bao truoc >=900ms. Khong doi luat ne/danh/cho dung.
@@ -2922,7 +2923,7 @@ var ITEM_SLOT = {};
           if (cheb(p2) <= tol) { log('Đã tới (' + tx + ',' + ty + ')'); return p2; }
           // v1.24: đợt lái bị ngắt vì bị quái đánh → đánh trả rồi lái tiếp (không tính là kẹt)
           if (res.reason === 'attacked') {
-            if (S.vtEscorting) { await vtEscortCombatCheck(runId); if (!alive(runId)) throw new Error('đã dừng'); continue; } // v2.0.94: kéo xe thì giao chiến kiểu áp tải (chỉ đánh trả người/cướp khi di chuyển — v2.0.96)
+            if (S.vtEscorting) { S.vtClientStop = 'Bị đánh — dừng tự chạy tiêu'; throw new Error('client-stop: Bị đánh — dừng tự chạy tiêu'); } // v2.1.85: y het client — bi danh thi dung keo xe, khong danh tra (go v2.0.94)
             var capFb = readCaption();
             if (/đồ sát|tấn công|PK/i.test(capFb)) await pkCheck(runId, { aggressive: true });
             else {
@@ -20664,7 +20665,7 @@ var ITEM_SLOT = {};
       // v2.0.94: đang kéo xe Vận Tiêu → giao chiến kiểu áp tải (trụ bắn
       // không đánh trụ; quái đánh không đánh lại — v2.0.96; chỉ người/cướp
       // đánh mới bật Auto đánh trả khi vẫn di chuyển)
-      if (S.vtEscorting) { var vr94 = await vtEscortCombatCheck(runId); return vr94 === 'fighting'; }
+      if (S.vtEscorting) { await vtEscortCombatCheck(runId); return false; } // v2.1.85: keo xe khong danh tra — bi danh ghi co dung client
       // v2.1.72: đang làm Dược Công thì không đánh trả (đánh trả bật Auto
       // đánh — trái lệnh Bui tắt Auto khi làm Dược Công); chỉ cập nhật mốc HP.
       if (S.duocCongBusy) { S.fbLastHp = readHpPct(); S.fbLastAt = Date.now(); return false; }
@@ -24453,14 +24454,79 @@ var ITEM_SLOT = {};
   // (đọc hạng xe + quyết đánh trả/bỏ xe, canh hạn chuyến, kiểm phí 400/1.000,
   // qua nhanh vùng cướp) — quay về hành vi Vận Tiêu của v2.0.81. Bản v2.0.81
   // vốn không có nhánh bỏ xe nên khớp lệnh Bui 08:31 "tất cả tiêu đều phải giữ".
+  // v2.1.85: hang so tu chay cua client (SceneWorld tuChay + VanTieu) — giu
+  // nguyen so client, khong tu che nguong: DAY_KEO 320, XE_LUI 48, quay ve xe
+  // khi cach >0,85*DAY_KEO hoac xe dung, dung cho khi cach >0,55*DAY_KEO toi
+  // khi <=XE_LUI+60, cho xe 25s, cho cua 8s, dung yen ket duong 6s, repath
+  // 0,6s, khong tim duong >5 lan dung, lenh nhan/giao cool 1,2s thu 5 lan,
+  // Khi Huyet <35% dung.
+  var VT_CLIENT = {
+    dayKeo: 320, xeLui: 48, veXeDist: 0.85 * 320, choXeDist: 0.55 * 320,
+    choXeToi: 48 + 60, veXeToi: 48 + 24, ganCongXe: 48 + 70,
+    choXeMs: 25000, choCongMs: 8000, ketMs: 6000, repathMs: 600,
+    failMax: 5, cmdCoolMs: 1200, cmdThuMax: 5, hpMin: 0.35,
+    giaoXe: 120, giaoNguoi: 90
+  };
+  // moTuChay cua client nguyen van: da ghi >=2 chuyen hom nay, hoac >=1
+  // chuyen va khong dang ap tai. Chuyen dau hom nay phai tu keo.
+  function vtMoTuChay(trips, hauling) {
+    var t = Math.max(0, Number(trips) || 0);
+    return t >= 2 || (t >= 1 && !hauling);
+  }
+  function vtPhiNhan(trips) { return (Math.max(0, Number(trips) || 0) < VANTIEU.luotRe) ? VANTIEU.phi : VANTIEU.phiThem; }
+  // Quyet dinh vong tu chay cua client (ham thuan, doi chieu tung nhanh
+  // trong SceneWorld): o = { manual, online, downed, attacked, hpPct,
+  // hauling, inRoute, cartSeen, cartDung, distCart, veXe, doiXe, atGiao,
+  // portalDist, cartToNpc, checkOk, checkMa, atNhan }
+  // -> 'stop-manual'|'stop-offline'|'stop-downed'|'stop-attacked'|'stop-hp'
+  // |'stop-offroute'|'wait-cart-none'|'go-giao-map'|'go-cart'|'wait-cart'
+  // |'wait-portal-cart'|'go-portal'|'wait-deliver-cart'|'deliver'
+  // |'stop-check'|'accept'|'go-nhan'
+  function vtClientDecision(o) {
+    o = o || {};
+    if (o.manual) return 'stop-manual';
+    if (o.online === false) return 'stop-offline';
+    if (o.downed) return 'stop-downed';
+    if (o.attacked) return 'stop-attacked';
+    if (o.hpPct != null && o.hpPct < VT_CLIENT.hpMin) return 'stop-hp';
+    if (o.hauling) {
+      if (!o.inRoute) return 'stop-offroute';
+      if (!o.cartSeen) return (o.cartDung && !o.atGiao) ? 'go-giao-map' : 'wait-cart-none';
+      var m = (typeof o.distCart === 'number') ? o.distCart : null;
+      if (o.veXe || o.cartDung || (m != null && m > VT_CLIENT.veXeDist)) return 'go-cart';
+      if (m != null && (o.doiXe || m > VT_CLIENT.choXeDist) && m > VT_CLIENT.choXeToi) return 'wait-cart';
+      if (!o.atGiao) {
+        if (m != null && m > VT_CLIENT.ganCongXe && o.portalDist != null && o.portalDist < 96) return 'wait-portal-cart';
+        return 'go-portal';
+      }
+      if (o.cartToNpc != null && o.cartToNpc > VT_CLIENT.giaoXe) return 'wait-deliver-cart';
+      return 'deliver';
+    }
+    if (o.checkOk === false) return 'stop-check';
+    return o.atNhan ? 'accept' : 'go-nhan';
+  }
+  // Ly do dung cua client tu caption game (tuChay wt(...) ghi caption) —
+  // doc duoc thi bao dung ly do do, khong doan.
+  function vtClientStopCaption(cap) {
+    var c = String(cap || '');
+    var m = c.match(/(Bị đánh|Khí Huyết thấp|Gục|Kẹt đường|Không tìm được đường|Chưa qua được cửa này|Từ đây không có đường đi bộ|Xe không theo kịp|Không thấy xe|Xe không tới được chỗ giao|Không thấy Bảnh Tiên Sinh|Không thấy Huấn Sư Huynh|Rời tuyến Vận Tiêu|Mất kết nối|Hết lượt hôm nay|Đã dừng tự chạy tiêu)[^·]*/);
+    return m ? m[0].trim() : '';
+  }
   function vtVnHour(nowMs) { return new Date((nowMs || Date.now()) + 7 * 3600000).getUTCHours(); }
   function vtHud() {
     var h = $('#van-tieu-hud');
     if (!h) return null;
+    var dong = ((h.querySelector('.vt-dong') || {}).textContent || '').trim();
+    var mauEl = h.querySelector('.vt-mau i');
+    var mauPct = null;
+    if (mauEl && mauEl.style && mauEl.style.width) { var mw = parseFloat(mauEl.style.width); if (isFinite(mw)) mauPct = mw / 100; }
     return {
       visible: !h.hidden,
       hang: ((h.querySelector('.vt-hang') || {}).textContent || '').trim(),
-      dong: ((h.querySelector('.vt-dong') || {}).textContent || '').trim(),
+      han: ((h.querySelector('.vt-han') || {}).textContent || '').trim(),
+      dong: dong,
+      dung: /Xe tụt lại/.test(dong), // v2.1.85: co chuyen.dung cua client (xe tut lai, HUD dem nguoc DUNG_IM)
+      mauPct: mauPct, // v2.1.85: mau xe tren HUD — tut = bi danh vao xe (client dung tu chay)
       tuBtn: h.querySelector('.vt-tu')
     };
   }
@@ -24563,12 +24629,11 @@ var ITEM_SLOT = {};
     })();
   }
   // Theo dõi tự chạy tiêu của game (tuChayBat: game tự nhận/kéo/giao tới hết lượt —
-  // note mục thoại "Tự nhận, kéo, giao tới hết lượt · bị đánh thì dừng"). Khác
-  // vtMonitorAuto (1 chuyến): ở đây HUD xe ẩn/hiện theo từng chuyến, đếm chuyến đã
-  // giao qua cờ vanTieuVan; tự chạy dừng giữa chuyến (HUD còn xe, nút về "Tự chạy
-  // tiêu") thì ấn nút lại tối đa 3 lần (Bui lệnh 22:47 ngày 2026-11-27); HUD còn xe
-  // mà nút bị ẩn (chuyến 2 dừng giữa đường — game chỉ mở nút HUD từ chuyến 3) thì
-  // trả 'autostopped' để tool tự kéo nốt; HUD ẩn liên tục >90s = tự chạy kết thúc.
+  // note mục thoại "Tự nhận, kéo, giao tới hết lượt · bị đánh thì dừng").
+  // v2.1.85 y het client: tu chay dung giua chuyen thi tra 'client-stop' kem
+  // ly do client (caption/tut Khi Huyet/mau xe) va dung han Van Tieu — khong
+  // an lai, khong tu keo not (go cach v1.77 theo lenh Bui 15:34 ngay 01/01).
+  // HUD an lien tuc >90s = tu chay ket thuc.
   // v2.0.56 (luật khóa cứng 12:50 ngày 2026-12-01): yieldHard=true (Lịch
   // trình/Auto Farm) → tới giờ dẫn Côn Bằng/Đại Hội là trả 'hardev' ngay
   // trong vòng theo dõi, không chờ giao hết chuyến mới nhường (bản cũ theo
@@ -24578,9 +24643,10 @@ var ITEM_SLOT = {};
   }
   function vtMonitorTuChay(runId, tripNo, stopAtMs, yieldHard) {
     return (async function () {
-      var t0 = Date.now(), lastBeat = 0, repress = 0, lockedPolls = 0;
+      var t0 = Date.now(), lastBeat = 0;
       var lastVan = vtVanCount(), delivered = 0, hiddenSince = null;
-      log('Vận Tiêu: tự chạy tiêu của game đã bật — game tự nhận/kéo/giao tới hết lượt, tool theo dõi (đã ghi ' + (lastVan == null ? '?' : lastVan) + '/' + VANTIEU.luotVan + ' chuyến hôm nay)');
+      var hp0 = readHpPct(), mau0 = null;
+      log('Vận Tiêu: tự chạy tiêu của game đã bật — game tự nhận/kéo/giao tới hết lượt như client, tool chỉ theo dõi (đã ghi ' + (lastVan == null ? '?' : lastVan) + '/' + VANTIEU.luotVan + ' chuyến hôm nay); bị đánh/Khí Huyết thấp/gục/kẹt/xe không theo kịp là client tự dừng và tool dừng Vận Tiêu theo, không ấn lại, không tự kéo nốt (y hệt client, lệnh Bui 15:34)');
       while (alive(runId)) {
         var hud = vtHud();
         var van = vtVanCount();
@@ -24588,10 +24654,13 @@ var ITEM_SLOT = {};
           delivered += van - lastVan;
           log('Vận Tiêu: tự chạy đã giao xong ' + delivered + ' chuyến (tổng hôm nay ' + van + '/' + VANTIEU.luotVan + ')');
           lastVan = van;
+          hp0 = readHpPct(); mau0 = null; // chuyen moi: moc bi danh tinh lai tu dau chuyen (batLuc cua client)
         } else if (van != null && lastVan == null) lastVan = van;
-        if (isDowned()) { log('Vận Tiêu: nhân vật gục khi tự chạy tiêu — hồi sinh rồi kéo tiếp'); await handleDeath(runId); if (!alive(runId)) return { end: 'stopped', delivered: delivered }; return { end: 'autostopped', delivered: delivered }; }
+        if (isDowned()) { log('Vận Tiêu: gục — dừng tự chạy tiêu (y hệt client), hồi sinh rồi dừng Vận Tiêu, không kéo tiếp'); await handleDeath(runId); return { end: 'client-stop', reason: 'Gục — dừng tự chạy tiêu', delivered: delivered }; }
         var hp = readHpPct();
-        if (hp != null && hp < 0.35) { log('Vận Tiêu: Khí Huyết dưới 35% khi tự chạy tiêu — dừng'); return { end: 'hp', delivered: delivered }; }
+        if (hp != null && hp < VT_CLIENT.hpMin) { log('Vận Tiêu: Khí Huyết thấp — dừng tự chạy tiêu (y hệt client)'); return { end: 'hp', reason: 'Khí Huyết thấp — dừng tự chạy tiêu', delivered: delivered }; }
+        var attacked = (hp != null && hp0 != null && hp0 - hp >= 0.005) || (hud && hud.visible && hud.mauPct != null && mau0 != null && mau0 - hud.mauPct >= 0.005);
+        if (hud && hud.visible && hud.mauPct != null && mau0 == null) mau0 = hud.mauPct;
         if (yieldHard) {
           var hdY = vtHardYieldDue();
           if (hdY.length) { log('Vận Tiêu: KHÓA CỨNG — tới giờ ' + hdY[0].ten + ' suất ' + fmtTime(hdY[0].startMs) + ' — nhường ngay giữa lúc tự chạy tiêu (đã giao ' + delivered + ' chuyến trong lượt này), xong sự kiện quay lại Vận Tiêu đủ 6 chuyến trong khung'); return { end: 'hardev', delivered: delivered }; }
@@ -24599,32 +24668,21 @@ var ITEM_SLOT = {};
         if (hud && hud.visible) {
           hiddenSince = null;
           var st = vtAutoState();
-          if (st === 'running') lockedPolls = 0;
-          else if (st === 'available') {
-            lockedPolls = 0;
-            if (repress < 3) {
-              repress++;
-              log('Vận Tiêu: tự chạy đã dừng giữa chuyến — ấn nút tự động vận tiêu lại (lần ' + repress + '/3)');
-              pressDom(vtHud().tuBtn);
-              await sleep(2000);
-            } else {
-              log('Vận Tiêu: tự chạy dừng giữa chuyến, đã ấn lại 3 lần vẫn dừng — tool tự kéo nốt chuyến này');
-              return { end: 'autostopped', delivered: delivered };
-            }
-          } else {
-            lockedPolls++;
-            if (lockedPolls >= 3) {
-              log('Vận Tiêu: xe còn trên HUD mà nút tự chạy không bấm được (trạng thái ' + st + ') — tự chạy đã dừng, tool tự kéo nốt chuyến này');
-              return { end: 'autostopped', delivered: delivered };
-            }
+          if (st !== 'running') {
+            var capStop = vtClientStopCaption(readCaption());
+            var reason = capStop || (attacked ? 'Bị đánh — dừng tự chạy tiêu' : 'Tự chạy tiêu đã dừng giữa chuyến (client tự dừng)');
+            log('Vận Tiêu: ' + reason + ' — dừng Vận Tiêu y hệt client, không ấn nút lại, không đánh trả, không tự kéo nốt chuyến dở');
+            if (attacked) vtRobberNote('bi-danh-tu-chay', 1);
+            return { end: 'client-stop', reason: reason, delivered: delivered };
           }
         } else {
-          lockedPolls = 0;
           if (hiddenSince == null) hiddenSince = Date.now();
-          if (stopAtMs && Date.now() >= stopAtMs) { log('Vận Tiêu: đã quá 12:45 và xe vừa giao xong (HUD ẩn) — dừng theo dõi tự chạy theo khung lịch trình, không nhận chuyến mới (cướp tiêu nhiều từ 12:30)'); return { end: 'window-stop', delivered: delivered }; } // v2.0.50: chuyến đang dở giao nốt rồi dừng — HUD ẩn = vừa giao xong 1 chuyến; xe còn hiện (đang dở) thì vẫn theo dõi tới khi giao xong chuyến đó
+          if (van != null && van >= VANTIEU.luotVan) { log('Vận Tiêu: hết lượt hôm nay — dừng tự chạy tiêu (đã giao ' + delivered + ' chuyến trong lượt này)'); return { end: 'done', delivered: delivered }; }
+          if (stopAtMs && Date.now() >= stopAtMs) { log('Vận Tiêu: đã quá 12:45 và xe vừa giao xong (HUD ẩn) — dừng theo dõi tự chạy theo khung lịch trình, không nhận chuyến mới (cướp tiêu nhiều từ 12:30)'); return { end: 'window-stop', delivered: delivered }; }
           if (Date.now() - hiddenSince > 90000) {
-            log('Vận Tiêu: HUD xe ẩn liên tục 90s — tự chạy tiêu đã kết thúc (đã giao ' + delivered + ' chuyến trong lượt tự chạy này)');
-            return { end: delivered > 0 ? 'done' : 'stopped', delivered: delivered };
+            var capStop2 = vtClientStopCaption(readCaption());
+            log('Vận Tiêu: HUD xe ẩn liên tục 90s — tự chạy tiêu đã kết thúc' + (capStop2 ? ' (' + capStop2 + ')' : '') + ' (đã giao ' + delivered + ' chuyến trong lượt tự chạy này)');
+            return { end: delivered > 0 ? 'done' : 'client-stop', reason: capStop2 || 'Tự chạy tiêu đã kết thúc', delivered: delivered };
           }
         }
         if (Date.now() - t0 > 150 * 60000) { log('Vận Tiêu: tự chạy quá 150 phút chưa xong — dừng theo dõi'); return { end: 'timeout', delivered: delivered }; }
@@ -24634,16 +24692,11 @@ var ITEM_SLOT = {};
           setDoing('Vận Tiêu: tự chạy tiêu (game tự kéo/giao) — đã giao ' + delivered + ' chuyến, đang ở ' + (MAPS[m] ? MAPS[m].name : m || '?'), null);
           log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + ((hud && (hud.dong || hud.hang)) || '') + ')');
         }
-        await sleep(5000);
+        await sleep(2000);
       }
       return { end: 'stopped', delivered: delivered };
     })();
   }
-  // Giao tiêu ở Bảnh Tiên Sinh (v1.88 — Bui báo 12:55 ngày 2026-11-28: "Ở cuối gặp
-  // bảng tiên sinh chưa tự động giao"): tới nơi là tự giao — đứng ô kề chuẩn, đứng
-  // yên chờ xe kịp sát (game đòi người ≤90px GIAO_NGUOI + xe ≤120px GIAO_XE), mở
-  // thoại đúng Bảnh, bấm "Giao Hàng" qua chốt 500ms + kiểm chứng HUD xe ẩn; chưa
-  // giao được (xe còn xa/chưa tới) thì đóng thoại, chờ xe 4s, thử lại tối đa 3 lần.
   function vtDeliver(runId, tripNo) {
     return (async function () {
       for (var attempt = 1; attempt <= 3; attempt++) {
@@ -24651,6 +24704,8 @@ var ITEM_SLOT = {};
         setDoing('Vận Tiêu: giao hàng cho Bảnh Tiên Sinh (chuyến ' + tripNo + (attempt > 1 ? ', lần ' + attempt + '/3' : '') + ')', null);
         await standNextTo(runId, VANTIEU.npcGiao.tx, VANTIEU.npcGiao.ty, 'Bảnh Tiên Sinh', 'Bảnh Tiên Sinh');
         await ensureFly(runId, false);
+        var waitGiao = await vtWaitCart(runId); // v2.1.85: xe tut lai thi dung cho toi 25s nhu client, qua thi dung
+        if (waitGiao !== 'ok') return waitGiao;
         await waitStablePos(runId, 6000); // đứng yên cho xe kịp theo sát
         await sleep(2500);
         if (!alive(runId)) return 'stopped';
@@ -24678,15 +24733,26 @@ var ITEM_SLOT = {};
   function vtMonitorAuto(runId, tripNo, yieldHard) {
     return (async function () {
       var t0 = Date.now(), lastBeat = 0;
+      var hp0 = readHpPct(), mau0 = null;
       while (alive(runId)) {
         var hud = vtHud();
-        if (!hud || !hud.visible) return 'done'; // giao xong (hoặc xe tan) — HUD ẩn
+        if (!hud || !hud.visible) return 'done'; // giao xong (hoac xe tan) — HUD an
+        if (isDowned()) { log('Vận Tiêu: gục — dừng tự chạy tiêu (y hệt client), hồi sinh rồi dừng Vận Tiêu'); await handleDeath(runId); return 'client-stop: Gục — dừng tự chạy tiêu'; }
+        var hp = readHpPct();
+        if (hp != null && hp < VT_CLIENT.hpMin) { log('Vận Tiêu: Khí Huyết thấp — dừng tự chạy tiêu (y hệt client)'); return 'hp'; }
+        var attacked = (hp != null && hp0 != null && hp0 - hp >= 0.005) || (hud.mauPct != null && mau0 != null && mau0 - hud.mauPct >= 0.005);
+        if (hud.mauPct != null && mau0 == null) mau0 = hud.mauPct;
         if (yieldHard) {
           var hdY2 = vtHardYieldDue();
           if (hdY2.length) { log('Vận Tiêu: KHÓA CỨNG — tới giờ ' + hdY2[0].ten + ' suất ' + fmtTime(hdY2[0].startMs) + ' — nhường ngay giữa chuyến tự chạy, xong sự kiện quay lại kéo tiếp'); return 'hardev'; }
         }
-        if (vtAutoState() !== 'running') return 'autostopped'; // game dừng tự chạy (bị đánh/kẹt cửa) — chuyến còn dở
-        if (isDowned()) { log('Vận Tiêu: nhân vật gục khi tự chạy tiêu — hồi sinh rồi kéo tiếp'); await handleDeath(runId); if (!alive(runId)) return 'stopped'; return 'autostopped'; }
+        if (vtAutoState() !== 'running') {
+          var capStop = vtClientStopCaption(readCaption());
+          var reason = capStop || (attacked ? 'Bị đánh — dừng tự chạy tiêu' : 'Tự chạy tiêu đã dừng giữa chuyến (client tự dừng)');
+          log('Vận Tiêu: ' + reason + ' — dừng Vận Tiêu y hệt client, không ấn nút lại, không tự kéo nốt');
+          if (attacked) vtRobberNote('bi-danh-tu-chay', 1);
+          return 'client-stop: ' + reason;
+        }
         if (Date.now() - t0 > 40 * 60000) { log('Vận Tiêu: tự chạy quá 40 phút chưa xong — dừng theo dõi'); return 'timeout'; }
         if (Date.now() - lastBeat > 60000) {
           lastBeat = Date.now();
@@ -24694,38 +24760,15 @@ var ITEM_SLOT = {};
           setDoing('Vận Tiêu: tự chạy tiêu chuyến ' + tripNo + ' — đang ở ' + (MAPS[m] ? MAPS[m].name : m || '?'), null);
           log('Vận Tiêu: tự chạy đang kéo xe ở ' + (MAPS[m] ? MAPS[m].name : m || '?') + ' (' + (hud.dong || hud.hang || '') + ')');
         }
-        await sleep(5000);
+        await sleep(2000);
       }
       return 'stopped';
     })();
   }
-  // ============ v2.0.94 (Bui lệnh 17:51 ngày 2026-12-02) ============
-  // "Khi vận tiêu trụ đánh không đánh trụ" + "người (cướp) đánh thì vừa
-  // đánh vừa di chuyển — đánh trả khi đang di chuyển theo xe, không đứng
-  // yên giao chiến".
-  // Trụ trên tuyến Vận Tiêu: Trụ Trấn Mạch ở Mỏ Linh Thạch Khu 1 (mã client
-  // tm_tru: tru:true, tranMach:true, khu1Only:true — bắn người trong bán
-  // kính 190px, DON_DAME 90). Bản cũ: trụ bắn → tụt Khí Huyết → fightBack
-  // bật bộ ba đứng yên đánh trụ (Auto tự khóa mục tiêu gần nhất là trụ),
-  // xe đứng chờ, dễ quá hạn chuyến 6 phút (cứng 10 phút). Nay khi đang
-  // kéo xe (S.vtEscorting): trụ bắn thì KHÔNG đánh trụ — tắt Auto, đi
-  // tiếp theo xe; người/cướp đánh thì bật Auto + xả skill đánh trả NGAY khi
-  // vẫn di chuyển (không đứng yên, không chạy trốn về điểm neo bỏ xe).
-  // v2.0.96 (Bui lệnh 17:59 ngày 2026-12-02): QUÁI đánh cũng KHÔNG đánh
-  // lại — đi tiếp theo xe; chỉ người/cướp (PK) mới đánh trả khi di chuyển.
-  // Phân biệt người/quái theo cơ chế client: caption đồ sát/tấn công/PK =
-  // người đang đánh (cơ chế pkCheck dùng từ trước: tụt máu không caption
-  // = quái); HUD mục tiêu #hud-target mang class 'dao-huu'/'doi-thu' khi
-  // mục tiêu khóa là người chơi (readTargetInfo.isPlayer), quái/trụ không
-  // có 2 class này.
-  // Tên trụ theo định nghĩa quái có cờ tru:true trong mã client
-  // game.9e1736b41564.js (kiểm 2026-12-02): Trụ Trấn Mạch (Mỏ Linh
-  // Thạch, trên tuyến), Tà Mạch Trụ (Lãm Làng), Trấn Sơn Bia (Yên Lãng
-  // Sơn), Trụ Băng + Trụ Hoả (Sỹ Sách Điện), Bia Phong Địa (Phong Địa).
   var VT_TOWER_NAMES = ['Trụ Trấn Mạch', 'Tà Mạch Trụ', 'Trấn Sơn Bia', 'Trụ Băng', 'Trụ Hoả', 'Bia Phong Địa'];
-  var VT_TOWER_COOLDOWN_MS = 10000; // SỐ TẠM: đang qua vùng trụ (bán kính bắn 190px) thì bỏ qua tụt máu do trụ 10s
-  var VT_MONSTER_COOLDOWN_MS = 10000; // SỐ TẠM v2.0.96: đang qua vùng quái đánh thì bỏ qua tụt máu do quái 10s (không đánh lại, đi tiếp theo xe)
-  var VT_ESCORT_CALM_MS = 4000; // SỐ TẠM: Khí Huyết yên 4s sau lần tụt cuối = hết giao chiến, tắt Auto kéo xe tiếp
+  var VT_TOWER_COOLDOWN_MS = 10000;
+  var VT_MONSTER_COOLDOWN_MS = 10000;
+  var VT_ESCORT_CALM_MS = 4000;
   function isTowerTargetName(name) {
     if (!name) return false;
     var n = String(name).trim();
@@ -24787,135 +24830,113 @@ var ITEM_SLOT = {};
   // | 'none'.
   function vtEscortCombatCheck(runId) {
     return (async function () {
-      if (S.vtFbBusy || !alive(runId)) return 'none';
-      if (dialogOpen() || isDowned()) return 'none';
-      var cap = readCaption();
-      var pkCaption = /đồ sát|tấn công|PK/i.test(cap);
-      // v2.1.43: Auto đang BẬT mà không phải tool tự bật để đánh trả
-      // người/cướp (vd canh vào map/watchdog/bấm tay bật) và không có
-      // caption PK/mục tiêu người → tắt NGAY, không chờ tụt máu mới phân
-      // loại quái/trụ (lúc đó đã đánh rồi). Chỉ tắt khi đọc được trạng
-      // thái thật BẬT, không bấm mù theo belief.
-      var tiGuard = readTargetInfo();
-      if (vtAutoGuardDecision({
-        hauling: vtHaulingNow(), escortAutoOn: !!S.vtEscortAutoOn,
-        autoOn: readAutoState() === true, pkCaption: pkCaption,
-        targetIsPlayer: !!(tiGuard && tiGuard.isPlayer)
-      }) === 'force-off') {
-        log('Vận Tiêu: Auto đang BẬT khi kéo xe mà không phải đánh trả người/cướp — tắt ngay, không tự đánh quái/trụ (Bui lệnh 14:49 ngày 2026-12-09)');
+      // v2.1.85 (y het tu chay cua client): dang keo xe ma bi danh — nguoi/
+      // cuop/quai/tru deu nhu nhau — thi DUNG keo xe, khong danh tra, khong
+      // bat Auto. Client nhan dien qua keDanh (ke danh sau luc bat) + mau xe
+      // tut; tool lai qua DOM nen nhan dien qua Khi Huyet tut / mau xe tren
+      // HUD tut / caption do sat. Chi ghi co S.vtClientStop, vong keo xe
+      // doc co va dung han Van Tieu. Auto dang bat khi keo xe thi tat ngay
+      // (luat Bui 09/12 + client keo xe chi di bo).
+      if (!alive(runId) || S.vtClientStop) return 'none';
+      if (readAutoState() === true && !S.vtEscortAutoOn) {
+        log('Vận Tiêu: Auto đang BẬT khi kéo xe — tắt ngay, kéo xe chỉ đi bộ không đánh (y hệt client)');
         await ensureAuto(runId, false);
         S.fbLastHp = readHpPct(); S.fbLastAt = Date.now();
         return 'auto-off';
       }
       var hp = readHpPct();
-      if (hp == null) return 'none';
-      var now = Date.now();
-      var attacked = S.fbLastHp != null && now - (S.fbLastAt || 0) <= 4000 && (S.fbLastHp - hp) >= 0.03;
-      if (attacked || pkCaption) S.vtEscortLastDropAt = now;
-      S.fbLastHp = hp; S.fbLastAt = now;
-      var ti0 = readTargetInfo();
-      var dec = vtEscortCombatDecision({
-        attacked: attacked, pkCaption: pkCaption,
-        targetName: ti0 ? ti0.name : null,
-        targetIsPlayer: !!(ti0 && ti0.isPlayer),
-        hasTarget: !!(ti0 && ti0.name),
-        autoOnByUs: !!S.vtEscortAutoOn,
-        calmMs: S.vtEscortLastDropAt ? now - S.vtEscortLastDropAt : 0,
-        towerCooldown: now < (S.vtTowerUntil || 0),
-        monsterCooldown: now < (S.vtMonsterUntil || 0)
-      });
-      if (dec === 'none') return 'none';
-      if (dec === 'calm-off') {
-        await vtEscortCombatCleanup(runId);
-        log('Vận Tiêu: đã yên khi kéo xe (Khí Huyết không tụt nữa) — tắt Auto, kéo xe tiếp');
-        return 'calm';
+      var hud = vtHud();
+      var cap = readCaption();
+      var pkCaption = /đồ sát|tấn công|PK/i.test(cap);
+      var hpDrop = hp != null && S.vtHp0 != null && S.vtHp0 - hp >= 0.005;
+      var mauDrop = hud && hud.visible && hud.mauPct != null && S.vtMau0 != null && S.vtMau0 - hud.mauPct >= 0.005;
+      if (hud && hud.visible && hud.mauPct != null && S.vtMau0 == null) S.vtMau0 = hud.mauPct;
+      if (hpDrop || mauDrop || pkCaption) {
+        S.vtClientStop = 'Bị đánh — dừng tự chạy tiêu';
+        log('Vận Tiêu: bị đánh khi kéo xe' + (mauDrop ? ' (máu xe tụt)' : pkCaption ? ' (caption đồ sát/PK)' : ' (Khí Huyết tụt)') + ' — dừng kéo xe y hệt client, không đánh trả');
+        vtRobberNote('bi-danh-keo-xe', 1);
+        return 'client-stop';
       }
-      if (dec === 'tower-skip') {
-        S.vtTowerUntil = now + VT_TOWER_COOLDOWN_MS;
-        await vtEscortCombatCleanup(runId);
-        log('Vận Tiêu: trụ "' + (ti0 ? ti0.name : '?') + '" bắn khi kéo xe — không đánh trụ, đi tiếp theo xe (lệnh Bui 17:51)');
-        return 'tower';
-      }
-      if (dec === 'monster-skip') {
-        S.vtMonsterUntil = now + VT_MONSTER_COOLDOWN_MS;
-        await vtEscortCombatCleanup(runId);
-        log('Vận Tiêu: quái' + (ti0 && ti0.name ? ' "' + ti0.name + '"' : '') + ' đánh khi kéo xe — không đánh lại, đi tiếp theo xe (lệnh Bui 17:59)');
-        return 'monster';
-      }
-      // fight-move: bật Auto đánh trả, KHÔNG đứng yên — vòng lái vẫn di chuyển
-      S.vtFbBusy = true;
-      try {
-        if (!S.vtEscortAutoOn) {
-          await ensureAuto(runId, true);
-          if (!alive(runId)) return 'none';
-          S.vtEscortAutoOn = true;
-          if (!S.vtEscortRot) S.vtEscortRot = skillRotation(runId, function () { return !!S.vtEscorting; });
-          await sleep(900); // chờ game khóa mục tiêu rồi mới biết đang đánh ai
-          if (!alive(runId)) return 'none';
-          var ti1 = readTargetInfo();
-          var pk1 = /đồ sát|tấn công|PK/i.test(readCaption());
-          if (!pkCaption && !pk1 && ti1 && isTowerTargetName(ti1.name)) {
-            S.vtTowerUntil = Date.now() + VT_TOWER_COOLDOWN_MS;
-            await vtEscortCombatCleanup(runId);
-            log('Vận Tiêu: mục tiêu khóa là trụ "' + ti1.name + '" bắn khi kéo xe — tắt Auto, không đánh trụ, đi tiếp theo xe (lệnh Bui 17:51)');
-            return 'tower';
-          }
-          if (!pkCaption && !pk1 && ti1 && !ti1.isPlayer) {
-            S.vtMonsterUntil = Date.now() + VT_MONSTER_COOLDOWN_MS;
-            await vtEscortCombatCleanup(runId);
-            log('Vận Tiêu: mục tiêu khóa là quái "' + ti1.name + '" đánh khi kéo xe — tắt Auto, không đánh lại, đi tiếp theo xe (lệnh Bui 17:59)');
-            return 'monster';
-          }
-          log('Vận Tiêu: bị người/cướp đánh khi kéo xe' + (ti1 && ti1.name ? ' (mục tiêu "' + ti1.name + '")' : '') + ' — bật Auto đánh trả khi vẫn di chuyển theo xe, không đứng yên (lệnh Bui 17:51)');
-        }
-        return 'fighting';
-      } finally {
-        S.vtFbBusy = false;
-        S.fbLastHp = readHpPct(); S.fbLastAt = Date.now();
-      }
+      return 'none';
     })();
   }
   function vtEscortManual(runId, tripNo, yieldHard) {
     // v1.67: áp tải thì cấm moveGuard bật bay/chạy (game cấm bay khi áp tải) — bọc ngoài
     // để cờ luôn được xóa khi xong/lỗi, không kẹt sang việc khác.
     S.moveNoFlyRun = true;
-    S.vtEscorting = true; // v2.0.94: đang kéo xe — giao chiến kiểu áp tải (không đánh trụ/quái, chỉ đánh trả người/cướp khi di chuyển — v2.0.96)
+    S.vtEscorting = true; // v2.1.85: dang keo xe y het tu chay client — bi danh thi dung, khong danh tra
+    S.vtClientStop = null; S.vtHp0 = readHpPct(); S.vtMau0 = null;
     S.vtEscortLastDropAt = 0; S.vtTowerUntil = 0; S.vtMonsterUntil = 0;
     return vtEscortManualInner(runId, tripNo, yieldHard).then(
       function (r) { S.moveNoFlyRun = false; S.vtEscorting = false; return vtEscortCombatCleanup(runId).then(function () { return r; }); },
       function (e) { S.moveNoFlyRun = false; S.vtEscorting = false; vtEscortCombatCleanup(runId); throw e; });
   }
+  // v2.1.85: cho xe theo co dung tren HUD (chuyen.dung cua client: xe tut
+  // lai vi nguoi di xa qua DAY_KEO) — dung yen cho xe theo kip toi 25s nhu
+  // choXe cua client, qua 25s xe van tut thi dung 'Xe khong theo kip'.
+  // Tool khong doc duoc toa do xe px qua DOM nen dung co dung thay khoang
+  // cach 176/108px cua client.
+  function vtWaitCart(runId) {
+    return (async function () {
+      var hud = vtHud();
+      if (!hud || !hud.visible || !hud.dung) return 'ok';
+      log('Vận Tiêu: xe tụt lại — đứng chờ xe theo kịp (tối đa 25s như client)');
+      var t0 = Date.now();
+      while (alive(runId) && Date.now() - t0 < VT_CLIENT.choXeMs) {
+        await vtEscortCombatCheck(runId);
+        if (S.vtClientStop) return 'client-stop: ' + S.vtClientStop;
+        if (isDowned()) { await handleDeath(runId); return 'client-stop: Gục — dừng tự chạy tiêu'; }
+        var hp = readHpPct();
+        if (hp != null && hp < VT_CLIENT.hpMin) return 'hp';
+        hud = vtHud();
+        if (!hud || !hud.visible) return 'xe mất giữa đường';
+        if (!hud.dung) { log('Vận Tiêu: xe đã theo kịp — kéo tiếp'); return 'ok'; }
+        await sleep(1000);
+      }
+      log('Vận Tiêu: xe không theo kịp sau 25s chờ — dừng y hệt client');
+      return 'client-stop: Xe không theo kịp — dừng tự chạy tiêu';
+    })();
+  }
   function vtEscortManualInner(runId, tripNo, yieldHard) {
     return (async function () {
       await ensureFly(runId, false); // áp tải không bay được (game đặt flying=false)
       await ensureAuto(runId, false);
-      await ensureRun(runId, false); // đi bộ thường — chạy nhanh dễ bỏ xa xe (xe đứng im khi người quá xa)
+      await ensureRun(runId, false); // đi bộ thường — client kéo xe chỉ đi bộ, tốc độ theo hệ số hạng xe
       var cur = readMapId();
       var idx = VANTIEU.route.indexOf(cur);
-      if (idx < 0) { log('Vận Tiêu: đang ở map ngoài tuyến (' + (MAPS[cur] ? MAPS[cur].name : cur) + ') — về đầu tuyến Rừng Trúc'); await travelTo(runId, VANTIEU.route[0]); idx = 0; }
+      if (idx < 0) { log('Vận Tiêu: rời tuyến Vận Tiêu (đang ở ' + (MAPS[cur] ? MAPS[cur].name : cur) + ') — dừng y hệt client'); return 'client-stop: Rời tuyến Vận Tiêu — dừng tự chạy tiêu'; }
       for (var i = idx + 1; i < VANTIEU.route.length; i++) {
         if (!alive(runId)) return 'stopped';
-        // v2.0.56: tới giờ sự kiện khóa cứng khác (Côn Bằng/Đại Hội) là
-        // nhường ngay ở đầu chặng — xe còn đó, xong sự kiện quay lại kéo tiếp.
+        if (S.vtClientStop) return 'client-stop: ' + S.vtClientStop;
         if (yieldHard) {
           var hdY3 = vtHardYieldDue();
           if (hdY3.length) { log('Vận Tiêu: KHÓA CỨNG — tới giờ ' + hdY3[0].ten + ' suất ' + fmtTime(hdY3[0].startMs) + ' — nhường ngay khi đang kéo xe tay, xong sự kiện quay lại kéo tiếp chuyến này'); return 'hardev'; }
         }
+        var wait0 = await vtWaitCart(runId);
+        if (wait0 !== 'ok') return wait0;
         var nextMap = VANTIEU.route[i];
         setDoing('Vận Tiêu: tự kéo xe chuyến ' + tripNo + ' — chặng tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap), null);
         log('Vận Tiêu: kéo xe chặng ' + (i) + '/' + (VANTIEU.route.length - 1) + ' tới ' + (MAPS[nextMap] ? MAPS[nextMap].name : nextMap));
-        await travelTo(runId, nextMap);
+        try {
+          await travelTo(runId, nextMap);
+        } catch (e) {
+          if (S.vtClientStop || /client-stop/.test(String(e && e.message))) return 'client-stop: ' + (S.vtClientStop || 'Bị đánh — dừng tự chạy tiêu');
+          throw e;
+        }
         if (!alive(runId)) return 'stopped';
+        if (S.vtClientStop) return 'client-stop: ' + S.vtClientStop;
         var hud = vtHud();
-        if (!hud || !hud.visible) { log('Vận Tiêu: xe không còn trên HUD giữa đường (xe vỡ/bị cướp mất?) — dừng chuyến này'); vtRobberNote('xe-mat-giua-duong', 2); return 'xe mất giữa đường'; } // v2.0.50: xe của mình mất giữa đường tính 2 sự kiện cướp tiêu (đủ ngưỡng tạm một mình — từ 12:30 là dừng nhận chuyến mới)
-        if (isDowned()) { log('Vận Tiêu: nhân vật gục khi kéo xe — hồi sinh'); await handleDeath(runId); if (!alive(runId)) return 'stopped'; }
+        if (!hud || !hud.visible) { log('Vận Tiêu: xe không còn trên HUD giữa đường (xe vỡ/bị cướp mất?) — dừng chuyến này'); vtRobberNote('xe-mat-giua-duong', 2); return 'client-stop: Không thấy xe — dừng tự chạy tiêu'; }
+        if (isDowned()) { log('Vận Tiêu: gục — dừng tự chạy tiêu (y hệt client), hồi sinh rồi dừng Vận Tiêu'); await handleDeath(runId); return 'client-stop: Gục — dừng tự chạy tiêu'; }
         var hp = readHpPct();
-        if (hp != null && hp < 0.35) { log('Vận Tiêu: Khí Huyết dưới 35% khi kéo xe — dừng'); return 'hp'; }
-        await fightBackCheck(runId, 'Vận Tiêu kéo xe');
-        if (!alive(runId)) return 'stopped';
+        if (hp != null && hp < VT_CLIENT.hpMin) { log('Vận Tiêu: Khí Huyết thấp — dừng tự chạy tiêu (y hệt client)'); return 'hp'; }
+        await vtEscortCombatCheck(runId);
+        if (S.vtClientStop) return 'client-stop: ' + S.vtClientStop;
+        var wait1 = await vtWaitCart(runId);
+        if (wait1 !== 'ok') return wait1;
       }
-      // giao hàng ở Bảnh Tiên Sinh (v1.88: vtDeliver — tới nơi là tự giao, chờ xe
-      // sát, bấm qua chốt 500ms + kiểm chứng HUD xe ẩn, thử lại tối đa 3 lần)
+      var wait2 = await vtWaitCart(runId);
+      if (wait2 !== 'ok') return wait2;
       return await vtDeliver(runId, tripNo);
     })();
   }
@@ -24925,45 +24946,36 @@ var ITEM_SLOT = {};
       var stonesBefore = readStones();
       var hud = vtHud();
       if (hud && hud.visible) {
-        // Đang có xe dở: nút tự động còn bấm được thì ấn nút (ấn lại tối đa 3 lần),
-        // không thì tự kéo nốt (giao bằng vtDeliver).
+        // Đang có xe dở: tự chạy mở được (moTuChay: đã ghi >=2 chuyến) thì ấn
+        // nút một lần; chưa mở thì tool kéo tay theo cùng luật client.
         log('Vận Tiêu: đang có xe dở (' + (hud.hang || '?') + ' — ' + (hud.dong || '') + ') — kéo tiếp chuyến này');
         var auto0 = vtAutoState();
         if (auto0 === 'available' || auto0 === 'running') {
-          // v1.77 (Bui lệnh 22:47 ngày 2026-11-27: "Lần tiếp theo thì ấn nút tự động
-          // vận tiêu bị dừng ấn nút" + xác nhận giữ cách v1.41): các chuyến sau chuyến
-          // đầu ấn nút tự động vận tiêu của game; tự chạy bị dừng giữa chuyến thì ẤN
-          // NÚT LẠI (tối đa 3 lần) thay vì chuyển ngay sang kéo tay — ấn lại không
-          // chạy nữa mới tự kéo nốt như v1.41.
-          var autoDone = null;
-          for (var rePress = 0; rePress <= 3 && alive(runId); rePress++) {
-            var stNow = vtAutoState();
-            if (stNow === 'available') {
-              log('Vận Tiêu: ' + (rePress === 0 ? 'game đã mở tự chạy tiêu — bấm "Tự chạy tiêu" (game tự kéo/giao, bị đánh thì dừng tự chạy)' : 'tự chạy đã dừng — ấn nút tự động vận tiêu lại (lần ' + rePress + '/3)'));
-              setDoing('Vận Tiêu: tự chạy tiêu chuyến ' + tripNo, null);
-              pressDom(vtHud().tuBtn);
-              await sleep(1500);
-            } else if (stNow === 'running') {
-              log('Vận Tiêu: tự chạy tiêu đang bật sẵn — theo dõi tới khi giao xong');
-            } else {
-              log('Vận Tiêu: nút tự động vận tiêu không còn bấm được (trạng thái ' + stNow + ') — chuyển tự kéo tay');
-              break;
-            }
-            var mon = await vtMonitorAuto(runId, tripNo, yieldHard);
-            if (mon === 'hardev') return 'hardev'; // v2.0.56: nhường sự kiện khóa cứng — xe còn đó, quay lại kéo tiếp sau sự kiện
-            if (mon === 'done') { autoDone = 'done'; break; }
-            if (mon !== 'autostopped') { autoDone = mon; break; }
-            log('Vận Tiêu: tự chạy đã dừng giữa chuyến' + (rePress < 3 ? ' — ấn nút tự động lại' : ' — đã ấn lại 3 lần vẫn dừng, tool tự kéo nốt'));
+          // v2.1.85 (y het client): tu chay mo duoc thi an 1 lan roi theo
+          // doi; tu chay dung giua chuyen (bi danh/ket/xe khong theo kip)
+          // thi DUNG Van Tieu theo ly do client — khong an lai, khong tu
+          // keo not (go cach v1.77 theo lenh moi nhat cua Bui).
+          if (auto0 === 'available') {
+            log('Vận Tiêu: game đã mở tự chạy tiêu — bấm "Tự chạy tiêu" một lần (game tự kéo/giao, bị đánh thì dừng)');
+            setDoing('Vận Tiêu: tự chạy tiêu chuyến ' + tripNo, null);
+            pressDom(vtHud().tuBtn);
+            await sleep(1500);
+          } else {
+            log('Vận Tiêu: tự chạy tiêu đang bật sẵn — theo dõi tới khi giao xong');
           }
-          if (autoDone === 'done') { /* giao xong bằng tự chạy */ }
-          else if (autoDone && autoDone !== 'autostopped') return autoDone;
-          else { var man1 = await vtEscortManual(runId, tripNo, yieldHard); if (man1 !== 'done') return man1; }
+          var mon = await vtMonitorAuto(runId, tripNo, yieldHard);
+          if (mon !== 'done') return mon; // hardev/hp/client-stop/timeout/stopped — dung theo client/khoa cung
         } else {
           log('Vận Tiêu: tự chạy tiêu chưa mở cho xe đang dở này — tool tự kéo xe theo tuyến, đi bộ không bay');
           var man2 = await vtEscortManual(runId, tripNo, yieldHard);
           if (man2 !== 'done') return man2;
         }
       } else {
+        // v2.1.85: checkNhan cua client kiem phi truoc khi nhan — thieu phi
+        // thi dung ngay, khong di toi Huấn Sư Huynh mo thoai vo ich.
+        var tripsToday = vtVanCount();
+        var phiCan = vtPhiNhan(tripsToday == null ? tripNo - 1 : tripsToday);
+        if (stonesBefore != null && stonesBefore < phiCan) { log('Vận Tiêu: không đủ ' + phiCan + ' Linh Thạch đóng phí (đang có ' + stonesBefore + ') — dừng như client'); return 'thieuphi'; }
         setDoing('Vận Tiêu: tới Huấn Sư Huynh nhận tiêu (chuyến ' + tripNo + ')', null);
         await travelTo(runId, VANTIEU.mapNhan);
         if (!alive(runId)) return 'stopped';
@@ -24996,14 +25008,7 @@ var ITEM_SLOT = {};
           if (monT.end === 'hardev') return 'hardev'; // v2.0.56: nhường Côn Bằng/Đại Hội — đã giao được tính ở runVanTieu qua S.vtLastAutoDelivered
           if (monT.end === 'hp') return 'hp';
           if (monT.end === 'done' || monT.end === 'window-stop') { /* tự chạy giao tới hết lượt, hoặc giao nốt chuyến đang dở rồi dừng ở chốt 12:45 (v2.0.50) */ }
-          else if (monT.end === 'autostopped') {
-            var hNow = vtHud();
-            if (hNow && hNow.visible) {
-              var manA = await vtEscortManual(runId, tripNo, yieldHard);
-              if (manA !== 'done') return manA;
-              S.vtLastAutoDelivered = (monT.delivered || 0) + 1; // cộng chuyến tool vừa kéo nốt
-            } else if (!monT.delivered) return 'nhận tiêu chưa thành: tự chạy dừng mà chưa giao chuyến nào';
-          }
+          else if (monT.end === 'client-stop') return 'client-stop: ' + (monT.reason || 'Tự chạy tiêu đã dừng'); // v2.1.85: dung y het client, khong tu keo not
           else if (monT.end === 'timeout') return 'timeout';
           else if (!monT.delivered) return 'nhận tiêu chưa thành: tự chạy chưa giao chuyến nào';
         } else {
@@ -25139,6 +25144,7 @@ var ITEM_SLOT = {};
           }
           return end('chưa xong Vận Tiêu (đã giao ' + done + ' chuyến) — nhường sự kiện khóa cứng (Côn Bằng/Đại Hội) tới giờ, xong quay lại Vận Tiêu đủ 6 chuyến trong khung');
         }
+        if (/^client-stop/.test(String(r))) { done += (S.vtLastAutoDelivered || 0); log('Vận Tiêu: ' + String(r).replace(/^client-stop: /, '') + ' — dừng Vận Tiêu y hệt tự chạy của client, không thử lại chuyến, không nhận chuyến mới trong lượt này (đã giao ' + done + ' chuyến)'); return end('client-stop Vận Tiêu: ' + String(r).replace(/^client-stop: /, '') + ' (đã giao ' + done + ' chuyến)'); }
         if (r === 'hetluot') { hetLuot = true; log('Vận Tiêu: hôm nay đã hết lượt nhận tiêu — dừng, chuyển việc khác ngay'); break; }
         if (r === 'thieuphi') { log('Vận Tiêu: không đủ Linh Thạch đóng phí nhận tiêu — dừng'); break; }
         if (r !== 'done') {
@@ -26922,6 +26928,12 @@ function runSchedule(runId) {
         if (!alive(runId)) return 'none';
         log('Lịch trình: xong khung Vận Tiêu (' + vtRes + ') — quay lại vòng farm/sự kiện/boss');
         if (vtRes === 'hp') return 'hp';
+        if (/^client-stop Vận Tiêu/.test(String(vtRes))) {
+          lastVtDay = today;
+          weekEventsAround(Date.now()).forEach(function (e) { if (e.id === 'vantieu') S.evDone[e.id + '@' + e.startMs] = true; }); // v2.1.85: tu chay client da dung (bi danh/ket/xe khong theo kip...) — dong khung hom nay, khong an lai sau 60s; muon keo tiep thi bam tay nut Van Tieu
+          log('Lịch trình: tự chạy Vận Tiêu của client đã dừng — đóng khung Vận Tiêu hôm nay y hệt client, chuyển việc khác; muốn kéo tiếp chuyến dở thì bấm tay nút Vận Tiêu');
+          return 'ran';
+        }
         if (/quá 12:45|đông cướp tiêu/.test(String(vtRes))) {
           lastVtDay = today;
           weekEventsAround(Date.now()).forEach(function (e) { if (e.id === 'vantieu') S.evDone[e.id + '@' + e.startMs] = true; }); // đã chốt dừng trong runVanTieu — đóng suất, không thử lại hôm nay
