@@ -1,0 +1,24 @@
+name: Release MultiView Linux v22
+on:
+  push:
+    branches: [multiview-linux-v22]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble AppImage and verify md5
+        run: |
+          cat parts/appimage.part-* > TuTienPixel-MultiView-2026-12-30-v22-linux.AppImage
+          echo "8be85a3eb3de7afff4527f3c8bfeb694  TuTienPixel-MultiView-2026-12-30-v22-linux.AppImage" | md5sum -c -
+          ls -lh TuTienPixel-MultiView-2026-12-30-v22-linux.AppImage
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create multiview-linux-v22 TuTienPixel-MultiView-2026-12-30-v22-linux.AppImage \
+            --title "MultiView Linux v22" \
+            --notes "TuTienPixel MultiView v22 Linux AppImage (1-6 khung), md5 8be85a3eb3de7afff4527f3c8bfeb694" \
+          || gh release upload multiview-linux-v22 TuTienPixel-MultiView-2026-12-30-v22-linux.AppImage --clobber
