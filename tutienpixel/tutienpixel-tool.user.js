@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.83
+// @version      2.1.84
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.84 (Bui bao 11:39 ngay 2027-01-01: Duoc Cong khong hoat dong): loi goc dcFrame danh dau xong ca ngay (lastDcDay) bat ke runDuocCong lam duoc may luot — khung dau phien/qua 00:00 hut 1 lan (khong mo duoc thoai Dai Phu, tu dong game dung som, mau thap...) la ca ngay khong thu lai, dung im nhu khong hoat dong. Sua: chi danh dau xong khi trang thai game xac nhan du 15/15 + khong giu viec; chua du thi log ro con may luot + thu lai sau 10 phut trong vong lich (khong quay vong lien tuc), Chien Bang/Lam Lang van di sau lan thu dau. Qua 00:00 chi chay khung ngay moi 1 lan, retry do vong lich dam nhiem.
 // v2.1.83 (Bui lenh 19:48-20:24 ngay 2026-12-31: Hac Sat Giao map cuoi uu tien chon cua Sinh, cac map khac giet xong het boss/quai moi dung pha an; sua khong mo an, khong chay Cua Sinh, khong ngoi thien Hac Sat): (1) mo an that: van nhan/then/mach/khoa ha canh dung o be truoc khi bam Tuong Tac (truoc van bay tren be), kiem chung kenh van mo that qua caption/HUD/nhan nut doi — chua mo thi bam lai toi 3 lan, het gio ma khong co bang chung mo/xong thi tra 'tried' thu lai dung diem, khong ghi xong gia; (2) Dia Cung mach 2/4 goi linh: danh sach linh (khong con muc tieu linh lien tuc 4s sau it nhat 6s) moi khai mach ke, het ngan sach danh ma linh con thi danh tiep, khong dung pha an khi quai con; Tam Huyet Thi yeu 3/3 + het Phu moi khai mach; Lao Tay Bang Thi con thi danh het moi qua cua, khoa cuu nguoi han 55s giu ngoai le co han; (3) moi acc dung pha an nhan/then/mach (acc thua khong dung gac xa nua, dung diem an chua xong), chi khoa 1 diem acc thua moi gac; (4) map cuoi Cua Sinh uu tien cao nhat: mac dinh + Huyet Te + Chuong HUD (acc khong phai slot1) + So ho + Cuu Tu deu ve o Sinh Mon gan Giao Chu, o Sinh dinh vong nguy hiem thi ne o Sinh/an toan nhat van uu tien Sinh, doc ten cung Sinh tu HUD rong hon (ca dang 'cung X la Cua Sinh'); (5) KHONG ngoi thien trong Hac Sat Giao: bo han da toa hoi mau o Huyet Sanh, mau thap van giu Cua Sinh danh tiep (chi log canh bao), khong roi Sinh Mon di thien.
 // v2.1.82 (Bui bao 19:31 ngay 2026-12-31: Hac Sat Giao map 3 dang danh khung khung hinh, lenh mau sua tool): giam tai CPU cua va canvas + vong danh ai 3 (Dia Cung 3 Huyet Thi nhieu vong chieu/hieu ung nhat): (1) bossFrRow cache mau fillStyle -> mau vong (1 muc, hang cung mau lien tiep khong quet 16+8 tien to moi hang fillRect h=1); (2) va rect chi gom hang khi fillStyle la mau vong chieu (truoc gom moi rect h=1 cua moi ellipse/bong do roi fill quet lai toi 500 hang); (3) va fill chi dung lai elip tu hang khi mau fill khop vong chieu; (4) tagCanvas cache text->the + bo qua khi khong pha quet nao bat (fillText/strokeText moi khung khong chay regex nhan dien lai); (5) vong hsgFightPoint doc HUD onTick gian 500ms (truoc moi vong ~120ms doc DOM + khung muc tieu), nghi toi thieu vong 120->180ms van kip ne bao truoc >=900ms. Khong doi luat ne/danh/cho dung.
 // v2.1.81 (Bui lenh 17:54 ngay 2026-12-31: "Auto farm phong dia cu qua map la farm khong can doi khu nua" + "Sang bat auto danh luon"): Phong Dia bo han chon/doi khu o ca 3 duong farm (Auto Farm dau khung, farmPhase Lich trinh, chuc nang Phong Dia khu dong startPhongDiaCrowded) — qua map la farm ngay khu hien tai, khong mo bang khu, khong khu tong/khu dong/khu nhieu nguoi; vua sang map bat ngay du Chay+Phi Hanh+Auto danh (ensureCombatTrio kiem chung trang thai that), da o Phong Dia thi farmPhase khong tat Auto o dau khung nua. O "Farm theo khu" chi con ap cho Thao Duoc Coc Khu 14 co dinh.
@@ -26641,6 +26642,7 @@ function runSchedule(runId) {
         if (isTrucCoUpRealm(riSched)) log('Lịch Trúc Cơ (Bui chốt 23:06 ngày 2026-11-27): 00:00 rút bí tịch → Dược Công hết → Huyết Xích xong → farm Phong Địa khu nhiều người hạng cao nhất tới 10:50 (suất Đại Hội 09:16 không có bảng Trúc Cơ nên khung 9h farm tiếp — v2.0.14) → 10:50–12:00 qua Phong Địa farm (v2.0.48, Bui lệnh 11:24 ngày 2026-11-30 — thay khung câu Hồ Tây 10:50 cũ; 11:00–12:00 là khung PK Chính Ma — farm đủ trio, chết bấm về làng ngay, v2.0.22/v2.0.23) → 12:00 Vận Tiêu → 12:30 Côn Bằng → 13:00 ghi danh Đại Hội, đấu 13:16 (thua bấm Về Làng) → 13:30 về Phong Địa farm (v2.0.86, Bui chốt 13:29 ngày 2026-12-02 — thay khung câu Linh Ngư ở Dược 13:45–16:45 cũ) → tối tự đăng ký sự kiện theo lịch tuần; tự xem giờ boss hồi sinh trong mục Hoạt Động để săn boss theo giờ (đứng chờ lệch điểm boss, trận bàn chỉ đặt ở chỗ boss — Bui chốt 23:15)');
       }
       var lastDcDay = null, lastHxDay = null, lastGachaDay = null, htNightOff = false;
+      var dcTriedDay = null, dcRetryAt = 0; // v2.1.84: ngay da thu khung Duoc Cong + moc thu lai khi chua du 15/15
       var lastYlDay = null; // v2.0.65: khung Yên Lãng Sơn của Lịch trình Trúc Cơ (1 lần/ngày, chạy sau Huyết Xích)
       var lastHt2330Day = null; // v2.0.65: khung chốt ngày câu Hồ Tây 23:30 (Trúc Cơ + Luyện Khí)
       var lastVtDay = null, lastVtTryAt = 0; // v2.0.49/v2.0.50: khung Vận Tiêu 12:00–12:45 (vtFrame) — ngày đã đủ chuyến/đã chốt dừng + mốc thử gần nhất (chống quay vòng khi nhận tiêu hụt)
@@ -26714,6 +26716,7 @@ function runSchedule(runId) {
       }
       async function dcFrame(reason) {
         if (!evOn('duoccong', 'play')) { log('Lịch trình: sự kiện Việc Dược Công đang TẮT — bỏ qua khung Dược Công (' + reason + ')'); return; }
+        if (Date.now() < dcRetryAt) return; // v2.1.84: lan thu truoc chua du 15/15 — cho du 10 phut moi thu lai, khong quay vong
         // v2.0.35 (Bui lệnh 16:31): quét trạng thái thật — hôm nay đã đủ 15
         // lượt Dược Công (seedQuest.daily) và không giữ việc nào thì bỏ qua,
         // không đi tới Đại Phu mở thoại mới biết hết lượt.
@@ -26731,11 +26734,17 @@ function runSchedule(runId) {
         log('Lịch trình: vào khung Dược Công (' + reason + ')');
         var jobs = await runDuocCong(runId, { schedule: true });
         if (!alive(runId)) return;
-        log('Lịch trình: xong khung Dược Công (' + jobs + ' lượt) — chuyển sang vòng farm/sự kiện/boss');
-        lastDcDay = vnDayStartMs(Date.now(), 0);
-        // v2.0.45: trạng thái game xác nhận đủ 15 lượt + không giữ việc mới ghi sổ
         var dcAfter = readSeedDaily(), dcStAfter = readSeedState();
-        if (dcAfter.left15 <= 0 && !(dcStAfter && dcStAfter.active)) dailyLedgerMark('dc');
+        dcTriedDay = vnDayStartMs(Date.now(), 0);
+        if (dcAfter.left15 <= 0 && !(dcStAfter && dcStAfter.active)) {
+          log('Lịch trình: xong khung Dược Công (' + jobs + ' lượt, trạng thái game xác nhận đủ 15/15) — chuyển sang vòng farm/sự kiện/boss');
+          lastDcDay = dcTriedDay; dcRetryAt = 0;
+          dailyLedgerMark('dc'); // v2.0.45: trạng thái game xác nhận đủ 15 lượt + không giữ việc mới ghi sổ
+        } else {
+          // v2.1.84: chua du 15/15 thi KHONG danh dau xong ca ngay — thu lai sau 10 phut
+          dcRetryAt = Date.now() + 10 * 60000;
+          log('Lịch trình: khung Dược Công chưa xong (làm ' + jobs + ' lượt phiên này, hôm nay còn ' + dcAfter.left15 + '/15 lượt' + (dcStAfter && dcStAfter.active ? ', đang giữ việc' : '') + ') — không đánh dấu xong, thử lại sau 10 phút');
+        }
       }
       // v1.82 (Bui lệnh 06:50 ngày 2026-11-28: "Tán tu chiến bảng sau khi làm xong
       // dược thì đi làm luôn không đợi giờ"): bỏ khung cố định 08:00–10:00 của
@@ -27667,7 +27676,7 @@ function runSchedule(runId) {
         }
         // v1.34: qua 00:00 (sang ngày mới) → làm Dược Công TRƯỚC mọi việc khác
         // v1.42 (Bui 04:23): rút bí tịch miễn phí còn TRƯỚC cả Dược Công (reset 00:00 VN)
-        if (lastDcDay !== null && vnDayStartMs(Date.now(), 0) !== lastDcDay) {
+        if (lastDcDay !== null && vnDayStartMs(Date.now(), 0) !== lastDcDay && dcTriedDay !== vnDayStartMs(Date.now(), 0)) { // v2.1.84: khung ngay moi chay 1 lan, chua du 15/15 thi vong lich thu lai sau backoff
           log('Lịch trình: đã qua 00:00 (ngày mới, lượt Dược Công + lượt rút bí tịch miễn phí reset) — rút bí tịch miễn phí trước, rồi Dược Công');
           // v1.87: căn giờ boss song song — qua 00:00 mà tới giờ xuất phát đi boss
           // thì săn boss trước, xong quay lại rút bí tịch/Dược Công của ngày mới
@@ -27754,7 +27763,7 @@ function runSchedule(runId) {
         // bảng lần trước, hoặc vừa sang chu kỳ lượt mới 22:00) thì làm ngay khi
         // vòng rảnh — vẫn là "sau Dược Công" (chỉ chạy khi khung Dược Công hôm
         // nay đã chạy, hoặc Dược Công đang TẮT nên không có gì để chờ).
-        if (evOn('chienbang', 'play') && lastCbCycle !== cbCycleStartMs(Date.now()) && (lastDcDay === vnDayStartMs(Date.now(), 0) || !evOn('duoccong', 'play'))) {
+        if (evOn('chienbang', 'play') && lastCbCycle !== cbCycleStartMs(Date.now()) && (lastDcDay === vnDayStartMs(Date.now(), 0) || dcTriedDay === vnDayStartMs(Date.now(), 0) || !evOn('duoccong', 'play'))) {
           var cbR = await cbFrame('vòng lịch — Chiến Bảng còn chờ sau Dược Công');
           if (!alive(runId)) return;
           if (cbR === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi vào Chiến Bảng — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
@@ -27764,7 +27773,7 @@ function runSchedule(runId) {
         // lượt/ngày: Tông Chủ/Trưởng Lão tự mở tại Tông Môn Quản Sự; acc thường
         // tông chưa mở thì llFrame đánh dấu đã thử hôm nay và chờ lời mời
         // (llInviteFrame ở trên chen vào khi tông mở + mời tới).
-        if (lastLlDay !== vnDayStartMs(Date.now(), 0) && (lastDcDay === vnDayStartMs(Date.now(), 0) || !evOn('duoccong', 'play'))) {
+        if (lastLlDay !== vnDayStartMs(Date.now(), 0) && (lastDcDay === vnDayStartMs(Date.now(), 0) || dcTriedDay === vnDayStartMs(Date.now(), 0) || !evOn('duoccong', 'play'))) {
           var llR = await llFrame('vòng lịch — Lãm Làng luôn bật sau Dược Công');
           if (!alive(runId)) return;
           if (llR === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi vào Lãm Làng — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
