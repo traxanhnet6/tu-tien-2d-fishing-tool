@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.86
+// @version      2.1.87
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -15,6 +15,7 @@
 // @grant        unsafeWindow
 // ==/UserScript==
 
+// v2.1.87 (Bui lenh 21:24 ngay 2027-01-01: cap nhat viec moi trong client de auto): client live game.a40b821694e0.js (15.282.243 byte, khac snapshot 31/12 game.d26e1a16db07.js; chuoi moi: viec Duoc Cong phu Cau Ca Van Can/Dai Hoi, Hac Thi am hieu/Quy Dien, Ngu Thu dau luot). (1) Combo them 3 dao moi theo thuTu client: huyen=Huyen Am Tu, sam=Thien Loi Tu, ninja=Nhan Gia Tu (11 chieu/dao, ten that tu bundle), nhan he tu cfg + ten chieu, o chon he co them 3 dao. (2) Ngu Thu Dai vao Lich trinh: muc Chuc nang 'Ngu Thu Dai' mac dinh BAT, moi ngay 1 luot khung (sau Linh Sung, truoc su kien ngau nhien): mo Hanh Trang -> tab Linh Sung -> nut Ngu Thu Dai (.ls-vao-dai), chua co doi thi bam Bay doi, bam nut Danh doi thu dau tien toi khi het luot (5/ngay, hoi 22:00) hoac het nut Danh; thang/thua deu nhan diem, KHONG mua luot, KHONG doi diem lay do. (3) Chua auto: Leo Van Son (co che leo/chuong/da lan phuc tap, la giai doan nhiem vu chinh 18 chu khong co luot ngay ro), sinh ton dao Xuyen Van (chua ro gio mo trong bundle), Co Mach (quai clm_thach_ma/clm_linh_quy co trong bundle nhung chua co diem spawn map ro), pha quan Ket Dan (viec lon cho Bui chot rieng). Chua kiem acc that luc giao.
 // v2.1.86 (Bui bao 20:59 ngay 2027-01-01: Hac Sat Giao map1 chua tu den giai an, map3 van do trinh duyet, xong map3 khong tu tim an trong): (1) quet an trong theo HUD — done cuc bo lech HUD (ghi xong gia khi kenh chua mo that) thi xoa ghi nhan pha do va tu den an chua xong gan nhat (nhan/then/mach), cong chua mo/khong qua duoc ma HUD con an thi quay lai giai an thay vi ket cong; van chi ghi xong khi HUD/caption xac nhan, nhan nut doi truoc khi bam khong tinh la kenh mo. (2) Giam tai map3: cache readMapId 250ms, comboAutoInstall chi ghi DOM khi doi + gian 5s trong skillRotation, vong danh dung yen tai o orbit thi khong goToTile/log lap, hook drawImage duong nhanh khi chi quet HSG, ghi vong chieu trung lap gian 150ms.
 // v2.1.85 (Bui lenh 15:34 ngay 2027-01-01: xem lai tu dong Van Tieu cua chinh client, lam Van Tieu y het cho tool): doi chieu client game.d26e1a16db07.js (VanTieu + tuChay trong SceneWorld + VanTieuUI) — tu chay cua game: mo khi da ghi >=2 chuyen hom nay hoac >=1 chuyen va khong dang ap tai (moTuChay), chuyen dau phai tu keo; vong keo: xe cach >0,85*DAY_KEO(272px) hoac xe dung (dung) thi quay ve xe toi <=72px, xe cach >0,55*DAY_KEO(176px) thi dung cho toi khi <=108px, cho xe qua 25s thi dung, cho qua cua qua 8s thi dung, ket duong dung yen 6s / khong tim duong 5 lan thi dung, lenh nhan/giao thu lai 5 lan cach 1,2s; BI DANH (keDanh co ke danh sau luc bat hoac mau xe tut) thi DUNG ngay, Khi Huyet <35% dung, guc dung, roi tuyen dung, het luot/thieu phi/ngoai gio dung. Tool nay y het loi keo/dung do: tu chay mo duoc thi chi an 1 lan roi theo doi, tu chay dung giua chuyen thi DUNG Van Tieu theo dung ly do client (doc caption + tut Khi Huyet/mau xe tren HUD), KHONG an lai 3 lan, KHONG danh tra nguoi/cuop/quai/tru khi keo xe, KHONG tu keo not sau khi tu chay dung (go cac hanh vi lech client cua v1.77/v2.0.94/v2.0.96 theo lenh moi nhat); chuyen dau/ xe do chua mo tu chay thi tool keo tay theo cung luat: di bo tat Phi Hanh/Chay/Auto, tuyen tung map ke, HUD bao xe tut lai (dung) thi dung cho xe toi 25s qua thi dung 'Xe khong theo kip', bi danh/guc/HP<35/roi tuyen deu dung. Kiem phi truoc khi di nhan (400 3 chuyen dau, 1000 tu chuyen 4) nhu checkNhan. Giu nguyen khung lich 12:00-12:45 + dong cuop tu 12:30 + nhuong khoa cung Con Bang/Dai Hoi (luat Bui ngoai client, client khong co lich trinh) va lai qua DOM (module game trong closure __ns_, tool khong goi tuChayBat/Gateway truc tiep duoc, chi bam nut/thoai nhu nguoi choi; khong doc duoc toa do xe px nen cho xe theo co dung tren HUD thay khoang cach 176/108px). Chua kiem acc that (Solare node Singapore 04 ngoai tuyen luc giao).
 // v2.1.84 (Bui bao 11:39 ngay 2027-01-01: Duoc Cong khong hoat dong): loi goc dcFrame danh dau xong ca ngay (lastDcDay) bat ke runDuocCong lam duoc may luot — khung dau phien/qua 00:00 hut 1 lan (khong mo duoc thoai Dai Phu, tu dong game dung som, mau thap...) la ca ngay khong thu lai, dung im nhu khong hoat dong. Sua: chi danh dau xong khi trang thai game xac nhan du 15/15 + khong giu viec; chua du thi log ro con may luot + thu lai sau 10 phut trong vong lich (khong quay vong lien tuc), Chien Bang/Lam Lang van di sau lan thu dau. Qua 00:00 chi chay khung ngay moi 1 lan, retry do vong lich dam nhiem.
@@ -20783,7 +20784,10 @@ var ITEM_SLOT = {};
     ma: { ten: 'Ma Tu (Quỷ Tu)', keys: ['hac vu xuyen tam','cuu u hac trao','tu van cuong phong','tu van ma vuc','ma hon phe','ma bao an','cuu u ma trao','cau hon toa','quy mon khai','bach quy da hanh','u minh quy than'] },
     hop: { ten: 'Mị Tu', keys: ['mi huong dan','to hong phuoc','nhiep hon linh','huyet lien ky','hong tu doat menh','mong diep me tran','thien ma lien vu','ho diep phe tam','diep anh bo','kinh hoa thuy nguyet','anh dao phong tran'] },
     huyet: { ten: 'Huyết Tu', keys: ['huyet ti trien than','huyet anh tam cham','huyet co phe tam','huyet mau xuyen tam','huyet hai phien thien','huyet chu phe mach','huyet te ma dong','xich ma hoa than','huyet nguyet am thuc','am huyet ma chuong','huyet nguyet luan liem'] },
-    doc: { ten: 'Độc Tu', keys: ['xich nhan doc thiem','van doc chuong vu','hu kim doc bo','luu ly doc chuong','ho lo khuynh chuong','hac dam doc thu','thanh lan doc mang','loan kinh co','hu cot trao','van doc cham vu','kim thien doc than'] }
+    doc: { ten: 'Độc Tu', keys: ['xich nhan doc thiem','van doc chuong vu','hu kim doc bo','luu ly doc chuong','ho lo khuynh chuong','hac dam doc thu','thanh lan doc mang','loan kinh co','hu cot trao','van doc cham vu','kim thien doc than'] },
+    huyen: { ten: 'Huyền Âm Tu', keys: ['sat yeu quyet','huyen am ma tram','mong dan thuat','than ngoai hoa than','huyet luyen than quang','huyet te dai tran','cam than thuat','huyet linh toan','ly hon thuat','am hon lien nguc','thien do luyen khoi'] },
+    sam: { ten: 'Thiên Lôi Tu', keys: ['thai co luyen the','loi dinh tram nghiep kiem','loi chuyen chu thien','loi anh xuyen khong thuat','nguyen tu than loi','truyen loi chau','thien loi phu','hu khong phong loi dan','na di loi tran','tich ta kim vong','cuu thien than loi quyet'] },
+    ninja: { ten: 'Nhẫn Giả Tu', keys: ['moc nhan the menh','truy hon tieu','nhat khi tam than','yen vu don','phuoc anh dinh','phong luan hoi tieu','phong huyet cham','dap nguyet vo ngan','thien la phu vong','vo tung lien sat','thien nhan toai khong'] }
   };
 
   var COMBO_KEY = 'ttpx_combo_v2';
@@ -20826,7 +20830,7 @@ var ITEM_SLOT = {};
     if (cfg.he !== 'auto') return cfg.he;
     try {
       var raw = '';
-      try { raw += (localStorage.getItem('pntt_character_v1')||'')+' '+(localStorage.getItem('pntt_progress_v1')||''); } catch (e) {} var mm=raw.match(/"(?:tu|heTu|he|dao|pheDao)"\s*:\s*"(chinh|the|nho|thien|ma|hop|huyet|doc)"/); if(mm)return mm[1];
+      try { raw += (localStorage.getItem('pntt_character_v1')||'')+' '+(localStorage.getItem('pntt_progress_v1')||''); } catch (e) {} var mm=raw.match(/"(?:tu|heTu|he|dao|pheDao)"\s*:\s*"(chinh|the|nho|thien|ma|hop|huyet|doc|huyen|sam|ninja)"/); if(mm)return mm[1];
       var he = comboDetectFromText(raw);
       if (he) return he;
     } catch (e) {}
@@ -22713,10 +22717,11 @@ var ITEM_SLOT = {};
     { id: 'schedule', ten: '🗓 Lịch trình tự động' },
     { id: 'farm', ten: '🌾 Farm (Auto Farm/Phong Địa/Thảo Dược)' },
     { id: 'events', ten: '🎉 Sự kiện lịch tuần' },
-    { id: 'linhsung', ten: '🐣 Linh Sủng (tự bắt ấu thú + ấp trứng)' }
+    { id: 'linhsung', ten: '🐣 Linh Sủng (tự bắt ấu thú + ấp trứng)' },
+    { id: 'nguthu', ten: '🏟 Ngự Thú Đài (đấu Linh Sủng 5 lượt/ngày)' }
   ];
   function featLoad() {
-    var d = { combo: true, boss: true, schedule: true, farm: true, events: true, linhsung: true };
+    var d = { combo: true, boss: true, schedule: true, farm: true, events: true, linhsung: true, nguthu: true };
     try { var o = JSON.parse(localStorage.getItem(FEAT_KEY) || 'null'); if (o && typeof o === 'object') { for (var k in d) if (k in o) d[k] = o[k] !== false; } } catch (e) {}
     return d;
   }
@@ -27847,6 +27852,9 @@ function runSchedule(runId) {
         if (!alive(runId)) return;
         if (lsRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi bắt Linh Sủng — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
         if (lsRes === 'ran') continue;
+        var ntRes = await ntFrame(runId);
+        if (!alive(runId)) return;
+        if (ntRes === 'ran') continue;
         var reRes = await randEventFrame();
         if (!alive(runId)) return;
         if (reRes === 'hp') { log('Lịch trình: Khí Huyết dưới 35% khi đánh sự kiện ngẫu nhiên — dừng lịch trình'); await ensureAuto(runId, false); stopToolRun(runId, 'Khí Huyết thấp'); return; }
@@ -31905,6 +31913,53 @@ function runSchedule(runId) {
   }
   // Khung Linh Sủng trong Lịch trình/Auto Farm: bắt con đang chờ → mua túi
   // khi hết → kiểm trứng mỗi 30 phút. Trả 'ran'|'none'|'hp'.
+
+  // v2.1.87: NGỰ THÚ ĐÀI — đấu Linh Sủng leo hạng, 5 lượt/ngày hồi 22:00
+  // (NguThu.LUOT_NGAY=5, DOI_TOI_DA=3, GIO_CHOT=22 trong client). Lái qua DOM:
+  // Hành Trang -> tab Linh Sủng -> nút .ls-vao-dai; chưa bày đội thì bấm
+  // "Bày đội"; bấm nút "Đánh" đầu tiên tới khi hết lượt/hết nút. Thắng thua
+  // đều có điểm; KHÔNG mua lượt, KHÔNG đổi điểm lấy đồ.
+  var _ntLastDay = '';
+  function ntBtnByText(root, text) {
+    var els = (root || document).querySelectorAll('button, [role="button"]');
+    for (var i = 0; i < els.length; i++) {
+      if (String(els[i].textContent || '').trim() === text && !els[i].disabled) return els[i];
+    }
+    return null;
+  }
+  async function ntFrame(runId) {
+    if (!featOn('nguthu')) return 'off';
+    var day = ngayVNClient(Date.now());
+    if (_ntLastDay === day) return 'done';
+    var ri = readRealmInfo();
+    if (ri && lsEligibleRealm(ri.realmId) === false) { _ntLastDay = day; return 'realm'; }
+    if (!(await openBagPanel(runId))) { log('Ngự Thú Đài: không mở được Hành Trang — để vòng sau thử lại'); return 'retry'; }
+    var tab = document.querySelector('#ht-linh-sung, [data-tab="linh-sung"]');
+    if (tab) { pressDom(tab); await sleep(600); }
+    var vao = document.querySelector('.ls-vao-dai') || ntBtnByText(document, 'Ngự Thú Đài');
+    if (!vao) { log('Ngự Thú Đài: không thấy nút vào đài trong mục Linh Sủng (chưa có Linh Sủng?) — hôm nay bỏ qua'); _ntLastDay = day; return 'none'; }
+    pressDom(vao); await sleep(1200);
+    var bay = ntBtnByText(document, 'Bày đội');
+    if (bay) { log('Ngự Thú Đài: chưa bày đội — bấm Bày đội'); pressDom(bay); await sleep(1200); }
+    var tran = 0;
+    for (var i = 0; i < 8; i++) {
+      if (!alive(runId)) return 'stop';
+      var bodyTxt = String(document.body ? document.body.innerText : '');
+      if (/Hôm nay đã hết lượt|Hết lượt hôm nay/.test(bodyTxt)) break;
+      var danh = ntBtnByText(document, 'Đánh');
+      if (!danh) break;
+      pressDom(danh); tran++;
+      log('Ngự Thú Đài: đánh trận ' + tran + ' (đối thủ đầu danh sách)');
+      await sleep(6000);
+      var dong = ntBtnByText(document, 'Đóng') || ntBtnByText(document, 'Về đài') || ntBtnByText(document, 'Tiếp tục');
+      if (dong) { pressDom(dong); await sleep(800); }
+    }
+    _ntLastDay = day;
+    log('Ngự Thú Đài: xong khung hôm nay (' + tran + ' trận đã bấm Đánh; hết lượt thì 22:00 hồi)');
+    var x = document.querySelector('.nt-x');
+    if (x) pressDom(x);
+    return 'ran';
+  }
   function lsFrame(runId) {
     return (async function () {
       if (!featOn('linhsung') || S.lsBusy) return 'none';
@@ -39567,7 +39622,7 @@ function runSchedule(runId) {
       // v1.74 (Bui lệnh 21:55): ô giữ trang sống Safari — hiện ở cả lưới lẫn bảng chi tiết
       '<div id="ttpx-keepalive-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-keepalive"> Giữ trang sống (Safari chạy ẩn)</label><span id="ttpx-keepalive-status" style="color:#b9d6c7"></span></div>' +
        '<div id="ttpx-combo-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button id="ttpx-combo-toggle" style="background:#2a6f5a;color:#fff;border:0;border-radius:6px;padding:6px 10px;font-weight:700">⚔ Tự động skill / combo: BẬT</button><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ttpx-combo-on" checked> Tự động skill: tự chọn + cài combo đúng hệ khi đánh</label></div>' +
-      '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ phái:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ phái nhân vật</option><option value="chinh">Chính Tu (Kiếm Tu)</option><option value="the">Thể Tu</option><option value="nho">Nho Tu</option><option value="thien">Thiền Tu</option><option value="ma">Ma Tu (Quỷ Tu)</option><option value="hop">Mị Tu</option><option value="huyet">Huyết Tu</option><option value="doc">Độc Tu</option></select></div>' +
+      '<div style="display:flex;gap:4px;align-items:center;margin-top:4px"><span>Hệ phái:</span><select id="ttpx-combo-he" style="flex:1;background:#1d2f27;color:#cfe8da;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><option value="auto">Tự động nhận hệ phái nhân vật</option><option value="chinh">Chính Tu (Kiếm Tu)</option><option value="the">Thể Tu</option><option value="nho">Nho Tu</option><option value="thien">Thiền Tu</option><option value="ma">Ma Tu (Quỷ Tu)</option><option value="hop">Mị Tu</option><option value="huyet">Huyết Tu</option><option value="doc">Độc Tu</option><option value="huyen">Huyền Âm Tu</option><option value="sam">Thiên Lôi Tu</option><option value="ninja">Nhẫn Giả Tu</option></select></div>' +
       '<input id="ttpx-combo-order" placeholder="Thứ tự combo tự gõ (để trống = combo theo hệ phái), ví dụ: Vạn Kiếm Quy Tông, Tiểu Canh Kiếm Trận" autocomplete="off" style="width:100%;margin-top:4px;background:#12211a;color:#e8f3ee;border:1px solid #3a5a4a;border-radius:6px;padding:4px;box-sizing:border-box">' +
       '<div id="ttpx-combo-status" style="margin-top:3px;color:#b9d6c7">Combo: đang tự nhận hệ phái…</div></div>' +
       '<div id="ttpx-feat-row" style="margin-top:6px;border:1px solid #3a5a4a;border-radius:6px;padding:4px"><b>Chức năng — bật/tắt</b><div style="color:#8fb3a2">Mặc định bật hết đúng luật; tắt ở đây là lưu bền, mở lại tool vẫn giữ lựa chọn của anh.</div>' +
