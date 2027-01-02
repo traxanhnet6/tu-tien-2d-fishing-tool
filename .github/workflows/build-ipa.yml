@@ -1,0 +1,45 @@
+name: Build IPA VieNeu TTS (unsigned)
+on:
+  push:
+    branches: [vieneu-tts-ios]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Swift app (unsigned)
+        run: |
+          set -o pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p Payload/VieNeuTTS.app
+          xcrun swiftc -parse-as-library -sdk "$SDK" -target arm64-apple-ios16.0 -O \
+            -o Payload/VieNeuTTS.app/VieNeuTTS Sources/VieNeuTTSApp.swift \
+            -framework SwiftUI -framework UIKit -framework AVFoundation 2>&1 | tee compile.log
+          test -f Payload/VieNeuTTS.app/VieNeuTTS || { echo COMPILE_FAILED; exit 1; }
+          cp Info.plist Payload/VieNeuTTS.app/Info.plist
+          cp AppIcon60x60@2x.png AppIcon60x60@3x.png Payload/VieNeuTTS.app/ || true
+          printf 'APPL????' > Payload/VieNeuTTS.app/PkgInfo
+          file Payload/VieNeuTTS.app/VieNeuTTS
+          zip -r VieNeuTTS-unsigned.ipa Payload
+          ls -l VieNeuTTS-unsigned.ipa; md5 VieNeuTTS-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VieNeuTTS-unsigned-ipa
+          path: VieNeuTTS-unsigned.ipa
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vieneu-tts-ios-v1-${{ github.run_number }}
+          name: VieNeu TTS iOS unsigned IPA (run ${{ github.run_number }})
+          files: VieNeuTTS-unsigned.ipa
+      - name: Publish log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vieneu-tts-ios-log-${{ github.run_number }}
+          name: VieNeu TTS build log (run ${{ github.run_number }})
+          fail_on_unmatched_files: false
+          files: compile.log
