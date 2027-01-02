@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tool Tu Tiên Pixel — Tự đi farm + Việc Dược Công
 // @namespace    tutienpixel-tool
-// @version      2.1.87
+// @version      2.1.88
 // @description  Tool Tu Tiên Pixel Online: tự farm, Việc Dược Công, Huyết Xích, câu cá, căn giờ boss, nhiệm vụ chính, lịch trình theo giờ, cày cấp tân thủ.
 // @author       Muse (cho Bui)
 // @match        https://tutienpixel.online/*
@@ -4622,7 +4622,10 @@ var ITEM_SLOT = {};
   // tắt liên tục ≥3 lần/30s (vd khán giả Chiến Trường ép tắt mỗi khung) → nghỉ canh
   // 60s tránh giành nhau với game.
   function autoWatchTick() {
-    if (!S.running || !S.autoWant || S.autoWatchBusy) return;
+    if (!S.running || S.autoWatchBusy) return;
+    // v2.1.88 (Bui bao 19:13 02/01: Hac Sat Giao tu tat auto danh): trong pho ban HSG luon can Auto, tru luc dang van an/mo cong (hsgVanBusy).
+    if (/^hac_sat_giao/.test(readMapId() || '') && !S.hsgVanBusy) S.autoWant = true;
+    if (!S.autoWant) return;
     // v2.1.43 (Bui lệnh 14:49 ngày 2026-12-09: vận tiêu không tự bật đánh
     // quái/trụ): đang kéo xe mà không phải tool tự bật Auto đánh trả
     // người/cướp (S.vtEscortAutoOn) thì watchdog không bật lại Auto.
@@ -12236,7 +12239,7 @@ var ITEM_SLOT = {};
   // độ vẫn bắt được kênh đứt để thử lại).
   function hxAutoHoldOff(runId) {
     return (async function () {
-      S.autoWant = false;
+      S.autoWant = false; S.hsgVanBusy = true; // v2.1.88: chi tat Auto luc van an/mo cong
       var cur = readAutoState();
       if (cur === false) { S.autoBelief = false; return true; }
       if (cur == null) return false;
@@ -12251,10 +12254,10 @@ var ITEM_SLOT = {};
   }
   function hxAutoHoldOn(runId) {
     return (async function () {
-      S.autoWant = true;
+      S.autoWant = true; S.hsgVanBusy = false; // v2.1.88: het van/cong bat lai Auto ngay
       var cur = readAutoState();
       if (cur === true) { S.autoBelief = true; return true; }
-      if (cur == null) return false;
+      if (cur == null) return ensureAuto(runId, true); // v2.1.88: khong doc duoc thi ensureAuto doc lai + KeyT
       pressAutoBtn();
       await sleep(300);
       if (!alive(runId)) return false;
@@ -32353,7 +32356,7 @@ function runSchedule(runId) {
       var rot = skillRotation(runId, function () { return readMapId() === mapId; }, { requireTarget: true });
       var fmWatch = formationWatch(runId, function () { return readMapId() === mapId; }, 'boss', function () { return { tx: pt.tx, ty: pt.ty }; }); // v2.1.51: đánh boss ải tự mở trận pháp tại điểm boss
       log('Hắc Sát Giáo: đánh boss ' + pt.name + ' — tự mở trận pháp đã gán tại điểm boss (chưa gán trận bàn vào ô kỹ năng thì nhật ký Trận pháp sẽ cảnh báo)');
-      var orbitIdx = 0, lastDodgeLogAt = 0, lastTickAt = 0; // v2.1.82: giãn đọc HUD onTick
+      var orbitIdx = 0, lastDodgeLogAt = 0, lastTickAt = 0, lastTrioCheck = Date.now(); // v2.1.88: kiem lai bo ba nhu tran Giao Chu
       function finish(r) { if (rot) rot.stop(); if (fmWatch) fmWatch.stop(); return r; }
       log('Hắc Sát Giáo: đánh ' + pt.name + ' theo tổ đội — acc slot ' + (slotInfo.slot + 1) + '/' + slotInfo.size +
           ', vòng riêng bán kính ' + orbitR + ' ô, lát ' + HSG86.fightSliceMs + 'ms để né bẫy/chiêu ải');
@@ -32364,6 +32367,7 @@ function runSchedule(runId) {
         if (readMapId() !== mapId) return finish('map');
         var hp = readHpPct();
         if (hp != null && hp < 0.35) return finish('hp');
+        if (Date.now() - lastTrioCheck >= HSG86.trioRecheckMs) { lastTrioCheck = Date.now(); await ensureCombatTrio(runId, 'Hắc Sát Giáo: kiểm bộ ba khi đánh ' + pt.name); if (!alive(runId)) return finish('none'); }
         if (opts.onTick && Date.now() - lastTickAt >= 500) { lastTickAt = Date.now(); // v2.1.82: HUD/mục tiêu đọc 500ms/lần thay vì mỗi vòng
           var tickRes = null;
           try { tickRes = opts.onTick(); } catch (e) {}
@@ -32767,6 +32771,7 @@ function runSchedule(runId) {
         var hud = hsgReadHud() || hsgHudParse('', '', '', '', '');
         var hudKey = [cur, hud.nhanDone, hud.thenDone, hud.yeuDone, hud.machDone, hud.bangPct, hud.bossPct].join('|');
         if (hudKey !== lastHudKey) { lastHudKey = hudKey; log('Hắc Sát Giáo: ' + (MAPS[cur] ? MAPS[cur].name : cur) + ' — ' + (hud.gd || '') + (hud.bia ? ' · ' + hud.bia : '') + (hud.ve ? ' · ' + hud.ve : '') + (hud.gio ? ' · ' + hud.gio : '')); }
+        if (!S.hsgVanBusy && readAutoState() === false) await ensureCombatTrio(runId, 'Hắc Sát Giáo: Auto tự tắt — bật lại ngay'); // v2.1.88
         var step = hsgNextStep(cur, hud, done);
         // v2.1.52 (Bui lệnh 23:07 ngày 2026-12-13: map 1, 2, 3 không tự
         // đến chỗ đứng phá trận): BỎ luật cũ chỉ đội trưởng vận/thành viên
