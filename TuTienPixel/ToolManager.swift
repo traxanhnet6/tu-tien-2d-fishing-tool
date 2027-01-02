@@ -25,6 +25,8 @@ final class ToolManager {
 
     private var timer: Timer?
     private var checkInFlight = false
+    private var checkStartedAt: Date?
+    private var retryScheduled = false
     private let queue = DispatchQueue(label: "ttpx.toolmanager")
     private let throttleInterval: TimeInterval = 60
     private let lastCheckKey = "ttpx.toolLastCheck"
@@ -49,19 +51,45 @@ final class ToolManager {
         }
     }
 
+    /// So phiên bản dạng số từng khúc: trả >0 nếu a mới hơn b.
+    static func compareVersion(_ a: String, _ b: String) -> Int {
+        let pa = a.split(separator: ".").map { Int($0) ?? 0 }
+        let pb = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(pa.count, pb.count) {
+            let x = i < pa.count ? pa[i] : 0
+            let y = i < pb.count ? pb[i] : 0
+            if x != y { return x > y ? 1 : -1 }
+        }
+        return 0
+    }
+
     private func loadLocal() {
+        var cachedJS: String?
+        var cachedVer = "?"
         if let js = try? String(contentsOf: cachedToolURL, encoding: .utf8), !js.isEmpty {
-            toolJS = js
+            cachedJS = js
             // v5: tin @version thật trong JS hơn tệp version riêng — nếu hai
             // tệp lệch nhau (ghi dở), phép so với server vẫn đúng và tự chữa.
-            toolVersion = Self.parseVersion(js)
+            cachedVer = Self.parseVersion(js)
                 ?? (try? String(contentsOf: cachedVersionURL, encoding: .utf8))?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 ?? "?"
-        } else if let url = Bundle.main.url(forResource: "tool-fallback.user", withExtension: "js"),
-                  let js = try? String(contentsOf: url, encoding: .utf8) {
-            toolJS = js
-            toolVersion = Self.parseVersion(js) ?? "?"
+        }
+        var bundledJS: String?
+        var bundledVer = "?"
+        if let url = Bundle.main.url(forResource: "tool-fallback.user", withExtension: "js"),
+           let js = try? String(contentsOf: url, encoding: .utf8) {
+            bundledJS = js
+            bundledVer = Self.parseVersion(js) ?? "?"
+        }
+        // v31: bản nhúng trong app mới hơn bản đã lưu thì dùng bản nhúng ngay
+        // (máy kẹt tool cũ 2.1.82 cài IPA mới là lên 2.1.89 luôn, không chờ mạng).
+        if let b = bundledJS, cachedJS == nil || Self.compareVersion(bundledVer, cachedVer) > 0 {
+            toolJS = b
+            toolVersion = bundledVer
+        } else if let c = cachedJS {
+            toolJS = c
+            toolVersion = cachedVer
         }
     }
 
@@ -97,7 +125,34 @@ final class ToolManager {
 
     /// Kiểm tra + áp bản tool mới nếu có. `force` = bấm tay: bỏ qua throttle.
     /// completion(true) chỉ khi đã áp bản mới.
+    private func finishCheck(_ completion: ((Bool) -> Void)?, _ applied: Bool) {
+        DispatchQueue.main.async {
+            self.checkInFlight = false
+            self.checkStartedAt = nil
+            completion?(applied)
+        }
+    }
+
+    /// v31: kiểm thất bại thì tự thử lại sau 15s (1 lần hẹn, không dồn).
+    private func scheduleRetry() {
+        DispatchQueue.main.async {
+            guard !self.retryScheduled else { return }
+            self.retryScheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+                self?.retryScheduled = false
+                self?.checkForUpdate(force: true)
+            }
+        }
+    }
+
     func checkForUpdate(force: Bool = false, completion: ((Bool) -> Void)? = nil) {
+        // v31: watchdog — lượt kiểm treo quá 90s (mạng chết giữa chừng) thì
+        // coi như hỏng, cho lượt mới chạy thay vì kẹt checkInFlight mãi.
+        if checkInFlight, let started = checkStartedAt,
+           Date().timeIntervalSince(started) > 90 {
+            checkInFlight = false
+            checkStartedAt = nil
+        }
         if checkInFlight {
             DispatchQueue.main.async { completion?(false) }
             return
@@ -108,7 +163,10 @@ final class ToolManager {
             return
         }
         checkInFlight = true
-        let versionURL = URL(string: Self.serverBase + "version.txt")!
+        checkStartedAt = Date()
+        // v31: cache-buster chống CDN raw.githubusercontent giữ bản cũ.
+        let bust = "?t=\(Int(Date().timeIntervalSince1970))"
+        let versionURL = URL(string: Self.serverBase + "version.txt" + bust)!
         var req = URLRequest(url: versionURL)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.timeoutInterval = 20
@@ -120,20 +178,15 @@ final class ToolManager {
                   let remote = String(data: data, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines),
                   !remote.isEmpty else {
-                // Kiểm thất bại: KHÔNG ghi dấu throttle → nhịp sau thử lại.
-                DispatchQueue.main.async {
-                    self.checkInFlight = false
-                    completion?(false)
-                }
+                // Kiểm thất bại: KHÔNG ghi dấu throttle → thử lại sau 15s.
+                self.scheduleRetry()
+                self.finishCheck(completion, false)
                 return
             }
-            if remote == self.toolVersion {
-                // Đã là bản mới nhất: kiểm thành công → ghi dấu throttle.
-                DispatchQueue.main.async {
-                    self.markCheckSucceeded()
-                    self.checkInFlight = false
-                    completion?(false)
-                }
+            if Self.compareVersion(remote, self.toolVersion) <= 0 {
+                // Đã là bản mới nhất (hoặc server cũ hơn): ghi dấu throttle.
+                DispatchQueue.main.async { self.markCheckSucceeded() }
+                self.finishCheck(completion, false)
                 return
             }
             self.downloadTool(remoteVersion: remote, completion: completion)
@@ -141,7 +194,8 @@ final class ToolManager {
     }
 
     private func downloadTool(remoteVersion: String, completion: ((Bool) -> Void)?) {
-        let toolURL = URL(string: Self.serverBase + "tutienpixel-tool.user.js")!
+        let bust = "?t=\(Int(Date().timeIntervalSince1970))"
+        let toolURL = URL(string: Self.serverBase + "tutienpixel-tool.user.js" + bust)!
         var req = URLRequest(url: toolURL)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.timeoutInterval = 60
@@ -155,10 +209,8 @@ final class ToolManager {
                   let js = String(data: data, encoding: .utf8),
                   js.count > 100_000,
                   Self.parseVersion(js) == remoteVersion else {
-                DispatchQueue.main.async {
-                    self.checkInFlight = false
-                    completion?(false)
-                }
+                self.scheduleRetry()
+                self.finishCheck(completion, false)
                 return
             }
             self.queue.async {
@@ -169,6 +221,7 @@ final class ToolManager {
                     self.toolVersion = remoteVersion
                     self.markCheckSucceeded()
                     self.checkInFlight = false
+                    self.checkStartedAt = nil
                     self.onToolUpdated?()
                     completion?(true)
                 }
